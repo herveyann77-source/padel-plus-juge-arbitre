@@ -1816,13 +1816,19 @@ function planMatchHTML(m,suivant){
    "Lancer</button>";
  else if(etat==="attente")
   actions="";
- else if(etat==="encours")
-  actions="<span class='plan-next encours'>Piste "+m.piste+
-   " · match en cours</span>"+
+ else if(etat==="encours"){
+  var tp=poolTimerState(m.lanceA||Date.now());
+  actions="<span class='pm-timer plan-timer "+tp.phase+
+   "' data-pm-timer='"+m.lanceA+"'><span class='pm-tdot'></span>"+
+   "<span class='pm-tlab' data-pm-tlab>"+tp.lab+"</span>"+
+   "<span class='pm-tval' data-pm-tval>"+tp.val+"</span></span>"+
+   "<button type='button' class='plan-scorebtn'"+
+   " data-plan-score='"+m.key+"' aria-label='Entrer le score : "+
+   m.label+"'>Score</button>"+
    "<button type='button' class='match-reset'"+
    " data-plan-reset='"+m.key+"' aria-label='Réinitialiser "+
    m.label+" : arrêter le match et le remettre à lancer'>"+
-   "Réinitialiser</button>";
+   "Réinitialiser</button>";}
  else
   actions="<span class='plan-next'>Piste "+m.piste+
    (m.duree?" · durée "+Math.round(m.duree/60)+" min":"")+"</span>";
@@ -2095,15 +2101,16 @@ function planScoreRefs(m){
   ?[m.a.teamId,m.b.teamId]:[m.a.key,m.b.key];}
 function planOuvrirScore(key){
  var m=planBuild().byKey[key];
- if(!m||m.etat!=="termine"||!m.a||!m.b)return;
- if(m.verrouille){
+ if(!m||(m.etat!=="termine"&&m.etat!=="encours")||!m.a||!m.b)return;
+ if(m.etat==="termine"&&m.verrouille){
   toast("Score verrouillé : « "+m.label+" » ne peut plus "+
    "être corrigé, la suite "+
    (m.source==="poule"?"de la poule":"du tableau")+
    " est déjà lancée.",5600);
   return;}
  planMoveKey=null;planLaunchKey=null;planLaunchFormat=null;
- planScoreKey=key;planScoreWinner=m.winnerRef;
+ planScoreKey=key;
+ planScoreWinner=m.etat==="termine"?m.winnerRef:null;
  planScoreAbandon=false;planScoreAutre=false;
  planScoreAbandonSel=null;
  planScoreSaisie=saisieNeuve();planScoreSpecial=null;
@@ -2111,17 +2118,19 @@ function planOuvrirScore(key){
 function planRenderScore(){
  var ov=document.getElementById("planOverlay");if(!ov)return;
  var m=planBuild().byKey[planScoreKey];
- if(!m||m.etat!=="termine"||!m.a||!m.b){
+ if(!m||(m.etat!=="termine"&&m.etat!=="encours")||!m.a||!m.b){
   planFermerLancement();return;}
  var refs=planScoreRefs(m),fmt=m.format;
  var equipes=[m.a,m.b];
  var multiP=saisieMultiSets(fmt);
+ var titreP=m.etat==="termine"?"Corriger le score":"Entrer le score";
  var html="<div class='bm-backdrop' data-plan-close></div>"+
   "<section class='bm-panel' role='dialog' aria-modal='true'"+
-  " aria-label='Corriger le score, "+m.label+"'>"+
-  "<h3>Corriger le score — "+m.label+"</h3>"+
+  " aria-label='"+titreP+", "+m.label+"'>"+
+  "<h3>"+titreP+" — "+m.label+"</h3>"+
   "<button type='button' class='bm-close' data-plan-close"+
-  " aria-label='Fermer sans corriger'>×</button>"+
+  " aria-label='Fermer sans "+(m.etat==="termine"?"corriger":"saisir")+
+  "'>×</button>"+
   "<p class='bm-sub'>"+m.a.plain+" contre "+m.b.plain+
   (multiP?" — format "+fmt+" ("+poolFormatShort(fmt)+
    "), set par set":"")+"</p>";
@@ -2227,8 +2236,14 @@ function planRenderScore(){
  if(close)close.focus();}
 function planAppliquerScore(scoreGagnant,wo,abandon){
  var m=planBuild().byKey[planScoreKey];
- if(!m||m.etat!=="termine"||planScoreWinner==null)return;
- if(m.verrouille){planOuvrirScore(m.key);return;}
+ if(!m||(m.etat!=="termine"&&m.etat!=="encours")||
+    planScoreWinner==null)return;
+ if(m.etat==="termine"&&m.verrouille){planOuvrirScore(m.key);return;}
+ var correctionP=m.etat==="termine";
+ var dureeP=null;
+ if(m.lanceA&&!correctionP){
+  var ecouleP=(Date.now()-m.lanceA)/1000;
+  dureeP=Math.round(ecouleP>300?ecouleP-300:ecouleP);}
  var refs=planScoreRefs(m);
  var vainqueur=planScoreWinner===refs[0]?m.a:m.b;
  var scoreOriente=wo?"WO"
@@ -2244,11 +2259,14 @@ function planAppliquerScore(scoreGagnant,wo,abandon){
   st.a=slot.a;st.b=slot.b;
   st.etat="termine";st.winner=planScoreWinner;
   st.wo=!!wo;st.abandon=!!abandon;st.score=scoreOriente;
+  if(!correctionP){st.finiA=Date.now();st.duree=dureeP;}
   if(!matchFormatValide(st.format))st.format=m.format;
  }else{
-  bracketSetMatch(m.defId,{etat:"termine",
+  var patchP={etat:"termine",
    winner:planScoreWinner,wo:!!wo,abandon:!!abandon,
-   format:m.format,score:scoreOriente});}
+   format:m.format,score:scoreOriente};
+  if(!correctionP){patchP.finiA=Date.now();patchP.duree=dureeP;}
+  bracketSetMatch(m.defId,patchP);}
  planFermerLancement();
  /* Recalcul complet, à l'instant : classement de poule,
     tableau final, classement final et Planning. */
@@ -2256,7 +2274,8 @@ function planAppliquerScore(scoreGagnant,wo,abandon){
  if(typeof renderBracket==="function")renderBracket();
  renderPlanning();
  saveState();
- toast("Score corrigé et sauvegardé à l'instant : "+
+ toast("Score "+(correctionP?"corrigé":"enregistré")+
+  " et sauvegardé à l'instant : "+
   vainqueur.plain+" gagne "+
   (wo?"par WO, compté "+poolWoScoreGagnant(m.format)+
    " au classement"
@@ -7924,13 +7943,13 @@ function poolMatchHTML(letter,s,slots){
   ", touchez pour changer de piste' title='Changer de piste'>"+
   "Piste "+s.piste+"</button>"+changer+"</span>"+
   pmRow("a")+"<span class='pm-contre'>contre</span>"+pmRow("b")+
-  (scoreCol||"<span class='pm-scorecol pm-scorevide'>"+etatTop+"</span>")+
+  /* Colonne droite alignée, toujours à la même place : Suivant /
+     échauffement / chrono en haut, Lancer ou Score juste dessous
+     (même largeur), balle neuve en bout de ligne. Rien en
+     absolu, rien ne recouvre les noms. */
+  (scoreCol||"<span class='pm-rightcol'>"+etatTop+
+   (action?"<span class='pm-action'>"+action+"</span>":"")+"</span>")+
   "<span class='pm-ballescol'>"+balles+"</span></div>"+
-  ((meta&&s.etat!=="termine")||action
-   ?"<div class='pm-foot'>"+
-    (meta&&s.etat!=="termine"?"<span class='pm-meta'>"+meta+"</span>":"")+
-    (action?"<span class='pm-action'>"+action+"</span>":"")+
-    "</div>":"")+
   deplie+"</article>";}
 /* Sous-onglet TS, à côté de Poule A à D : TS1, TS2, TS3,
    TS4 les unes sous les autres, chacune avec sa couleur,

@@ -8698,3 +8698,77 @@ body .bm-logo img.clublogo.lesigny{border-radius:50%;
 #screen-tirage .bm-team{padding:0;box-sizing:border-box;background:transparent;border:0}
 #screen-tirage .bm-names span{display:block;white-space:nowrap}
 #screen-tirage .bm-badge{min-width:0;max-width:40px}
+
+/* Lancer / Score, articulation 15/12 restaurée 17/12 :
+   colonne droite alignée (Suivant, échauffement, chrono,
+   scores, durées), Lancer et Score même largeur, balle en
+   bout, noms jamais coupés, rien en absolu sur les noms. */
+#screen-poules .pmatch{height:auto;min-height:96px}
+#screen-poules .pm-names{display:flex;flex-direction:column;
+ flex-wrap:nowrap;gap:1px;min-width:0;overflow:visible}
+#screen-poules .pm-player{display:flex;align-items:center;
+ white-space:nowrap;overflow:visible}
+#screen-poules .pm-player .pname{white-space:nowrap;overflow:visible;
+ text-overflow:clip}
+#screen-poules .pm-line .pm-row{min-width:0}
+#screen-poules .pm-row .pm-team{min-width:0;overflow:visible}
+#screen-poules .pm-rightcol{flex:none;width:152px;display:flex;
+ flex-direction:column;align-items:center;justify-content:center;
+ gap:6px}
+#screen-poules .pm-rightcol .pm-action{display:flex;
+ flex-direction:column;align-items:center;gap:6px}
+#screen-poules .pm-rightcol .pm-lancer,
+#screen-poules .pm-rightcol .pm-scorebtn{width:128px;min-width:128px;
+ min-height:40px;padding:8px 0;font-size:15px;font-weight:800;
+ border-radius:9px;cursor:pointer}
+#screen-poules .pm-rightcol .pm-lancer{background:#14d8b4;
+ border:1.5px solid #0aa887;color:#04231c}
+#screen-poules .pm-rightcol .pm-lancer:hover{background:#2fe6c4}
+#screen-poules .pm-rightcol .pm-scorebtn{background:#0a2540;
+ border:1.5px solid #0a2540;color:#ffffff}
+#screen-poules .pm-rightcol .pm-scorebtn:hover{background:#14549e}
+#screen-poules .pm-rightcol .pm-timer{margin-bottom:6px}
+#screen-poules .pm-rightcol .match-reset{font-size:12px;
+ padding:3px 10px}
+#screen-poules .pm-scorecol{width:152px;justify-content:center}
+#screen-poules .pm-ballescol{flex:none;margin-left:2px}
+#screen-poules .pm-foot{position:static}
+/* Tableau : noms jamais coupés, en-tête qui passe à la ligne
+   plutôt que de recouvrir, Lancer/Score petits à droite. */
+#screen-tirage .bm-names{white-space:normal;overflow:visible;
+ text-overflow:clip;min-width:0}
+#screen-tirage .bm-names span{white-space:normal;overflow:visible;
+ overflow-wrap:break-word}
+#screen-tirage .bm-head{flex-wrap:wrap;gap:6px;row-gap:6px}
+#screen-tirage .bm-lancer,#screen-tirage .bm-scorebtn{
+ min-width:92px;min-height:36px;padding:6px 14px;font-size:14px;
+ font-weight:800;border-radius:8px;cursor:pointer}
+#screen-tirage .bm-timer{margin-right:12px}
+/* Planning : noms jamais coupés, Lancer/Score même largeur,
+   chrono échauffement à 12px de Score. */
+.plan-team .nom{white-space:normal;overflow:visible;
+ text-overflow:clip;overflow-wrap:break-word}
+.plan-actions{flex-wrap:wrap}
+.plan-actions .plan-launch,.plan-actions .plan-scorebtn{
+ flex:none;width:128px;min-width:128px;height:40px;min-height:40px;
+ border-radius:9px;font-size:15px;font-weight:800;cursor:pointer}
+.plan-actions .plan-launch{background:#14d8b4;
+ border:1.5px solid #0aa887;color:#04231c}
+.plan-actions .plan-launch:hover{background:#2fe6c4}
+.plan-actions .plan-scorebtn{background:#0a2540;
+ border:1.5px solid #0a2540;color:#ffffff}
+.plan-actions .plan-scorebtn:hover{background:#14549e}
+.plan-actions .plan-timer{margin-right:12px;display:inline-flex;
+ align-items:center;gap:6px;border-radius:999px;padding:6px 10px;
+ font-weight:800}
+.plan-actions .plan-timer.echauffement{background:#e6f8f3;
+ border:1.5px solid #0aa887;color:#00705c}
+.plan-actions .plan-timer.match{background:#0a2540;color:#ffffff}
+.plan-match.encours .plan-actions{height:auto;min-height:47px;
+ flex-wrap:wrap;row-gap:8px}
+.plan-match.encours .plan-timer{flex:1 1 100%;justify-content:center;
+ margin-right:0}
+.plan-match.encours .plan-scorebtn{flex:1 1 auto;width:auto;
+ min-width:110px}
+.plan-match.encours .match-reset{flex:none;font-size:12px;
+ padding:6px 10px}
