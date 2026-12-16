@@ -1,1249 +1,12917 @@
-'use strict';
-/* Padel+ — étape 2 : un tournoi de bout en bout.
-   Sauvegarde immédiate à chaque action : localStorage (synchrone) + IndexedDB. */
-const KEY='padel-plus-v2', UNDO_KEY='padel-plus-v2-undo';
-const $=s=>document.querySelector(s);
-const uid=()=>Date.now().toString(36)+Math.random().toString(16).slice(2,8);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const CATS=['P25','P50','P100','P250','P500'];
-const PERIODS=['Matin','Après-midi','Soirée','Journée'];
-const POOL_COLORS=['#2f7fd0','#7c4dff','#1d9e6c','#e56aa0','#f08c1e','#0aa5a0','#c0392b','#5b7a99'];
-const FORMATS={
- D2:{label:'D2 · 1 set de 9 jeux',sets:[9]},
- D1:{label:'D1 · 1 set de 9 jeux',sets:[9]},
- C2:{label:'C2 · 2 sets de 4 jeux',sets:[4,4,'STB']},
- C1:{label:'C1 · 2 sets de 4 jeux',sets:[4,4,'STB']},
- B2:{label:'B2 · 2 sets de 6 jeux',sets:[6,6,'STB']},
- B1:{label:'B1 · 2 sets de 6 jeux',sets:[6,6,'STB']},
- A2:{label:'A2 · 3 sets de 6 jeux',sets:[6,6,6]},
- E:{label:'E · super tie-break',sets:['STB']},
-};
-let db=null;
-let state={version:2,tournaments:[],currentId:null,screen:'clubs',updatedAt:null};
-let undoStack=[];
-let draft=null; /* création en cours */
 
-/* ---------- Sauvegarde ---------- */
-function openDb(){return new Promise((res,rej)=>{const r=indexedDB.open('padel-plus-nouveau',1);
- r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('copies',{keyPath:'id'})};
- r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-function tx(store,mode,fn){return new Promise((res,rej)=>{const t=db.transaction(store,mode),q=fn(t.objectStore(store));
- q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);t.onerror=()=>rej(t.error)})}
-function showSaved(at){const el=$('#saved');if(!el)return;el.classList.remove('fading');
- el.querySelector('b').textContent='Sauvegardé '+new Date(at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
- clearTimeout(showSaved.t);showSaved.t=setTimeout(()=>el.classList.add('fading'),2000)}
-function save(){
- state.updatedAt=new Date().toISOString();
- try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}
- try{localStorage.setItem(UNDO_KEY,JSON.stringify(undoStack.slice(-30)))}catch(e){}
- if(db)tx('kv','readwrite',s=>s.put(structuredClone(state),'current-v2')).catch(()=>{});
- showSaved(state.updatedAt);
-}
-/* Toute modification passe par mutate : Annuler + sauvegarde immédiate. */
-function mutate(fn){
- undoStack.push(structuredClone(state));if(undoStack.length>50)undoStack.shift();
- fn();save();render();
-}
-function undo(){
- if(!undoStack.length)return;
- state=undoStack.pop();save();render();
-}
-async function snapshot(label){
- const c={id:uid(),at:new Date().toISOString(),label,data:structuredClone(state)};
- if(db)await tx('copies','readwrite',s=>s.put(c));
- return c;
-}
-
-/* ---------- Helpers tournoi ---------- */
-const cur=()=>state.tournaments.find(t=>t.id===state.currentId)||null;
-const club=id=>CLUBS.find(c=>c.id===id)||CLUBS[0];
-const genrePastille=(g,sm)=>`<span class="genre ${g}${sm?' sm':''}">${g==='H'?'♂':g==='F'?'♀':'♂♀'}</span>`;
-const fmtDate=d=>{if(!d)return'';const s=new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});return s.charAt(0).toUpperCase()+s.slice(1)};
-const pname=p=>`${esc(cap(p.first))} <b>${esc((p.last||'').toUpperCase())}</b>`;
-const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):'';
-const teamById=(t,id)=>t.teams.find(x=>x.id===id)||null;
-const teamRank=tm=>(Number(tm.p1.rank)||9999)+(Number(tm.p2.rank)||9999);
-const seeded=t=>[...t.teams].sort((a,b)=>teamRank(a)-teamRank(b));
-const teamNames=tm=>tm?`${pname(tm.p1)} <span class="sep">/</span> ${pname(tm.p2)}`:'—';
-
-function newTournament(d){
- return{id:uid(),category:d.category,genre:d.genre,clubId:d.clubId,date:d.date,period:d.period,
-  courts:d.courts,teams:[],pools:null,bracket:null,createdAt:new Date().toISOString()};
-}
-
-/* ---------- Poules ---------- */
-function makePools(t){
- const teams=seeded(t),n=teams.length;
- const nbPools=Math.max(1,Math.round(n/4));
- const groups=Array.from({length:nbPools},()=>[]);
- teams.forEach((tm,i)=>{
-   const round=Math.floor(i/nbPools),pos=i%nbPools;
-   groups[round%2===0?pos:nbPools-1-pos].push(tm.id);
+/* ================= Données d'exemple : un seul tournoi, cohérent partout ================= */
+var TEAMS=[
+["Hugo Martin","Lucas Bernard",85,110],["Nathan Petit","Louis Moreau",102,124],
+["Ethan Leroy","Jules Fontaine",130,145],["Adam Chevalier","Noah Perrin",150,168],
+["Gabriel Roche","Antoine Fabre",175,190],["Raphaël Colin","Thomas Vidal",198,215],
+["Maxime Arnaud","Clément Brun",230,248],["Alexandre Meyer","Quentin Lopez",260,285],
+["Théo Lambert","Romain Girard",300,320],["Baptiste Renard","Florian Marchand",345,370],
+["Kévin Duret","Sébastien Noel",395,420],["Julien Faure","Nicolas Barbier",450,480],
+["Damien Olivier","Christophe Rey",510,545],["Vincent Caron","Olivier Schmitt",580,620],
+["Laurent Gauthier","Frédéric Masson",660,705],["Stéphane Picard","Patrick Roux",750,810],
+["Mathis Delattre","Enzo Vasseur",830,890],["Thibault Morel","Axel Garnier",910,970],
+["Loïc Charpentier","Rémi Aubert",990,1060],["Gaël Rousseau","Yanis Benali",1140,1220]
+].map(function(t,i){return{id:i+1,ts:i+1,p1:t[0],p2:t[1],r1:t[2],r2:t[3],poids:t[2]+t[3],
+ lic1:"Licence 77"+(410200+i*137),lic2:"Licence 77"+(410260+i*149),
+ tel:"06 "+(12+i)+" "+(34+i)+" "+(56-i)+" "+(78-i),age1:24+i,age2:27+i};});
+function T(id){return TEAMS[id-1];}
+/* Affichage des noms, partout dans le logiciel : Prénom avec une
+   majuscule puis des minuscules, NOM de famille en majuscules.
+   Exemple : Hugo MARTIN. Les données ne changent pas, seul
+   l'affichage est formaté, y compris après une correction. */
+function fmtPrenom(mot){
+ return String(mot||"").toLocaleLowerCase("fr")
+  .replace(/(^|[-'’])(\S)/g,function(m,sep,c){
+   return sep+c.toLocaleUpperCase("fr");});}
+function fmtNom(nom){
+ var parts=String(nom||"").trim().split(/\s+/).filter(Boolean);
+ if(!parts.length)return "";
+ return fmtPrenom(parts[0])+(parts.length>1
+  ?" "+parts.slice(1).join(" ").toLocaleUpperCase("fr"):"");}
+function teamName(id){var t=T(id);return "<span class='pname'>"+fmtNom(t.p1)+"</span> <span class='sep'>/</span> <span class='pname'>"+fmtNom(t.p2)+"</span>";}
+function teamPlain(id){var t=T(id);return fmtNom(t.p1)+" / "+fmtNom(t.p2);}
+/* Fiche joueur : données d'exemple par joueur (téléphone, e-mail,
+   club, naissance, paiement individuel) et corrections de Yann,
+   sauvegardées à l'instant dans PLAYER_EDITS. Aucune donnée de la
+   capture de Yann n'est reprise : noms et numéros sont ceux de
+   l'exemple déjà en place. */
+var TEAM_DEFAULTS=JSON.parse(JSON.stringify(TEAMS));
+var PLAYER_EDITS={};
+var PF_CLUBS=["Carré Padel","Aldea Padel","Coquelicot Padel",
+ "Tennis Padel Ozoir","USC Lésigny"];
+function pfSansAccents(s){
+ return String(s||"").toLowerCase().normalize("NFD")
+  .replace(/[\u0300-\u036f]/g,"");}
+function pfEmail(nom){
+ return pfSansAccents(nom).replace(/[^a-z]+/g,".")
+  .replace(/^\.|\.$/g,"")+"@exemple.fr";}
+function pfTel2(tel){
+ var d=tel.replace(/ /g,"");
+ var n=(parseInt(d.slice(-2),10)+37)%100;
+ d=d.slice(0,-2)+(n<10?"0":"")+n;
+ return d.replace(/(\d{2})(?=\d)/g,"$1 ");}
+function pfNaissance(t,idx,age){
+ var jour=(t.id*3+idx*7)%28+1,mois=(t.id+idx*5)%12+1;
+ return (2026-age)+"-"+(mois<10?"0":"")+mois+"-"+(jour<10?"0":"")+jour;}
+function pfDateFr(iso){
+ var p=String(iso||"").split("-");
+ return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:"À renseigner";}
+function pfCategorie(age){
+ return age>=55?"+55":age>=45?"+45":age>=35?"+35":"Senior";}
+function pfInitiales(nom){
+ var p=String(nom||"").trim().split(/\s+/);
+ return ((p[0]||"").charAt(0)+((p[1]||"").charAt(0)||"")).toUpperCase();}
+function pfPrenom(nom){return fmtPrenom(String(nom||"").trim().split(/\s+/)[0]||"");}
+function playerDefaults(t,idx){
+ var nom=idx?t.p2:t.p1,age=idx?t.age2:t.age1;
+ var modes=["Carte","En ligne","Espèces"];
+ var sansTel=t.id===16&&idx===1;
+ return{nom:nom,rank:idx?t.r2:t.r1,age:age,
+  licence:(idx?t.lic2:t.lic1).replace("Licence ",""),
+  tel:sansTel?"":(idx?pfTel2(t.tel):t.tel),
+  email:pfEmail(nom),
+  club:PF_CLUBS[(t.id+idx*2)%PF_CLUBS.length],
+  naissance:pfNaissance(t,idx,age),
+  paye:[15,16].indexOf(t.id)<0,montant:25,
+  mode:modes[(t.id-1)%modes.length],payScope:"lui",payPar:"",
+  statut:[14,15,16].indexOf(t.id)>=0?"En attente":"Confirmé",
+  remarque:""};}
+function getPlayer(t,idx){
+ var p=playerDefaults(t,idx);
+ var e=PLAYER_EDITS[t.id+"-"+idx]||{};
+ Object.keys(e).forEach(function(k){p[k]=e[k];});
+ p.team=t;p.idx=idx;
+ p.partnerNom=idx?t.p1:t.p2;
+ return p;}
+function setPlayerEdit(t,idx,key,val){
+ var k=t.id+"-"+idx;
+ if(!PLAYER_EDITS[k])PLAYER_EDITS[k]={};
+ PLAYER_EDITS[k][key]=val;
+ applyPlayerEdits();}
+function applyPlayerEdits(){
+ TEAMS.forEach(function(t,i){
+  var d=TEAM_DEFAULTS[i];
+  t.p1=d.p1;t.p2=d.p2;t.r1=d.r1;t.r2=d.r2;
+  t.age1=d.age1;t.age2=d.age2;t.lic1=d.lic1;t.lic2=d.lic2;});
+ Object.keys(PLAYER_EDITS).forEach(function(k){
+  var parts=k.split("-"),t=T(+parts[0]),idx=+parts[1];
+  if(!t)return;
+  var e=PLAYER_EDITS[k];
+  if(e.nom!=null){if(idx)t.p2=e.nom;else t.p1=e.nom;}
+  if(e.rank!=null){if(idx)t.r2=+e.rank||t.r2;else t.r1=+e.rank||t.r1;}
+  if(e.age!=null){if(idx)t.age2=+e.age||t.age2;else t.age1=+e.age||t.age1;}
+  if(e.licence!=null){
+   if(idx)t.lic2="Licence "+e.licence;else t.lic1="Licence "+e.licence;}});
+ TEAMS.forEach(function(t){t.poids=t.r1+t.r2;});}
+function pfPalmares(p){
+ if(p.rank<200)return[["P250 Messieurs","Demi-finale"],
+  ["P100 Messieurs","Victoire"]];
+ if(p.rank<600)return[["P100 Messieurs","Quart de finale"],
+  ["P25 Messieurs","Demi-finale"]];
+ return[["P25 Messieurs","Quart de finale"]];}
+var POOLS={A:[5,12,13,20],B:[6,11,14,19],C:[7,10,15,18],D:[8,9,16,17]};
+/* Organisation à l'import Moja, exemple de Yann : 20 équipes,
+   4 têtes de série en colonne dans l'ordre, puis les 16 autres
+   équipes en 4 poules de 4 remplies en serpentin.
+   Serpentin vérifié : A 5-12-13-20, B 6-11-14-19, C 7-10-15-18,
+   D 8-9-16-17 — somme des rangs 50 dans chaque poule, aucune
+   équipe en double, classements d'équipe croissants de la 1re
+   à la 20e (poids = classement du joueur 1 + classement du
+   joueur 2). Si 6 têtes de série, la colonne compte 6 lignes :
+   c'est la même liste, dans l'ordre. */
+var ORG_TS=[1,2,3,4];
+var ORG_POOLS={A:[5,12,13,20],B:[6,11,14,19],C:[7,10,15,18],D:[8,9,16,17]};
+function orgPlace(id){
+ var i=ORG_TS.indexOf(id);
+ if(i>=0)return"Tête de série n°"+(i+1);
+ var lettre=Object.keys(ORG_POOLS).filter(function(l){
+  return ORG_POOLS[l].indexOf(id)>=0;})[0];
+ return lettre?"Poule "+lettre:"";}
+/* ⚡ Actions Équipes : équipes ajoutées à la main ou depuis la
+   base (en attente, hors poules tant que Yann ne les place pas)
+   et effacement de toutes les équipes. Sauvegardé comme le
+   reste, Annuler peut défaire. La base : les joueurs déjà
+   connus, hors tournoi, d'exemple. */
+var EQ_STATE={extra:[],effacees:false};
+var EQ_BASE=[
+ {nom:"Karim Haddad",rank:640},{nom:"Benoît Leroy",rank:720},
+ {nom:"Sofia Martin",rank:380},{nom:"Léa Fontaine",rank:455},
+ {nom:"Noah Petit",rank:890},{nom:"Emma Rousseau",rank:512},
+ {nom:"Louis Garnier",rank:1050},{nom:"Chloé Morel",rank:610}];
+/* Résultats de poules : [équipe1, équipe2, score], au format
+   par défaut D, 1 set à 9 jeux, dans le sens du vainqueur. */
+var POOL_MATCHES={
+A:[[5,12,"9-4"],[5,13,"9-3"],[5,20,"9-2"],[12,13,"9-7"],[12,20,"9-2"],[13,20,"9-4"]],
+B:[[6,11,"9-6"],[6,14,"9-3"],[6,19,"9-2"],[11,14,"9-7"],[11,19,"9-3"],[14,19,"9-5"]],
+C:[[7,10,"9-6"],[7,15,"9-3"],[7,18,"9-2"],[10,15,"9-5"],[10,18,"9-3"],[15,18,"9-5"]],
+D:[[8,9,"9-6"],[8,16,"9-4"],[8,17,"9-3"],[9,16,"9-3"],[9,17,"9-3"],[16,17,"9-7"]]};
+/* Anciens scores d'exemple en 6 jeux, convertis en 9 jeux une
+   seule fois avec le passage au défaut D, vainqueurs inchangés.
+   Clé dans le sens du vainqueur ; l'inverse est généré. */
+var POOL_SCORES_6_VERS_9={
+ "6-3 6-4":"9-4","6-2 6-3":"9-3","6-1 6-2":"9-2",
+ "6-4 3-6 7-6":"9-7","4-6 6-3 7-6":"9-7","6-2 6-2":"9-2",
+ "6-4 3-6 7-5":"9-6","6-3 6-2":"9-3","6-1 6-3":"9-2",
+ "7-5 4-6 6-3":"9-7","5-7 6-4 6-3":"9-7","6-4 6-4":"9-5",
+ "7-6 4-6 6-2":"9-6","6-7 6-4 6-2":"9-6","6-3 6-3":"9-3",
+ "6-2 6-1":"9-2","6-4 6-3":"9-4","7-5 6-3":"9-5",
+ "6-4 5-7 6-4":"9-6","6-2 6-4":"9-3",
+ "7-6 3-6 7-5":"9-7","6-7 6-3 7-5":"9-7"};
+function poolScoreExemple9(score){
+ if(!score||score==="WO")return score;
+ if(POOL_SCORES_6_VERS_9[score])return POOL_SCORES_6_VERS_9[score];
+ var inverse=parseScore(score).map(function(x){
+  return x[1]+"-"+x[0];}).join(" ");
+ if(POOL_SCORES_6_VERS_9[inverse]){
+  var n=POOL_SCORES_6_VERS_9[inverse].split("-");
+  return n[1]+"-"+n[0];}
+ return score;}
+function parseScore(s){return s.split(" ").map(function(x){var p=x.split("-");return[+p[0],+p[1]];});}
+function winnerOf(m){var s=parseScore(m[2]),a=0,b=0;s.forEach(function(x){if(x[0]>x[1])a++;else b++;});return a>b?m[0]:m[1];}
+/* ---------- Organisation des matchs d'une poule de 4, l'ordre de
+   Yann, sur le papier : M1 = 1 contre 4, M2 = 2 contre 3,
+   M3 = vainqueur M1 contre perdant M2, M4 = vainqueur M2 contre
+   perdant M1, M5 = les équipes qui peuvent encore se qualifier
+   pour les quarts de finale, M6 = le dernier match restant.
+   L'ordre est modifiable : si un match est monté, descendu ou
+   lancé avant un autre, les numéros M1 à M6 suivent l'ordre réel
+   et les dépendances se recalculent toutes seules (lancer le
+   2 contre 3 en premier en fait le M1, et M3 devient alors
+   vainqueur de ce match contre perdant de l'autre). Les deux
+   matchs d'une même rotation ne font jamais jouer une équipe
+   deux fois, et l'attente entre deux matchs d'une même équipe ne
+   dépasse jamais 2 matchs. Démonstration : M1 et M2 sont déjà
+   joués, M3 et M4 sont prêts, M5 et M6 attendent leurs équipes. */
+/* Les trois premiers matchs possibles, avant lancement seulement :
+   par défaut 1-4 puis 2-3 ; au choix de Yann 1-2 puis 3-4, ou
+   1-3 puis 2-4. Le bouton Changer de M1 choisit, M2 est toujours
+   le complément, et tout le reste suit tout seul. */
+var POOL_PAIRES=[[[0,3],[1,2]],[[0,1],[2,3]],[[0,2],[1,3]]];
+function poolPairesOk(p){
+ if(!Array.isArray(p)||p.length!==2)return false;
+ var vus=[];
+ return p.every(function(x){
+  return Array.isArray(x)&&x.length===2&&x.every(function(n){
+   if([0,1,2,3].indexOf(n)<0||vus.indexOf(n)>=0)return false;
+   vus.push(n);return true;});})&&vus.length===4;}
+function poolPairesCopie(p){
+ return p.map(function(x){return x.slice();});}
+var POOL_SLOTS=[
+ {id:"o1",kind:"ouverture"},
+ {id:"o2",kind:"ouverture"},
+ {id:"c1",kind:"croise"},
+ {id:"c2",kind:"croise"},
+ {id:"q",kind:"qualification"},
+ {id:"r",kind:"restant"}];
+function poolSlotDef(id){
+ return POOL_SLOTS.filter(function(s){return s.id===id;})[0];}
+function poolPhase(kind){
+ return kind==="ouverture"?0:kind==="croise"?1:2;}
+/* Pistes des matchs de poule, selon le nombre de pistes du
+   tournoi (Nouveau tournoi). Par défaut une piste par poule :
+   A piste 1, B piste 2, C piste 3, D piste 4, E piste 5.
+   Deux pistes par poule quand le tournoi en a assez (8 pistes
+   pour 4 poules) : A pistes 1-2, B pistes 3-4, etc., et les
+   matchs alternent d'une piste à l'autre. Moins de pistes que
+   de poules : les poules se partagent les pistes dans l'ordre.
+   Un clic sur « Piste N » change la piste à la main ; ce choix
+   est sauvegardé et gardé quand l'ordre des matchs s'ajuste. */
+function poolNbPistes(){
+ var b=document.querySelector("#segTerrains button.on");
+ var n=b?+b.getAttribute("data-v"):4;
+ return n>=1?n:4;}
+function poolPisteDefaut(letter,num){
+ var nb=poolNbPistes();
+ var i="ABCDE".indexOf(letter);if(i<0)i=0;
+ if(nb<=4)return (i%nb)+1;
+ var parPoule=Math.floor(nb/4);
+ if(parPoule<1)parPoule=1;
+ return i*parPoule+((num-1)%parPoule)+1;}
+function poolExampleScore(letter,a,b){
+ var m=POOL_MATCHES[letter].filter(function(x){
+  return (x[0]===a&&x[1]===b)||(x[0]===b&&x[1]===a);})[0];
+ if(!m)return null;
+ if(m[0]===a)return m[2];
+ return parseScore(m[2]).map(function(x){return x[1]+"-"+x[0];}).join(" ");}
+function poolDefaultState(){
+ var st={};
+ ["A","B","C","D"].forEach(function(letter,li){
+  var seeds=POOLS[letter],m={};
+  POOL_SLOTS.forEach(function(s){
+   m[s.id]={etat:"attente",score:null,wo:false,abandon:false,winner:null,
+    balles:false,lanceA:null,duree:null,piste:null,a:null,b:null,
+    format:null,finiA:null};});
+  ["o1","o2"].forEach(function(id,i){
+   var paire=POOL_PAIRES[0][i];
+   var a=seeds[paire[0]],b=seeds[paire[1]];
+   var score=poolExampleScore(letter,a,b);
+   m[id]={etat:"termine",score:score,wo:false,abandon:false,
+    winner:winnerOf([a,b,score]),balles:true,lanceA:null,
+    duree:(36+li*3+i*7)*60,piste:null,a:a,b:b,format:"D2",finiA:null};});
+  st[letter]={ordre:["o1","o2","c1","c2","q","r"],
+   paires:poolPairesCopie(POOL_PAIRES[0]),m:m};});
+ return st;}
+var POOL_STATE=poolDefaultState();
+var POOL_DEFAULT_JSON=JSON.stringify(POOL_STATE);
+/* Résolution d'une poule : les 6 matchs sont toujours écrits
+   avec les noms des équipes, projetés selon l'ordre par défaut
+   tant qu'ils ne sont pas lancés, figés dès le lancement. */
+function resolvePool(letter){
+ var st=POOL_STATE[letter],seeds=POOLS[letter];
+ var byId={};
+ var slots=st.ordre.map(function(id,i){
+  var def=poolSlotDef(id);
+  var s={id:id,kind:def.kind,num:i+1,
+   etat:st.m[id].etat,score:st.m[id].score,wo:!!st.m[id].wo,
+   abandon:!!st.m[id].abandon,
+   winner:st.m[id].winner,balles:!!st.m[id].balles,
+   lanceA:st.m[id].lanceA,duree:st.m[id].duree,
+   piste:(typeof st.m[id].piste==="number"&&st.m[id].piste>=1
+    &&st.m[id].piste<=poolNbPistes())?st.m[id].piste
+    :poolPisteDefaut(letter,i+1),
+   pisteManuelle:typeof st.m[id].piste==="number",
+   format:st.m[id].format||null,
+   a:null,b:null,aSeed:null,bSeed:null,projete:false};
+  byId[id]=s;return s;});
+ /* Tous les matchs sont écrits dès le départ, avec les noms des
+    équipes : les 6 oppositions de la poule, dans l'ordre par
+    défaut de Yann. M3 et M4 sont projetés selon les vainqueurs
+    attendus de M1 et M2 (l'équipe la mieux classée de la poule
+    gagne), M5 est le match de qualification projeté et M6 le
+    dernier restant. Dès qu'un score est entré, la projection
+    suit le résultat réel. Un match lancé ou dont le score est
+    entré fige ses équipes (a et b sauvegardés) : il ne change
+    plus, et les matchs pas encore lancés se réajustent sur les
+    oppositions restantes, sans jamais jouer deux fois la même. */
+ var toutes=[];
+ for(var i=0;i<4;i++)for(var j=i+1;j<4;j++)
+  toutes.push([seeds[i],seeds[j]]);
+ var utilisees={};
+ function cle(x,y){return Math.min(x,y)+"-"+Math.max(x,y);}
+ function libre(x,y){return !utilisees[cle(x,y)];}
+ function restantes(){
+  return toutes.filter(function(p){return libre(p[0],p[1]);});}
+ function poser(s,x,y,projete){
+  s.a=x;s.b=y;
+  s.aSeed=seeds.indexOf(x)+1;s.bSeed=seeds.indexOf(y)+1;
+  s.projete=!!projete;utilisees[cle(x,y)]=s.id;}
+ function vainqueur(s){
+  if(s.etat==="termine"){
+   if(s.winner)return s.winner;
+   return winnerOf([s.a,s.b,s.wo?"6-0 6-0":s.score]);}
+  return seeds.indexOf(s.a)<seeds.indexOf(s.b)?s.a:s.b;}
+ function perdant(s){
+  var w=vainqueur(s);return w===s.a?s.b:s.a;}
+ function pointsProjetes(liste){
+  var pts={};seeds.forEach(function(id){pts[id]=0;});
+  liste.forEach(function(s){
+   if(s.a&&s.b)pts[vainqueur(s)]+=3;});
+  return pts;}
+ function trierParImportance(paires,pts){
+  return paires.slice().sort(function(x,y){
+   var mx=Math.max(pts[x[0]],pts[x[1]]),
+       my=Math.max(pts[y[0]],pts[y[1]]);
+   if(my!==mx)return my-mx;
+   var sx=pts[x[0]]+pts[x[1]],sy=pts[y[0]]+pts[y[1]];
+   if(sy!==sx)return sy-sx;
+   return (seeds.indexOf(x[0])+seeds.indexOf(x[1]))-
+          (seeds.indexOf(y[0])+seeds.indexOf(y[1]));});}
+ function poserRestante(s,listePoints){
+  var choix=trierParImportance(restantes(),
+   pointsProjetes(listePoints))[0];
+  if(choix)poser(s,choix[0],choix[1],true);}
+ /* 1. Matchs figés : lancés ou terminés, équipes sauvegardées */
+ slots.forEach(function(s){
+  var m=st.m[s.id];
+  if(m&&seeds.indexOf(m.a)>=0&&seeds.indexOf(m.b)>=0&&
+     m.a!==m.b&&libre(m.a,m.b))poser(s,m.a,m.b,false);});
+ /* 2. Les deux premiers matchs, selon l'appariement choisi */
+ var ouvertures=slots.filter(function(s){
+  return s.kind==="ouverture";});
+ var paires=poolPairesOk(st.paires)?st.paires:POOL_PAIRES[0];
+ ouvertures.forEach(function(s){
+  if(s.a)return;
+  var paire=paires[s.id==="o1"?0:1];
+  var x=seeds[paire[0]],y=seeds[paire[1]];
+  if(libre(x,y))poser(s,x,y,false);
+  else poserRestante(s,slots);});
+ /* 3. M3 et M4 : vainqueur contre perdant, réels dès que les
+    scores sont entrés, projetés avant. Si l'opposition a déjà
+    été lancée comme un autre match (ex. M6 lancé en premier),
+    le match prend la meilleure opposition restante. */
+ var premier=ouvertures[0],second=ouvertures[1];
+ var prefs={};
+ prefs.c1=[vainqueur(premier),perdant(second)];
+ prefs.c2=[vainqueur(second),perdant(premier)];
+ var ouverturesFinies=premier.etat==="termine"&&
+  second.etat==="termine";
+ slots.filter(function(s){return s.kind==="croise";})
+ .forEach(function(s){
+  if(s.a)return;
+  var p=prefs[s.id];
+  if(p&&libre(p[0],p[1]))
+   poser(s,p[0],p[1],!ouverturesFinies);
+  else poserRestante(s,slots);});
+ /* 4. M5 et M6 : les deux oppositions restantes, écrites dès le
+    départ. M5 est celle qui peut décider de la qualification
+    (points réels et projetés des 4 premiers matchs), M6 la
+    dernière. Lancés en premier, ils figent leurs équipes et
+    les autres matchs s'ajustent sur ce qui reste. */
+ ["q","r"].forEach(function(id){
+  var s=byId[id];if(!s||s.a)return;
+  var quatre=slots.filter(function(x){
+   return poolPhase(x.kind)<2;});
+  var choix=trierParImportance(restantes(),
+   pointsProjetes(quatre))[0];
+  if(choix)poser(s,choix[0],choix[1],
+   !quatre.every(function(x){return x.etat==="termine";}));});
+ slots.forEach(function(s){
+  if(!s.a)poserRestante(s,slots);});
+ slots.forEach(function(s){
+  if(s.etat!=="termine"&&s.etat!=="encours")
+   s.etat=(s.a&&s.b)?"pret":"attente";
+  if(s.etat==="termine"&&!s.winner)s.winner=vainqueur(s);});
+ return slots;}
+/* Score compté au classement pour un WO, selon le format :
+   9-0 en D (1 set à 9 jeux), 4-0 en F, 10-0 en E, sinon
+   6-0 6-0 (ou 4-0 4-0 en C). Toujours dans le sens du
+   vainqueur, retourné ici dans l'ordre des équipes. */
+function poolWoScoreGagnant(code){
+ code=code||"D2";
+ if(code==="D1"||code==="D2")return "9-0";
+ if(code==="F")return "4-0";
+ if(code==="E")return "10-0";
+ if(code==="C1"||code==="C2")return "4-0 4-0";
+ return "6-0 6-0";}
+function poolFinished(letter){
+ return resolvePool(letter)
+  .filter(function(s){return s.etat==="termine"&&s.a&&s.b;})
+  .map(function(s){
+   var score=s.score;
+   if(s.wo){
+    var wg=poolWoScoreGagnant(
+     typeof matchFormatEffectif==="function"
+      ?matchFormatEffectif(s.format,null):"D2");
+    score=s.winner===s.a?wg
+     :parseScore(wg).map(function(x){return x[1]+"-"+x[0];}).join(" ");}
+   return[s.a,s.b,score,s.winner,!!s.abandon];});}
+/* Classement de poule : points (3/0), différence de sets, différence de jeux, confrontation directe */
+function poolStandings(letter){
+ var st={};POOLS[letter].forEach(function(id){st[id]={id:id,pts:0,j:0,v:0,d:0,
+  sets:0,setsPlus:0,setsMoins:0,jeux:0,jeuxPlus:0,jeuxMoins:0};});
+ var finis=poolFinished(letter);
+ finis.forEach(function(m){
+   var w=m[3]||winnerOf(m),l=w===m[0]?m[1]:m[0];
+   st[w].pts+=3;st[w].v++;st[l].d++;st[m[0]].j++;st[m[1]].j++;
+   parseScore(m[2]).forEach(function(x,xi){
+     if(m[4]&&xi===0){
+      /* Abandon : le set partiel compte pour le vainqueur */
+      st[w].sets++;st[w].setsPlus++;st[l].sets--;st[l].setsMoins++;}
+     else if(x[0]>x[1]){st[m[0]].sets++;st[m[0]].setsPlus++;st[m[1]].sets--;st[m[1]].setsMoins++;}
+     else if(x[1]>x[0]){st[m[1]].sets++;st[m[1]].setsPlus++;st[m[0]].sets--;st[m[0]].setsMoins++;}
+     st[m[0]].jeux+=x[0]-x[1];st[m[1]].jeux+=x[1]-x[0];
+     st[m[0]].jeuxPlus+=x[0];st[m[0]].jeuxMoins+=x[1];
+     st[m[1]].jeuxPlus+=x[1];st[m[1]].jeuxMoins+=x[0];});
  });
- const matches=[];
- groups.forEach((g,gi)=>{
-   const pairs=[];
-   for(let i=0;i<g.length;i++)for(let j=i+1;j<g.length;j++)pairs.push([g[i],g[j]]);
-   /* ordre type : 1-4, 2-3, 1-3, 2-4, 1-2, 3-4 pour 4 équipes */
-   const order=g.length===4?[[0,3],[1,2],[0,2],[1,3],[0,1],[2,3]]:null;
-   const list=order?order.map(([a,b])=>[g[a],g[b]]):pairs;
-   list.forEach(([a,b],mi)=>matches.push({id:uid(),stage:'poule',pool:gi,num:mi+1,a,b,
-     format:'D2',sets:[],winner:null,wo:false}));
- });
- return{groups,matches};
+ return Object.values(st).sort(function(a,b){
+   if(b.pts!==a.pts)return b.pts-a.pts;
+   if(b.sets!==a.sets)return b.sets-a.sets;
+   if(b.jeux!==a.jeux)return b.jeux-a.jeux;
+   var direct=finis.filter(function(m){return (m[0]===a.id&&m[1]===b.id)||(m[0]===b.id&&m[1]===a.id);})[0];
+   if(direct)return (direct[3]||winnerOf(direct))===a.id?-1:1;
+   return POOLS[letter].indexOf(a.id)-POOLS[letter].indexOf(b.id);});
 }
-function poolStandings(t,gi){
- const rows=t.pools.groups[gi].map(id=>({id,pts:0,j:0,v:0,d:0,setsW:0,setsL:0,gamesW:0,gamesL:0}));
- const byId=Object.fromEntries(rows.map(r=>[r.id,r]));
- const h2h={};
- for(const m of t.pools.matches.filter(m=>m.pool===gi&&m.winner)){
-   const A=byId[m.a],B=byId[m.b];if(!A||!B)continue;
-   A.j++;B.j++;
-   const W=m.winner===m.a?A:B,L=m.winner===m.a?B:A;
-   W.v++;W.pts+=3;L.d++;h2h[m.winner+'>'+(m.winner===m.a?m.b:m.a)]=1;
-   for(const[s1,s2]of m.sets){A.gamesW+=s1;A.gamesL+=s2;B.gamesW+=s2;B.gamesL+=s1;
-     if(s1>s2){A.setsW++;B.setsL++}else if(s2>s1){B.setsW++;A.setsL++}}
+/* Quarts : les 4 têtes de série contre les 4 premiers de poule
+   (5, 6, 7, 8). TS2 en haut du tableau, TS1 en bas. */
+var QUARTERS=[[2,8,"6-3 6-4"],[4,6,"5-7 6-4 3-6"],[3,7,"6-4 6-4"],[1,5,"6-3 3-6 7-5"]];
+var SEMIS=[[2,6,"6-4 6-3"],[1,3,"3-6 6-4 6-2"]];
+var FINAL=[1,2,"6-4 3-6 7-5"];
+var PLACES=[[3,6,"6-3 6-4","Places 3 et 4"],[4,8,"6-4 6-3","Places 5 et 6"],[5,7,"7-5 6-4","Places 7 et 8"],
+[9,10,"6-3 6-4","Places 9 et 10"],[11,12,"6-4 7-5","Places 11 et 12"],[13,14,"6-2 6-4","Places 13 et 14"],
+[15,16,"6-3 6-2","Places 15 et 16"],[17,18,"6-4 6-4","Places 17 et 18"],[19,20,"6-3 6-2","Places 19 et 20"]];
+var FINAL_RANK=[1,2,3,6,4,8,5,7,9,10,11,12,13,14,15,16,17,18,19,20];
+function esc(s){return s;}
+function matchHTML(m,label){
+ var w=winnerOf(m);
+ return "<div class='match'><div class='mlab'>"+label+"</div>"+
+ [m[0],m[1]].map(function(id,i){
+   var sets=parseScore(m[2]).map(function(x){return x[i];}).join(" ");
+   return "<div class='mrow"+(id===w?" winner":"")+"'><span class='team'>"+teamName(id)+"</span><span class='score'>"+sets+"</span></div>";}).join("")+"</div>";
+}
+/* Classement de poule en visuel : place, équipe en gros, points en très gros.
+   Le premier (turquoise) rejoint les 4 têtes de série en quarts de finale. */
+function classementPoulesActif(){
+ return typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
+  BRACKET_STATE.format&&BRACKET_STATE.format.classementPoules===true;}
+function standingsTable(letter,compact){
+ return poolStandings(letter).map(function(s,i){
+  var qual=i<1;
+  return "<div class='standrow"+(qual?" qual":"")+"'>"+
+   "<span class='rankball'>"+(i+1)+"</span>"+
+   "<div><p class='standteam'>"+teamName(s.id)+"</p>"+
+   "<p class='standmeta'><span>"+s.v+" victoire"+(s.v>1?"s":"")+" · "+s.d+" défaite"+(s.d>1?"s":"")+"</span>"+
+   (compact?"":"<span>Sets "+(s.sets>0?"+":"")+s.sets+" · Jeux "+(s.jeux>0?"+":"")+s.jeux+"</span>")+
+   (qual?"<span class='chip t'>Quarts de finale</span>"
+    :classementPoulesActif()
+     ?"<span class='chip'>Matchs de classement</span>"
+     :"<span class='chip'>Pas de classement des poules</span>")+
+   "</p></div>"+
+   "<div class='standpts'><b>"+s.pts+"</b><span>points</span></div></div>";
+ }).join("");
+}
+/* ================= Écrans ================= */
+/* Logos des clubs fournis par Yann, utilisés tels quels. Coquelicot :
+   la fleur seule, recadrée depuis sa capture, sur fond noir propre
+   comme les autres. USC Lésigny : l'écusson seul sur son fond bleu,
+   recadré depuis sa capture, sans le cercle dégradé Instagram.
+   Tous les clubs ont maintenant leur logo. */
+var CLUB_LOGOS={
+ "Carré Padel":[IMG_1,"Logo Carré Padel",0],
+ "Aldea Padel":[IMG_2,"Logo Aldea Padel",0],
+ "Coquelicot Padel":[IMG_3,"Logo Coquelicot Padel",0],
+ "USC Lésigny":[IMG_4,"Logo USC Lésigny",0],
+ "Tennis Padel Ozoir":[IMG_5,"Logo Tennis & Padel Ozoir",1],
+ "Tennis & Padel Ozoir":[IMG_5,"Logo Tennis & Padel Ozoir",1]};
+function clubLogo(club,cls){
+ var l=CLUB_LOGOS[club];if(!l)return "";
+ return "<img class='clublogo"+(l[2]?" blanc":"")+
+  (club==="USC Lésigny"?" lesigny":"")+(cls?" "+cls:"")+
+  "' src='"+l[0]+"' alt='"+l[1]+"'>";
+}
+/* Titre de page : le titre seul. Le logo du club vit dans le menu
+   du tournoi sélectionné, jamais répété à droite du titre. */
+function head(eyebrow,title,sub){
+ return "<div class='shead'><h2 class='stitle'>"+title+"</h2>"+
+  (sub?"<p class='ssub'>"+sub+"</p>":"")+"</div>";
+}
+/* Titre d'écran en très gros sur fond uni bleu nuit, sans photo décorative
+   en dessous : le travail remonte juste sous le titre. */
+function photoHero(kick,title,sub,club){
+ var logo=club?clubLogo(club):"";
+ return "<div class='photohero'>"+
+  "<div class='titlebar"+(logo?" clubbar":"")+"'><div>"+
+  (kick?"<p class='phkick'>"+kick+"</p>":"")+"<h2>"+title+"</h2>"+
+  (sub?"<p class='phsub'>"+sub+"</p>":"")+"</div>"+logo+"</div></div>";
+}
+function photoStrip(title,sub,club){
+ var logo=club?clubLogo(club):"";
+ return "<div class='photostrip'>"+
+  "<div class='stripbar"+(logo?" clubstrip":"")+"'>"+logo+"<div><b>"+title+"</b>"+
+  (sub?"<span>"+sub+"</span>":"")+"</div></div></div>";
+}
+/* Chaque tournoi : grande carte photo, catégorie et état en très gros.
+   etatClass : attente (rouge) / fait (vert) / encours (turquoise) */
+/* Pastille genre, le même code partout, juste après la catégorie :
+   ♂ bleu Hommes, ♀ rose Dames, ♂♀ moitié bleu moitié rose Mixte.
+   Le mot n'apparaît plus dans les listes et les cartes ; il reste
+   dans le titre au survol et pour les lecteurs d'écran. Genre pas
+   encore renseigné : pastille grise « ? ». */
+/* Symboles dessinés en SVG, centrés au pixel dans la pastille :
+   le caractère ♂/♀ d'une police n'est jamais centré pareil
+   d'un appareil à l'autre. */
+function genreSymbole(cls){
+ var debut="<svg viewBox='0 0 24 24' aria-hidden='true' "+
+  "fill='none' stroke='currentColor' stroke-width='2.7' "+
+  "stroke-linecap='round' stroke-linejoin='round'>";
+ if(cls==="messieurs")
+  return debut+"<circle cx='10' cy='14' r='5'/>"+
+   "<path d='M13.6 10.4 L18.6 5.4 M14 5.4 h4.6 v4.6'/></svg>";
+ if(cls==="dames")
+  return debut+"<circle cx='12' cy='8.6' r='5'/>"+
+   "<path d='M12 13.6 V20.4 M8.6 17 h6.8'/></svg>";
+ if(cls==="mixte")
+  return "<svg viewBox='0 0 44 24' aria-hidden='true' "+
+   "fill='none' stroke='currentColor' stroke-width='2.7' "+
+   "stroke-linecap='round' stroke-linejoin='round'>"+
+   "<circle cx='9.4' cy='14' r='4.7'/>"+
+   "<path d='M12.8 10.6 L17.4 6 M13.2 6 h4.2 v4.2'/>"+
+   "<circle cx='33' cy='8.6' r='4.7'/>"+
+   "<path d='M33 13.3 V20.2 M29.8 16.8 h6.4'/></svg>";
+ return "<span class='genre-point'>?</span>";}
+function genreBadge(o,extra){
+ if(!o||o.groupe)return "";
+ var g=o.genre||"",cls,mot;
+ if(g==="Hommes"||g==="Messieurs"){cls="messieurs";mot="Hommes";}
+ else if(g==="Dames"){cls="dames";mot="Dames";}
+ else if(g==="Mixte"){cls="mixte";mot="Mixte";}
+ else if(/^P\d/.test(o.cat||"")){cls="inconnu";
+  mot="Genre à renseigner";}
+ else return "";
+ return "<span class='genre "+cls+(extra?" "+extra:"")+
+  "' role='img' aria-label='"+mot+"' title='"+mot+"'>"+
+  genreSymbole(cls)+"</span>";
+}
+/* L'action d'un tournoi : petit bouton fin au contour turquoise, texte
+   court (« Envoyer », « Rentré sur Moja »). Le libellé complet reste en
+   aria-label pour dire exactement ce que fait le bouton. */
+function tournoiAction(o){
+ if(o.go)return "<button class='actbtn' data-go='"+o.go+"' type='button'"+
+  " aria-label='"+o.goLabel+"'>"+(o.goShort||o.goLabel)+"</button>";
+ if(o.moja)return "<button class='actbtn' data-moja-done='"+o.moja+"' type='button'"+
+  " aria-label='Marquer comme rentré sur Moja'>Rentré sur Moja</button>";
+ if(o.relancePaiement)return "<button class='actbtn' data-relance-paiement='"+
+  o.relancePaiement+"' type='button' aria-label='Relancer "+
+  o.relancePaiement+" pour le paiement en attente'>Relancer</button>";
+ return "";
+}
+function tournoiCard(o){
+ var action=tournoiAction(o);
+ return "<article class='tcard2 "+o.etatClass+"'"+(o.moja?" data-moja-card='"+o.moja+"'":"")+"><div class='tphoto'><img src='"+o.img+"' alt='"+o.alt+"'>"+
+  "<span class='tdate'>"+o.date+"</span>"+
+  (o.amount?"<span class='tamount'>"+o.amount+"</span>":"")+
+  "</div>"+
+  "<div class='tbody'><p class='tcat'>"+o.cat+genreBadge(o)+"</p>"+
+  "<div class='clubrow'>"+clubLogo(o.club)+"<p class='tclub'>"+o.club+"</p></div>"+
+  "<span class='etat "+o.etatClass+"'>"+o.etat+"</span>"+
+  "<p class='tdetail'>"+o.detail+"</p>"+
+  (action?"<div class='tbtn'>"+action+"</div>":"")+
+  "</div></article>";
+}
+/* Même tournoi, en ligne fine dans la bande de son club : à gauche la
+   date et la catégorie, Messieurs/Dames/Mixte en petit texte coloré ;
+   au centre l'état en texte fin avec son point de couleur (rouge = à
+   faire, vert = fait), le montant à la suite quand il y en a un, et le
+   détail en dessous ; à droite le petit bouton d'action. Le club et son
+   logo sont dans la bande au-dessus, pas répétés. */
+/* Un tournoi = UN seul bloc, une seule fois. Dedans, ses choses à
+   faire en lignes courtes, chacune avec son bouton. Jamais le même
+   tournoi répété en plusieurs cases. */
+function etatCourt(o){
+ return o.etat
+  .replace("Paiement en attente depuis 13 jours","Paiement en attente")
+  .replace(" — rien à faire","");}
+function tournoiRow(bloc){
+ var actions=bloc.actions||[bloc];
+ return "<article class='tblock'>"+
+  "<p class='tblock-title'>"+bloc.dateComplete+" — "+
+  bloc.cat+genreBadge(bloc)+"</p>"+
+  actions.map(function(o){
+   return "<div class='tact "+o.etatClass+"'"+
+    (o.moja?" data-moja-card='"+o.moja+"'":"")+">"+
+    "<span class='etat "+o.etatClass+"'><span>"+etatCourt(o)+
+    (o.amount?" · <span class='trow-amount'>"+o.amount+"</span>":"")+
+    "</span></span>"+tournoiAction(o)+"</div>";}).join("")+
+  "</article>";
+}
+/* Teinte douce de chaque club, la même partout : violet très pâle pour
+   Carré Padel, vert très pâle pour Aldea Padel, rouge très pâle pour
+   Tennis Padel Ozoir, bleu très pâle pour Coquelicot Padel. */
+var CLUB_TINTS={"Carré Padel":"carre","Aldea Padel":"aldea",
+ "Tennis Padel Ozoir":"ozoir","Tennis & Padel Ozoir":"ozoir",
+ "Coquelicot Padel":"coquelicot","USC Lésigny":"lesigny"};
+/* Compteurs à droite de la bande du club, en texte fin avec un point de
+   couleur : point rouge et actions en attente, total en attente à la
+   suite ; point vert quand il n'y a rien à faire ou que c'est reçu. */
+function clubMetaHTML(attente,attenteMontant,faitMontant){
+ if(attente>0)return "<span class='clubmeta attente'><span><b>"+attente+
+  (attente>1?" actions en attente":" action en attente")+"</b>"+
+  (attenteMontant>0?" · "+attenteMontant+" € en attente":"")+"</span></span>";
+ if(faitMontant>0)return "<span class='clubmeta fait'>"+faitMontant+" € reçus</span>";
+ return "<span class='clubmeta fait'>Rien à faire</span>";
+}
+function clubMeta(items){
+ var attente=0,attenteMontant=0,faitMontant=0;
+ items.forEach(function(o){
+  var montant=o.amount?parseInt(o.amount,10)||0:0;
+  if(o.etatClass==="attente"){attente++;attenteMontant+=montant;}
+  else faitMontant+=montant;});
+ return clubMetaHTML(attente,attenteMontant,faitMontant);
+}
+/* Version B, regroupée comme Yann l'a demandé : les clubs en premier,
+   puis les mois à l'intérieur de chaque club, puis les tournois.
+   Clubs par ordre alphabétique, mois dans l'ordre du calendrier.
+   Chaque club se replie et se déplie d'un clic sur sa bande.
+   Options pour la page d'arrivée « Mes clubs » :
+   clubs = tous les clubs de Yann, même sans tournoi en attente ;
+   unique = le nombre de tournois compte chaque tournoi une seule fois,
+   même s'il a plusieurs actions en attente (une ligne par action) ;
+   startClosed = les clubs arrivent repliés, la liste d'abord. */
+function tournoiList(items,prefix,options){
+ options=options||{};
+ var groups=[],byName={};
+ function groupFor(name,club,special,tint){
+  if(!byName[name]){
+   byName[name]={name:name,club:club,special:!!special,
+    tint:tint||CLUB_TINTS[name]||"neutre",items:[]};
+   groups.push(byName[name]);}
+  return byName[name];}
+ (options.clubs||[]).forEach(function(club){groupFor(club,club,false);});
+ items.forEach(function(o){
+  groupFor(o.groupe||o.club,o.groupe?"":o.club,!!o.groupe,o.tint).items.push(o);});
+ if(!options.clubs)groups.sort(function(a,b){
+  if(a.special!==b.special)return a.special?1:-1;
+  return a.name.localeCompare(b.name,"fr");});
+ function nbTournois(list){
+  if(!options.unique)return list.length;
+  var seen={};
+  list.forEach(function(o){seen[o.club+"|"+o.cat+"|"+o.genre+"|"+o.date]=true;});
+  return Object.keys(seen).length;}
+ return groups.map(function(g,gi){
+  var months=[],byMonth={};
+  g.items.forEach(function(o){
+   if(!byMonth[o.mois]){
+    byMonth[o.mois]={name:o.mois,ord:o.moisOrd||0,items:[]};
+    months.push(byMonth[o.mois]);}
+   byMonth[o.mois].items.push(o);});
+  months.sort(function(a,b){return a.ord-b.ord;});
+  var bodyId=prefix+"-club-"+gi;
+  /* Bande propre : logo, nom, et un point rouge discret si quelque
+     chose est à faire dans ce club. Aucun compteur, aucun total. */
+  var aFaire=g.items.some(function(o){return o.etatClass==="attente";});
+  var open=!options.startClosed;
+  return "<section class='clubgroup club-"+g.tint+"'>"+
+   "<button class='clubband' type='button' data-club-toggle "+
+   "aria-expanded='"+open+"' aria-controls='"+bodyId+"'"+
+   " aria-label='"+g.name+(aFaire?", quelque chose à faire":"")+"'>"+
+   (g.club?clubLogo(g.club):"")+
+   "<span class='clubband-main'><span class='clubband-name'>"+g.name+"</span></span>"+
+   "<span class='clubband-meta'>"+
+   (aFaire?"<span class='clubdot' aria-hidden='true'></span>":"")+"</span>"+
+   "<span class='clubchev' aria-hidden='true'>›</span></button>"+
+   "<div class='clubbody' id='"+bodyId+"'"+(open?"":" hidden")+">"+
+   (months.length?months.map(function(m){
+    return "<div class='monthband'>"+m.name+"</div>"+
+     m.items.map(tournoiRow).join("");}).join("")
+    :"<p class='clubempty'>Rien à faire pour le moment.</p>")+
+   "</div></section>";}).join("");
+}
+/* Les deux versions d'une tâche de Mes clubs, mêmes tournois, mêmes données :
+   A grandes cartes avec logo (inchangée), B liste simple regroupée par
+   club puis par mois. L'interrupteur en haut de Mes clubs montre l'une
+   ou l'autre, pour les quatre tâches. */
+function bureauVersions(items,prefix){
+ return "<div class='tcards bureau-version-a'>"+items.map(tournoiCard).join("")+"</div>"+
+  "<div class='tlist bureau-version-b' hidden>"+tournoiList(items,prefix)+"</div>";
+}
+/* Ligne du temps de la journée : convocation → poules → tableau → finale → clôture */
+function timeline(now,label){
+ var steps=[["Convocation","9 h 00"],["Poules","9 h 30"],["Tableau","13 h 30"],
+  ["Finale","17 h 30"],["Clôture","18 h 40"]];
+ return "<div class='timeline'><div class='tlhead'><b>La journée</b><span>"+label+"</span></div>"+
+  "<div class='tlsteps'>"+steps.map(function(s,i){
+   var cls=i<now?" done":i===now?" now":"";
+   var mark=i<now?"✓":(i+1);
+   return "<div class='tlstep"+cls+"'><span class='tldot'>"+mark+"</span>"+
+    "<span class='tlname'>"+s[0]+"</span><span class='tltime'>"+s[1]+"</span></div>";
+  }).join("")+"</div></div>";
+}
+var SCREENS=[];
+function defScreen(id,group,label,html){SCREENS.push({id:id,group:group,label:label,html:html});}
+
+/* 1 — Mes clubs : la première page, la liste des clubs de Yann.
+   Chaque club en bande : logo tel quel, nom, teinte pâle propre au club,
+   nombre de tournois, actions en attente et total en attente à droite.
+   Un clic sur un club le déplie : les mois, puis ses tournois ligne par
+   ligne, avec l'état rouge ou vert et le bouton de la tâche à effectuer.
+   Les quatre tâches restent en sous-menus dans le menu de gauche :
+   convocations, clôtures, indemnisations, classements à rentrer sur Moja.
+   Dans chaque tâche, deux affichages à comparer, mêmes tournois des deux
+   côtés : Version A grandes cartes avec logo, Version B liste simple.
+   Messieurs / Dames / Mixte en toutes lettres, couleur constante, partout.
+   Nouveau tournoi n'est pas ici : c'est dans l'onglet Tournois. */
+var BUREAU_CONVOCATIONS=[
+ {img:IMG_6,alt:"Deux joueuses de padel en double sur un terrain bleu intérieur",
+  date:"Demain · dim. 20 déc.",mois:"Décembre 2026",moisOrd:12,cat:"P100",genre:"Dames",club:"Aldea Padel",
+  etat:"Convocations à envoyer",etatClass:"attente",
+  detail:"12 équipes, 24 joueuses. Envoi en copie cachée, avec le bouton « Je confirme mon inscription ».",
+  go:"convocations",goLabel:"Envoyer les convocations de demain",goShort:"Envoyer"},
+ {img:IMG_7,alt:"Match de padel en double sur un terrain bleu intérieur",
+  date:"Aujourd'hui · sam. 19 déc.",mois:"Décembre 2026",moisOrd:12,cat:"P250",genre:"Messieurs",club:"Carré Padel",
+  etat:"3 joueurs sans réponse",etatClass:"attente",
+  detail:"Convocations envoyées le 17 décembre. 37 confirmations reçues sur 40.",
+  go:"convocations",goLabel:"Relancer les 3 joueurs",goShort:"Relancer"}];
+var BUREAU_CLOTURER=[
+ {img:IMG_8,alt:"Joueur de padel en pleine frappe",
+  date:"28 nov.",mois:"Novembre 2026",moisOrd:11,cat:"P25",genre:"Mixte",club:"Coquelicot Padel",
+  etat:"Clôture à valider",etatClass:"attente",
+  detail:"Terminé il y a 21 jours. Classement final et bilan du club sont prêts.",
+  go:"indemnites",goLabel:"Clôturer ce tournoi",goShort:"Clôturer"},
+ {img:IMG_9,alt:"Terrain de padel vitré éclairé à la tombée de la nuit",
+  date:"12 déc.",mois:"Décembre 2026",moisOrd:12,cat:"P100",genre:"Messieurs",club:"Tennis Padel Ozoir",
+  etat:"Clôturé — rien à faire",etatClass:"fait",
+  detail:"Tournoi déjà clôturé. Sa fiche d’indemnisation de 165 € est à envoyer au club."}];
+var BUREAU_INDEMNISATIONS=[
+ {img:IMG_9,alt:"Terrain de padel vitré éclairé à la tombée de la nuit",
+  date:"12 déc.",mois:"Décembre 2026",moisOrd:12,cat:"P100",genre:"Messieurs",club:"Tennis Padel Ozoir",amount:"165 €",
+  etat:"Fiche à envoyer au club",etatClass:"attente",
+  detail:"Tournoi clôturé, fiche d’indemnisation établie.",
+  go:"indemnites",goLabel:"Envoyer la fiche de 165 €",goShort:"Envoyer la fiche"},
+ {img:IMG_6,alt:"Deux joueuses de padel en double sur un terrain bleu intérieur",
+  date:"6 déc.",mois:"Décembre 2026",moisOrd:12,cat:"P100",genre:"Dames",club:"Aldea Padel",amount:"180 €",
+  etat:"Paiement en attente depuis 13 jours",etatClass:"attente",
+  detail:"Fiche envoyée il y a 13 jours.",relancePaiement:"Aldea Padel"},
+ {img:IMG_10,alt:"Joueurs de padel levant leurs trophées après la finale",
+  date:"2 déc.",mois:"Décembre 2026",moisOrd:12,cat:"Fiches payées",club:"2 fiches reçues",groupe:"2 fiches reçues",tint:"fait",amount:"355 €",
+  etat:"Payées — rien à faire",etatClass:"fait",
+  detail:"La dernière fiche a été reçue le 2 décembre."}];
+/* Rentrer les classements sur Moja : tournois terminés dont le classement
+   final doit être saisi dans Moja. Rouge tant que ce n'est pas fait,
+   vert une fois marqué comme fait. */
+var BUREAU_MOJA=[
+ {img:IMG_6,alt:"Deux joueuses de padel en double sur un terrain bleu intérieur",
+  date:"6 déc.",mois:"Décembre 2026",moisOrd:12,cat:"P100",genre:"Dames",club:"Aldea Padel",moja:"aldea-6dec",
+  etat:"Classement à rentrer sur Moja",etatClass:"attente",
+  detail:"Tournoi terminé le 6 décembre. Le classement final est prêt à être saisi dans Moja."},
+ {img:IMG_8,alt:"Joueur de padel en pleine frappe",
+  date:"28 nov.",mois:"Novembre 2026",moisOrd:11,cat:"P25",genre:"Mixte",club:"Coquelicot Padel",moja:"coquelicot-28nov",
+  etat:"Classement à rentrer sur Moja",etatClass:"attente",
+  detail:"Tournoi terminé le 28 novembre. Le classement final est prêt à être saisi dans Moja."},
+ {img:IMG_9,alt:"Terrain de padel vitré éclairé à la tombée de la nuit",
+  date:"12 déc.",mois:"Décembre 2026",moisOrd:12,cat:"P100",genre:"Messieurs",club:"Tennis Padel Ozoir",
+  etat:"Classement rentré sur Moja — rien à faire",etatClass:"fait",
+  detail:"Classement final saisi dans Moja le 13 décembre."}];
+/* Page d'arrivée « Mes clubs » : tous les clubs de Yann, même sans
+   tournoi à traiter, et toutes les actions des quatre tâches regroupées
+   club par club, mois par mois, dans l'ordre des dates, le rouge d'abord.
+   Un tournoi qui a deux actions en attente a deux lignes, une par action :
+   le nombre d'actions de la bande est celui des lignes rouges dedans, et
+   le total en attente est la somme des montants rouges. */
+var MES_CLUBS=["Aldea Padel","Carré Padel","Coquelicot Padel",
+ "Tennis Padel Ozoir","USC Lésigny"];
+function mesClubsHTML(){
+ var items=BUREAU_CONVOCATIONS.concat(BUREAU_CLOTURER,
+  BUREAU_INDEMNISATIONS,BUREAU_MOJA)
+  .filter(function(o){return !o.groupe;});
+ function jour(o){var m=o.date.match(/\d+/);return m?+m[0]:0;}
+ /* Regrouper les actions par tournoi : le même tournoi n'apparaît
+    qu'une fois, en un seul bloc, avec toutes ses choses à faire
+    dedans. Exemple Aldea : le P100 Dames du dimanche 6 décembre
+    porte le paiement en attente ET le classement à rentrer sur Moja. */
+ var MOIS_NOMS=["janvier","février","mars","avril","mai","juin","juillet",
+  "août","septembre","octobre","novembre","décembre"];
+ var JOURS_NOMS=["dimanche","lundi","mardi","mercredi","jeudi",
+  "vendredi","samedi"];
+ var blocs=[],parTournoi={};
+ items.forEach(function(o){
+  var cle=o.club+"|"+o.cat+"|"+o.genre+"|"+o.moisOrd+"|"+jour(o);
+  if(!parTournoi[cle]){
+   var d=new Date(2026,(o.moisOrd||1)-1,jour(o),12);
+   var jourNom=JOURS_NOMS[d.getDay()];
+   parTournoi[cle]={club:o.club,cat:o.cat,genre:o.genre,
+    mois:o.mois,moisOrd:o.moisOrd,jour:jour(o),
+    dateComplete:jourNom.charAt(0).toUpperCase()+jourNom.slice(1)+" "+
+     jour(o)+" "+MOIS_NOMS[(o.moisOrd||1)-1],
+    etatClass:"fait",actions:[]};
+   blocs.push(parTournoi[cle]);}
+  parTournoi[cle].actions.push(o);
+  if(o.etatClass==="attente")parTournoi[cle].etatClass="attente";});
+ blocs.forEach(function(b){
+  /* À faire d'abord, fait ensuite, dans l'ordre des tâches. */
+  b.actions.sort(function(a,c){
+   return (a.etatClass==="attente"?0:1)-(c.etatClass==="attente"?0:1);});});
+ blocs.sort(function(a,b){
+  return (a.moisOrd*100+a.jour)-(b.moisOrd*100+b.jour);});
+ return tournoiList(blocs,"mesclubs",
+  {clubs:MES_CLUBS,unique:true,startClosed:true});
+}
+defScreen("afaire","Mes clubs","Mes clubs",
+ /* Radicalement simple : le titre, puis les clubs. Rien d'autre.
+    Un point rouge discret sur un club dit qu'il y a quelque chose
+    à faire dedans ; un clic le déplie. */
+ photoHero("","Mes clubs","")+
+ "<section class='bureaupanel' role='tabpanel' data-bureau-panel='clubs'>"+
+ "<div class='tlist'>"+mesClubsHTML()+"</div>"+
+ "<button class='btn ghost' type='button' data-go='indemnites' "+
+ "style='margin-top:18px'>Fiches des clubs : adresse, e-mail, indemnité, balles</button></section>");
+
+
+
+/* 1 bis — Calendrier : tous les tournois de Yann, mois par mois,
+   comme le calendrier de l'iPhone. Une case par jour, lundi à
+   dimanche, aujourd'hui entouré. Chaque tournoi est une pastille
+   à la couleur de son club : Aldea vert lime, Carré violet,
+   Coquelicot turquoise, Ozoir rouge, USC Lésigny bleu nuit.
+   Le mois affiché se copie en texte propre, prêt à coller dans
+   WhatsApp ou à envoyer par mail aux joueurs. */
+/* Vrais tournois de Yann, récupérés sur Moja (captures du
+   15 décembre 2026), avec les indications lues sur Moja :
+   numéro d'homologation, nombre d'inscrits vu sur Moja et
+   paiement Ten'Up obligatoire quand Moja l'indique. Ces
+   indications vivent dans la fiche du tournoi (un clic sur
+   la pastille), pas dans le texte du calendrier envoyé aux
+   joueurs. « Journée » ou « Soirée » quand Moja le dit,
+   horaires pour Aldea. Pour Lésigny, Moja ne dit pas Hommes,
+   Dames ou Mixte : rien n'est inventé, seule la catégorie
+   et le moment sont affichés. */
+var CAL_TOURNOIS=[
+ {date:"2026-11-19",cat:"P50",genre:"Hommes",moment:"Journée",club:"Tennis & Padel Ozoir",
+  homologation:"P 2027 57 77 0182 00310293",inscrits:2,tenupObligatoire:true},
+ {date:"2026-12-10",cat:"P100",genre:"Hommes",moment:"Journée",club:"Tennis & Padel Ozoir",
+  homologation:"P 2027 57 77 0182 00310303",inscrits:2,tenupObligatoire:true},
+ {date:"2026-12-12",cat:"P250",genre:"",moment:"Journée",club:"USC Lésigny",
+  homologation:"P 2027 57 77 0353 00330024",inscrits:0,tenupObligatoire:false},
+ {date:"2026-12-18",cat:"P100",genre:"",moment:"Soirée",club:"USC Lésigny",
+  homologation:"P 2027 57 77 0353 00330031",inscrits:0,tenupObligatoire:false},
+ {date:"2026-12-19",cat:"P500",genre:"",moment:"Journée",club:"USC Lésigny",
+  homologation:"P 2027 57 77 0353 00330032",inscrits:0,tenupObligatoire:false},
+ {date:"2026-12-20",cat:"P100",genre:"Mixte",moment:"Journée",club:"Tennis & Padel Ozoir",
+  homologation:"P 2027 57 77 0182 00320718",inscrits:8,tenupObligatoire:true},
+ {date:"2026-12-27",cat:"P250",genre:"Hommes",moment:"Soirée",club:"Carré Padel",
+  homologation:"P 2027 57 77 8007 00327725",inscrits:2,tenupObligatoire:false},
+ {date:"2026-12-28",cat:"P500",genre:"Hommes",moment:"Journée",club:"Carré Padel",
+  homologation:"P 2027 57 77 8007 00327726",inscrits:10,tenupObligatoire:false},
+ {date:"2027-01-07",cat:"P250",genre:"Hommes",moment:"9 h 30 / 14 h 30",club:"Aldea Padel",
+  homologation:"P 2027 57 91 0512 00346300",inscrits:0,tenupObligatoire:true},
+ {date:"2027-01-14",cat:"P500",genre:"Hommes",moment:"9 h 30 / 14 h 30",club:"Aldea Padel",
+  homologation:"P 2027 57 91 0512 00346303",inscrits:0,tenupObligatoire:true},
+ {date:"2027-01-21",cat:"P250",genre:"Hommes",moment:"9 h 30 / 14 h 30",club:"Aldea Padel",
+  homologation:"P 2027 57 91 0512 00346302",inscrits:0,tenupObligatoire:true},
+ {date:"2027-01-28",cat:"P500",genre:"Hommes",moment:"9 h 30 / 14 h 30",club:"Aldea Padel",
+  homologation:"P 2027 57 91 0512 00346304",inscrits:0,tenupObligatoire:true}];
+/* Les 12 tournois Moja ci-dessus sont la base. Un tournoi créé dans
+   « Nouveau tournoi » s'ajoute à cette même liste : il apparaît donc
+   à la fois dans Mes tournois et au Calendrier, sauvegardé à la
+   seconde comme tout le reste. */
+var CAL_BASE=CAL_TOURNOIS.slice();
+var CREATED_TOURNOIS=[];
+function rebuildTournois(){CAL_TOURNOIS=CAL_BASE.concat(CREATED_TOURNOIS);}
+function calTournoiKey(t){return t.id||(t.date+"|"+t.cat);}
+function calTournoiByKey(key){
+ return CAL_TOURNOIS.filter(function(t){return calTournoiKey(t)===key;})[0]||null;}
+/* Ce que Yann renseigne lui-même dans la fiche d'un tournoi :
+   son numéro de juge-arbitre (le même pour tous ses tournois),
+   et pour chaque tournoi son lien d'inscription Ten'Up et le
+   nombre de pistes mises à disposition. Rien n'est inventé :
+   tant que ce n'est pas saisi, la fiche dit « À renseigner ».
+   Sauvegardé à l'instant, comme tout le reste (collectState). */
+var tournoiDetails={phone:"",byId:{}};
+function tournoiDetailFor(key){
+ if(!tournoiDetails.byId[key])tournoiDetails.byId[key]={link:"",courts:""};
+ return tournoiDetails.byId[key];}
+/* Lecture seule : ouvrir une fiche ne doit rien créer ni rien
+   sauvegarder de nouveau, donc pas d'entrée vide dans l'état. */
+function tournoiDetailRead(key){
+ return tournoiDetails.byId[key]||{link:"",courts:""};}
+/* Aujourd'hui dans la maquette : samedi 19 décembre 2026, comme
+   sur la page Mes clubs. Ce jour-là, d'après Moja : P500 Journée
+   à USC Lésigny. */
+var CAL_TODAY="2026-12-19";
+var calYear=2026,calMonth=11; /* décembre 2026 au départ */
+var CAL_MOIS=["janvier","février","mars","avril","mai","juin","juillet",
+ "août","septembre","octobre","novembre","décembre"];
+var CAL_JOURS=["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"];
+function calKey(y,m,d){return y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");}
+function calTournoisDuMois(){
+ return CAL_TOURNOIS.filter(function(t){
+  var p=t.date.split("-");return +p[0]===calYear&&+p[1]===calMonth+1;})
+  .sort(function(a,b){return a.date<b.date?-1:1;});}
+function calHeureTxt(h){
+ return h?h.replace(":"," h ").replace(/^0/,""):"";}
+function calGenreClass(genre){
+ return genre==="Hommes"?"messieurs":String(genre||"").toLowerCase();}
+function calDetail(t){
+ return [t.genre,momentFr(t.moment),
+  t.heureDebut?"début à "+calHeureTxt(t.heureDebut):""]
+  .filter(Boolean).join(" · ");}
+function calTexte(){
+ var titre="Calendrier des tournois — "+
+  CAL_MOIS[calMonth].charAt(0).toUpperCase()+CAL_MOIS[calMonth].slice(1)+" "+calYear;
+ var lignes=calTournoisDuMois().map(function(t){
+  var p=t.date.split("-"),d=new Date(+p[0],+p[1]-1,+p[2],12);
+  var jour=CAL_JOURS[(d.getDay()+6)%7];
+  var detail=calDetail(t);
+  return jour.charAt(0).toUpperCase()+jour.slice(1)+" "+(+p[2])+" "+
+   CAL_MOIS[calMonth]+" : "+t.cat+(detail?" "+detail:"")+" — "+t.club;});
+ return titre+"\nPadel+\n\n"+
+  (lignes.length?lignes.join("\n"):"Aucun tournoi ce mois-ci.");}
+function renderCalendar(){
+ var grid=document.getElementById("calGrid");if(!grid)return;
+ var titre=CAL_MOIS[calMonth]+" "+calYear;
+ document.getElementById("calTitle").textContent=titre;
+ var nb=calTournoisDuMois().length;
+ document.getElementById("calCount").textContent=
+  nb===0?"Aucun tournoi ce mois-ci":
+  nb===1?"1 tournoi ce mois-ci":nb+" tournois ce mois-ci";
+ var dow=CAL_JOURS.map(function(j){
+  return "<div class='caldow'><span class='full'>"+
+   j.charAt(0).toUpperCase()+j.slice(1)+"</span><span class='short'>"+
+   j.slice(0,3)+".</span></div>";}).join("");
+ var premier=new Date(calYear,calMonth,1,12);
+ var decalage=(premier.getDay()+6)%7; /* lundi = première colonne */
+ var debut=new Date(calYear,calMonth,1-decalage,12);
+ var nbJours=new Date(calYear,calMonth+1,0,12).getDate();
+ var cases=Math.ceil((decalage+nbJours)/7)*7;
+ var parJour={};
+ CAL_TOURNOIS.forEach(function(t){
+  (parJour[t.date]=parJour[t.date]||[]).push(t);});
+ /* Deux tournois le même jour : matinée avant journée avant
+    soirée, puis par heure de début. La case se scinde alors
+    en deux moitiés égales (classe has2). */
+ var ordreMomentCal={"Matinée":0,"Journée":1,"Soirée":2};
+ Object.keys(parJour).forEach(function(k){
+  parJour[k].sort(function(a,b){
+   var ma=ordreMomentCal[a.moment],mb=ordreMomentCal[b.moment];
+   ma=ma===undefined?1:ma;mb=mb===undefined?1:mb;
+   if(ma!==mb)return ma-mb;
+   var ha=a.heureDebut||"",hb=b.heureDebut||"";
+   if(ha!==hb)return ha<hb?-1:1;
+   return a.cat<b.cat?-1:a.cat>b.cat?1:0;});});
+ var html=dow;
+ for(var i=0;i<cases;i++){
+  var d=new Date(debut.getFullYear(),debut.getMonth(),debut.getDate()+i,12);
+  var cle=calKey(d.getFullYear(),d.getMonth(),d.getDate());
+  var autreMois=d.getMonth()!==calMonth;
+  var aujourdhui=cle===CAL_TODAY;
+  var weekend=i%7>=5;
+  var duJour=parJour[cle]||[];
+  var jourLabel=CAL_JOURS[(d.getDay()+6)%7]+" "+d.getDate()+" "+
+   CAL_MOIS[d.getMonth()]+" "+d.getFullYear();
+  html+="<div class='calday"+(weekend?" weekend":"")+
+   (autreMois?" other":"")+(aujourdhui?" today":"")+
+   (duJour.length===2?" has2":duJour.length>2?" hasmany":"")+
+   "' data-cal-day='"+cle+"' title='Cliquez pour ajouter un tournoi le "+
+   jourLabel+"'>"+
+   "<span class='caldaytop'><span class='calnum'>"+
+   (aujourdhui?"<b>"+d.getDate()+"</b>":d.getDate())+
+   (aujourdhui?"<span class='aujourdhui'>Aujourd'hui</span>":"")+"</span>"+
+   "<button type='button' class='caldayadd' data-cal-day-add='"+cle+"'"+
+   " aria-label='Ajouter un tournoi le "+jourLabel+"'"+
+   " title='Ajouter un tournoi le "+jourLabel+"'>+</button></span>"+
+   duJour.map(function(t){
+    var detail=calDetail(t);
+    var nom=t.cat+(detail?" "+detail:"")+" — "+t.club;
+    return "<button type='button' class='calpill "+CLUB_TINTS[t.club]+
+     (autreMois?" other":"")+"' data-cal-tournoi='"+calTournoiKey(t)+"'"+
+     " title='Voir la fiche du tournoi : "+nom+"'"+
+     " aria-label='Voir la fiche du tournoi "+nom+"'>"+
+     "<span class='l1'>"+clubLogo(t.club)+t.cat+
+     genreBadge(t,"genre-cal")+
+     (t.heureDebut?"<span class='lheure'>"+calHeureTxt(t.heureDebut)+
+      "</span>":"")+"</span>"+
+     (t.moment?"<span class='l2row'><span class='lmoment'>"+
+      momentFr(t.moment)+"</span></span>":"")+
+     "</button>";}).join("")+"</div>";}
+ grid.innerHTML=html;
+ var texte=calTexte();
+ document.getElementById("calPreview").value=texte;
+ document.getElementById("calWhatsApp").href=
+  "https://wa.me/?text="+encodeURIComponent(texte);
+ document.getElementById("calMail").href="mailto:?subject="+
+  encodeURIComponent("Calendrier des tournois — "+
+   CAL_MOIS[calMonth].charAt(0).toUpperCase()+CAL_MOIS[calMonth].slice(1)+
+   " "+calYear)+"&body="+encodeURIComponent(texte);
+}
+function calLegendeHTML(){
+ var ordre=[["Aldea Padel","#4d7c0f"],["Carré Padel","#6d28a8"],
+  ["Coquelicot Padel","#0e7490"],["Tennis Padel Ozoir","#b91c1c"],
+  ["USC Lésigny","#0a2540"]];
+ return ordre.map(function(c){
+  return "<span class='item'><span class='sw' style='background:"+c[1]+
+   "'></span>"+clubLogo(c[0])+c[0]+"</span>";}).join("")+
+  "<span class='item'>"+genreBadge({cat:"P250",genre:"Hommes"})+" Hommes</span>"+
+  "<span class='item'>"+genreBadge({cat:"P250",genre:"Dames"})+" Dames</span>"+
+  "<span class='item'>"+genreBadge({cat:"P250",genre:"Mixte"})+" Mixte</span>"+
+  "<span class='item'>"+genreBadge({cat:"P250",genre:""})+
+  " Genre à renseigner</span>";}
+defScreen("calendrier","Tournois","Calendrier",
+ photoHero("","Calendrier","")+
+ "<div class='calwrap' id='calWrap'>"+
+ "<div class='calhead'><div><h3 id='calTitle'>décembre 2026</h3>"+
+ "<p class='calcount' id='calCount'></p></div>"+
+ "<div class='calnav'>"+
+ "<button class='caltoday' type='button' data-cal-today>Aujourd'hui</button>"+
+ "<button class='calbtn' type='button' data-cal-nav='-1' aria-label='Mois précédent'>‹</button>"+
+ "<button class='calbtn' type='button' data-cal-nav='1' aria-label='Mois suivant'>›</button>"+
+ "</div></div>"+
+ "<div class='calviewbar'><span class='calviewlab'>Affichage</span>"+
+ "<div class='calviewseg' role='group' aria-label='Affichage du calendrier : clair, sombre ou automatique'>"+
+ "<button type='button' data-cal-view='clair' class='on' aria-pressed='true'>Clair</button>"+
+ "<button type='button' data-cal-view='sombre' aria-pressed='false'>Sombre</button>"+
+ "<button type='button' data-cal-view='auto' aria-pressed='false' title='Suit le réglage clair ou sombre de l’appareil'>Auto</button>"+
+ "</div><span class='caladdhint'>Cliquez sur un jour pour ajouter un tournoi</span></div>"+
+ "<div class='calgrid' id='calGrid' aria-label='Calendrier du mois'></div>"+
+ "<div class='callegend' aria-label='Couleur de chaque club et pastille du genre'>"+calLegendeHTML()+"</div>"+
+ "</div>"+
+ "<div class='calshare' id='calShare'><h3>Envoyer ce calendrier aux joueurs</h3>"+
+ "<p>Le texte du mois affiché, prêt à coller. Rien ne part sans votre clic.</p>"+
+ "<div class='calsharebtns'>"+
+ "<button class='btn' type='button' id='calCopy'>Copier pour WhatsApp</button>"+
+ "<a class='btn ghost' id='calWhatsApp' href='#' target='_blank' rel='noopener'>WhatsApp</a>"+
+ "<a class='btn ghost' id='calMail' href='#'>Envoyer par mail</a>"+
+ "</div>"+
+ "<p class='calstatus' id='calStatus' role='status'></p>"+
+ "<div class='calpreview'><label for='calPreview'>Texte prêt à coller</label>"+
+ "<textarea id='calPreview' readonly></textarea></div>"+
+ "</div>");
+
+/* 2 — Création : deux versions à comparer, mêmes réglages des deux côtés.
+   Version A : un seul bloc, choix visibles, un clic. Version B : bandes déroulantes. */
+function segHTML(id,opts,def,cls){
+ return "<div class='seg"+(cls?" "+cls:"")+"' id='"+id+"'>"+opts.map(function(o){
+  var v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?o[1]:o;
+  return "<button type='button' data-v='"+v+"' aria-pressed='"+(v===def)+"'"+(v===def?" class='on'":"")+">"+t+"</button>";}).join("")+"</div>";
+}
+function selectHTML(id,opts,def,label){
+ return "<select id='"+id+"' aria-label='"+label+"'>"+opts.map(function(o){
+  var v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?(o[2]||o[1]):o;
+  return "<option value='"+v+"'"+(v===def?" selected":"")+">"+t+"</option>";}).join("")+"</select>";
+}
+var OPT_CAT=["P25","P50","P100","P250","P500"],OPT_SEXE=[["Messieurs","♂ Messieurs"],["Dames","♀ Dames"],["Mixte","♂♀ Mixte"]];
+var OPT_EQUIPES=[["5","5","5 équipes"],["6","6","6 équipes"],["8","8","8 équipes"],
+ ["10","10","10 équipes"],["12","12","12 équipes"],["16","16","16 équipes"],
+ ["20","20","20 équipes"],["24","24","24 équipes"],["32","32","32 équipes"]];
+/* Nombre de têtes de série possibles selon le nombre d'équipes,
+   choix visible en un clic. Le premier nombre après la liste est
+   celui pré-sélectionné, le plus logique. */
+var OPT_TETES={5:[[1,2],2],6:[[2,4],2],8:[[2,4],4],10:[[2,4,5],4],
+ 12:[[3,4,6],4],16:[[4,6,8],8],20:[[4,5,8,10],4],24:[[6,8,12],8],
+ 32:[[8,16],16]};
+/* Formules de poules possibles selon le nombre d'équipes EN
+   POULES : les têtes de série entrent directement dans le
+   tableau final, elles ne jouent pas les poules. Exemple de
+   Yann : 20 équipes, 4 têtes de série, donc 16 équipes en
+   poules, 4 poules de 4, le 1er de chaque poule rejoint les
+   4 têtes de série en quarts de finale. La première formule
+   est la plus logique, pré-sélectionnée. Yann change d'un
+   clic, tout est sauvegardé à la seconde, et le tableau final
+   se reconstruit tout seul selon le format choisi. */
+var OPT_POULES={
+ 2:[["1x2","1 poule de 2"]],
+ 3:[["1x3","1 poule de 3"]],
+ 4:[["1x4","1 poule de 4"]],
+ 5:[["1x5","1 poule de 5"]],
+ 6:[["2x3","2 poules de 3"],["1x6","1 poule de 6"]],
+ 8:[["2x4","2 poules de 4"],["5+3","2 poules : 5 et 3 équipes"]],
+ 9:[["3x3","3 poules de 3"],["5+4","2 poules : 5 et 4 équipes"]],
+ 10:[["2x5","2 poules de 5"],["4+3+3","3 poules : 4, 3 et 3 équipes"]],
+ 12:[["3x4","3 poules de 4"],["4x3","4 poules de 3"],["2x6","2 poules de 6"],
+     ["5+4+3","3 poules : 5, 4 et 3 équipes"]],
+ 15:[["5x3","5 poules de 3"],["3x5","3 poules de 5"],
+     ["4+4+4+3","4 poules : 4, 4, 4 et 3 équipes"]],
+ 16:[["4x4","4 poules de 4"],["5+5+3+3","4 poules : 5, 5, 3 et 3 équipes"],
+     ["4+3+3+3+3","5 poules : 4, 3, 3, 3 et 3 équipes"]],
+ 18:[["6x3","6 poules de 3"],["5+5+4+4","4 poules : 5, 5, 4 et 4 équipes"],
+     ["3x6","3 poules de 6"]],
+ 20:[["5x4","5 poules de 4"],["4x5","4 poules de 5"],
+     ["5+5+4+3+3","5 poules : 5, 5, 4, 3 et 3 équipes"]],
+ 24:[["6x4","6 poules de 4"],["8x3","8 poules de 3"],["4x6","4 poules de 6"],
+     ["5+5+5+3+3+3","6 poules : 5, 5, 5, 3, 3 et 3 équipes"]],
+ 32:[["8x4","8 poules de 4"],
+     ["5+5+5+5+3+3+3+3","8 poules : 5, 5, 5, 5, 3, 3, 3 et 3 équipes"]]};
+function tetesPour(n){return OPT_TETES[n]||OPT_TETES[16];}
+function poulesPour(n){return OPT_POULES[n]||OPT_POULES[16];}
+function pouleLabel(n,v){
+ if(v==="direct")return "Tableau direct";
+ var o=poulesPour(n).filter(function(x){return x[0]===v;})[0];
+ return o?o[1]:poulesPour(n)[0][1];}
+var OPT_TERRAINS=[["2","2","2 pistes"],["3","3","3 pistes"],["4","4","4 pistes"],
+ ["5","5","5 pistes"],["6","6","6 pistes"],["8","8","8 pistes"]];
+/* Formats de match du guide compétition padel FFT 2027, vérifiés :
+   chaque ligne donne le code et à quoi il correspond, en clair.
+   Bande déroulante vu le nombre, choix sauvegardé à la seconde.
+   Par défaut D2, 1 set à 9 jeux, point décisif à égalité
+   (no-ad) : c'est le format des tournois de Yann, partout,
+   sauf les demi-finales et la finale d'un P500 en B2. Au
+   lancement de chaque match, le format est pré-sélectionné
+   ainsi et reste modifiable avant le lancement. */
+var OPT_MATCH=[
+ ["A1","A1 — 3 sets à 6 jeux, jeu décisif à 6-6, avec avantage"],
+ ["A2","A2 — 3 sets à 6 jeux, jeu décisif à 6-6, point décisif"],
+ ["B1","B1 — 2 sets à 6 jeux, 3e set en super jeu décisif à 10 points, avec avantage"],
+ ["B2","B2 — 2 sets à 6 jeux, 3e set en super jeu décisif à 10 points, point décisif"],
+ ["C1","C1 — 2 sets à 4 jeux, jeu décisif à 4-4, super jeu décisif, avec avantage"],
+ ["C2","C2 — 2 sets à 4 jeux, jeu décisif à 4-4, super jeu décisif, point décisif"],
+ ["D1","D1 — 1 set à 9 jeux, jeu décisif à 8-8, avec avantage"],
+ ["D2","D2 — 1 set à 9 jeux, jeu décisif à 8-8, point décisif"],
+ ["E","E — 1 super jeu décisif à 10 points"],
+ ["F","F — 1 set à 4 jeux, jeu décisif à 3-3, point décisif"]];
+function matchFormatLabel(code){
+ var o=OPT_MATCH.filter(function(x){return x[0]===code;})[0];
+ return o?o[1]:OPT_MATCH[7][1];}
+/* Anciens choix d'avant les codes FFT : ramenés au code le plus proche,
+   pour ne rien perdre au rechargement. */
+function matchFormatCode(v){
+ if(OPT_MATCH.some(function(x){return x[0]===v;}))return v;
+ var anciens={"2 sets gagnants — super tie-break au 3e set":"B1",
+  "2 sets gagnants — 3e set complet":"A1",
+  "1 set — format court":"F",
+  "2 sets, point décisif à égalité":"B2"};
+ return anciens[v]||"D2";}
+function crowA(label,inner,id){return "<div class='crow'"+(id?" id='"+id+"'":"")+
+ "><div class='clab'>"+label+"</div><div>"+inner+"</div></div>";}
+function nbPoules(formule){
+ if(!formule||formule==="direct")return 0;
+ if(formule.indexOf("x")>0)return +formule.split("x")[0]||0;
+ return formule.split("+").length;}
+defScreen("creation","Tournois","Nouveau tournoi",
+ /* Un seul bloc, choix visibles, dans l'ordre décidé par Yann.
+    Premier temps : Catégorie, Genre, Club, Date, Période
+    (Matinée / Journée / Soirée). Deuxième temps : le bloc Formule
+    (Nombre d'équipes, Nombre de têtes de série, Nombre de pistes,
+    Heure de début du tournoi, Format du match), puis les formules
+    proposées selon le nombre d'équipes, la conseillée en avant,
+    et enfin Qualifiés, meilleurs seconds et matchs de classement. */
+ head("","Nouveau tournoi","")+
+ "<section class='card'>"+
+ crowA("Catégorie",segHTML("segCat",OPT_CAT,"P250"))+
+ crowA("Genre",segHTML("segSexe",OPT_SEXE,"Messieurs"))+
+ crowA("Club","<select id='lieu' aria-label='Club du tournoi'>"+
+ ["Carré Padel — Moissy-Cramayel","Aldea Padel","Coquelicot Padel","Tennis Padel Ozoir","USC Lésigny"].map(function(l){return "<option>"+l+"</option>";}).join("")+"</select>")+
+ crowA("Date","<input type='date' id='dateT' value='2026-12-19' aria-label='Jour du tournoi'>")+
+ crowA("Période",segHTML("segMoment",["Matinée","Journée","Soirée"],"Journée"))+
+ "<div class='formulebloc'><h3 class='formuletitle'>Formule</h3>"+
+ crowA("Nombre d'équipes",segHTML("segEquipes",OPT_EQUIPES,"20"))+
+ crowA("Nombre de têtes de série","<div class='seg' id='segTetes'></div>")+
+ crowA("Nombre de pistes",segHTML("segTerrains",OPT_TERRAINS,"4"))+
+ crowA("Heure de début du tournoi",
+  "<input type='time' id='heureDebut' value='09:00' aria-label='Heure de début du tournoi'>")+
+ crowA("Format du match",
+  selectHTML("formatMatch",OPT_MATCH,"D2",
+   "Format du match, guide compétition padel FFT 2027"))+
+ "</div>"+
+ crowA("Formules proposées","<div class='seg formules' id='segPoules'></div>")+
+ crowA("Qualifiés par poule",
+  segHTML("segQualifies",[["1","1er seulement"],["2","1er et 2e"]],"1"),
+  "rowQualifies")+
+ crowA("Meilleurs seconds qualifiés",
+  "<div class='seg' id='segMeilleurs'></div>"+
+  "<p class='meilleursnote' id='meilleursNote' hidden>"+
+  "Les 2es sont déjà qualifiés ci-dessus.</p>","rowMeilleurs")+
+ crowA("Matchs de classement des poules",
+  segHTML("segClassement",[["oui","Oui"],["non","Non"]],"non"),
+  "rowClassement")+
+ crowA("Résultat","<p class='qualifresume' id='qualifResume'></p>",
+  "rowResultat")+
+ "</section>"+
+ "<details class='fold' style='margin-top:16px'><summary>Aide formule — comparer les formules, moins de matchs d'abord</summary>"+
+ "<div class='foldbody'><div id='aideZoneCreation'></div></div></details>"+
+ "<div class='card' style='margin-top:16px;border-color:var(--turq2)'><div style='display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center'>"+
+ "<img class='clublogo resume' id='creationClubLogo' src='"+IMG_1+"' alt='Logo Carré Padel'><div style='flex:1;min-width:240px'><h3 id='creationResume' style='font-size:26px'>P250"+genreBadge({cat:"P250",genre:"Messieurs"})+" — Carré Padel, samedi 19 décembre 2026 · Journée</h3>"+
+ "<p class='mut' id='creationDetail'>20 équipes, 4 têtes de série, 4 pistes, début à 9 h 00, 4 poules de 4, matchs en D2.</p></div>"+
+ "<button class='btn' id='btnCreateTournoi' type='button'>Créer le tournoi</button></div></div>");
+
+
+/* 2 bis — Mes tournois : la liste simple de tous les tournois
+   préparés, liés au Calendrier (même liste : les 12 tournois Moja
+   plus ceux créés dans Nouveau tournoi), triés par date, une ligne
+   par tournoi. Un clic ouvre le tournoi : Équipes, Poules, Tableau
+   final et Planning apparaissent dans le menu, pour ce tournoi-là.
+   Avant le clic, ces sous-onglets n'apparaissent pas. */
+var openTournoiKey=null;
+/* Mes tournois, deux onglets en haut à droite : À venir par
+   défaut (aujourd'hui compris, ordre chronologique), Terminés
+   du plus récent au plus ancien. */
+var mesTournoisOnglet="avenir";
+var TOURNOI_TABS=["equipes","poules","tirage","planning",
+ "classement","convocations"];
+function tournoiNom(t){return t.cat+(t.genre?" "+t.genre:"")+" — "+t.club;}
+/* Genre en toutes lettres, comme dans Nouveau tournoi. */
+function genreLabel(t){
+ return !t.genre?"":t.genre==="Hommes"?"Messieurs":t.genre;}
+/* Heures à la française, même pour un ancien libellé collé :
+   « 9h30 / 14h30 » devient « 9 h 30 / 14 h 30 ». */
+function momentFr(m){
+ return String(m||"").replace(/(\d{1,2})\s*h\s*(\d{2})/g,"$1 h $2")
+  .replace(/(\d{1,2}):(\d{2})/g,"$1 h $2");}
+function tournoiSousTitre(t){
+ var parts=[];
+ if(t.date===CAL_TODAY)parts.push("<span class='auj'>Aujourd'hui</span>");
+ if(t.moment)parts.push(momentFr(t.moment));
+ if(t.heureDebut)parts.push("Début à "+t.heureDebut.replace(":"," h ").replace(/^0/,""));
+ if(t.convocation)parts.push("Convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""));
+ return parts.join(" · ");}
+function renderMesTournois(){
+ var zone=document.getElementById("mesTournoisList");if(!zone)return;
+ var ordreMoment={"Matinée":0,"Journée":1,"Soirée":2};
+ var list=CAL_TOURNOIS.slice().sort(function(a,b){
+  if(a.date!==b.date)return a.date<b.date?-1:1;
+  var ma=ordreMoment[a.moment],mb=ordreMoment[b.moment];
+  ma=ma===undefined?1:ma;mb=mb===undefined?1:mb;
+  if(ma!==mb)return ma-mb;
+  var ha=a.heureDebut||"",hb=b.heureDebut||"";
+  return ha<hb?-1:ha>hb?1:0;});
+ /* Onglets À venir / Terminés : À venir = aujourd'hui et après,
+    ordre chronologique ; Terminés = avant aujourd'hui, du plus
+    récent au plus ancien. Logos des clubs sur chaque ligne. */
+ var aVenir=list.filter(function(t){return t.date>=CAL_TODAY;});
+ var termines=list.filter(function(t){return t.date<CAL_TODAY;})
+  .reverse();
+ var onglet=mesTournoisOnglet==="termines"?"termines":"avenir";
+ list=onglet==="termines"?termines:aVenir;
+ document.querySelectorAll("[data-mt-onglet]").forEach(
+  function(b){
+   var on=b.getAttribute("data-mt-onglet")===onglet;
+   b.classList.toggle("on",on);
+   b.setAttribute("aria-selected",on?"true":"false");});
+ var nbA=document.getElementById("mtNbAvenir");
+ if(nbA)nbA.textContent=aVenir.length;
+ var nbT=document.getElementById("mtNbTermines");
+ if(nbT)nbT.textContent=termines.length;
+ var count=document.getElementById("mesTournoisCount");
+ if(count)count.textContent=list.length+
+  (onglet==="termines"
+   ?" tournois terminés, du plus récent au plus ancien. "
+   :" tournois à venir, dans l'ordre chronologique. ")+
+  "Cliquez sur un tournoi pour l'ouvrir : Équipes, Poules, Tableau final et Planning apparaissent pour ce tournoi.";
+ var html="",moisEnCours="";
+ list.forEach(function(t){
+  var p=t.date.split("-"),d=new Date(+p[0],+p[1]-1,+p[2],12);
+  var mois=CAL_MOIS[+p[1]-1]+" "+p[0];
+  if(mois!==moisEnCours){
+   moisEnCours=mois;
+   html+="<p class='mtmonth'>"+mois.charAt(0).toUpperCase()+mois.slice(1)+"</p>";}
+  var key=calTournoiKey(t),ouvert=key===openTournoiKey;
+  var jour=CAL_JOURS[(d.getDay()+6)%7];
+  var sous=tournoiSousTitre(t);
+  html+="<button type='button' class='mtrow "+(CLUB_TINTS[t.club]||"")+
+   (t.date<CAL_TODAY?" passe":"")+(t.date===CAL_TODAY?" aujourdhui":"")+
+   (ouvert?" ouvert":"")+"' data-open-tournoi='"+key+"'"+
+   (ouvert?" aria-current='true'":"")+
+   " aria-label='Ouvrir le tournoi "+tournoiNom(t)+", "+tdDateComplete(t).toLowerCase()+"'>"+
+   "<span class='mtdate'><span class='j'>"+
+   jour.charAt(0).toUpperCase()+jour.slice(1)+"</span>"+
+   "<span class='d'>"+(+p[2])+"</span>"+
+   "<span class='m'>"+CAL_MOIS[+p[1]-1]+" "+p[0]+"</span></span>"+
+   "<span class='mtmain'><span class='mtcat'>"+t.cat+genreBadge(t)+
+   (ouvert?"<span class='mtouvert'>Ouvert</span>":"")+"</span>"+
+   (sous?"<span class='mtsub' style='display:block'>"+sous+"</span>":"")+
+   "</span>"+
+   "<span class='mtclub'>"+clubLogo(t.club)+
+   "<span class='mtclubname'>"+t.club+"</span></span>"+
+   "<span class='mtchev' aria-hidden='true'>›</span></button>";});
+ zone.innerHTML=html||(onglet==="termines"
+  ?"<p class='mut'>Aucun tournoi terminé pour le moment.</p>"
+  :"<p class='mut'>Aucun tournoi à venir. Créez-en un dans Nouveau tournoi.</p>");
+}
+/* Menu Tournois, deux états. Aucun tournoi sélectionné :
+   Calendrier, Nouveau tournoi et Mes tournois seulement.
+   Tournoi sélectionné : Calendrier disparaît aussi, remplacé
+   par le nom du tournoi sélectionné, Équipes, Poules, Tableau
+   final, Planning, Classement final, Convocation, et le retour
+   vers Mes tournois pour sortir. */
+function renderOpenTournoi(){
+ var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+ if(!t)openTournoiKey=null;
+ TOURNOI_TABS.forEach(function(id){
+  var item=document.querySelector(".subitem[data-nav='"+id+"']");
+  if(item)item.hidden=!t;});
+ ["calendrier","creation","mestournois"].forEach(function(id){
+  var item=document.querySelector(
+   ".subitem[data-nav='"+id+"']:not(.navretour)");
+  if(item)item.hidden=!!t;});
+ var bloc=document.getElementById("navTournoiOuvert");
+ if(bloc){
+  bloc.hidden=!t;
+  if(t){
+   document.getElementById("navTournoiLogo").innerHTML=
+    clubLogo(t.club);
+   document.getElementById("navTournoiName").innerHTML=
+    t.cat+genreBadge(t);
+   document.getElementById("navTournoiDate").textContent=
+    tdDateComplete(t)+(t.moment?" · "+momentFr(t.moment):"");}}
+ var retour=document.getElementById("navRetourTournois");
+ if(retour)retour.hidden=!t;
+ document.querySelectorAll("[data-openbar]").forEach(function(bar){
+  bar.hidden=!t;
+  if(!t){bar.innerHTML="";return;}
+  var sous=[tdDateComplete(t),momentFr(t.moment),
+   t.heureDebut?"début à "+t.heureDebut.replace(":"," h ").replace(/^0/,""):"",
+   t.convocation?"convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""):""]
+   .filter(Boolean).join(" · ");
+  bar.innerHTML=
+   "<div class='openbar-main'><h2 class='openbar-title'>"+
+   bar.getAttribute("data-openbar-title")+"</h2>"+
+   "<p class='openbar-tournoi'><span class='openbar-name'>"+
+   t.cat+genreBadge(t)+"</span>"+
+   (sous?"<span class='openbar-date'> · "+sous+"</span>":"")+
+   "</p></div>"+
+   "<button class='tp-openbtn' type='button' data-tp-open "+
+   "aria-label='Paramètres du tournoi : pistes, heure de début, "+
+   "catégorie, genre, club, date, période, qualifiés, classement "+
+   "des poules, format par défaut'>Paramètres du tournoi</button>";});
+ /* Le menu flottant du bas suit le tournoi sélectionné : présent seulement
+    quand un tournoi est ouvert, absent sinon. */
+ updateFloatMenu();
+}
+function openTournoi(key,allerA){
+ var t=calTournoiByKey(key);if(!t)return null;
+ openTournoiKey=key;
+ renderOpenTournoi();
+ renderMesTournois();
+ /* Le tableau final se reconstruit tout seul selon le format
+    de ce tournoi : celui choisi dans Nouveau tournoi pour un
+    tournoi créé, le format de démonstration (20 équipes,
+    4 têtes de série, 4 poules de 4) pour les tournois Moja. */
+ if(typeof bracketSyncFormat==="function"&&
+    typeof BRACKET_STATE!=="undefined")
+  bracketSyncFormat(bracketFormatTournoi(t));
+ if(allerA)show(allerA);
+ return t;
+}
+defScreen("mestournois","Tournois","Mes tournois",
+ "<div class='mthead'><div class='shead'>"+
+ "<h2 class='stitle'>Mes tournois</h2>"+
+ "<p class='ssub'><span id='mesTournoisCount'></span></p></div>"+
+ "<div class='mttabs' role='tablist'"+
+ " aria-label='Tournois à venir ou terminés'>"+
+ "<button type='button' role='tab' data-mt-onglet='avenir'"+
+ " aria-selected='true' class='on'>À venir"+
+ " <span class='mttabn' id='mtNbAvenir'></span></button>"+
+ "<button type='button' role='tab' data-mt-onglet='termines'"+
+ " aria-selected='false'>Terminés"+
+ " <span class='mttabn' id='mtNbTermines'></span></button>"+
+ "</div></div>"+
+ "<div class='mtlist' id='mesTournoisList'></div>");
+
+/* 3 — Équipes : l'import Moja vit ici, en haut. Pas d'onglet séparé :
+   bouton « Importer de Moja », contrôles pliés dedans, et les équipes
+   déjà rangées dans l'organisation du tournoi : d'abord la colonne
+   des têtes de série dans l'ordre, ensuite les poules en serpentin.
+   Exemple de Yann : 20 équipes, 4 têtes de série, 4 poules de 4. */
+defScreen("equipes","Tournois","Équipes",
+ "<div class='openbar' data-openbar data-openbar-title='Équipes' hidden></div>"+
+ "<div class='eq-actionsbar'>"+
+ "<button type='button' class='eq-actionsbtn' id='eqActionsBtn'"+
+ " aria-expanded='false' aria-controls='eqActionsPanel'"+
+ " aria-label='Actions sur les équipes'>"+
+ "⚡ Actions</button>"+
+ "<div class='eq-actionspanel' id='eqActionsPanel' hidden></div></div>"+
+ "<input type='search' id='teamSearch' placeholder='Rechercher un joueur par prénom ou par nom' aria-label='Rechercher un joueur par prénom ou par nom'>"+
+ "<div id='teamOrg'></div>");
+/* 5 — Poules */
+defScreen("poules","Tournois","Poules",
+ "<div class='openbar' data-openbar data-openbar-title='Poules' hidden></div>"+
+ "<div class='seg' id='poolTabs'>"+
+ "<button type='button' data-v='TS' class='tab-ts' aria-pressed='false'>"+
+ "TS</button>"+
+ ["A","B","C","D"].map(function(l,i){
+  return "<button type='button' data-v='"+l+"' class='tab-"+l.toLowerCase()+
+   (i===0?" on":"")+"' aria-pressed='"+(i===0)+"'>"+
+   "Poule "+l+"</button>";}).join("")+"</div>"+
+ "<div id='poolZone'></div>");
+
+/* 6 — Tableau final en arbre : Tableau principal et Matchs de
+   classement, différentiel de colonnes très léger, traits
+   d'arbre alignés sur le centre des cartes. Aucun choix de
+   taille à faire : le tableau est construit automatiquement
+   selon le format du tournoi mis en place dans Nouveau
+   tournoi (équipes, têtes de série, poules, qualifiés). */
+defScreen("tirage","Tournois","Tableau final",
+ "<div class='openbar' data-openbar data-openbar-title='Tableau final' hidden></div>"+
+ "<div id='bracketZone'></div>"+
+ "<details class='fold'><summary>Règles du tirage — toutes respectées</summary><div class='foldbody'>"+
+ ["Le tableau est construit automatiquement selon le format du tournoi : équipes, têtes de série, poules et qualifiés",
+  "Les têtes de série entrent directement dans le tableau final, les qualifiés des poules les rejoignent",
+  "Tête de série n°1 placée en bas du tableau","Tête de série n°2 placée en haut du tableau",
+  "Deux équipes d'une même poule ne se rencontrent pas avant la finale",
+  "Matchs de classement des perdants du tableau final ; pour les équipes de poule, seulement si vous choisissez Oui dans Nouveau tournoi (Non par défaut)"].map(function(r){
+   return "<div class='check'><span class='tick'>✓</span><div><b>"+r+"</b></div></div>";}).join("")+
+ "</div></details>"+
+ "<div class='bm-overlay' id='bmOverlay' hidden>"+
+ "<div class='bm-backdrop' data-bm-close></div>"+
+ "<section class='bm-panel' role='dialog' aria-modal='true'"+
+ " aria-labelledby='bmTitle'>"+
+ "<button class='bm-close' type='button' data-bm-close"+
+ " aria-label='Fermer'>×</button>"+
+ "<div id='bmBody'></div></section></div>");
+
+/* 7 — Convocation, dans la suite du tournoi sélectionné :
+   Équipes, Poules, Tableau final, Planning, Classement final,
+   Convocation. Celle de ce tournoi uniquement, jamais dans
+   Communication générale. Aucun envoi sans le clic de Yann
+   sur Envoyer ; dans la maquette, rien ne part réellement. */
+defScreen("convocations","Tournois","Convocation",
+ "<div class='openbar' data-openbar data-openbar-title='Convocation' hidden></div>"+
+ "<div id='convZone'></div>");
+
+
+/* Communication générale : les messages qui ne sont pas la
+   convocation d'un tournoi. La convocation, elle, vit dans le
+   tournoi sélectionné. Aucun envoi sans le clic sur Envoyer ;
+   dans la maquette, rien ne part réellement. */
+defScreen("communication","Communication","Messages généraux",
+ head("","Messages généraux","")+
+ "<div class='card'><h3>Nouveau message</h3>"+
+ "<label class='f' for='commObjet'>Objet</label>"+
+ "<input type='text' id='commObjet' placeholder='Ex. : terrains fermés dimanche matin'>"+
+ "<label class='f' for='commTexte' style='margin-top:14px'>Message</label>"+
+ "<textarea id='commTexte' rows='5' placeholder='Écrivez votre message…'></textarea>"+
+ "<div class='chanrow' style='margin-top:16px'>"+
+ [["E-mail","Envoyer par e-mail"],["SMS","Envoyer par SMS"],["WhatsApp","Envoyer par WhatsApp"]].map(function(c){
+   return "<button class='actbtn' data-comm-channel='"+c[0]+"' type='button'>"+c[1]+"</button>";}).join("")+
+ "</div><p class='mut small' style='margin-top:12px'>"+
+ "Maquette : rien ne part sans votre clic sur Envoyer, et "+
+ "aucun message n'est réellement envoyé.</p></div>");
+
+/* 7 bis — Planning du jour, refait : colonnes Piste 1 à N selon
+   le nombre de pistes du tournoi, lignes de rotations « suivi
+   de », horaires début → fin sur chaque carte, heure de fin
+   exacte réelle quand le match est terminé. Le Planning lit
+   l'état réel des Poules et du Tableau final : aucun état
+   séparé, donc toujours synchronisé quand l'ordre change en
+   Poules ou qu'un score tombe dans le Tableau. Lancement
+   possible depuis le Planning, avec choix de la piste libre
+   et du format comme partout. Déplacement manuel par
+   glisser-déposer (ou bouton Déplacer puis toucher la case),
+   avec contrôles : jamais avant le match qui qualifie, jamais
+   une équipe deux fois dans la même rotation, jamais plus de
+   2 matchs d'attente. Ordre automatique : les matchs de
+   classement jouables passent avant le tour suivant du
+   tableau, mélangés quand les pistes le permettent — jamais
+   de demi-finales avant un classement jouable, finale en
+   dernier. Vue juge-arbitre uniquement : les joueurs ne
+   voient jamais ni heure de match ni piste. */
+var PLAN_STATE={places:{}};
+var PLAN_DEFAULT_JSON=JSON.stringify({places:{}});
+var planDragKey=null,planMoveKey=null,planLaunchKey=null;
+var planLaunchFormat=null;
+var planScoreKey=null,planScoreWinner=null;
+var planScoreAbandon=false,planScoreAutre=false;
+var planScoreAbandonSel=null;
+/* Saisie set par set (formats A, B, C) et mode WO / Abandon /
+   Autre, comme dans les Poules et le Tableau final. */
+var planScoreSaisie=null,planScoreSpecial=null;
+function planNbPistes(){return poolNbPistes();}
+function planDebutMin(){
+ var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+ var h=t&&t.heureDebut;
+ if(h&&/^\d{1,2}:\d{2}$/.test(h)){
+  var p=h.split(":");return (+p[0])*60+(+p[1]);}
+ return 570;}
+function planHeure(min){
+ min=((Math.round(min)%1440)+1440)%1440;
+ var h=Math.floor(min/60),m=min%60;
+ return h+" h "+(m<10?"0":"")+m;}
+function planMinutesTs(ts){
+ var d=new Date(ts);return d.getHours()*60+d.getMinutes();}
+function planDureeMoy(m){
+ if(m.source==="poule")return 40;
+ if(m.finale)return 65;
+ if(m.round==="d")return 60;
+ if(m.vue==="classement"||m.vue==="grille")return 45;
+ return 50;}
+function planEquipePool(id){
+ if(!id)return null;
+ var t=T(id);
+ return{ident:"t"+id,teamId:id,plain:teamPlain(id),
+  lignes:[fmtNom(t.p1),fmtNom(t.p2)]};}
+function planEquipeBracket(eq){
+ if(!eq)return null;
+ return{ident:eq.teamId?"t"+eq.teamId:eq.key,
+  teamId:eq.teamId||null,key:eq.key,plain:eq.plain,
+  lignes:eq.lignes.slice()};}
+/* Tous les matchs du tournoi, lus dans l'état réel : poules
+   A à D, tableau principal, matchs de classement et grille
+   des places. Chaque match connaît ses dépendances, son
+   étape dans l'ordre du jour et son état réel. */
+function planBuild(){
+ var matchs=[],byKey={};
+ function ajoute(m){matchs.push(m);byKey[m.key]=m;return m;}
+ ["A","B","C","D"].forEach(function(letter){
+  var slotsPoule=resolvePool(letter);
+  slotsPoule.forEach(function(s){
+   var st=POOL_STATE[letter].m[s.id]||{};
+   var deps=s.kind==="croise"
+    ?["poule-"+letter+"-o1","poule-"+letter+"-o2"]
+    :s.kind==="ouverture"?[]
+    :["poule-"+letter+"-o1","poule-"+letter+"-o2",
+      "poule-"+letter+"-c1","poule-"+letter+"-c2"];
+   ajoute({key:"poule-"+letter+"-"+s.id,source:"poule",
+    letter:letter,slotId:s.id,num:s.num,
+    label:"Poule "+letter+" · M"+s.num,cls:"p"+letter.toLowerCase(),
+    etat:s.etat,stage:s.num,groupe:0,deps:deps,
+    a:planEquipePool(s.a),b:planEquipePool(s.b),
+    aLab:null,bLab:null,
+    score:s.etat==="termine"?s.score:null,
+    wo:!!s.wo,abandon:!!s.abandon,
+    winnerSide:s.etat==="termine"
+     ?(s.winner===s.a?0:s.winner===s.b?1:null):null,
+    winnerRef:s.etat==="termine"?s.winner:null,
+    /* Même verrou que dans les Poules : score corrigeable
+       tant que la suite de la poule n'est pas lancée. */
+    verrouille:slotsPoule.some(function(x){
+     return poolPhase(x.kind)>poolPhase(s.kind)&&
+      (x.etat==="encours"||x.etat==="termine");}),
+    format:typeof matchFormatEffectif==="function"
+     ?matchFormatEffectif(s.format,null):(s.format||"D2"),
+    pistePref:s.piste,
+    pisteReelle:(s.etat==="encours"||s.etat==="termine")
+     &&s.pisteManuelle?s.piste:null,
+    lanceA:s.lanceA,duree:s.duree,
+    finiA:typeof st.finiA==="number"?st.finiA:null,
+    projete:!!s.projete});});});
+ if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
+    typeof bracketResolve==="function"){
+  var B=BRACKET_STATE.taille,data=bracketResolve(B);
+  var defParId={};
+  data.defs.tous.forEach(function(d){defParId[d.id]=d;});
+  var stageMemo={};
+  function stageDef(def){
+   if(stageMemo[def.id]!=null)return stageMemo[def.id];
+   var deps=[def.a,def.b].filter(function(src){
+    return src&&src.type!=="entrant";});
+   var st;
+   if(def.finale)st=100;
+   else if(!deps.length)
+    /* Places des poules : après les quarts complets,
+       avant les demi-finales, comme le classement. */
+    st=def.vue==="grille"?10.5:10;
+   else{
+    var base=Math.max.apply(null,deps.map(function(src){
+     return stageDef(defParId[src.match]);}));
+    /* Classement jouable avant le tour suivant du tableau :
+       étape +0,5 contre +1 pour le tableau principal. */
+    st=base+(def.vue==="principal"?1:0.5);}
+   stageMemo[def.id]=st;return st;}
+  data.defs.tous.forEach(function(def){
+   var r=data.resolu[def.id],st=r.st||{};
+   var deps=[def.a,def.b].filter(function(src){
+    return src&&src.type!=="entrant";})
+    .map(function(src){return "tab-"+src.match;});
+   ajoute({key:"tab-"+def.id,source:"tableau",defId:def.id,
+    vue:def.vue,round:def.round||null,finale:!!def.finale,
+    label:def.label,labelCourt:def.shortLabel||def.label,
+    cls:def.vue==="principal"?"ptab":"pcla",
+    etat:r.etat,stage:stageDef(def),
+    groupe:def.vue==="principal"
+     ?((r.etat==="termine"||r.etat==="encours")?1:3):2,
+    deps:deps,
+    a:planEquipeBracket(r.a),b:planEquipeBracket(r.b),
+    aLab:r.a?null:def.a.label,bLab:r.b?null:def.b.label,
+    score:r.etat==="termine"?st.score:null,
+    wo:!!st.wo,abandon:!!st.abandon,
+    winnerSide:r.etat==="termine"&&r.winner
+     ?(r.winner.key===r.a.key?0:1):null,
+    winnerRef:r.etat==="termine"&&r.winner?r.winner.key:null,
+    /* Même verrou que dans le Tableau final. */
+    verrouille:!!r.verrouille,
+    format:matchFormatEffectif(st.format,def),
+    pistePref:typeof st.piste==="number"?st.piste:null,
+    pisteReelle:(r.etat==="encours"||r.etat==="termine")
+     &&typeof st.piste==="number"?st.piste:null,
+    lanceA:typeof st.lanceA==="number"?st.lanceA:null,
+    duree:typeof st.duree==="number"?st.duree:null,
+    finiA:typeof st.finiA==="number"?st.finiA:null,
+    projete:false});});}
+ /* Ordre du jour : poules, premier tour du tableau mélangé
+    au classement jouable, classement avant chaque tour
+    suivant, finale en dernier. */
+ var sequence=matchs.slice().sort(function(x,y){
+  return x.stage-y.stage||x.groupe-y.groupe||
+   String(x.key).localeCompare(String(y.key));});
+ /* Affectation rotation par rotation : à chaque rotation,
+    les matchs jouables sont pris dans l'ordre du jour —
+    étape, puis équipes qui attendent depuis le plus
+    longtemps, classement avant tableau à étape égale — et
+    remplissent les pistes libres. La finale n'est jouable
+    qu'après tous les matchs de classement. Un déplacement
+    manuel est gardé tant qu'il reste possible ; sinon le
+    match glisse à la première case possible, tout seul. */
+ var nb=planNbPistes(),cellules={},equipesRot={};
+ var dernierRot={},restants=sequence.slice();
+ function identsDe(m){
+  return [m.a,m.b].filter(Boolean)
+   .map(function(e){return e.ident;});}
+ function attenteDe(m,rot){
+  var max=0;
+  identsDe(m).forEach(function(id){
+   var att=dernierRot[id]==null?50:rot-dernierRot[id];
+   if(att>max)max=att;});
+  return max;}
+ for(var rot=0;restants.length&&rot<200;rot++){
+  var jouables=restants.filter(function(m){
+   var manuel=PLAN_STATE.places[m.key];
+   if(Array.isArray(manuel)&&typeof manuel[0]==="number"&&
+      manuel[0]>rot)return false;
+   if(m.finale&&matchs.some(function(x){
+     return (x.vue==="classement"||x.vue==="grille")&&
+      (x.rot==null||x.rot>=rot);}))return false;
+   return m.deps.every(function(k){
+    return byKey[k]&&byKey[k].rot!=null&&byKey[k].rot<rot;});});
+  jouables.sort(function(x,y){
+   var ex=(x.etat==="termine"||x.etat==="encours")?0:1;
+   var ey=(y.etat==="termine"||y.etat==="encours")?0:1;
+   return x.stage-y.stage||ex-ey||
+    attenteDe(y,rot)-attenteDe(x,rot)||
+    x.groupe-y.groupe||
+    String(x.key).localeCompare(String(y.key));});
+  var choisis=[];
+  jouables.forEach(function(m){
+   if(choisis.length>=nb)return;
+   var idents=identsDe(m);
+   if(idents.some(function(id){
+     return equipesRot[rot+"-"+id];}))return;
+   var manuel=PLAN_STATE.places[m.key],pistes=[];
+   function pousse(pp){
+    if(pp>=1&&pp<=nb&&pistes.indexOf(pp)<0)pistes.push(pp);}
+   pousse(m.pisteReelle);
+   if(Array.isArray(manuel))pousse(manuel[1]);
+   pousse(m.pistePref);
+   for(var pp=1;pp<=nb;pp++)pousse(pp);
+   if(m.pisteReelle)pistes=[m.pisteReelle];
+   for(var pi=0;pi<pistes.length;pi++){
+    if(cellules[rot+"-"+pistes[pi]])continue;
+    m.rot=rot;m.piste=pistes[pi];
+    cellules[rot+"-"+pistes[pi]]=m;
+    idents.forEach(function(id){
+     equipesRot[rot+"-"+id]=m;dernierRot[id]=rot;});
+    choisis.push(m);break;}});
+  restants=restants.filter(function(m){
+   return choisis.indexOf(m)<0;});}
+ restants.forEach(function(m,i){
+  m.rot=199;m.piste=(i%nb)+1;});
+ var maxRot=matchs.reduce(function(mx,m){
+  return Math.max(mx,m.rot);},0);
+ /* Horaires : première rotation à 9 h 30, chaque rotation
+    suivante après la fin la plus tardive de la précédente,
+    plus 5 minutes. Match terminé avec heure de fin réelle :
+    fin exacte, début déduit de la durée. Match en cours :
+    début réel du lancement, fin estimée. À venir : début
+    et fin estimés, écrits comme tels. */
+ var rotDebut=[],rotFin=[];
+ for(var rot=0;rot<=maxRot;rot++){
+  var debutRot=rot===0?planDebutMin()
+   :(rotFin[rot-1]!=null?rotFin[rot-1]+5:planDebutMin());
+  rotDebut[rot]=debutRot;
+  var finMax=debutRot;
+  matchs.filter(function(m){return m.rot===rot;})
+   .forEach(function(m){
+    var moy=planDureeMoy(m);
+    if(m.etat==="termine"&&m.finiA){
+     m.finMin=planMinutesTs(m.finiA);
+     m.debutMin=m.finMin-Math.round((m.duree||moy*60)/60);
+     m.finExacte=true;}
+    else if(m.etat==="termine"){
+     m.debutMin=debutRot;
+     m.finMin=debutRot+Math.round((m.duree||moy*60)/60);
+     m.finExacte=true;}
+    else if(m.etat==="encours"&&m.lanceA){
+     m.debutMin=planMinutesTs(m.lanceA);
+     m.finMin=m.debutMin+5+moy;m.finExacte=false;}
+    else{
+     m.debutMin=debutRot;m.finMin=debutRot+moy;
+     m.finExacte=false;}
+    finMax=Math.max(finMax,m.finMin);});
+  rotFin[rot]=finMax;}
+ return{matchs:matchs,byKey:byKey,sequence:sequence,
+  maxRot:maxRot,nbPistes:nb,rotDebut:rotDebut,rotFin:rotFin};}
+/* Contrôles du Planning : dépendances, équipe deux fois dans
+   la même rotation, attente de plus de 2 matchs. Renvoie le
+   premier problème en toutes lettres, ou null. */
+function planControle(matchs,byKey){
+ var parEquipe={};
+ for(var i=0;i<matchs.length;i++){
+  var m=matchs[i];
+  for(var k=0;k<m.deps.length;k++){
+   var avant=byKey[m.deps[k]];
+   if(avant&&m.rot<=avant.rot)
+    return "« "+m.label+" » ne peut pas passer avant « "+
+     avant.label+" ».";}
+  var idents=[m.a,m.b].filter(Boolean);
+  for(var j=0;j<idents.length;j++){
+   var e=idents[j];
+   var doublon=matchs.some(function(x){
+    return x!==m&&x.rot===m.rot&&[x.a,x.b].some(function(y){
+     return y&&y.ident===e.ident;});});
+   if(doublon)
+    return e.plain+" jouerait deux fois dans la même rotation.";
+   if(!parEquipe[e.ident])
+    parEquipe[e.ident]={plain:e.plain,rots:[]};
+   if(parEquipe[e.ident].rots.indexOf(m.rot)<0)
+    parEquipe[e.ident].rots.push(m.rot);}}
+ var finale=matchs.filter(function(m){return m.finale;})[0];
+ if(finale){
+  var claApres=matchs.filter(function(m){
+   return (m.vue==="classement"||m.vue==="grille")&&
+    m.rot>=finale.rot;})[0];
+  if(claApres)
+   return "La finale se joue en dernier, après « "+
+    claApres.label+" ».";}
+ var demis=matchs.filter(function(m){
+  return m.vue==="principal"&&m.round==="d";});
+ for(var di=0;di<demis.length;di++){
+  var demi=demis[di];
+  var jouable=matchs.filter(function(m){
+   return (m.vue==="classement"||m.vue==="grille")&&
+    m.rot>demi.rot&&m.deps.every(function(k){
+     return byKey[k]&&byKey[k].rot<demi.rot;});})[0];
+  if(jouable)
+   return "Jamais de demi-finales avant un classement "+
+    "jouable : « "+jouable.label+" » passe d'abord.";}
+ for(var id in parEquipe){
+  var rots=parEquipe[id].rots.sort(function(x,y){return x-y;});
+  for(var r=1;r<rots.length;r++)
+   if(rots[r]-rots[r-1]-1>2)
+    return parEquipe[id].plain+
+     " attendrait plus de 2 matchs entre deux matchs.";}
+ return null;}
+/* Équipes déjà en train de jouer, tous écrans confondus :
+   impossible de lancer un deuxième match pour elles. */
+function planEquipesEnCours(exclureKey){
+ var occ={};
+ planBuild().matchs.forEach(function(m){
+  if(m.etat!=="encours"||m.key===exclureKey)return;
+  [m.a,m.b].filter(Boolean).forEach(function(e){
+   occ[e.ident]={match:m,equipe:e};});});
+ return occ;}
+function planJoueDeja(idents,exclureKey){
+ var occ=planEquipesEnCours(exclureKey);
+ for(var i=0;i<idents.length;i++)
+  if(occ[idents[i]])return occ[idents[i]];
+ return null;}
+function planEtatTxt(m,suivant){
+ if(m.etat==="termine")return "Terminé";
+ if(m.etat==="encours")return "En cours";
+ /* Tout match non lancé est « À venir », équipes connues
+    ou pas encore : aucun « En attente » dans le Planning.
+    « Lancer » n'apparaît que si les équipes sont connues
+    (état pret). */
+ return "À venir";}
+function planTeamHTML(m,cote){
+ var e=cote?m.b:m.a,lab=cote?m.bLab:m.aLab;
+ var gagne=m.etat==="termine"&&m.winnerSide===cote;
+ var score="";
+ if(m.etat==="termine"&&(m.score||m.wo)){
+  /* Score par set, très visible : chiffre du vainqueur du
+     set en case verte, texte blanc ; perdant en case blanche,
+     texte bleu nuit, bord vert. Colonnes alignées. Le score
+     affiché est le bouton, comme dans les Poules : un clic
+     dessus rouvre la correction du score. */
+  var chiffres=m.wo
+   ?"<span class='plan-digit "+(gagne?"setwin":"setlose")+
+    "'>"+(gagne?"WO":"–")+"</span>"
+   :parseScore(m.score).map(function(x){
+     var setGagne=x[cote]>x[1-cote];
+     return "<span class='plan-digit "+
+      (setGagne?"setwin":"setlose")+"'>"+x[cote]+"</span>";
+    }).join("");
+  var scoreLu=m.wo?"WO, forfait, compté "+
+    poolWoScoreGagnant(m.format)+" au classement"
+   :(m.abandon?"Abandon, score ":"Score : ")+m.score;
+  score="<button type='button' class='plan-scoreclick"+
+   (m.verrouille?" verrouille":"")+
+   "' data-plan-score='"+m.key+"' aria-label='"+m.label+
+   ", "+scoreLu+(m.verrouille
+    ?". Score verrouillé : la suite est déjà lancée"
+    :". Touchez le score pour le corriger")+
+   "' title='"+(m.verrouille
+    ?"Score verrouillé : la suite est déjà lancée"
+    :"Touchez le score pour le corriger")+
+   "'><span class='plan-scores' aria-hidden='true'>"+
+   chiffres+"</span></button>";}
+ if(!e)
+  return "<p class='plan-team attente-nom'><span class='nom'>"+
+   (lab||"À déterminer")+"</span>"+score+"</p>";
+ return "<p class='plan-team"+(gagne?" gagnant":"")+
+  (m.etat==="termine"&&!gagne?" perdant":"")+
+  "'><span class='nom'>"+e.lignes.join(
+   " <span class='sep'>/</span> ")+"</span>"+score+"</p>";}
+function planMatchHTML(m,suivant){
+ var etat=m.etat;
+ var deplacable=etat==="pret"||etat==="attente";
+ var horaire=planHeure(m.debutMin)+" → "+planHeure(m.finMin)+
+  (etat==="termine"?" · fin exacte"
+   :etat==="encours"?" · fin estimée":" · estimé");
+ var actions="";
+ if(etat==="pret")
+  actions="<button type='button' class='plan-launch'"+
+   " data-plan-launch='"+m.key+"' aria-label='Lancer "+
+   m.label+", choisir le format du match et une piste libre'>"+
+   "Lancer</button>";
+ else if(etat==="attente")
+  actions="";
+ else if(etat==="encours")
+  actions="<span class='plan-next encours'>Piste "+m.piste+
+   " · match en cours</span>"+
+   "<button type='button' class='match-reset'"+
+   " data-plan-reset='"+m.key+"' aria-label='Réinitialiser "+
+   m.label+" : arrêter le match et le remettre à lancer'>"+
+   "Réinitialiser</button>";
+ else
+  actions="<span class='plan-next'>Piste "+m.piste+
+   (m.duree?" · durée "+Math.round(m.duree/60)+" min":"")+"</span>";
+ if(deplacable)
+  actions+="<button type='button' class='plan-move'"+
+   " data-plan-move='"+m.key+"' aria-pressed='"+
+   (planMoveKey===m.key)+"' aria-label='Déplacer "+m.label+
+   " vers une autre piste ou une autre rotation'"+
+   " title='Glisser-déposer, ou toucher puis toucher la case de destination'>"+
+   "⇅</button>";
+ return "<article class='plan-match "+etat+" "+m.cls+
+  (suivant?" suivant":"")+
+  (planMoveKey===m.key?" deplace":"")+"' data-plan-key='"+m.key+
+  "'"+(deplacable?" draggable='true'":"")+
+  " aria-label='"+m.label+", "+planEtatTxt(m,suivant)+
+  ", piste "+m.piste+"'>"+
+  "<div class='plan-top'><span class='plan-phase "+m.cls+"'>"+
+  (m.labelCourt||m.label)+"</span>"+
+  "<span class='mf-badge' title='Format du match : "+
+  matchFormatLabel(m.format)+"'>"+m.format+"</span>"+
+  "<span class='plan-etat "+etat+(suivant?" suivant":"")+"'>"+
+  planEtatTxt(m,suivant)+"</span></div>"+
+  "<p class='plan-horaire'>"+horaire+"</p>"+
+  "<div class='plan-teams'>"+planTeamHTML(m,0)+
+  planTeamHTML(m,1)+"</div>"+
+  "<div class='plan-actions'>"+actions+"</div></article>";}
+function renderPlanning(){
+ var zone=document.getElementById("planZone");if(!zone)return;
+ var data=planBuild(),matchs=data.matchs,nb=data.nbPistes;
+ var nbT=matchs.filter(function(m){
+  return m.etat==="termine";}).length;
+ var nbC=matchs.filter(function(m){
+  return m.etat==="encours";}).length;
+ var nbA=matchs.filter(function(m){
+  return m.etat==="pret"||m.etat==="attente";}).length;
+ var probleme=planControle(matchs,data.byKey);
+ /* Prochaine rotation : la première avec un match prêt, dans
+    l'ordre du Planning — classement jouable d'abord. Libellé
+    « À venir » comme les autres ; « En cours » seulement pour
+    un match réellement lancé. */
+ var rotSuivant=null;
+ matchs.forEach(function(m){
+  if(m.etat==="pret"&&(rotSuivant==null||m.rot<rotSuivant))
+   rotSuivant=m.rot;});
+ var colonnes="74px repeat("+nb+",minmax(0,1fr))";
+ var html="<div class='plan-sum'><span><b>"+matchs.length+
+  " matchs</b> · "+nb+" piste"+(nb>1?"s":"")+"</span>"+
+  "<span>Début <b>"+planHeure(data.rotDebut[0])+"</b></span>"+
+  "<span>Fin estimée <b>"+
+  planHeure(data.rotFin[data.maxRot])+"</b></span>"+
+  "<span><b>"+nbT+"</b> terminés · <b>"+nbC+
+  "</b> en cours · <b>"+nbA+"</b> à venir</span>"+
+  (probleme
+   ?"<span class='plan-alerte'>⚠ "+probleme+"</span>"
+   :"<span class='ok'>✓ Attente : jamais plus de 2 matchs</span>")+
+  "</div>"+
+  "<div class='plan-legend'>"+
+  [["pa","Poule A"],["pb","Poule B"],["pc","Poule C"],
+   ["pd","Poule D"],["ptab","Tableau final"],
+   ["pcla","Classement du tableau final"]].map(function(l){
+    return "<span class='plan-phase "+l[0]+"'>"+l[1]+"</span>";
+   }).join("")+"</div>"+
+  "<div class='plan-table' style='--plan-cols:"+colonnes+"'>"+
+  "<div class='plan-row plan-headrow'><span></span>"+
+  Array.from({length:nb},function(_,i){
+   return "<span class='plan-pistehead'>Piste "+(i+1)+"</span>";
+  }).join("")+"</div>";
+ for(var rot=0;rot<=data.maxRot+(planMoveKey?1:0);rot++){
+  var derniereVide=rot===data.maxRot+1;
+  var etiquette=rot===0
+   ?"<b>"+planHeure(data.rotDebut[0])+"</b>"
+   :"<span>suivi de</span><small>"+
+    planHeure(data.rotDebut[rot]!=null?data.rotDebut[rot]
+     :data.rotFin[data.maxRot]+5)+"</small>";
+  html+="<div class='plan-row' aria-label='Rotation "+(rot+1)+"'>"+
+   "<div class='plan-rotlab'>"+etiquette+"</div>";
+  for(var piste=1;piste<=nb;piste++){
+   var m=matchs.filter(function(x){
+    return x.rot===rot&&x.piste===piste;})[0];
+   html+="<div class='plan-cell"+
+    (planMoveKey?" cible":"")+"' data-plan-cell='"+rot+"-"+piste+
+    "' data-rot='"+rot+"' data-piste='"+piste+"'>"+
+    (m?planMatchHTML(m,rot===rotSuivant&&m.etat==="pret")
+      :"<div class='plan-match libre'><p>Libre</p></div>")+
+    "</div>";}
+  html+="</div>";
+  if(derniereVide)break;}
+ html+="</div>";
+ zone.innerHTML=html;}
+/* Déplacement manuel : échange si la case visée contient un
+   match à venir, refus en toutes lettres si un contrôle
+   casse. Sauvegardé à l'instant, annulable. */
+function planDeplacer(key,rot,piste){
+ var data=planBuild(),m=data.byKey[key];
+ if(!m)return;
+ if(m.etat!=="pret"&&m.etat!=="attente"){
+  toast("« "+m.label+" » est "+
+   (m.etat==="termine"?"terminé":"en cours")+
+   " : il ne se déplace plus.");return;}
+ if(m.rot===rot&&m.piste===piste){planMoveKey=null;renderPlanning();return;}
+ var occupant=data.matchs.filter(function(x){
+  return x.rot===rot&&x.piste===piste&&x.key!==key;})[0];
+ if(occupant&&occupant.etat!=="pret"&&occupant.etat!=="attente"){
+  toast("Impossible : la piste "+piste+" de cette rotation est "+
+   "prise par « "+occupant.label+" », "+
+   (occupant.etat==="termine"?"déjà terminé":"en cours")+".",5200);
+  return;}
+ var placesAvant=JSON.parse(JSON.stringify(PLAN_STATE.places));
+ PLAN_STATE.places[key]=[rot,piste];
+ if(occupant)PLAN_STATE.places[occupant.key]=[m.rot,m.piste];
+ var apres=planBuild();
+ var probleme=planControle(apres.matchs,apres.byKey);
+ var deplace=apres.byKey[key];
+ if(probleme||!deplace||deplace.rot!==rot||deplace.piste!==piste){
+  PLAN_STATE.places=placesAvant;
+  toast("Déplacement refusé : "+
+   (probleme||"cette case n'est pas possible pour « "+
+    m.label+" »."),5600);
+  renderPlanning();return;}
+ planMoveKey=null;
+ renderPlanning();saveState();
+ toast("« "+m.label+" » déplacé : rotation "+(rot+1)+
+  ", piste "+piste+
+  (occupant?" — échange avec « "+occupant.label+" »":"")+
+  ". Sauvegardé à l'instant.",5200);}
+/* Lancement depuis le Planning : même fenêtre qu'ailleurs,
+   format pré-sélectionné par défaut et modifiable, pistes
+   libres cliquables, occupées grisées. Impossible si une
+   des deux équipes joue déjà un autre match. */
+function planOuvrirLancement(key){
+ var data=planBuild(),m=data.byKey[key];
+ if(!m||m.etat!=="pret")return;
+ planLaunchKey=key;planLaunchFormat=m.format;
+ planScoreKey=null;planScoreWinner=null;
+ planRenderLancement();}
+function planFermerLancement(){
+ planLaunchKey=null;planLaunchFormat=null;
+ planScoreKey=null;planScoreWinner=null;
+ planScoreAbandon=false;planScoreAutre=false;
+ planScoreAbandonSel=null;
+ planScoreSaisie=null;planScoreSpecial=null;
+ var ov=document.getElementById("planOverlay");
+ if(ov){ov.hidden=true;ov.innerHTML="";}}
+function planRenderLancement(){
+ var ov=document.getElementById("planOverlay");if(!ov)return;
+ var data=planBuild(),m=data.byKey[planLaunchKey];
+ if(!m){planFermerLancement();return;}
+ var occPistes={};
+ data.matchs.forEach(function(x){
+  if(x.etat==="encours"&&x.pisteReelle)
+   occPistes[x.pisteReelle]=x;});
+ var idents=[m.a,m.b].filter(Boolean)
+  .map(function(e){return e.ident;});
+ var deja=planJoueDeja(idents,m.key);
+ var boutons="",libres=0;
+ for(var p=1;p<=data.nbPistes;p++){
+  var occupant=occPistes[p];
+  var bloque=!!occupant||!!deja;
+  if(!bloque)libres++;
+  boutons+="<button type='button' class='"+
+   (bloque?"occupee":p===m.piste?"prevue":"libre")+
+   "' data-plan-piste='"+p+"'"+
+   (bloque?" disabled":"")+
+   " aria-label='Lancer "+m.label+" sur la piste "+p+
+   (occupant?", occupée par "+occupant.label:
+    deja?", impossible, une équipe joue déjà":
+    p===m.piste?", prévue au planning, libre":", libre")+"'>"+
+   lxPisteInner(p,
+    occupant?"Occupée":deja?"Impossible":
+     p===m.piste?"Prévue au planning":"Libre",
+    occupant?occupant.label:
+     deja?"Équipe déjà en match":"")+
+   "</button>";}
+ ov.innerHTML="<div class='bm-backdrop' data-plan-close></div>"+
+  "<section class='bm-panel' role='dialog' aria-modal='true'"+
+  " aria-label='Lancer "+m.label+"'>"+
+  "<h3>Lancer — "+m.label+"</h3>"+
+  "<button type='button' class='bm-close' data-plan-close"+
+  " aria-label='Fermer sans lancer'>×</button>"+
+  "<p class='bm-sub'>"+(m.a?m.a.plain:"")+" contre "+
+  (m.b?m.b.plain:"")+"</p>"+
+  (deja?"<p class='plan-alerte' style='margin:10px 0'>"+
+   "Impossible de lancer : "+deja.equipe.plain+
+   " joue déjà « "+deja.match.label+" ». Attendez la fin de "+
+   "ce match.</p>":"")+
+  matchFormatSelectHTML(
+   matchFormatValide(planLaunchFormat)?planLaunchFormat:m.format,
+   "data-plan-format")+
+  lxPisteSection(data.nbPistes,boutons)+
+  (!deja&&!libres
+   ?"<p class='lx-hint'>Aucune piste "+
+    "libre : impossible de lancer pour le moment, attendez la "+
+    "fin d'un match en cours.</p>":"")+
+  "</section>";
+ ov.hidden=false;
+ var close=ov.querySelector(".bm-close");
+ if(close)close.focus();}
+function planLancer(piste){
+ var data=planBuild(),m=data.byKey[planLaunchKey];
+ if(!m||m.etat!=="pret"){planFermerLancement();return;}
+ var occupant=data.matchs.filter(function(x){
+  return x.etat==="encours"&&x.pisteReelle===piste;})[0];
+ if(occupant){
+  toast("Impossible de lancer sur la piste "+piste+
+   " : elle est occupée par "+occupant.label+
+   ". Choisissez une piste libre.",5200);
+  planRenderLancement();return;}
+ var idents=[m.a,m.b].filter(Boolean)
+  .map(function(e){return e.ident;});
+ var deja=planJoueDeja(idents,m.key);
+ if(deja){
+  toast("Impossible de lancer : "+deja.equipe.plain+
+   " joue déjà « "+deja.match.label+" ».",5200);
+  planRenderLancement();return;}
+ demanderPresenceAvantLancement(
+  [m.a&&m.a.teamId,m.b&&m.b.teamId],m.label,function(){
+ var format=matchFormatValide(planLaunchFormat)
+  ?planLaunchFormat:m.format;
+ if(m.source==="poule"){
+  var st=POOL_STATE[m.letter];
+  var slot=resolvePool(m.letter).filter(function(s){
+   return s.id===m.slotId;})[0];
+  st.m[m.slotId].a=slot.a;st.m[m.slotId].b=slot.b;
+  /* Même renumérotation qu'un lancement depuis les Poules */
+  var etats={};
+  resolvePool(m.letter).forEach(function(x){etats[x.id]=x.etat;});
+  var cible=st.ordre.findIndex(function(x){
+   return etats[x]!=="termine"&&etats[x]!=="encours";});
+  var from=st.ordre.indexOf(m.slotId);
+  if(cible>=0&&from>cible){
+   st.ordre.splice(from,1);st.ordre.splice(cible,0,m.slotId);}
+  var comp={o1:"o2",o2:"o1",c1:"c2",c2:"c1",q:"r",r:"q"}[m.slotId];
+  if(comp&&etats[comp]!=="termine"&&etats[comp]!=="encours"&&cible>=0){
+   var fromComp=st.ordre.indexOf(comp);
+   if(fromComp!==cible+1){
+    st.ordre.splice(fromComp,1);
+    st.ordre.splice(cible+1,0,comp);}}
+  st.m[m.slotId].etat="encours";
+  st.m[m.slotId].piste=piste;
+  st.m[m.slotId].format=format;
+  st.m[m.slotId].lanceA=Date.now();
+  st.m[m.slotId].finiA=null;
+ }else{
+  bracketSetMatch(m.defId,{etat:"encours",piste:piste,
+   format:format,lanceA:Date.now(),finiA:null});}
+ planFermerLancement();
+ renderPlanning();
+ if(typeof refreshPool==="function")refreshPool();
+ if(typeof renderBracket==="function")renderBracket();
+ saveState();
+ toast(m.label+" lancé sur la piste "+piste+", format "+
+  format+" : échauffement 5 minutes en décompte, puis le "+
+  "chronomètre du match monte tout seul. Sauvegardé à "+
+  "l'instant.",5200);
+});}
+/* Correction d'un score depuis le Planning : clic sur le
+   score d'un match terminé, même fenêtre et même déroulement
+   que dans les Poules — 1. qui a gagné (vainqueur actuel déjà
+   choisi), 2. le score dans le sens du vainqueur, en grandes
+   cases selon le format du match, ou WO, ou Abandon avec le
+   score au moment de l'arrêt, ou autre score en saisie libre.
+   Rien n'est effacé avant le nouveau score. Même verrou que
+   partout : impossible si la suite est déjà lancée, et le clic
+   l'explique en toutes lettres. La correction écrit dans
+   l'état réel des Poules ou du Tableau final : classement de
+   poule, tableau, classement final et Planning se recalculent
+   à l'instant. Sauvegardé à l'instant, Annuler peut défaire. */
+function planScoreRefs(m){
+ return m.source==="poule"
+  ?[m.a.teamId,m.b.teamId]:[m.a.key,m.b.key];}
+function planOuvrirScore(key){
+ var m=planBuild().byKey[key];
+ if(!m||m.etat!=="termine"||!m.a||!m.b)return;
+ if(m.verrouille){
+  toast("Score verrouillé : « "+m.label+" » ne peut plus "+
+   "être corrigé, la suite "+
+   (m.source==="poule"?"de la poule":"du tableau")+
+   " est déjà lancée.",5600);
+  return;}
+ planMoveKey=null;planLaunchKey=null;planLaunchFormat=null;
+ planScoreKey=key;planScoreWinner=m.winnerRef;
+ planScoreAbandon=false;planScoreAutre=false;
+ planScoreAbandonSel=null;
+ planScoreSaisie=saisieNeuve();planScoreSpecial=null;
+ planRenderScore();}
+function planRenderScore(){
+ var ov=document.getElementById("planOverlay");if(!ov)return;
+ var m=planBuild().byKey[planScoreKey];
+ if(!m||m.etat!=="termine"||!m.a||!m.b){
+  planFermerLancement();return;}
+ var refs=planScoreRefs(m),fmt=m.format;
+ var equipes=[m.a,m.b];
+ var multiP=saisieMultiSets(fmt);
+ var html="<div class='bm-backdrop' data-plan-close></div>"+
+  "<section class='bm-panel' role='dialog' aria-modal='true'"+
+  " aria-label='Corriger le score, "+m.label+"'>"+
+  "<h3>Corriger le score — "+m.label+"</h3>"+
+  "<button type='button' class='bm-close' data-plan-close"+
+  " aria-label='Fermer sans corriger'>×</button>"+
+  "<p class='bm-sub'>"+m.a.plain+" contre "+m.b.plain+
+  (multiP?" — format "+fmt+" ("+poolFormatShort(fmt)+
+   "), set par set":"")+"</p>";
+ if(multiP&&!planScoreSpecial){
+  /* Formats A, B, C : saisie set par set, comme partout. */
+  if(!planScoreSaisie)planScoreSaisie=saisieNeuve();
+  html+=saisieSetsHTML({fmt:fmt,sa:planScoreSaisie,prefix:"bm",
+    noms:[m.a.plain,m.b.plain],plains:[m.a.plain,m.b.plain],
+    badges:null,
+    teamAttr:function(cote){
+     return"data-plan-set-team='"+cote+"'";},
+    scoreAttr:function(sc){
+     return"data-plan-set-score='"+sc+"'";},
+    resetAttr:"data-plan-set-reset"})+
+   "<div class='bm-special'>"+
+   "<button type='button' class='bm-wobtn'"+
+   " data-plan-score-special='wo'"+
+   " aria-label='WO — forfait de l’équipe adverse, compté "+
+   poolWoScoreGagnant(fmt)+" au classement'>WO — forfait, compté "+
+   poolWoScoreGagnant(fmt)+"</button>"+
+   "<button type='button' class='bm-abandonbtn'"+
+   " data-plan-score-special='abandon'"+
+   " aria-label='Abandon — l’équipe adverse abandonne en cours de match'>"+
+   "Abandon</button>"+
+   "<button type='button' class='bm-autrebtn'"+
+   " data-plan-score-special='autre'>Autre score…</button></div>"+
+   "</section>";
+  ov.innerHTML=html;ov.hidden=false;
+  var closeP=ov.querySelector(".bm-close");
+  if(closeP)closeP.focus();
+  return;}
+ html+="<p class='bm-step'><b>1. Qui a gagné"+
+  (multiP?" le match":"")+" ?</b>"+
+  (multiP?" <button type='button' class='bm-setreset'"+
+   " data-plan-score-retour-sets>Retour à la saisie set par set"+
+   "</button>":"")+"</p>"+
+  "<div class='bm-winnerchoix'>"+equipes.map(function(eq,i){
+   var choisie=planScoreWinner===refs[i];
+   return "<button type='button' class='bm-winnerbtn"+
+    (choisie?" choisie":"")+"' data-plan-score-winner='"+i+
+    "' aria-pressed='"+!!choisie+"' aria-label='"+
+    eq.plain+" a gagné'><span>"+eq.plain+"</span>"+
+    (choisie?"<span class='bm-check'>✓</span>":"")+
+    "</button>";}).join("")+"</div>";
+ if(planScoreWinner!=null){
+  var vainqueur=planScoreWinner===refs[0]?m.a:m.b;
+  html+=(multiP
+   ?"<p class='bm-step'><b>"+vainqueur.plain+
+    "</b> a gagné le match ✓</p>"
+   :"<p class='bm-step'><b>"+vainqueur.plain+"</b> a gagné ✓ — "+
+    "<b>2. Touchez le score</b>, toujours dans le sens du "+
+    "vainqueur (format "+fmt+" — "+poolFormatShort(fmt)+
+    ") :</p><div class='bm-scores'>"+
+    poolScoreProposals(fmt).map(function(sc){
+     return "<button type='button' class='bm-scorechip'"+
+      " data-plan-score-chip='"+sc+"' aria-label='Score "+sc+
+      (scoreTB(sc,fmt)?", jeu décisif":"")+"'>"+
+      scoreBoxesHTML(sc,null,fmt)+"</button>";}).join("")+"</div>")+
+   "<div class='bm-special'>"+
+   "<button type='button' class='bm-wobtn' data-plan-score-wo"+
+   " aria-label='WO — forfait de l’équipe adverse, compté "+
+   poolWoScoreGagnant(fmt)+" au classement'>WO — forfait, compté "+
+   poolWoScoreGagnant(fmt)+"</button>"+
+   "<button type='button' class='bm-abandonbtn'"+
+   " data-plan-score-abandon aria-expanded='"+planScoreAbandon+
+   "' aria-label='Abandon — l’équipe adverse abandonne en cours de match'>"+
+   "Abandon</button>"+
+   "<button type='button' class='bm-autrebtn'"+
+   " data-plan-score-autre aria-expanded='"+planScoreAutre+
+   "'>Autre score…</button></div>";
+  if(planScoreAbandon){
+   var abPret=planScoreAbandonSel&&
+    planScoreAbandonSel.w!=null&&planScoreAbandonSel.l!=null;
+   html+="<div class='bm-zone'><p class='bm-step'>"+
+    "Score au moment de l'abandon — <b>touchez les chiffres</b>, "+
+    "vainqueur à gauche :</p>"+
+    abandonChoixHTML(planScoreAbandonSel,
+     "data-plan-score-abandon-num",fmt)+
+    "<button type='button' class='bm-valider'"+
+    " data-plan-score-valider-abandon"+
+    (abPret?"":" disabled")+">Valider l'abandon</button>"+
+    "<p class='bm-hint'>Classement selon le score réel : "+
+    "3 points et le set pour le vainqueur, jeux réels comptés.</p></div>";}
+  if(planScoreAutre){
+   var nbSets=["D1","D2","E","F"].indexOf(fmt)>=0?1:3;
+   var champs="";
+   for(var i=1;i<=nbSets;i++)
+    champs+="<label>Set "+i+" <input type='number' min='0' max='30'"+
+     " id='plan-autre-w"+i+"' aria-label='Set "+i+
+     ", jeux du gagnant'> – <input type='number' min='0' max='30'"+
+     " id='plan-autre-l"+i+"' aria-label='Set "+i+
+     ", jeux du perdant'></label>";
+   html+="<div class='bm-zone'><div class='bm-autre'>"+champs+
+    "</div><button type='button' class='bm-valider'"+
+    " data-plan-score-valider-autre>Valider ce score</button>"+
+    "<p class='bm-hint'>Gagnant à gauche, perdant à droite"+
+    (nbSets===3?", 3e set seulement s'il a été joué":"")+
+    ".</p></div>";}}
+ html+="</section>";
+ ov.innerHTML=html;
+ ov.hidden=false;
+ var close=ov.querySelector(".bm-close");
+ if(close)close.focus();}
+function planAppliquerScore(scoreGagnant,wo,abandon){
+ var m=planBuild().byKey[planScoreKey];
+ if(!m||m.etat!=="termine"||planScoreWinner==null)return;
+ if(m.verrouille){planOuvrirScore(m.key);return;}
+ var refs=planScoreRefs(m);
+ var vainqueur=planScoreWinner===refs[0]?m.a:m.b;
+ var scoreOriente=wo?"WO"
+  :(planScoreWinner===refs[0]?scoreGagnant
+   :parseScore(scoreGagnant).map(function(x){
+     return x[1]+"-"+x[0];}).join(" "));
+ if(m.source==="poule"){
+  var slot=resolvePool(m.letter).filter(function(s){
+   return s.id===m.slotId;})[0];
+  var st=POOL_STATE[m.letter].m[m.slotId];
+  /* Équipes figées telles qu'écrites ; heure de fin et durée
+     du match ne bougent pas, c'est une correction. */
+  st.a=slot.a;st.b=slot.b;
+  st.etat="termine";st.winner=planScoreWinner;
+  st.wo=!!wo;st.abandon=!!abandon;st.score=scoreOriente;
+  if(!matchFormatValide(st.format))st.format=m.format;
+ }else{
+  bracketSetMatch(m.defId,{etat:"termine",
+   winner:planScoreWinner,wo:!!wo,abandon:!!abandon,
+   format:m.format,score:scoreOriente});}
+ planFermerLancement();
+ /* Recalcul complet, à l'instant : classement de poule,
+    tableau final, classement final et Planning. */
+ if(typeof refreshPool==="function")refreshPool();
+ if(typeof renderBracket==="function")renderBracket();
+ renderPlanning();
+ saveState();
+ toast("Score corrigé et sauvegardé à l'instant : "+
+  vainqueur.plain+" gagne "+
+  (wo?"par WO, compté "+poolWoScoreGagnant(m.format)+
+   " au classement"
+   :abandon?"par abandon, score "+scoreGagnant+
+    " au moment de l'arrêt":scoreGagnant)+
+  ". Classement, tableau et planning recalculés. "+
+  "Annuler, en haut, peut défaire.",5600);}
+/* Gestes du Planning : lancer, déplacer au toucher,
+   glisser-déposer. Délégués au document, actifs seulement
+   sur l'écran Planning. */
+document.addEventListener("click",function(e){
+ /* Correction du score : clic sur le score d'un match terminé,
+    puis la fenêtre en 2 clics, comme dans les Poules. */
+ var scoreBtn=e.target.closest("[data-plan-score]");
+ if(scoreBtn){
+  planOuvrirScore(scoreBtn.getAttribute("data-plan-score"));
+  return;}
+ if(planScoreKey){
+  var mScore=planBuild().byKey[planScoreKey];
+  var refsScore=mScore?planScoreRefs(mScore):[];
+  var setTeamBtn=e.target.closest("[data-plan-set-team]");
+  if(setTeamBtn){
+   if(!planScoreSaisie)planScoreSaisie=saisieNeuve();
+   var coteP=+setTeamBtn.getAttribute("data-plan-set-team");
+   planScoreSaisie.choix=planScoreSaisie.choix===coteP?null:coteP;
+   planRenderScore();return;}
+  var setScoreBtn=e.target.closest("[data-plan-set-score]");
+  if(setScoreBtn){
+   if(!planScoreSaisie||planScoreSaisie.choix==null)return;
+   planScoreSaisie.sets.push({cote:planScoreSaisie.choix,
+    score:setScoreBtn.getAttribute("data-plan-set-score")});
+   planScoreSaisie.choix=null;
+   if(saisieTerminee(planScoreSaisie)){
+    var resP=saisieResultat(planScoreSaisie);
+    planScoreWinner=refsScore[resP.cote];
+    planAppliquerScore(resP.score,false,false);return;}
+   planRenderScore();return;}
+  if(e.target.closest("[data-plan-set-reset]")){
+   planScoreSaisie=saisieNeuve();planRenderScore();return;}
+  var specialBtn=e.target.closest("[data-plan-score-special]");
+  if(specialBtn){
+   planScoreSpecial=specialBtn.getAttribute(
+    "data-plan-score-special");
+   planScoreWinner=null;planScoreAbandonSel=null;
+   planScoreAbandon=planScoreSpecial==="abandon";
+   planScoreAutre=planScoreSpecial==="autre";
+   planRenderScore();return;}
+  if(e.target.closest("[data-plan-score-retour-sets]")){
+   planScoreSpecial=null;planScoreWinner=null;
+   planScoreAbandon=false;planScoreAutre=false;
+   planRenderScore();return;}
+  var winnerBtn=e.target.closest("[data-plan-score-winner]");
+  if(winnerBtn){
+   var refChoisie=refsScore[
+    +winnerBtn.getAttribute("data-plan-score-winner")];
+   planScoreWinner=planScoreWinner===refChoisie?null:refChoisie;
+   planScoreAbandon=planScoreSpecial==="abandon";
+   planScoreAutre=planScoreSpecial==="autre";
+   planScoreAbandonSel=null;
+   planRenderScore();return;}
+  var chip=e.target.closest("[data-plan-score-chip]");
+  if(chip){planAppliquerScore(
+   chip.getAttribute("data-plan-score-chip"),false,false);return;}
+  if(e.target.closest("[data-plan-score-wo]")){
+   planAppliquerScore(null,true,false);return;}
+  if(e.target.closest("[data-plan-score-abandon]")){
+   planScoreAbandon=!planScoreAbandon;planScoreAutre=false;
+   planScoreAbandonSel=null;planRenderScore();return;}
+  var abNum=e.target.closest("[data-plan-score-abandon-num]");
+  if(abNum){
+   if(!planScoreAbandonSel)planScoreAbandonSel={w:null,l:null};
+   planScoreAbandonSel[abNum.getAttribute("data-cote")]=
+    +abNum.getAttribute("data-val");
+   planRenderScore();return;}
+  if(e.target.closest("[data-plan-score-valider-abandon]")){
+   if(!planScoreAbandonSel||planScoreAbandonSel.w==null||
+      planScoreAbandonSel.l==null){
+    toast("Touchez le score au moment de l'abandon, "+
+     "vainqueur à gauche.");return;}
+   planAppliquerScore(planScoreAbandonSel.w+"-"+
+    planScoreAbandonSel.l,false,true);return;}
+  if(e.target.closest("[data-plan-score-autre]")){
+   planScoreAutre=!planScoreAutre;planScoreAbandon=false;
+   planRenderScore();return;}
+  if(e.target.closest("[data-plan-score-valider-autre]")){
+   var sets=[],gw=0,gl=0;
+   for(var i=1;i<=3;i++){
+    var iw=document.getElementById("plan-autre-w"+i),
+        il=document.getElementById("plan-autre-l"+i);
+    if(!iw||!il||iw.value===""||il.value==="")continue;
+    var w=+iw.value,l=+il.value;
+    if(isNaN(w)||isNaN(l)||w===l){
+     toast("Score incomplet : chaque set joué doit avoir un "+
+      "gagnant. Vérifiez les jeux entrés.");return;}
+    sets.push(w+"-"+l);if(w>l)gw++;else gl++;}
+   var requis=mScore&&["D1","D2","E","F"].indexOf(
+    mScore.format)>=0?1:2;
+   if(!sets.length||gw<requis||gl>=gw){
+    toast("Ce score ne donne pas la victoire à l'équipe "+
+     "choisie. Touchez d'abord la bonne équipe gagnante, ou "+
+     "corrigez les jeux.");return;}
+   planAppliquerScore(sets.join(" "),false,false);return;}}
+ var move=e.target.closest("[data-plan-move]");
+ if(move&&(!planMoveKey||
+    move.getAttribute("data-plan-move")===planMoveKey)){
+  var key=move.getAttribute("data-plan-move");
+  planMoveKey=planMoveKey===key?null:key;
+  renderPlanning();
+  if(planMoveKey)toast("Touchez la case de destination : "+
+   "autre piste ou autre rotation. Les contrôles vérifient "+
+   "tout avant de déplacer.",4600);
+  return;}
+ if(planMoveKey){
+  var cell=e.target.closest("[data-plan-cell]");
+  if(cell){
+   planDeplacer(planMoveKey,+cell.getAttribute("data-rot"),
+    +cell.getAttribute("data-piste"));return;}}
+ var planReset=e.target.closest("[data-plan-reset]");
+ if(planReset){
+  var cleR=planReset.getAttribute("data-plan-reset");
+  var mR=planBuild().byKey[cleR];
+  if(mR&&mR.etat==="encours")
+   demanderResetMatch(mR.label,function(){
+    if(mR.source==="poule")reinitialiserMatchPoule(mR.letter,mR.slotId);
+    else reinitialiserMatchTableau(mR.defId);});
+  return;}
+ var launch=e.target.closest("[data-plan-launch]");
+ if(launch){planOuvrirLancement(
+  launch.getAttribute("data-plan-launch"));return;}
+ if(e.target.closest("[data-plan-close]")){
+  planFermerLancement();return;}
+ var pisteBtn=e.target.closest("[data-plan-piste]");
+ if(pisteBtn&&!pisteBtn.disabled){
+  planLancer(+pisteBtn.getAttribute("data-plan-piste"));return;}});
+document.addEventListener("change",function(e){
+ var sel=e.target.closest("[data-plan-format]");
+ if(sel)planLaunchFormat=sel.value;});
+document.addEventListener("keydown",function(e){
+ var ov=document.getElementById("planOverlay");
+ if(e.key==="Escape"&&ov&&!ov.hidden)planFermerLancement();});
+document.addEventListener("dragstart",function(e){
+ var card=e.target.closest("[data-plan-key]");
+ if(!card||!card.getAttribute("draggable"))return;
+ planDragKey=card.getAttribute("data-plan-key");
+ if(e.dataTransfer){
+  e.dataTransfer.effectAllowed="move";
+  try{e.dataTransfer.setData("text/plain",planDragKey);}
+  catch(err){}}
+ card.classList.add("glisse");});
+document.addEventListener("dragend",function(){
+ planDragKey=null;
+ document.querySelectorAll(".plan-cell.survol")
+  .forEach(function(c){c.classList.remove("survol");});
+ document.querySelectorAll(".plan-match.glisse")
+  .forEach(function(c){c.classList.remove("glisse");});});
+document.addEventListener("dragover",function(e){
+ if(!planDragKey)return;
+ var cell=e.target.closest("[data-plan-cell]");
+ if(!cell)return;
+ e.preventDefault();
+ if(e.dataTransfer)e.dataTransfer.dropEffect="move";
+ document.querySelectorAll(".plan-cell.survol")
+  .forEach(function(c){if(c!==cell)c.classList.remove("survol");});
+ cell.classList.add("survol");});
+document.addEventListener("drop",function(e){
+ if(!planDragKey)return;
+ var cell=e.target.closest("[data-plan-cell]");
+ if(!cell)return;
+ e.preventDefault();
+ var key=planDragKey;planDragKey=null;
+ planDeplacer(key,+cell.getAttribute("data-rot"),
+  +cell.getAttribute("data-piste"));});
+defScreen("planning","Tournois","Planning",
+ "<div class='openbar' data-openbar data-openbar-title='Planning' hidden></div>"+
+ "<div id='planZone'></div>"+
+ "<div id='planOverlay' class='bm-overlay' hidden></div>");
+
+
+/* Jour J supprimé : doublon de Poules, Tableau final et
+   Planning. Lancement et score sont dans Poules, l'ordre des
+   matchs dans Planning, le tableau dans Tableau final. */
+/* 10 — Classement final, dans la suite du tournoi sélectionné :
+   Équipes, Poules, Tableau final, Planning, Classement final.
+   Places 1 à N, Prénom NOM, points gagnés, rempli au fur et
+   à mesure des résultats. */
+defScreen("classement","Tournois","Classement final",
+ "<div class='openbar' data-openbar data-openbar-title='Classement final' hidden></div>"+
+ "<div class='cf-actions'>"+
+ "<button type='button' class='cf-btn' data-cf-export "+
+ "aria-label='Exporter le classement final en fichier'>"+
+ "Exporter le classement</button>"+
+ "<button type='button' class='cf-btn ghost' data-cf-copy "+
+ "aria-label='Copier le classement final pour le partager'>"+
+ "Copier pour partager</button>"+
+ "</div>"+
+ "<div id='finalRankZone'></div>");
+
+/* 11 — Vue Joueur */
+defScreen("joueur","Plus","Vue Joueur",
+ head("","Vue Joueur","")+
+ "<div class='phone'><div class='scr'>"+
+ "<div class='phero'><div class='ptitlebar'><img class='padellogo playerlogo' src='"+IMG_11+"' alt='Padel+'>"+
+ "<h3 style='font-size:32px;font-weight:800;margin-top:12px'>P250"+
+ genreBadge({cat:"P250",genre:"Messieurs"})+"</h3>"+
+ "<div class='clubline'>"+clubLogo("Carré Padel")+"<p class='mut'>Carré Padel, Moissy-Cramayel<br>Samedi 19 décembre 2026</p></div></div>"+
+ "<img src='"+IMG_7+"' alt='Match de padel en double sur un terrain bleu intérieur'></div>"+
+ "<div class='pbody'><div class='card' style='box-shadow:none'><p class='eyebrow' style='margin:0'>Votre convocation</p>"+
+ "<div class='kpi' style='margin-top:8px'>9 h 00</div><p class='mut small' style='margin-top:6px'>Gabriel ROCHE / Antoine FABRE — Poule A. Les poules peuvent être modifiées par le juge-arbitre.</p>"+
+ "<button class='btn' id='btnPlayerConfirm' style='width:100%;margin-top:14px'>Je confirme mon inscription</button>"+
+ "<p class='mut small' id='playerConfirmState' style='text-align:center;margin-top:8px'>Confirmation en 15 secondes, sans créer de compte.</p></div>"+
+ "<h3 style='margin:20px 0 10px'>Poule A — classement</h3>"+
+ "<div id='joueurStandings'>"+standingsTable("A",true)+"</div>"+
+ "<h3 style='margin:20px 0 10px'>Résultats</h3>"+
+ "<div class='match'><div class='mrow'><span class='team'>"+teamName(5)+"</span><span class='score win'>6 6</span></div>"+
+ "<div class='mrow'><span class='team'>"+teamName(12)+"</span><span class='score'>3 4</span></div></div>"+
+ "<div class='match'><div class='mrow'><span class='team'>"+teamName(6)+"</span><span class='score win'>6 3 7</span></div>"+
+ "<div class='mrow'><span class='team'>"+teamName(11)+"</span><span class='score'>4 6 5</span></div></div>"+
+ "</div></div></div>");
+
+/* 12 — Vue TV : l'écran du club, plein cadre bleu nuit.
+   Matchs en cours par piste à gauche, scores en énorme.
+   À droite, rotation douce : prochaines convocations (sans
+   heure de match ni piste, affichage public), classement
+   des poules, finale mise en avant. */
+function tvCourt(piste,stage,a,b,scoreA,scoreB){
+ return "<div class='tvcourt'><p class='tvstage'>Piste "+piste+
+  " · "+stage+"</p>"+
+  "<div class='tvrow lead'><span class='tvteam'>"+teamName(a)+
+  "</span><span class='tvscore'>"+scoreA+"</span></div>"+
+  "<div class='tvrow'><span class='tvteam'>"+teamName(b)+
+  "</span><span class='tvscore'>"+scoreB+"</span></div></div>";}
+function tvPoolSlide(letter,on){
+ return "<div class='tvpool' data-tvpool='"+letter+"'"+
+  (on?"":" hidden")+"><h4>Classement — Poule "+letter+"</h4>"+
+  poolStandings(letter).map(function(s,i){
+   return "<div class='tvstand"+(i===0?" first":"")+"'>"+
+    "<span class='tvrank'>"+(i+1)+"</span>"+
+    "<span class='tvteam'>"+teamName(s.id)+"</span>"+
+    "<span class='tvpts'><b>"+s.pts+"</b>points</span></div>";})
+   .join("")+"</div>";}
+defScreen("tv","Vue TV","Vue TV",
+ "<div class='tvfull' id='tvFull' aria-label='Écran TV du club'>"+
+ "<div class='tvtop'>"+
+ "<img class='padellogo tvlogo2' src='"+IMG_11+"' alt='Padel+'>"+
+ "<div class='tvtitle'><h3>P250"+
+ genreBadge({cat:"P250",genre:"Messieurs"})+"</h3>"+
+ "<p>Carré Padel · Quarts de finale</p></div>"+
+ "<div class='tvclub'>"+clubLogo("Carré Padel")+
+ "</div></div>"+
+ "<div class='tvbody'><div class='tvcourts' id='tvCourts'></div>"+
+ "<div class='tvpanel' id='tvPanel'>"+
+ "<div class='tvslide on' data-tvslide='convocations'>"+
+ "<h4>Prochaines convocations</h4>"+
+ "<div id='tvCalls'></div>"+
+ "<p class='tvnote'>Présentez-vous au juge-arbitre à l'appel "+
+ "de votre nom.</p></div>"+
+ "<div class='tvslide' data-tvslide='poules'>"+
+ ["A","B","C","D"].map(function(l,i){
+   return tvPoolSlide(l,i===0);}).join("")+
+ "<div class='tvpoolnav' role='group' aria-label='Choisir la poule'>"+
+ ["A","B","C","D"].map(function(l,i){
+   return "<button type='button' data-tvpoolbtn='"+l+"'"+
+    " class='"+(i===0?"on":"")+"' aria-pressed='"+(i===0)+"'>"+
+    "Poule "+l+"</button>";}).join("")+"</div></div>"+
+ "<div class='tvslide' data-tvslide='finale'>"+
+ "<div class='tvfinal'><p class='tvstage'>Finale · Terrain central</p>"+
+ "<p class='tvteam'>"+teamName(1)+"</p>"+
+ "<p class='tvscore'>6 3 7</p>"+
+ "<p class='tvvs'>contre</p>"+
+ "<p class='tvteam'>"+teamName(2)+"</p>"+
+ "<p class='tvscore'>4 6 5</p>"+
+ "<p class='tvwin'>Vainqueurs : Hugo MARTIN et Lucas BERNARD</p>"+
+ "</div></div>"+
+ "<div class='tvtabs' role='group' aria-label='Affichage TV'>"+
+ "<button type='button' data-tvtab='convocations' class='on' "+
+ "aria-pressed='true'>Convocations</button>"+
+ "<button type='button' data-tvtab='poules' aria-pressed='false'>"+
+ "Poules</button>"+
+ "<button type='button' data-tvtab='finale' aria-pressed='false'>"+
+ "Finale</button></div>"+
+ "</div></div></div>"+
+ "<div class='tvcontrols'>"+
+ "<button type='button' class='btn' id='btnTvFull'>"+
+ "Afficher en plein écran</button>"+
+ "<button type='button' class='btn ghost' id='btnTvPause' "+
+ "aria-pressed='false'>Mettre la rotation en pause</button>"+
+ "<span class='mut'>Ces commandes restent hors de l'écran TV. "+
+ "Le panneau de droite tourne tout seul : convocations, "+
+ "poules, finale.</span></div>");
+
+/* 13 — Statistiques */
+defScreen("stats","Plus","Statistiques",
+ head("","Statistiques","")+
+ "<div class='grid g4'>"+
+ [["40","Matchs joués sur la journée"],["47 min","Durée moyenne d'un match"],["1 h 12","Match le plus long — demi-finale"],["100 %","Remplissage : 20 équipes sur 20"]].map(function(k){
+   return "<div class='card'><div class='kpi' style='font-size:32px'>"+k[0]+"</div><div class='kpilab'>"+k[1]+"</div></div>";}).join("")+"</div>"+
+ "<div class='grid g2' style='margin-top:16px'><div class='card'><h3>Durée moyenne par phase</h3>"+
+ [["Poules","42 minutes",58],["Quarts de finale","51 minutes",71],["Demi-finales","1 h 04",88],["Finale","1 h 12",100]].map(function(r){
+   return "<div style='margin:14px 0'><div style='display:flex;justify-content:space-between;gap:12px'><b>"+r[0]+"</b><span class='mut'>"+r[1]+"</span></div>"+
+   "<div class='bar' style='margin-top:7px'><i style='width:"+r[2]+"%'></i></div></div>";}).join("")+
+ "<p class='mut small'>Ces durées alimentent l'heure de fin estimée du Planning, tournoi après tournoi.</p></div>"+
+ "<div class='card'><h3>Parcours des équipes — saison</h3><table><thead><tr><th>Équipe</th><th class='c'>Tournois</th><th class='c'>Titres</th><th class='c'>Meilleure place</th></tr></thead><tbody>"+
+ [[1,14,4,"1re"],[2,12,2,"1re"],[7,11,1,"2e"],[5,13,1,"2e"],[3,10,0,"3e"]].map(function(r){
+   return "<tr><td class='team'>"+teamName(r[0])+"</td><td class='num-cell'>"+r[1]+"</td><td class='num-cell'>"+r[2]+"</td><td class='num-cell'>"+r[3]+"</td></tr>";}).join("")+
+ "</tbody></table><p class='mut small' style='margin-top:10px'>Fiche complète par joueur : tournois joués, partenaires, résultats, places obtenues.</p></div></div>");
+/* Plus — Aide formule */
+defScreen("aideformule","Plus","Aide formule",
+ head("","Aide formule","")+
+ "<div id='aideZone'></div>");
+/* Plus — Règlement FFT */
+defScreen("reglement","Plus","Règlement FFT",
+ head("","Règlement FFT","")+
+ "<div id='reglementZone'></div>");
+/* Plus — Inscriptions en ligne */
+defScreen("inscriptions","Plus","Inscriptions en ligne",
+ head("","Inscriptions en ligne","")+
+ "<div class='grid g2'>"+
+ "<div class='card'><h3>Le parcours du joueur</h3>"+
+ [["1 · Il saisit son numéro de licence","Padel+ le reconnaît et retrouve son classement."],
+  ["2 · Il choisit son partenaire","Un seul des deux paie pour l'équipe entière."],
+  ["3 · Il paie en ligne","Confirmation immédiate, place réservée dans le tournoi."],
+  ["4 · En cas d'annulation","Un crédit pour un prochain tournoi, pas de remboursement à gérer."]].map(function(r){
+   return "<div class='queue-item'><span style='font-weight:800'>"+r[0]+"</span><span class='mut' style='text-align:right'>"+r[1]+"</span></div>";}).join("")+"</div>"+
+ "<div class='card'><h3>Côté juge-arbitre</h3>"+
+ "<p class='mut' style='line-height:1.6'>Les équipes inscrites arrivent directement dans Équipes, "+
+ "avec licences, classements et paiements déjà vérifiés. Vous voyez en un coup d'œil qui a payé, "+
+ "qui est en liste d'attente, et les convocations partent en un geste.</p>"+
+ "<div class='check'><span class='tick warn'>!</span><div><b>En préparation</b>"+
+ "<p class='mut small'>Cette fonction s'activera club par club, quand un club donnera son accord. "+
+ "Rien n'est encaissé depuis cette maquette.</p></div></div></div></div>");
+/* Plus — Gestion du club */
+defScreen("gestionclub","Plus","Gestion du club",
+ head("","Gestion du club","")+
+ "<div class='grid g3'>"+
+ [["Réservations de pistes","Créneaux, abonnements, cours et animations sur un planning clair."],
+  ["École et cours","Groupes, présences, paiements des élèves et des professeurs."],
+  ["Bar et boutique","Stock, ventes, et la TVA au bon taux pour chaque produit."],
+  ["Comptabilité","Ce qui est acheté, ce qui est vendu, la TVA à payer ou à récupérer : le résultat en un coup d'œil."],
+  ["Membres","Licences, cotisations et relances sans tableur."],
+  ["Communication","E-mails et réseaux sociaux du club, préparés en quelques touches."]].map(function(r){
+   return "<div class='card'><h3>"+r[0]+"</h3><p class='mut' style='line-height:1.6'>"+r[1]+"</p></div>";}).join("")+"</div>"+
+ "<p class='mut small' style='margin-top:14px'>Maquette de démonstration : aucun chiffre réel de club ici. "+
+ "La gestion du club rejoindra Padel+ sous la même icône, à côté des tournois.</p>");
+/* Plus — Accueil Padel+ */
+defScreen("accueil","Plus","Accueil Padel+",
+ head("","Accueil Padel+","")+
+ "<div class='accueil2'>"+
+ "<button type='button' data-go='mestournois'><b>Tournois</b>"+
+ "<span>Mes clubs, le calendrier, les poules, le tableau final, le planning et la Vue TV. "+
+ "Le juge-arbitre ne saisit que les scores.</span></button>"+
+ "<button type='button' class='alt' data-go='gestionclub'><b>Gestion du club</b>"+
+ "<span>Réservations, école, bar et boutique, comptabilité avec TVA. "+
+ "Le club entier, aussi simple que les tournois.</span></button></div>");
+/* 14 — Indemnités / Bilan */
+defScreen("indemnites","Mes indemnités","Mes indemnités",
+ /* Même bandeau bleu nuit que Mes clubs et Calendrier.
+    Dessous : Actions, les trois totaux, les mois. La fiche
+    et le bilan n'apparaissent qu'après un clic sur un tournoi. */
+ photoHero("","Mes indemnités","")+
+ "<div id='indemnitesZone'></div>"+
+ "<div id='ficheIndemZone'></div>");
+
+/* 15 — Réglages */
+function settingRow(title,desc,on){
+ return "<div class='setrow'><div><b>"+title+"</b><p class='mut small'>"+desc+"</p></div>"+
+ "<label class='switch'><input type='checkbox' class='settingToggle' data-name='"+title+"'"+(on?" checked":"")+"><i></i></label></div>";
+}
+defScreen("reglages","Paramètres","Réglages",
+ head("","Réglages","")+
+ "<div id='sauvegardesZone'></div>"+
+ "<div class='grid g2'><div class='card'><h3>Règles du tournoi</h3>"+
+ settingRow("Matchs de classement automatiques","Générés pour chaque tournoi avec tableau final",true)+
+ settingRow("Attente maximale : 2 matchs","Alerte dès qu'une équipe risque d'attendre davantage",true)+
+ settingRow("Lancement manuel des matchs","Padel+ ne suggère ni ne force jamais le match suivant",true)+
+ settingRow("Aucun horaire côté joueur","Seule l'heure de convocation est communiquée",true)+
+ settingRow("Convocations en copie cachée","Toujours en Cci, avec mention RGPD",true)+"</div>"+
+ "<div class='card'><h3>Sauvegarde et appareils</h3>"+
+ settingRow("Sauvegarde immédiate à la seconde","Après chaque action, sans bouton Enregistrer, avec copie de secours",true)+
+ settingRow("Reprise sur un autre appareil","Le tournoi sélectionné se rouvre en quelques secondes",true)+
+ settingRow("Mode hors ligne","Saisie des scores sans connexion, synchronisation ensuite",true)+
+ "<div class='check' style='margin-top:6px'><span class='tick'>✓</span><div><b>Dernière sauvegarde</b><p class='mut small' id='lastSaveSettings'>—</p></div></div>"+
+ "<div style='margin-top:16px'><label class='f' for='defFormat'>Format de match par défaut — guide FFT 2027</label>"+
+ selectHTML("defFormat",OPT_MATCH,"D2","Format de match par défaut, guide compétition padel FFT 2027")+"</div>"+
+ "<div style='margin-top:14px'><label class='f' for='defMail'>Adresse d'envoi des convocations</label><input type='text' id='defMail' value='yann.padel@icloud.com'></div>"+
+ "</div></div>");
+
+/* ================= Règlement FFT =================
+   Valeurs vérifiées dans le Guide de la compétition padel 2027
+   de la FFT (chapitres I, II et III, publications juillet et
+   septembre 2026). Le guide officiel fait foi. */
+var REG_CATS=[
+ {cat:"P25",pts:25,coul:"#1d9e57",
+  qui:[["Messieurs","Interdit au top 30 000 inclus"],["Dames","Interdit au top 3 000 inclus"],
+   ["Mixte","Mêmes limites"],["Dames dans un tournoi messieurs","Oui (case à cocher dans ADOC)"],
+   ["Paires minimum","Messieurs 4 · Dames 4 · Mixtes 4"],["Entrée des paires","Ordre d'inscription"],
+   ["Wild card","Aucune"]],
+  formule:[["Formule sportive","Libre"],
+   ["Matchs garantis","3 minimum + tous les matchs de classement en TMC"],
+   ["Formats tableau final et poules","C1 · C2 · D1 · D2 · E · F (E ou F conseillés)"],
+   ["Formats matchs de classement","C1 · C2 · D1 · D2 · E · F (E ou F conseillés)"],
+   ["Durée maximum","1 jour"]],
+  balles:[["Balles neuves","3 par piste"],["En classement","Non obligatoire"]],
+  orga:[["Juge-arbitre","JAP1 minimum, non-joueur, désigné et payé par le club"],
+   ["Pistes minimum","1 de même nature"],["Hauteur minimale","6 m"],
+   ["Coaching","Oui, 2 coachs max par paire, déclarés au JA avant le 1er match"],
+   ["Salle de repos","Libre"],["Vestiaires","Obligatoires, hommes et femmes séparés (sauf règle de ligue)"]],
+  admin:[["Délai d'homologation","1 semaine"],["Droits d'homologation","32 €"],
+   ["Prize money","Non"],["Résultats dans MOJA","Sous 24 h après la fin"]]},
+ {cat:"P50",pts:50,coul:"#3aa6a0",
+  qui:[["Messieurs","Interdit au top 10 000 inclus"],["Dames","Interdit au top 1 000 inclus"],
+   ["Mixte","Mêmes limites"],["Dames dans un tournoi messieurs","Oui (case à cocher dans ADOC)"],
+   ["Paires minimum","Messieurs 4 · Dames 4 · Mixtes 4"],["Entrée des paires","Ordre d'inscription"],
+   ["Wild card","Aucune"]],
+  formule:[["Formule sportive","Libre"],
+   ["Matchs garantis","3 minimum + tous les matchs de classement en TMC"],
+   ["Formats tableau final et poules","Tout sauf E et F"],
+   ["Formats matchs de classement","Tout sauf E et F"],
+   ["Durée maximum","3 jours"]],
+  balles:[["Balles neuves","3 par piste"],["En classement","Non obligatoire"]],
+  orga:[["Juge-arbitre","JAP1 minimum, non-joueur, désigné et payé par le club"],
+   ["Pistes minimum","1 de même nature"],["Hauteur minimale","6 m"],
+   ["Coaching","Oui, 2 coachs max par paire, déclarés au JA avant le 1er match"],
+   ["Salle de repos","Libre"],["Vestiaires","Obligatoires, hommes et femmes séparés (sauf règle de ligue)"]],
+  admin:[["Délai d'homologation","1 semaine"],["Droits d'homologation","37 €"],
+   ["Prize money","Non"],["Résultats dans MOJA","Sous 24 h après la fin"]]},
+ {cat:"P100",pts:100,coul:"#4a90d9",
+  qui:[["Messieurs","Interdit au top 5 000 inclus"],["Dames","Interdit au top 500 inclus"],
+   ["Mixte","Mêmes limites"],["Dames dans un tournoi messieurs","Oui (case à cocher dans ADOC)"],
+   ["Paires minimum","Messieurs 8 · Dames 4 · Mixtes 8"],["Entrée des paires","Ordre d'inscription"],
+   ["Wild card","Aucune"]],
+  formule:[["Formule sportive","Libre"],
+   ["Matchs garantis","3 minimum + tous les matchs de classement en TMC"],
+   ["Formats tableau final et poules","Tout sauf E et F"],
+   ["Formats matchs de classement","Tout sauf E et F"],
+   ["Durée maximum","3 jours"]],
+  balles:[["Balles neuves","3 par piste + 3 par match dès les demi-finales"],
+   ["En classement","Obligatoire pour les perdants des demi-finales"]],
+  orga:[["Juge-arbitre","JAP1 minimum, non-joueur, désigné et payé par le club"],
+   ["Pistes minimum","1 de même nature"],["Hauteur minimale","6 m"],
+   ["Coaching","Oui, 2 coachs max par paire, déclarés au JA avant le 1er match"],
+   ["Salle de repos","Libre"],["Vestiaires","Obligatoires, hommes et femmes séparés (sauf règle de ligue)"]],
+  admin:[["Délai d'homologation","2 semaines"],["Droits d'homologation","42 €"],
+   ["Prize money","Non"],["Résultats dans MOJA","Sous 24 h après la fin"]]},
+ {cat:"P250",pts:250,coul:"#e08a2e",
+  qui:[["Messieurs","Interdit au top 1 000 inclus"],["Dames","Interdit au top 100 inclus"],
+   ["Mixte","Pas de limitation de classement"],["Dames dans un tournoi messieurs","Oui (case à cocher dans ADOC)"],
+   ["Paires minimum","Messieurs 12 · Dames 4 · Mixtes 12"],["Entrée des paires","Ordre d'inscription"],
+   ["Wild card","Aucune"]],
+  formule:[["Formule sportive","Tableau final messieurs et mixtes dès les demi-finales"],
+   ["Matchs garantis","3 minimum + tous les matchs de classement en TMC"],
+   ["Formats tableau final et poules","Tout sauf E et F · finale en A1, A2, B1 ou B2"],
+   ["Formats matchs de classement","Tout sauf E et F"],
+   ["Durée maximum","3 jours"]],
+  balles:[["Balles neuves","3 par piste + 3 par match dès les demi-finales"],
+   ["En classement","Obligatoire pour les perdants des demi-finales"]],
+  orga:[["Juge-arbitre","JAP2 minimum, non-joueur, désigné et payé par le club"],
+   ["Pistes minimum","2 de même nature"],["Hauteur minimale","6 m"],
+   ["Coaching","Oui, 2 coachs max par paire, déclarés au JA avant le 1er match"],
+   ["Salle de repos","Libre"],["Vestiaires","Obligatoires, hommes et femmes séparés (sauf règle de ligue)"]],
+  admin:[["Délai d'homologation","3 semaines"],["Droits d'homologation","52 €"],
+   ["Prize money","Non"],["Résultats dans MOJA","Sous 24 h après la fin"]]},
+ {cat:"P500",pts:500,coul:"#d9536a",
+  qui:[["Messieurs et dames","Ouvert à tous, sélection au classement (poids de paire)"],
+   ["Épreuves","Dames ou messieurs, pas de mixte"],
+   ["Dames dans un tournoi messieurs","Oui"],
+   ["Paires minimum","Messieurs 16 · Dames 8"],
+   ["Entrée des paires","Au classement, inscriptions closes à J-7, 23 h 59"],
+   ["Wild card","Aucune"]],
+  formule:[["Formule sportive","Dames libre · Messieurs tableau final dès les quarts"],
+   ["Matchs garantis","3 minimum, classement complet fortement recommandé"],
+   ["Formats tableau final","Tout sauf E et F · demi-finales et finale en A1, A2, B1 ou B2"],
+   ["Formats matchs de classement","Tout sauf E et F"],
+   ["Durée maximum","3 jours"]],
+  balles:[["Balles neuves","3 par match"],
+   ["Changement de balles","Non obligatoire, obligatoire pour les perdants dès les quarts"]],
+  orga:[["Juge-arbitre","JAP2 minimum, non-joueur, désigné et payé par le club"],
+   ["Pistes minimum","2 de même nature"],["Hauteur minimale","7 m (8 à 9 m recommandés)"],
+   ["Coaching","Oui, 2 coachs max par paire, déclarés au JA avant le 1er match"],
+   ["Salle de repos","Obligatoire, fruits et barres offerts aux joueurs et coachs"],
+   ["Vestiaires","Obligatoires, hommes et femmes séparés (sauf règle de ligue)"]],
+  admin:[["Délai d'homologation","4 semaines"],["Droits d'homologation","62 €"],
+   ["Prize money","0 à 1 000 €, pris en charge par le club"],
+   ["Résultats dans MOJA","Sous 24 h après la fin"]]}];
+var regCat="P250";
+function regRows(rows){
+ return rows.map(function(r){
+  return "<div class='regrow'><span>"+r[0]+"</span><b>"+r[1]+"</b></div>";}).join("");}
+function regCharteHTML(){
+ var c=REG_CATS.filter(function(x){return x.cat===regCat;})[0]||REG_CATS[3];
+ return "<div class='regtabs' role='tablist' aria-label='Catégorie du tournoi'>"+
+  REG_CATS.map(function(x){
+   return "<button type='button' role='tab' class='regtab"+(x.cat===regCat?" on":"")+
+    "' style='background:"+x.coul+"' data-regcat='"+x.cat+"' aria-selected='"+
+    (x.cat===regCat)+"'>"+x.cat+"</button>";}).join("")+"</div>"+
+  "<div class='reghead' style='background:"+c.coul+"'><b>"+c.cat+"</b>"+
+  "<span>"+c.pts+" pts au vainqueur, à chaque joueur de la paire</span></div>"+
+  "<div class='reggrid'><div><h4>Qui peut jouer</h4>"+regRows(c.qui)+
+  "<h4>Balles</h4>"+regRows(c.balles)+"</div>"+
+  "<div><h4>Formule et matchs</h4>"+regRows(c.formule)+
+  "<h4>Organisation</h4>"+regRows(c.orga)+"</div>"+
+  "<div><h4>Administratif</h4>"+regRows(c.admin)+"</div></div>"+
+  "<p class='regsrc'>Source : Guide de la compétition padel 2027, chapitres I et III (FFT). "+
+  "<a href='https://fft-site.cdn.prismic.io/fft-site/tNMM-jlQXVDb9Po1_CHAPITREIIICahierdeschargesdestournois2027.pdf' target='_blank' rel='noopener noreferrer'>Ouvrir le chapitre III officiel (cahiers des charges)</a> · "+
+  "<a href='https://fft-site.cdn.prismic.io/fft-site/D00_YbhPgWC-DPTj_CHAPITREI-Re%CC%80glesGe%CC%81ne%CC%81rales-2027.pdf' target='_blank' rel='noopener noreferrer'>Chapitre I (règles générales)</a>. "+
+  "Le guide officiel fait foi.</p>";}
+/* Barèmes officiels, chapitre II : rangs 1 à 32 et plus,
+   colonnes = nombre de paires dans l'épreuve. */
+var REG_TRANCHES=["4 à 8","9 à 12","13 à 16","17 à 20","21 à 24","25 à 28","29 à 32 et +"];
+var REG_BAREMES={
+ P25:[[25,25,25,25,25,25,25],[20,20,20,22,22,22,22],[15,16,17,19,19,19,19],
+ [9,14,15,17,17,17,17],[6,10,14,15,15,15,15],[4,8,13,13,13,13,14],
+ [2,7,12,12,12,12,13],[1,6,11,11,11,11,12],[null,4,8,9,9,8,10],
+ [null,3,7,8,8,7,9],[null,2,6,7,7,6,8],[null,1,5,6,6,5,7],
+ [null,null,4,5,5,4,6],[null,null,3,4,5,4,5],[null,null,2,3,5,4,4],
+ [null,null,1,2,5,4,3],[null,null,null,1,4,3,2],[null,null,null,1,4,3,2],
+ [null,null,null,1,3,3,2],[null,null,null,1,3,3,2],[null,null,null,null,2,2,2],
+ [null,null,null,null,2,2,2],[null,null,null,null,1,2,2],[null,null,null,null,1,2,1],
+ [null,null,null,null,null,1,1],[null,null,null,null,null,1,1],
+ [null,null,null,null,null,1,1],[null,null,null,null,null,1,1],
+ [null,null,null,null,null,null,1],[null,null,null,null,null,null,1],
+ [null,null,null,null,null,null,1],[null,null,null,null,null,null,1]],
+ P50:[[50,50,50,50,50,50,50],[40,40,40,43,43,43,43],[30,33,35,38,38,38,38],
+ [20,28,30,35,35,35,35],[13,20,25,30,30,30,30],[5,15,23,28,28,28,29],
+ [3,10,20,25,25,25,28],[1,5,15,23,23,23,27],[null,3,13,18,19,19,23],
+ [null,2,11,15,18,18,22],[null,1,9,13,17,17,21],[null,1,8,12,16,16,20],
+ [null,null,5,10,15,15,19],[null,null,3,9,14,14,18],[null,null,2,8,13,13,17],
+ [null,null,1,6,12,12,16],[null,null,null,5,10,10,14],[null,null,null,3,9,9,13],
+ [null,null,null,2,8,8,13],[null,null,null,1,6,7,12],[null,null,null,null,5,6,12],
+ [null,null,null,null,3,5,11],[null,null,null,null,2,4,11],[null,null,null,null,1,3,10],
+ [null,null,null,null,null,2,9],[null,null,null,null,null,2,8],
+ [null,null,null,null,null,1,7],[null,null,null,null,null,1,6],
+ [null,null,null,null,null,null,5],[null,null,null,null,null,null,4],
+ [null,null,null,null,null,null,3],[null,null,null,null,null,null,2]],
+ P100:[[100,100,100,100,100,100,100],[80,80,80,85,85,85,85],[60,65,70,75,75,75,75],
+ [40,55,60,70,70,70,70],[25,40,50,60,60,60,60],[10,30,45,55,55,55,58],
+ [5,20,40,50,50,50,56],[1,10,30,45,45,45,54],[null,5,25,35,38,38,45],
+ [null,3,21,30,36,36,43],[null,2,18,25,34,34,41],[null,1,15,23,32,32,39],
+ [null,null,10,20,30,30,37],[null,null,5,18,28,28,35],[null,null,3,15,26,26,33],
+ [null,null,1,12,24,24,31],[null,null,null,10,20,20,27],[null,null,null,5,18,18,26],
+ [null,null,null,3,15,16,25],[null,null,null,1,12,14,24],[null,null,null,null,10,12,23],
+ [null,null,null,null,5,10,22],[null,null,null,null,3,8,21],[null,null,null,null,1,6,20],
+ [null,null,null,null,null,4,17],[null,null,null,null,null,3,15],
+ [null,null,null,null,null,2,13],[null,null,null,null,null,1,11],
+ [null,null,null,null,null,null,9],[null,null,null,null,null,null,7],
+ [null,null,null,null,null,null,5],[null,null,null,null,null,null,3]],
+ P250:[[250,250,250,250,250,250,250],[200,200,200,213,213,213,213],[150,165,175,188,188,188,188],
+ [100,140,150,175,175,175,175],[63,100,125,150,150,150,150],[25,75,115,138,138,138,145],
+ [13,50,100,125,125,125,140],[3,25,75,113,113,113,135],[null,13,63,88,95,95,113],
+ [null,8,53,75,90,90,108],[null,5,45,63,85,85,103],[null,3,38,58,80,80,98],
+ [null,null,25,50,75,75,93],[null,null,13,45,70,70,88],[null,null,8,38,65,65,83],
+ [null,null,3,30,60,60,78],[null,null,null,25,50,50,68],[null,null,null,13,45,45,65],
+ [null,null,null,8,38,40,63],[null,null,null,3,30,35,60],[null,null,null,null,25,30,58],
+ [null,null,null,null,13,25,55],[null,null,null,null,8,20,53],[null,null,null,null,3,15,50],
+ [null,null,null,null,null,10,43],[null,null,null,null,null,8,38],
+ [null,null,null,null,null,5,33],[null,null,null,null,null,3,28],
+ [null,null,null,null,null,null,23],[null,null,null,null,null,null,18],
+ [null,null,null,null,null,null,13],[null,null,null,null,null,null,8]]};
+var REG_BAREME_P500={
+ Messieurs:[500,425,375,350,300,290,280,270,225,215,205,195,185,175,165,155,
+  135,130,125,120,115,110,105,100,85,75,65,55,45,35,25,15],
+ Dames:[500,425,375,350,300,275,250,225,190,180,170,160,150,140,130,120,
+  100,90,80,70,60,50,40,30,20]};
+function regBaremeTable(cat){
+ if(cat==="P500"){
+  var rows=REG_BAREME_P500.Messieurs.map(function(v,i){
+   var d=REG_BAREME_P500.Dames[i];
+   return "<tr><td>"+(i===31?"32 et plus":(i+1)+"<sup>e</sup>")+"</td><td>"+v+"</td><td>"+
+    (d===undefined?"20 (25<sup>e</sup> et plus)":d)+"</td></tr>";}).join("");
+  return "<div class='bareme-wrap'><table class='bareme'><thead><tr><th>Rang final</th>"+
+   "<th>P500 Messieurs</th><th>P500 Dames</th></tr></thead><tbody>"+rows+"</tbody></table></div>"+
+   "<p class='mut small'>À partir du P500, le barème est le même quel que soit le nombre de paires. "+
+   "Points à chaque joueur de la paire.</p>";}
+ var rows=REG_BAREMES[cat].map(function(r,i){
+  return "<tr><td>"+(i===31?"32 et plus":(i+1)+"<sup>e</sup>")+"</td>"+
+   r.map(function(v){return "<td>"+(v===null?"—":v)+"</td>";}).join("")+"</tr>";}).join("");
+ return "<div class='bareme-wrap'><table class='bareme'><thead><tr><th>Rang final</th>"+
+  REG_TRANCHES.map(function(t){return "<th>"+t+" paires</th>";}).join("")+
+  "</tr></thead><tbody>"+rows+"</tbody></table></div>"+
+  "<p class='mut small'>Du P25 au P250, les points des rangs suivants dépendent du nombre de paires. "+
+  "Points à chaque joueur de la paire. Sans matchs de classement pour départager, les paires partagent "+
+  "le rang le moins favorable et les mêmes points.</p>";}
+var regBaremeCat="P250";
+var REG_CHAPITRES=["La piste","Le filet","Les balles","Les raquettes",
+ "Position des joueurs","L'échauffement et le ré-échauffement",
+ "Décompte du point","Service et relance","Situations de jeu"];
+var REG_QA=[
+ ["La piste","Quelles sont les dimensions d'une piste ?","Un rectangle de 10 m de large sur 20 m de long, mesures intérieures, séparé en deux par le filet.",1],
+ ["Le filet","Quelle est la hauteur du filet ?","0,88 m au centre, 0,92 m aux extrémités.",14],
+ ["Le filet","Peut-on toucher le filet pendant le point ?","Non : toucher le filet, avec le corps ou la raquette, balle en jeu, fait perdre le point.",17],
+ ["Les balles","Combien de balles neuves par match ?","Selon la catégorie : 3 par piste du P25 au P250, plus 3 par match dès les demi-finales en P100 et P250 ; 3 par match en P500. Voir la charte ci-dessus.",null],
+ ["Les raquettes","La raquette doit-elle avoir un cordon ?","Oui : le cordon de sécurité, passé au poignet, est obligatoire pendant le jeu.",null],
+ ["Position des joueurs","Où se placent le partenaire du serveur et les relanceurs ?","Librement, de leur côté du filet. Seul le serveur a une position imposée, derrière la ligne de service.",52],
+ ["L'échauffement et le ré-échauffement","Combien de temps d'échauffement avant le match ?","En général 5 minutes sur la piste, annoncées par le juge-arbitre. Padel+ le décompte automatiquement au lancement du match.",null],
+ ["Décompte du point","Comment compte-t-on les points d'un jeu ?","Comme au tennis : 15, 30, 40, jeu. À 40 partout, avantage ou point décisif selon le format du match.",null],
+ ["Service et relance","Comment sert-on ?","À la cuillère : la balle rebondit au sol derrière la ligne de service, puis est frappée à hauteur de ceinture ou en dessous, en diagonale dans le carré adverse. Deux essais par point.",107],
+ ["Service et relance","Le service touche le filet et tombe dans le bon carré ?","C'est un let : le service est à rejouer, sans perdre l'essai.",120],
+ ["Service et relance","Après le rebond dans le bon carré, le service touche la vitre ?","Le point continue : le relanceur peut jouer la balle après la vitre.",118],
+ ["Service et relance","Après le rebond dans le bon carré, le service touche le grillage ?","Faute de service : le grillage ne doit pas être touché sur un service.",117],
+ ["Service et relance","Le relanceur peut-il jouer le service de volée ?","Non : il doit laisser rebondir le service dans son carré. Jouer de volée donne le point au serveur.",null],
+ ["Situations de jeu","La balle doit-elle toujours toucher le sol adverse en premier ?","Oui : une balle qui touche directement une vitre ou un grillage adverse, sans rebond au sol, fait perdre le point.",184],
+ ["Situations de jeu","Après un rebond au sol, la balle touche une vitre de mon camp ?","Le point continue : vous pouvez la renvoyer avant son deuxième rebond au sol.",null],
+ ["Situations de jeu","Peut-on sortir de la piste pour jouer une balle ?","Seulement sur les pistes prévues pour, avec des ouvertures des deux côtés et un espace dégagé dehors.",null],
+ ["Situations de jeu","Combien de coachs par paire ?","Deux maximum, déclarés au juge-arbitre avant le premier match de la paire. Ils conseillent à tour de rôle, jamais en même temps, pendant les temps de repos.",null],
+ ["Situations de jeu","Un joueur fait forfait : que devient la paire ?","Le padel se joue en double : le forfait d'un joueur entraîne le forfait de la paire.",null],
+ ["Situations de jeu","Combien de matchs garantis par paire ?","Le cahier des charges impose de proposer au minimum 3 matchs par paire, et tous les matchs de classement pour un rang distinct à chaque paire en TMC.",null],
+ ["Situations de jeu","Quand saisir les résultats dans MOJA ?","Dans les 24 heures suivant la fin du tournoi, par le juge-arbitre.",null],
+ ["Situations de jeu","Wild card en P25, P50, P100, P250, P500 ?","Aucune. Une seule wild card existe en P1000, pour le tableau final.",null],
+ ["Situations de jeu","Une dame peut-elle jouer un tournoi messieurs ?","Oui, si le club coche la case prévue dans l'homologation sur ADOC. Son classement dames est converti par la grille d'équivalence.",null]];
+var regChapitre="";
+function regQAHTML(q){
+ q=(q||"").trim().toLowerCase();
+ var list=REG_QA.filter(function(x){
+  if(regChapitre&&x[0]!==regChapitre)return false;
+  if(!q)return true;
+  if(/^\d+$/.test(q))return x[3]===+q;
+  return (x[0]+" "+x[1]+" "+x[2]).toLowerCase().indexOf(q)>=0;});
+ if(!list.length)return "<p class='mut'>Aucune réponse pour « "+
+  q.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+" ». "+
+  "Essayez un mot simple : service, vitre, grillage, let, retard… ou un numéro de question.</p>";
+ return list.map(function(x){
+  return "<details class='qa'><summary style='cursor:pointer;font-weight:800;color:var(--ink)'>"+
+   x[1]+(x[3]?" <span class='mut small'>(question "+x[3]+")</span>":"")+
+   "</summary><p style='margin-top:6px'>"+x[2]+"</p></details>";}).join("");}
+function renderReglement(){
+ var zone=document.getElementById("reglementZone");if(!zone)return;
+ var limites=[["P25",30000,3000],["P50",10000,1000],["P100",5000,500],["P250",1000,100]];
+ zone.innerHTML=
+  "<details class='fold' open><summary>La charte complète par catégorie</summary>"+
+  "<div class='foldbody'>"+regCharteHTML()+"</div></details>"+
+  "<details class='fold'><summary>Bon à savoir</summary><div class='foldbody'>"+
+  "<ul style='line-height:1.75;margin:4px 0;padding-left:20px'>"+
+  "<li><b>Moins de paires que le minimum :</b> le tournoi passe dans la catégorie qui correspond au nombre réel de paires. Moins de 4 paires : pas d'homologation.</li>"+
+  "<li><b>Wild cards :</b> aucune du P25 au P500. En P1000, une seule, pour le tableau final : demande à J-5, 23 h 59, décision du comité à J-4 avant midi, placée selon son poids de paire.</li>"+
+  "<li><b>Forfait avant le tirage, sans liste d'attente :</b> le juge-arbitre peut compléter les poules ou les qualifications jusqu'à une heure avant le début, à condition que la paire ajoutée figure au dernier rang.</li>"+
+  "<li><b>Au-dessus du P500 :</b> homologation 6 semaines avant en P1000, 8 semaines en P2000 et P3000.</li>"+
+  "<li><b>Tournois jeunes hors TNJ :</b> homologation gratuite.</li></ul>"+
+  "<p class='regsrc'>Source : Guide de la compétition padel 2027, chapitres I et III (FFT). Le guide officiel fait foi.</p>"+
+  "</div></details>"+
+  "<details class='fold'><summary>Modifier les limites de classement</summary><div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>Les limites du guide 2027 sont déjà remplies : un joueur classé dans le top indiqué, borne incluse, ne peut pas jouer la catégorie. "+
+  "Corrigez-les ici si votre ligue applique autre chose : c'est sauvegardé à l'instant, et le guide officiel reste la référence.</p>"+
+  limites.map(function(l){
+   return "<div class='grid g2' style='margin-top:10px'>"+
+    "<div><label class='f' for='lim-"+l[0]+"-M'>"+l[0]+" messieurs — interdit au top</label>"+
+    "<input type='number' min='0' step='100' id='lim-"+l[0]+"-M' value='"+l[1]+"'></div>"+
+    "<div><label class='f' for='lim-"+l[0]+"-D'>"+l[0]+" dames — interdit au top</label>"+
+    "<input type='number' min='0' step='50' id='lim-"+l[0]+"-D' value='"+l[2]+"'></div></div>";}).join("")+
+  "<p class='mut small' style='margin-top:12px'>P500 et au-dessus : pas de limitation, sélection au poids de paire. "+
+  "En mixte, mêmes limites qu'en messieurs et dames jusqu'au P100, pas de limitation en P250 mixte.</p>"+
+  "</div></details>"+
+  "<details class='fold'><summary>Barèmes des points (guide 2027)</summary><div class='foldbody'>"+
+  "<div class='regtabs' role='tablist' aria-label='Catégorie du barème'>"+
+  REG_CATS.map(function(x){
+   return "<button type='button' role='tab' class='regtab"+(x.cat===regBaremeCat?" on":"")+
+    "' style='background:"+x.coul+"' data-regbareme='"+x.cat+"' aria-selected='"+
+    (x.cat===regBaremeCat)+"'>"+x.cat+"</button>";}).join("")+"</div>"+
+  "<div id='regBaremeZone'>"+regBaremeTable(regBaremeCat)+"</div>"+
+  "<p class='regsrc'>Source : Guide de la compétition padel 2027, chapitre II (FFT). "+
+  "<a href='https://fft-site.cdn.prismic.io/fft-site/baIHcIo_vpLvATka_CHAPITREII-ClassementsBare%CC%80mes%26Assimilations2027-OKV2.pdf' target='_blank' rel='noopener noreferrer'>Ouvrir le chapitre II officiel</a>.</p>"+
+  "</div></details>"+
+  "<details class='fold'><summary>Les règles du padel en 255 questions · recherche instantanée</summary>"+
+  "<div class='foldbody'>"+
+  "<p class='mut small' style='margin:2px 0 10px'>Texte officiel FFT, édition 2025. Touchez une question pour déplier la réponse.</p>"+
+  "<input type='search' id='regSearch' placeholder='Pose ta question : balle dans la grille, let, retard…' aria-label='Pose ta question sur les règles du padel'>"+
+  "<div style='display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px'>"+
+  REG_CHAPITRES.map(function(ch){
+   return "<button type='button' class='actbtn' data-regchap='"+ch+"' aria-pressed='false'>"+ch+"</button>";}).join("")+
+  "</div>"+
+  "<p class='mut small'>Tape un mot ou une situation, ou un numéro de question, ou touche un chapitre.</p>"+
+  "<div id='regQaZone' style='margin-top:8px'>"+regQAHTML("")+"</div>"+
+  "<p class='regsrc'>Les situations les plus fréquentes, en clair. Le document complet de la FFT, "+
+  "« Les règles du padel en 255 questions » (édition 2025, devenue « Les 255 notions du padel » en septembre 2025), fait foi.</p>"+
+  "</div></details>"+
+  "<details class='fold'><summary>Assimilations · joueuse chez les messieurs, autres classements</summary>"+
+  "<div class='foldbody'>"+
+  "<h4 style='margin:6px 0'>Une joueuse dans une épreuve messieurs</h4>"+
+  "<p class='mut' style='line-height:1.6'>Son classement dames est converti : on ajoute le nombre ci-dessous à son rang. "+
+  "Exemple du guide : une joueuse 23<sup>e</sup> française vaut 1 023 chez les messieurs (23 + 1 000).</p>"+
+  "<div class='bareme-wrap'><table class='bareme'><thead><tr><th>Classement dames</th><th>Équivalence messieurs</th></tr></thead><tbody>"+
+  [["1 à 10","+ 1 000"],["11 à 30","+ 2 000"],["31 à 60","+ 3 000"],["61 à 100","+ 5 000"],
+   ["101 à 200","+ 10 000"],["201 à 500","+ 15 000"],["501 à 1 000","+ 25 000"],
+   ["1 001 à 2 000","+ 35 000"],["2 001 à 3 000","+ 45 000"],["3 001 à 5 000","+ 55 000"],
+   ["5 001 à 10 000","+ 70 000"],["10 001 à 15 000","+ 90 000"],
+   ["Au-delà de 15 001 et non classée","Non classée chez les messieurs"]].map(function(r){
+    return "<tr><td>"+r[0]+"</td><td>"+r[1]+"</td></tr>";}).join("")+
+  "</tbody></table></div>"+
+  "<p class='mut small'>En mixte, pas d'équivalence : le poids de la paire est le rang dames de la joueuse + le rang messieurs du joueur.</p>"+
+  "<h4 style='margin:18px 0 6px'>Autres assimilations</h4>"+
+  "<ul style='line-height:1.75;margin:4px 0;padding-left:20px'>"+
+  "<li><b>Automatique, sans démarche :</b> joueur classé 15 ou mieux au tennis au cours des vingt dernières années, ou ayant été top 15 000 messieurs / top 1 000 dames au padel depuis octobre 2018. Attribuée à l'inscription du premier tournoi.</li>"+
+  "<li><b>Sur demande à la FFT (padel@fft.fr) :</b> joueurs étrangers classés FIP ou A1 Padel, sélectionnés en équipe nationale, ou au classement significatif dans leur pays.</li>"+
+  "<li><b>Non classé :</b> rang du dernier classé + ex-æquo + 1, indiqué directement dans MOJA.</li></ul>"+
+  "<p class='regsrc'>Source : Guide de la compétition padel 2027, chapitre II (FFT).</p>"+
+  "</div></details>"+
+  "<details class='fold'><summary>Pyramide des classements FFT · décembre 2026</summary>"+
+  "<div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>Le classement de décembre 2026 est sorti le mardi 1<sup>er</sup> décembre 2026. "+
+  "Il est individuel, de 1 à N, publié le premier mardi de chaque mois, et retient les 12 meilleurs résultats des 12 derniers mois. "+
+  "Le poids d'une paire est la somme des deux classements : plus il est faible, plus la paire est forte.</p>"+
+  "<div class='pyr'>"+
+  REG_CATS.map(function(c,i){
+   var lim=["top 30 000 M · top 3 000 D interdits","top 10 000 M · top 1 000 D interdits",
+    "top 5 000 M · top 500 D interdits","top 1 000 M · top 100 D interdits",
+    "ouvert à tous, au poids de paire"][i];
+   return "<div style='background:"+c.coul+";margin:0 "+(i*4)+"%'><span>"+c.cat+"</span><span>"+lim+"</span></div>";}).join("")+
+  "</div>"+
+  "<p class='mut small' style='margin-top:12px'>La pyramide des limites par catégorie, du plus ouvert au plus relevé. "+
+  "Votre rang exact et celui de vos joueurs sont sur Ten'Up.</p>"+
+  "</div></details>";
+ var search=document.getElementById("regSearch");
+ if(search)search.addEventListener("input",function(){
+  document.getElementById("regQaZone").innerHTML=regQAHTML(search.value);});
+}
+document.addEventListener("click",function(e){
+ var t=e.target.closest("[data-regcat]");
+ if(t){regCat=t.getAttribute("data-regcat");renderReglement();return;}
+ var ch=e.target.closest("[data-regchap]");
+ if(ch){var nom=ch.getAttribute("data-regchap");
+  regChapitre=(regChapitre===nom)?"":nom;
+  document.querySelectorAll("[data-regchap]").forEach(function(x){
+   var on=x.getAttribute("data-regchap")===regChapitre;
+   x.setAttribute("aria-pressed",on);
+   x.style.background=on?"#0a2540":"";x.style.color=on?"#ffffff":"";});
+  var zq=document.getElementById("regQaZone");
+  var sr=document.getElementById("regSearch");
+  if(zq)zq.innerHTML=regQAHTML(sr?sr.value:"");
+  return;}
+ var b=e.target.closest("[data-regbareme]");
+ if(b){regBaremeCat=b.getAttribute("data-regbareme");
+  document.querySelectorAll("[data-regbareme]").forEach(function(x){
+   var on=x.getAttribute("data-regbareme")===regBaremeCat;
+   x.classList.toggle("on",on);x.setAttribute("aria-selected",on);});
+  var z=document.getElementById("regBaremeZone");
+  if(z)z.innerHTML=regBaremeTable(regBaremeCat);}});
+
+/* ================= Aide formule =================
+   Toutes les formules possibles pour le nombre d'équipes,
+   triées avec le moins de matchs d'abord. Calculs exacts :
+   matchs de poules + tableau final avec classement complet,
+   fin estimée avec 8 % de marge. Un clic applique la formule
+   dans Nouveau tournoi. */
+function aideTmcMatchs(n){
+ if(n<2)return 0;
+ var B=1;while(B<n)B*=2;
+ var total=n-1;
+ /* Groupes de perdants à classer : premier tour, puis
+    quarts, demies… chaque groupe joue son classement complet. */
+ var groupes=[n-B/2],taille=B/4;
+ while(taille>=2){groupes.push(taille);taille=taille/2;}
+ groupes.forEach(function(g){if(g>=2)total+=aideTmcMatchs(g);});
+ return total;}
+function aideMinTableau(n){
+ if(n<2)return 0;
+ var B=1;while(B<n)B*=2;
+ var g=Math.max(n-B/2,2);
+ return 1+Math.ceil(Math.log2(g));}
+function aideFormules(n){
+ var out=[];
+ (tetesPour(n)[0]||[]).forEach(function(ts){
+  var enPoules=n-ts;
+  (OPT_POULES[enPoules]||[]).forEach(function(f){
+   var sizes=f[0].indexOf("x")>0
+    ?Array(+f[0].split("x")[0]).fill(+f[0].split("x")[1])
+    :f[0].split("+").map(Number);
+   var matchsPoules=sizes.reduce(function(a,s){return a+s*(s-1)/2;},0);
+   [1,2].forEach(function(q){
+    if(q>=Math.min.apply(null,sizes)&&sizes.length>1&&q>1)return;
+    var tableau=ts+sizes.length*q;
+    if(tableau<4)return;
+    var total=matchsPoules+aideTmcMatchs(tableau);
+    var minPoule=Math.min.apply(null,sizes)-1;
+    var minEquipe=Math.min(minPoule+aideMinTableau(tableau),aideMinTableau(tableau));
+    if(q<Math.min.apply(null,sizes))minEquipe=Math.min(minEquipe,minPoule);
+    out.push({ts:ts,poule:f[0],pouleLabel:f[1],q:q,tableau:tableau,
+     matchsPoules:matchsPoules,total:total,minEquipe:minEquipe,direct:false});});});
+  var totalD=aideTmcMatchs(n);
+  out.push({ts:ts,poule:"direct",pouleLabel:"Tableau direct",q:0,tableau:n,
+   matchsPoules:0,total:totalD,minEquipe:aideMinTableau(n),direct:true});});
+ var seen={},uniq=[];
+ out.forEach(function(f){
+  var k=f.ts+"|"+f.poule+"|"+f.q;
+  if(!seen[k]){seen[k]=1;uniq.push(f);}});
+ return uniq.sort(function(a,b){
+  return a.total-b.total||b.minEquipe-a.minEquipe;});}
+function aideHeure(mins){
+ mins=Math.round(mins);
+ var j=Math.floor(mins/1440),m=mins%1440;
+ var h=Math.floor(m/60),mm=m%60;
+ return h+" h "+(mm<10?"0":"")+mm+(j?" (lendemain)":"");}
+function renderAideFormule(zoneId,prefix){
+ var zone=document.getElementById(zoneId);if(!zone)return;
+ if(!zone.getAttribute("data-aide-ready")){
+  zone.setAttribute("data-aide-ready","1");
+  var equipesDef=prefix==="aidec"?(segValue("segEquipes")||"20"):"24";
+  var pistesDef=prefix==="aidec"?(segValue("segTerrains")||"4"):"5";
+  var debutDef=prefix==="aidec"
+   ?((document.getElementById("heureDebut")||{}).value||"09:00"):"09:00";
+  zone.innerHTML=
+   "<div class='grid g3'>"+
+   "<div><label class='f' for='"+prefix+"Equipes'>Équipes</label>"+
+   selectHTML(prefix+"Equipes",OPT_EQUIPES,equipesDef,"Nombre d'équipes")+"</div>"+
+   "<div><label class='f' for='"+prefix+"Pistes'>Terrains</label>"+
+   selectHTML(prefix+"Pistes",OPT_TERRAINS,pistesDef,"Nombre de terrains")+"</div>"+
+   "<div><label class='f' for='"+prefix+"Duree'>Durée d'un match (min)</label>"+
+   "<input type='number' min='15' max='120' step='5' id='"+prefix+"Duree' value='45'></div>"+
+   "<div><label class='f' for='"+prefix+"Debut'>Début</label>"+
+   "<input type='time' id='"+prefix+"Debut' value='"+debutDef+"'></div>"+
+   "<div><label class='f' for='"+prefix+"FinMax'>Fin au plus tard (facultatif)</label>"+
+   "<input type='time' id='"+prefix+"FinMax' value=''></div>"+
+   "<div><label class='f' for='"+prefix+"Min'>Matchs minimum par équipe</label>"+
+   "<input type='number' min='1' max='6' step='1' id='"+prefix+"Min' value='3'></div>"+
+   "<div><label class='f' for='"+prefix+"Type'>Type de formule</label>"+
+   selectHTML(prefix+"Type",[["toutes","Toutes"],["poules","Poules + tableau final"],
+    ["direct","Tableau direct"]],"toutes","Type de formule")+"</div>"+
+   "<div><label class='f' for='"+prefix+"Tableau'>Équipes dans le tableau final (facultatif)</label>"+
+   "<input type='number' min='4' max='32' step='1' id='"+prefix+"Tableau' placeholder='ex. 8, 12, 16…'></div>"+
+   "</div><div id='"+prefix+"Resultat' style='margin-top:16px'></div>"+
+   "<p class='mut small' style='margin-top:12px'>Matchs comptés exactement : poules + tableau final avec classement complet. "+
+   "Fin estimée : matchs × durée ÷ terrains, plus 8 % de marge. Touchez une formule pour l'appliquer dans Nouveau tournoi.</p>";
+  ["Equipes","Pistes","Duree","Debut","FinMax","Min","Type","Tableau"].forEach(function(k){
+   var el=document.getElementById(prefix+k);
+   if(el){el.addEventListener("input",function(){aideMaj(prefix);});
+    el.addEventListener("change",function(){aideMaj(prefix);saveState();});}});}
+ aideMaj(prefix);}
+function aideMaj(prefix){
+ var res=document.getElementById(prefix+"Resultat");if(!res)return;
+ var val=function(k){var el=document.getElementById(prefix+k);return el?el.value:"";};
+ var n=+val("Equipes")||20,pistes=+val("Pistes")||4,duree=+val("Duree")||45;
+ var debut=val("Debut")||"09:00",finMax=val("FinMax");
+ var minEq=+val("Min")||3,type=val("Type")||"toutes",tabVoulu=+val("Tableau")||0;
+ var debutMin=(+debut.split(":")[0])*60+(+debut.split(":")[1]||0);
+ var finMaxMin=finMax?(+finMax.split(":")[0])*60+(+finMax.split(":")[1]||0):null;
+ var list=aideFormules(n).filter(function(f){
+  if(f.minEquipe<minEq)return false;
+  if(type==="poules"&&f.direct)return false;
+  if(type==="direct"&&!f.direct)return false;
+  if(tabVoulu&&f.tableau!==tabVoulu)return false;
+  f.finMin=debutMin+f.total*duree/pistes*1.08;
+  if(finMaxMin!==null&&f.finMin>finMaxMin)return false;
+  return true;});
+ if(!list.length){
+  res.innerHTML="<p class='mut'>Aucune formule ne tient dans ces limites. "+
+   "Essayez plus de terrains, un début plus tôt, ou moins de matchs minimum par équipe.</p>";
+  return;}
+ res.innerHTML="<div class='bareme-wrap'><table class='bareme' style='min-width:640px'>"+
+  "<thead><tr><th style='text-align:left'>Formule</th><th>Matchs</th>"+
+  "<th>Matchs min. par équipe</th><th>Fin estimée</th><th></th></tr></thead><tbody>"+
+  list.slice(0,12).map(function(f,i){
+   var titre=f.direct
+    ?"Tableau direct de "+n+" équipes · "+f.ts+" TS"
+    :f.pouleLabel+" + "+f.ts+" TS · "+f.q+" qualifié"+(f.q>1?"s":"")+" par poule";
+   var sous=f.direct
+    ?"Toutes les équipes entrent directement au tableau, classement complet."
+    :"Les têtes de série entrent directement au tableau. "+f.tableau+" équipes au tableau"+
+     (f.tableau%2?"":"")+" · "+f.matchsPoules+" matchs de poules + "+
+     (f.total-f.matchsPoules)+" matchs de tableau.";
+   return "<tr"+(i===0?" style='background:#e6f7f1'":"")+">"+
+    "<td style='text-align:left'><b>"+titre+"</b><br><span class='mut small'>"+sous+"</span></td>"+
+    "<td><b>"+f.total+"</b></td><td>"+f.minEquipe+"</td>"+
+    "<td><b>"+aideHeure(f.finMin)+"</b></td>"+
+    "<td><button type='button' class='actbtn' data-aide-apply='"+prefix+
+    "' data-n='"+n+"' data-ts='"+f.ts+"' data-poule='"+f.poule+"' data-q='"+f.q+
+    "' data-pistes='"+pistes+"' data-debut='"+debut+
+    "' aria-label='Appliquer cette formule dans Nouveau tournoi'>Appliquer</button></td></tr>";}).join("")+
+  "</tbody></table></div>"+
+  (list.length>12?"<p class='mut small'>"+list.length+" formules possibles, les 12 avec le moins de matchs sont affichées.</p>":"");}
+document.addEventListener("click",function(e){
+ var b=e.target.closest("[data-aide-apply]");if(!b)return;
+ var n=b.getAttribute("data-n"),ts=b.getAttribute("data-ts"),
+  poule=b.getAttribute("data-poule"),q=b.getAttribute("data-q"),
+  pistes=b.getAttribute("data-pistes"),debut=b.getAttribute("data-debut");
+ setSeg("segEquipes",n);
+ renderChoixEquipes(n,ts,poule,0);
+ if(+q>=1)setSeg("segQualifies",q);
+ setSeg("segTerrains",pistes);
+ var hd=document.getElementById("heureDebut");if(hd)hd.value=debut;
+ updateCreation();saveState();show("creation");
+ toast("Formule appliquée dans Nouveau tournoi : "+n+" équipes, "+ts+
+  " têtes de série. Sauvegardé à l'instant.",5200);});
+
+
+
+/* ================= Mes sauvegardes =================
+   Sauvegarde instantanée à chaque action, copies locales
+   horodatées restaurables, export et import de fichier.
+   Libellés honnêtes : dans cette maquette, tout reste sur
+   cet appareil, il n'y a pas de cloud. */
+function sauvegardesHistorique(){
+ try{return JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");}catch(e){return [];}}
+function renderSauvegardes(){
+ var zone=document.getElementById("sauvegardesZone");if(!zone)return;
+ var hist=sauvegardesHistorique().slice().reverse();
+ var avant=null;try{avant=localStorage.getItem(AVANT_KEY);}catch(e){}
+ var derniere=lastSavedAt?fmtTime(lastSavedAt):"à l'instant";
+ zone.innerHTML=
+  "<div class='card' style='margin-bottom:16px'><h3>Mes sauvegardes</h3>"+
+  "<div class='check'><span class='tick'>✓</span><div><b>Sauvegarde instantanée, à chaque action</b>"+
+  "<p class='mut small'>Dernière sauvegarde : "+derniere+". Une copie de secours de l'état précédent est gardée aussi.</p></div></div>"+
+  "<div class='check'><span class='tick'>✓</span><div><b>Copies locales horodatées</b>"+
+  "<p class='mut small'>"+hist.length+" copie"+(hist.length>1?"s":"")+" sur cet appareil, restaurable"+(hist.length>1?"s":"")+" ci-dessous. "+
+  "Dans cette maquette, rien ne part dans un cloud : tout reste sur cet appareil.</p></div></div>"+
+  "<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:14px'>"+
+  "<button type='button' class='btn' id='btnExportSave'>Exporter un fichier de sauvegarde</button>"+
+  "<button type='button' class='btn ghost' id='btnImportSave'>Restaurer un fichier</button>"+
+  "<input type='file' id='fileImportSave' accept='.json,application/json' hidden aria-label='Choisir un fichier de sauvegarde'>"+
+  "<button type='button' class='btn ghost' id='btnAnnulerRestauration'"+(avant?"":" disabled")+
+  ">Annuler la dernière restauration</button></div>"+
+  "<details class='fold' style='margin-top:16px'><summary>Toutes mes copies locales · revenir à une version</summary>"+
+  "<div class='foldbody'>"+
+  (hist.length?hist.map(function(h,i){
+    var d=new Date(h.at);
+    return "<div class='queue-item'><span><b>"+
+     d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+
+     " à "+fmtTime(d)+
+     "</b></span><button type='button' class='actbtn' data-restaurer-copie='"+i+
+     "'>Restaurer cette copie</button></div>";}).join("")
+   :"<p class='mut'>Aucune copie pour le moment : elle se crée toute seule à vos prochaines actions.</p>")+
+  "<p class='mut small' style='margin-top:10px'>Restaurer remplace l'état actuel par la copie choisie. "+
+  "L'état d'avant est gardé : « Annuler la dernière restauration » revient en arrière.</p>"+
+  "</div></details>"+
+  "<details class='fold'><summary>Conseils pour ne rien perdre</summary><div class='foldbody'>"+
+  "<ul style='line-height:1.75;margin:4px 0;padding-left:20px'>"+
+  "<li>Exportez un fichier de sauvegarde après chaque tournoi, et gardez-le dans vos fichiers.</li>"+
+  "<li>Avant de changer d'appareil, exportez ici, puis restaurez le fichier sur le nouvel appareil.</li>"+
+  "<li>Évitez la navigation privée : le navigateur peut effacer les sauvegardes locales.</li>"+
+  "<li>En cas de doute, Annuler en haut défait la dernière action, une par une.</li></ul>"+
+  "</div></details>"+
+  "<details class='fold'><summary>Synchronisation entre appareils</summary><div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>Pas encore dans cette maquette : il n'y a pas de compte ni de cloud ici, "+
+  "donc rien ne se synchronise tout seul. Pour passer d'un appareil à l'autre, exportez un fichier de sauvegarde "+
+  "ici et restaurez-le sur l'autre appareil. La vraie synchronisation viendra avec les comptes Padel+.</p>"+
+  "</div></details>"+
+  "<details class='fold'><summary>Changer d'appareil · récupérer, transférer</summary><div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>1. Sur l'ancien appareil : « Exporter un fichier de sauvegarde ». "+
+  "2. Envoyez-vous le fichier (e-mail, AirDrop, fichiers). "+
+  "3. Sur le nouvel appareil : ouvrez Padel+, Paramètres, « Restaurer un fichier », choisissez le fichier. "+
+  "Tout repart comme avant : tournois, scores, indemnités et réglages.</p>"+
+  "</div></details></div>"+
+  "<details class='fold'><summary>Apparence · couleurs, menu, taille du texte</summary><div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>Bleu nuit et turquoise, fort contraste, noms en entier : c'est l'identité de Padel+. "+
+  "Le menu de gauche se masque avec « Masquer le menu », et chaque partie se plie ou se déplie par sa flèche. "+
+  "Le choix clair ou sombre suivra le réglage de l'appareil.</p></div></details>"+
+  "<details class='fold'><summary>Écran TV séparé</summary><div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>La Vue TV, en bas du menu, est faite pour un grand écran : pistes en cours, "+
+  "prochains appels et classement, lisibles de loin. Ouvrez-la sur la télé ou le second écran, elle suit le tournoi.</p>"+
+  "</div></details>"+
+  "<details class='fold'><summary>Padel+ Joueur · l'appli de vos joueurs</summary><div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>Côté joueur : convocation, confirmation d'inscription en 15 secondes, "+
+  "poules et pistes en direct, sans jamais voir les heures de match ni les numéros de piste avant l'appel. "+
+  "En préparation, club par club.</p></div></details>"+
+  "<details class='fold'><summary>Canaux WhatsApp · un par catégorie</summary><div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>Un canal par catégorie de tournoi pour prévenir les joueurs. "+
+  "Dans Communication, le texte du calendrier est déjà prêt à coller dans WhatsApp. "+
+  "Rien ne part sans votre clic.</p></div></details>"+
+  "<details class='fold' style='margin-bottom:16px'><summary>Avancé · bouton « Je confirme », statistiques, outils de test</summary>"+
+  "<div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>Le bouton « Je confirme mon inscription » part dans les convocations, toujours en copie cachée avec mention RGPD. "+
+  "Les statistiques de durée alimentent l'heure de fin estimée du Planning. "+
+  "Outils de test : exportez une sauvegarde avant d'essayer, vous pourrez toujours revenir en arrière.</p>"+
+  "</div></details>";
+ var bx=document.getElementById("btnExportSave");
+ if(bx)bx.addEventListener("click",function(){
+  var st=collectState(),now=new Date();
+  var nom="padelplus-sauvegarde-"+now.getFullYear()+
+   String(now.getMonth()+1).padStart(2,"0")+String(now.getDate()).padStart(2,"0")+"-"+
+   String(now.getHours()).padStart(2,"0")+String(now.getMinutes()).padStart(2,"0")+".json";
+  var blob=new Blob([JSON.stringify({v:1,savedAt:now.toISOString(),state:st},null,2)],
+   {type:"application/json"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=nom;
+  document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},800);
+  toast("Fichier de sauvegarde exporté : "+nom);});
+ var bi=document.getElementById("btnImportSave");
+ var fi=document.getElementById("fileImportSave");
+ if(bi&&fi)bi.addEventListener("click",function(){fi.click();});
+ if(fi)fi.addEventListener("change",function(){
+  var f=fi.files&&fi.files[0];if(!f)return;
+  var lecteur=new FileReader();
+  lecteur.onload=function(){
+   try{
+    var data=JSON.parse(String(lecteur.result||""));
+    var st=data&&data.state?data.state:data;
+    if(!st||typeof st!=="object")throw new Error("format");
+    try{localStorage.setItem(AVANT_KEY,
+     JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
+    applyState(st);saveState();renderSauvegardes();
+    toast("Sauvegarde restaurée depuis le fichier. « Annuler la dernière restauration » peut revenir en arrière.",5600);
+   }catch(e){
+    toast("Ce fichier n'est pas une sauvegarde Padel+ lisible. Rien n'a été changé.");}
+   fi.value="";};
+  lecteur.readAsText(f);});
+ var ba=document.getElementById("btnAnnulerRestauration");
+ if(ba)ba.addEventListener("click",function(){
+  var avantTxt=null;try{avantTxt=localStorage.getItem(AVANT_KEY);}catch(e){}
+  if(!avantTxt)return;
+  try{
+   var data=JSON.parse(avantTxt);
+   applyState(data.state);saveState();
+   try{localStorage.removeItem(AVANT_KEY);}catch(e){}
+   renderSauvegardes();
+   toast("Restauration annulée : vous êtes revenu à l'état d'avant.",5200);
+  }catch(e){toast("Impossible de revenir en arrière.");}});
+ zone.querySelectorAll("[data-restaurer-copie]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+   var hist2=sauvegardesHistorique().slice().reverse();
+   var copie=hist2[+btn.getAttribute("data-restaurer-copie")];
+   if(!copie)return;
+   try{
+    try{localStorage.setItem(AVANT_KEY,
+     JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
+    applyState(JSON.parse(copie.stateStr));saveState();renderSauvegardes();
+    toast("Copie restaurée. « Annuler la dernière restauration » peut revenir en arrière.",5600);
+   }catch(e){toast("Cette copie n'a pas pu être restaurée. Rien n'a été changé.");}});});
+}
+
+/* ================= Mes indemnités et Mes clubs =================
+   Fiches des clubs remplies d'après les captures de Yann
+   (15 décembre 2026) : adresse, e-mails, responsable,
+   téléphone, règle d'indemnité, prix par joueur, prix et
+   marque des balles, balles hors bilan ou non. Tout est
+   modifiable et sauvegardé à l'instant.
+   La fiche d'un tournoi se calcule toute seule selon le
+   club : prix fixe par joueur payé, ou moitié des recettes
+   après homologation et balles neuves (USC Lésigny).
+   Les montants de la liste tournoi par tournoi restent des
+   exemples de la maquette, étiquetés comme tels. */
+var CLUBS_INDEM=[
+ {nom:"Carré Padel",
+  adresse:"70 avenue Albert Einstein 77550 MOISSY-CRAMAYEL",
+  email:"abernotalexandre@gmail.com",monEmail:"",
+  responsable:"Alexandre Abernot",tel:"07 78 78 94 06",
+  regle:"fixe",prixJoueur:6,tubePrix:3,marque:"SIUX / Siux Neo",
+  horsBilan:true},
+ {nom:"Aldea Padel",
+  adresse:"Route de Villoison 91100 VILLABÉ",
+  email:"contact@aldeapadel.fr",monEmail:"",
+  responsable:"Alexandre GARCIA",tel:"06 61 80 97 67",
+  regle:"fixe",prixJoueur:7,tubePrix:5,marque:"BABOLAT / Court Padel",
+  horsBilan:true},
+ {nom:"Tennis Padel Ozoir",
+  adresse:"3 allée des cèdres 77330 OZOIR LA FERRIERE",
+  email:"p.chollet@fft.fr, guillaumetoullec@gmail.com",monEmail:"",
+  responsable:"Benoit PREVOST",tel:"06 50 86 71 18",
+  regle:"fixe",prixJoueur:6,tubePrix:5,marque:"HEAD / Padel Pro",
+  horsBilan:true},
+ {nom:"Coquelicot Padel",
+  adresse:"3 allées des coquelicots",
+  email:"permat06@gmail.com",monEmail:"",
+  responsable:"Coquelicot Padel",tel:"",
+  regle:"fixe",prixJoueur:6,tubePrix:5,marque:"WILSON / X3",
+  horsBilan:false},
+ {nom:"USC Lésigny",
+  adresse:"Complexe de l'entre 2 parcs, avenue des hyverneaux 77150 LESIGNY",
+  email:"presidentuscl@usclesigny.fr",monEmail:"herveyann77@yahoo.com",
+  responsable:"Monsieur Francis GALOCHAT",tel:"01 60 02 19 49",
+  regle:"moitie",prixJoueur:"",tubePrix:5,marque:"TECNIFIBRE / Padel Tour",
+  horsBilan:false}];
+/* Frais communs à tous les clubs : droits d'homologation du
+   cahier des charges des tournois FFT 2027, prix du tube par
+   défaut. Modifiables dans « Frais communs ». */
+var FRAIS_DEFAUT={P25:32,P50:37,P100:42,P250:52,P500:62,
+ P1000:62,P2000:62,P3000:62,tubeDefaut:5};
+var clubsIndemState={clubs:{},frais:{},
+ fiche:{club:"Carré Padel",cat:"P250",tournoiKey:"",
+  onglet:"fiche",fraisPadelMatch:81.26,fraisPaiement:0,
+  formePaiement:"Virement",signature:"",recuLe:"",apercu:"",
+  moi:{nom:"HERVE",prenom:"Yann",
+   adresse:"6 allée des chaumes 77150 LÉSIGNY",titre:"JAP2",
+   email:"yann.padel@icloud.com",tel:"06 10 21 11 15"}}};
+var clubsIndemOuverts={};
+function clubIndemNom(nom){
+ return nom==="Tennis & Padel Ozoir"?"Tennis Padel Ozoir":nom;}
+function clubIndem(nom){
+ nom=clubIndemNom(nom);
+ var base=CLUBS_INDEM.filter(function(c){return c.nom===nom;})[0]
+  ||CLUBS_INDEM[0];
+ var c={};Object.keys(base).forEach(function(k){c[k]=base[k];});
+ var o=clubsIndemState.clubs[nom]||{};
+ Object.keys(o).forEach(function(k){c[k]=o[k];});
+ c.nom=base.nom;
+ return c;}
+function fraisIndem(cat){
+ var v=clubsIndemState.frais[cat];
+ return typeof v==="number"?v:(FRAIS_DEFAUT[cat]||62);}
+function tubeDefautIndem(){
+ var v=clubsIndemState.frais.tubeDefaut;
+ return typeof v==="number"?v:FRAIS_DEFAUT.tubeDefaut;}
+function regleIndemTxt(c){
+ return c.regle==="moitie"
+  ?"moitié des recettes, après homologation et balles"
+  :fmtEuros(+c.prixJoueur||0)+" / joueur";}
+function indEsc(s){
+ return String(s==null?"":s).replace(/&/g,"&amp;")
+  .replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  .replace(/"/g,"&quot;");}
+/* Versements des clubs : un club paie parfois une partie
+   seulement (ex. 450 € sur 1 200 € dus). Chaque versement est
+   enregistré avec son club, son montant et sa date, puis déduit
+   tout seul des tournois les plus anciens de ce club.
+   L'historique part vide : seuls les versements saisis par
+   Yann y figurent. */
+var indemnitesState={byKey:{},versements:[]};
+var INDEMNITE_EXEMPLE={P25:80,P50:90,P100:120,P250:160,P500:220};
+/* Les trois états d'une indemnité, dans l'ordre du travail :
+   la fiche n'est pas encore envoyée au club, elle est envoyée
+   et on attend le paiement, ou l'argent est reçu. Un toucher
+   sur le statut le fait avancer d'un cran. */
+var IND_STATUTS=[
+ {id:"aenvoyer",label:"À envoyer",suivant:"attente",
+  action:"marquer la fiche envoyée"},
+ {id:"attente",label:"En attente",suivant:"recu",
+  action:"marquer l'argent reçu"},
+ {id:"partiel",label:"Partiel",suivant:"partiel",
+  action:"voir les versements de ce club"},
+ {id:"recu",label:"✓ Reçu",suivant:"aenvoyer",
+  action:"repasser en À envoyer"}];
+function indStatut(id){
+ return IND_STATUTS.filter(function(s){return s.id===id;})[0]
+  ||IND_STATUTS[0];}
+/* État d'exemple de la maquette, d'après l'ancienneté du
+   tournoi : récent = fiche à envoyer, quelques jours =
+   envoyée en attente, ancien = argent reçu. */
+function indStatutDefaut(t){
+ var jours=Math.round((new Date(CAL_TODAY+"T12:00:00")-
+  new Date(t.date+"T12:00:00"))/86400000);
+ if(jours>=21)return "recu";
+ if(jours>=3)return "attente";
+ return "aenvoyer";}
+function indemnitePour(t){
+ var key=calTournoiKey(t);
+ var e=indemnitesState.byKey[key]||{};
+ var statut=indStatut(e.statut).id;
+ if(!e.statut&&e.paye===true)statut="recu";
+ else if(!e.statut&&e.paye===false)statut="aenvoyer";
+ else if(!e.statut)statut=indStatutDefaut(t);
+ return {montant:typeof e.montant==="number"
+   ?e.montant:(INDEMNITE_EXEMPLE[t.cat]||120),
+  statut:statut};}
+function fmtEuros(n){
+ return (+n||0).toLocaleString("fr-FR",{minimumFractionDigits:2,
+  maximumFractionDigits:2})+" €";}
+function arrondi2(n){return Math.round((+n||0)*100)/100;}
+function versementsListe(){
+ var v=indemnitesState.versements;
+ if(!Array.isArray(v))return [];
+ return v.filter(function(x){return x&&x.club&&
+  typeof x.montant==="number"&&x.montant>0;})
+  .map(function(x){return {id:String(x.id||""),
+   club:clubIndemNom(x.club),montant:arrondi2(x.montant),
+   date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||"")?x.date:CAL_TODAY};});}
+/* Répartition d'un versement : les tournois déjà joués du club,
+   du plus ancien au plus récent, sont payés en premier. Ce qui
+   dépasse le dû devient une avance sur les prochains tournois.
+   Un tournoi marqué « Reçu » à la main est déjà payé : il ne
+   reçoit pas de versement. */
+var indAllocCache=null;
+function allocationIndemnites(){
+ var parKey={},parClub={};
+ CLUBS_INDEM.forEach(function(c){
+  parClub[c.nom]={nom:c.nom,du:0,verse:0,reste:0,avance:0,
+   versements:0,nb:0};});
+ var liste=CAL_TOURNOIS.slice().sort(function(a,b){
+  return a.date<b.date?-1:a.date>b.date?1:
+   calTournoiKey(a)<calTournoiKey(b)?-1:1;});
+ var dus={};
+ liste.forEach(function(t){
+  var ind=indemnitePour(t),key=calTournoiKey(t);
+  var club=clubIndemNom(t.club);
+  parKey[key]={montant:ind.montant,statutManuel:ind.statut,
+   verse:0,reste:ind.statut==="recu"?0:ind.montant,
+   statut:ind.statut,club:club};
+  if(t.date>CAL_TODAY||ind.statut==="recu")return;
+  if(!parClub[club])parClub[club]={nom:club,du:0,verse:0,
+   reste:0,avance:0,versements:0,nb:0};
+  parClub[club].du=arrondi2(parClub[club].du+ind.montant);
+  parClub[club].nb++;
+  (dus[club]=dus[club]||[]).push(key);});
+ versementsListe().forEach(function(v){
+  if(!parClub[v.club])parClub[v.club]={nom:v.club,du:0,verse:0,
+   reste:0,avance:0,versements:0,nb:0};
+  parClub[v.club].versements=
+   arrondi2(parClub[v.club].versements+v.montant);});
+ Object.keys(parClub).forEach(function(club){
+  var c=parClub[club],resteVerser=c.versements;
+  (dus[club]||[]).forEach(function(key){
+   var a=parKey[key];
+   a.verse=arrondi2(Math.min(a.montant,resteVerser));
+   resteVerser=arrondi2(resteVerser-a.verse);
+   a.reste=arrondi2(a.montant-a.verse);
+   a.statut=a.reste<=0?"recu":a.verse>0?"partiel":a.statutManuel;
+   c.verse=arrondi2(c.verse+a.verse);});
+  c.reste=arrondi2(Math.max(0,c.du-c.verse));
+  c.avance=arrondi2(Math.max(0,c.versements-c.verse));});
+ return {parKey:parKey,parClub:parClub};}
+function allocPour(t){
+ if(!indAllocCache)indAllocCache=allocationIndemnites();
+ return indAllocCache.parKey[calTournoiKey(t)]||
+  {montant:0,verse:0,reste:0,statut:"aenvoyer",
+   statutManuel:"aenvoyer",club:clubIndemNom(t.club)};}
+var versementForm={club:"USC Lésigny",montant:"",date:CAL_TODAY};
+function versementApercuTxt(club,montant){
+ var c=(indAllocCache||allocationIndemnites()).parClub[club];
+ if(!c)return "";
+ var resteApres=arrondi2(c.reste-(+montant||0));
+ if(resteApres>0)
+  return "Sur "+fmtEuros(c.du)+" dus par "+club+", versé "+
+   fmtEuros(arrondi2(c.versements+(+montant||0)))+
+   " — il restera dû <b>"+fmtEuros(resteApres)+"</b>.";
+ return "Sur "+fmtEuros(c.du)+" dus par "+club+
+  ", tout sera payé"+(resteApres<0
+   ?" — avance de "+fmtEuros(-resteApres)+
+    " sur les prochains tournois":"")+".";}
+function versementsBlocHTML(alloc){
+ var clubs=Object.keys(alloc.parClub).map(function(k){
+  return alloc.parClub[k];}).filter(function(c){
+  return c.du>0||c.versements>0;})
+  .sort(function(a,b){return b.reste-a.reste;});
+ var totalReste=clubs.reduce(function(n,c){return n+c.reste;},0);
+ var h="<details class='versebloc' id='verseBloc' "+
+  "data-indem-fold='reste-club'"+
+  (indemOuverts["reste-club"]?" open":"")+">"+
+  "<summary class='versesum'>"+
+  "<span class='versesum-titre'>Reste dû par club</span>"+
+  "<span class='versesum-total"+(totalReste>0?"":" payee")+"'>"+
+  (totalReste>0?"<span>Reste dû</span><b>"+fmtEuros(totalReste)+"</b>"
+   :"<b>✓ Tout est payé</b>")+"</span>"+
+  "<span class='versesum-chev' aria-hidden='true'>›</span>"+
+  "</summary><div class='versebody'>"+
+  "<div class='versehead'>"+
+  "<button type='button' class='verseadd' data-versement-ajouter>"+
+  "+ Ajouter un versement</button></div>";
+ if(!clubs.length)
+  h+="<p class='mut small' style='margin:4px 0 8px'>Rien n'est dû.</p>";
+ h+=clubs.map(function(c){
+  var pct=c.du>0?Math.min(100,Math.round(c.versements/c.du*100)):100;
+  return "<div class='clubreste'>"+
+   "<span class='indlogo'>"+clubLogo(c.nom)+"</span>"+
+   "<div><div class='clubreste-nom'>"+indEsc(c.nom)+"</div>"+
+   "<div class='clubreste-txt'>Sur <b>"+fmtEuros(c.du)+"</b> dus, "+
+   "versé <span class='verse'>"+fmtEuros(c.versements)+"</span>"+
+   (c.avance>0?" · avance "+fmtEuros(c.avance):"")+"</div>"+
+   "<div class='clubreste-bar' aria-hidden='true'><i style='width:"+
+   pct+"%'></i></div></div>"+
+   "<div class='clubreste-reste"+(c.reste>0?"":" payee")+"'>"+
+   (c.reste>0?"<span>Reste dû</span><b>"+fmtEuros(c.reste)+"</b>"
+    :"<span>Reste dû</span><b>✓ Tout est payé</b>")+"</div>"+
+   "<button type='button' class='clubreste-btn' "+
+   "data-versement-ajouter=\""+indEsc(c.nom)+"\">+ Versement</button>"+
+   "</div>";}).join("");
+ var hist=versementsListe().slice().sort(function(a,b){
+  return a.date>b.date?-1:a.date<b.date?1:0;});
+ h+="<details class='versehist'"+(hist.length?" open":"")+">"+
+  "<summary>Historique des versements ("+hist.length+")</summary>";
+ if(!hist.length)
+  h+="<p class='mut small' style='margin:2px 0 8px'>Aucun versement.</p>";
+ h+=hist.map(function(v){
+  return "<div class='verserow'>"+
+   "<input type='date' value='"+v.date+"' data-versement-field='date' "+
+   "data-versement-id='"+indEsc(v.id)+"' aria-label='Date du versement de "+
+   indEsc(v.club)+"'>"+
+   "<span class='vclub'>"+clubLogo(v.club)+
+   "<select data-versement-field='club' data-versement-id='"+
+   indEsc(v.id)+"' aria-label='Club du versement'>"+
+   CLUBS_INDEM.map(function(c){
+    return "<option value=\""+indEsc(c.nom)+"\""+
+     (c.nom===v.club?" selected":"")+">"+indEsc(c.nom)+
+     "</option>";}).join("")+"</select></span>"+
+   "<input type='number' class='vmontant' min='0' step='0.01' value='"+
+   v.montant+"' data-versement-field='montant' data-versement-id='"+
+   indEsc(v.id)+"' aria-label='Montant du versement de "+
+   indEsc(v.club)+" en euros'>"+
+   "<button type='button' class='versedel' data-versement-supprimer='"+
+   indEsc(v.id)+"'>Supprimer</button></div>";}).join("");
+ return h+"</details></div></details>";}
+function versementFormHTML(){
+ var f=versementForm;
+ return "<section class='indpanel' id='indPanel'>"+
+  "<div class='indpanel-head'><h3>Ajouter un versement d'un club</h3>"+
+  "<button type='button' class='indfermer' "+
+  "data-ind-panel-close>Fermer</button></div>"+
+  "<div class='verseform'>"+
+  "<div><label class='f' for='versementClub'>Club</label>"+
+  "<select id='versementClub' data-versement-form='club'>"+
+  CLUBS_INDEM.map(function(c){
+   return "<option value=\""+indEsc(c.nom)+"\""+
+    (c.nom===f.club?" selected":"")+">"+indEsc(c.nom)+
+    "</option>";}).join("")+"</select></div>"+
+  "<div><label class='f' for='versementMontant'>Montant versé (€)</label>"+
+  "<input type='number' id='versementMontant' min='0' step='0.01' "+
+  "inputmode='decimal' placeholder='450' value='"+indEsc(f.montant)+
+  "' data-versement-form='montant'></div>"+
+  "<div><label class='f' for='versementDate'>Date du versement</label>"+
+  "<input type='date' id='versementDate' value='"+f.date+
+  "' data-versement-form='date'></div>"+
+  "<div class='verseapercu' id='versementApercu'>"+
+  versementApercuTxt(f.club,parseFloat(f.montant)||0)+"</div>"+
+  "<div class='verseactions'>"+
+  "<button type='button' class='verseadd' data-versement-enregistrer>"+
+  "Enregistrer le versement</button>"+
+  "<button type='button' class='indfermer' data-ind-panel-close>"+
+  "Annuler</button></div></div></section>";}
+var indemOuverts={infos:false,tubes:false,menu:false,panel:""};
+/* Tournoi dont la fiche est ouverte : seulement après un clic
+   sur sa carte, jamais au retour sur la page, jamais sauvegardé. */
+var indemTournoiOuvert="";
+function moiIndem(){
+ var d={nom:"HERVE",prenom:"Yann",
+  adresse:"6 allée des chaumes 77150 LÉSIGNY",titre:"JAP2",
+  email:"yann.padel@icloud.com",tel:"06 10 21 11 15"};
+ var m=clubsIndemState.fiche.moi||{};
+ Object.keys(d).forEach(function(k){if(m[k])d[k]=m[k];});
+ return d;}
+function tournoiFiche(){
+ var key=clubsIndemState.fiche.tournoiKey;
+ return key?calTournoiByKey(key):null;}
+function dateFrLongue(iso){
+ var p=String(iso||"").split("-");
+ if(p.length!==3)return iso||"";
+ var d=new Date(+p[0],+p[1]-1,+p[2],12);
+ var jour=CAL_JOURS[(d.getDay()+6)%7];
+ return jour+" "+(+p[2])+" "+CAL_MOIS[+p[1]-1]+" "+p[0];}
+function tournoiLibelle(){
+ var f=clubsIndemState.fiche,t=tournoiFiche();
+ if(!t)return f.cat+" — "+f.club;
+ var detail=[t.genre,momentFr(t.moment)].filter(Boolean).join(" · ");
+ return t.cat+(detail?" "+detail:"")+" — "+clubIndemNom(t.club)+
+  " — "+dateFrLongue(t.date);}
+/* Paiements du tournoi : une ligne par joueur, équipe par
+   équipe, exactement comme dans Équipes. Rien à ressaisir. */
+function paiementsTournoi(){
+ var rows=[];
+ TEAMS.forEach(function(t){[0,1].forEach(function(idx){
+  var p=getPlayer(t,idx);
+  var mode=p.mode==="CB"?"Carte":p.mode==="CB + Espèces"?"Carte + Espèces":(p.mode||"");
+  rows.push({eq:t.id,nom:fmtNom(p.nom),paye:!!p.paye,
+   mode:p.paye?mode:"À payer",
+   montant:p.paye?(+p.montant||0):0});});});
+ return rows;}
+/* Matchs où un tube neuf a été ouvert : chaque balle cochée
+   pendant le tournoi compte pour un tube, déduit tout seul. */
+function matchsAvecTube(){
+ var liste=[];
+ ["A","B","C","D"].forEach(function(l){
+  var p=POOL_STATE[l];if(!p||!p.m)return;
+  resolvePool(l).forEach(function(m){
+   if(!m.balles)return;
+   var noms=(m.a&&m.b)?teamPlain(m.a)+" contre "+teamPlain(m.b):"";
+   liste.push("Poule "+l+" · M"+m.num+(noms?" — "+noms:""));});});
+ var par=(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE)
+  ?(BRACKET_STATE.parTaille||{})[BRACKET_STATE.taille]||{}:{};
+ var nomsTour={pre:"Tour préliminaire",h:"Huitième de finale",
+  q:"Quart de finale",d:"Demi-finale",f:"Finale",
+  c:"Match de classement"};
+ Object.keys(par).forEach(function(k){
+  if(!par[k].balles)return;
+  var m=k.match(/^([a-z]+)(\d*)$/);
+  var lab=m&&nomsTour[m[1]]
+   ?nomsTour[m[1]]+(m[2]?" n°"+m[2]:""):"Tableau final · "+k;
+  liste.push(lab);});
+ return liste;}
+function calculFiche(){
+ var f=clubsIndemState.fiche,c=clubIndem(f.club);
+ var rows=paiementsTournoi();
+ var recettes=0,joueursPayes=0,nonPayes=0,parMode={};
+ rows.forEach(function(r){
+  if(r.paye){recettes+=r.montant;joueursPayes++;
+   parMode[r.mode]=(parMode[r.mode]||0)+r.montant;}
+  else nonPayes++;});
+ var tubesListe=matchsAvecTube(),tubes=tubesListe.length;
+ var tubePrix=c.tubePrix===""||c.tubePrix==null
+  ?tubeDefautIndem():(+c.tubePrix||0);
+ var balles=tubes*tubePrix;
+ var ballesDeduites=c.horsBilan?0:balles;
+ var homologation=fraisIndem(f.cat);
+ var fraisPM=c.nom==="USC Lésigny"?(+f.fraisPadelMatch||0):0;
+ var fraisPaiement=+f.fraisPaiement||0;
+ var reste=recettes-homologation-ballesDeduites-fraisPM-fraisPaiement;
+ var indemnite=c.regle==="moitie"
+  ?Math.max(0,reste/2):joueursPayes*(+c.prixJoueur||0);
+ return{f:f,c:c,rows:rows,recettes:recettes,parMode:parMode,
+  joueursPayes:joueursPayes,nonPayes:nonPayes,tubes:tubes,
+  tubesListe:tubesListe,tubePrix:tubePrix,balles:balles,
+  ballesDeduites:ballesDeduites,homologation:homologation,
+  fraisPM:fraisPM,fraisPaiement:fraisPaiement,reste:reste,
+  indemnite:indemnite,resteClub:reste-indemnite};}
+function ligneCalc(label,valeur,classe){
+ return "<div class='lrow"+(classe?" "+classe:"")+"'><span>"+label+
+  "</span><b>"+valeur+"</b></div>";}
+function ballesLabel(r){
+ return "Balles ("+r.tubes+" tube"+(r.tubes>1?"s":"")+" ouvert"+
+  (r.tubes>1?"s":"")+" × "+fmtEuros(r.tubePrix)+
+  (r.c.marque?", "+indEsc(r.c.marque):"")+")";}
+function calcLignesHTML(r,surligner){
+ var h=ligneCalc("Recettes encaissées",fmtEuros(r.recettes));
+ h+=ligneCalc("Homologation ("+r.f.cat+")","− "+fmtEuros(r.homologation));
+ h+=ligneCalc(ballesLabel(r)+(r.c.horsBilan?" — hors bilan":""),
+  r.c.horsBilan?fmtEuros(r.balles)+" (non déduit)"
+   :"− "+fmtEuros(r.balles));
+ if(r.fraisPM)h+=ligneCalc("Frais Padel Match","− "+fmtEuros(r.fraisPM));
+ if(r.fraisPaiement)
+  h+=ligneCalc("Frais de paiement","− "+fmtEuros(r.fraisPaiement));
+ h+=ligneCalc("Reste après frais",fmtEuros(r.reste));
+ h+=ligneCalc(r.c.regle==="moitie"
+   ?"Indemnité du juge-arbitre (la moitié)"
+   :"Indemnité du juge-arbitre ("+r.joueursPayes+" joueur"+
+    (r.joueursPayes>1?"s":"")+" × "+fmtEuros(+r.c.prixJoueur||0)+")",
+  fmtEuros(r.indemnite),surligner?"surligne":"");
+ h+=ligneCalc("Reste pour le club",fmtEuros(r.resteClub));
+ return h;}
+function ficheCalcHTML(){
+ var r=calculFiche();
+ return calcLignesHTML(r)+
+  "<p class='mut small' style='margin:10px 0 0'>Recettes = ce qui est "+
+  "marqué « payé » dans les fiches des équipes ("+r.nonPayes+
+  " joueur(s) pas encore payé). Les frais d'homologation et de balles "+
+  "se règlent dans ⚡ Actions › Informations des clubs.</p>"+
+  "<div class='ltot' style='display:flex;justify-content:space-between;"+
+  "align-items:center;gap:18px;padding:14px 0 4px;font-weight:900;"+
+  "color:#0a2540;font-size:19px'><span>Total :</span>"+
+  "<span class='kpi' style='font-size:30px;color:#0a2540'>"+
+  fmtEuros(r.indemnite)+"</span></div>";}
+function moiChamp(m,champ,label,type){
+ return "<div><label class='f' for='moi-"+champ+"'>"+label+"</label>"+
+  "<input type='"+(type||"text")+"' id='moi-"+champ+"' value=\""+
+  indEsc(m[champ])+"\" data-moi-field='"+champ+"'></div>";}
+function mesInfosHTML(){
+ var m=moiIndem(),f=clubsIndemState.fiche;
+ if(!indemOuverts.infos){
+  return "<div class='indbox infos'>"+
+  "<p style='margin:0;color:#0a2540;line-height:1.55;font-size:17px'><b>"+
+  indEsc(m.prenom)+" "+indEsc(m.nom)+"</b> <span class='mut small'>"+
+  indEsc(m.titre)+"</span><br>"+indEsc(m.email)+"<br>"+
+  indEsc(m.tel)+"<br>"+indEsc(m.adresse)+"</p>"+
+  (f.signature?"<p class='indsigok' style='margin:12px 0 0'>"+
+   "✓ Signature enregistrée</p>":"")+
+  "<div class='indbtns'><button type='button' class='indnavy' "+
+  "data-fiche-action='infos-modifier'>Modifier mes informations"+
+  "</button></div></div>";}
+ var titres=["JAP1","JAP2","JAT1","JAT2"].map(function(x){
+  return "<option"+(m.titre===x?" selected":"")+">"+x+"</option>";
+  }).join("");
+ return "<div class='indbox infos'>"+
+  "<div class='clubgrid'>"+
+  moiChamp(m,"nom","Nom")+moiChamp(m,"prenom","Prénom")+
+  "<div class='plein'><label class='f' for='moi-adresse'>Adresse</label>"+
+  "<input type='text' id='moi-adresse' value=\""+indEsc(m.adresse)+
+  "\" data-moi-field='adresse'></div>"+
+  "<div><label class='f' for='moi-titre'>Titre</label>"+
+  "<select id='moi-titre' data-moi-field='titre'>"+titres+"</select></div>"+
+  "<div></div>"+
+  moiChamp(m,"email","E-mail")+moiChamp(m,"tel","Téléphone","tel")+
+  "</div>"+
+  "<p style='margin:16px 0 6px;font-weight:800;color:#0a2540'>"+
+  "Ma signature</p>"+
+  (f.signature?"<p class='indsigok' style='margin:0 0 8px'>"+
+   "✓ Signature enregistrée</p>":"")+
+  "<canvas class='sigcanvas' id='sigCanvas' width='640' height='260' "+
+  "aria-label='Dessinez votre signature au doigt ou à la souris'></canvas>"+
+  "<p class='mut small' style='margin:6px 0 0'>Dessinez-la au doigt : "+
+  "elle se sauvegarde toute seule et apparaît sur la fiche.</p>"+
+  "<div class='indbtns'>"+
+  "<button type='button' class='indnavy' "+
+  "data-fiche-action='signature-voir'>Voir</button>"+
+  "<button type='button' class='indnavy' "+
+  "data-fiche-action='signature-effacer'>Refaire</button></div>"+
+  "<div class='indbtns'><button type='button' class='indgreen' "+
+  "data-fiche-action='infos-termine'>✓ Terminé</button></div></div>";}
+function ceTournoiHTML(){
+ var r=calculFiche(),f=r.f,c=r.c;
+ var formes=["Virement","Chèque","Espèces"].map(function(x){
+  return "<option"+(f.formePaiement===x?" selected":"")+">"+x+
+   "</option>";}).join("");
+ var usc=c.nom==="USC Lésigny";
+ return "<div class='indbox tournoi'><h4>Ce tournoi</h4>"+
+  "<p class='mut small' style='margin:0'>Mode d'indemnité de ce club : "+
+  "<b>"+(c.regle==="moitie"
+   ?"moitié des recettes, après homologation et balles"
+   :"un prix fixe par joueur ("+fmtEuros(+c.prixJoueur||0)+
+    " / joueur)")+"</b> (modifiable dans ⚡ Actions › "+ "Informations des clubs).</p>"+
+  "<div style='margin-top:12px'><label class='f' for='ficheForme'>"+
+  "Forme du paiement</label><select id='ficheForme' "+
+  "data-fiche-field='formePaiement'>"+formes+"</select></div>"+
+  "<div class='indbtns' style='margin-top:10px'>"+
+  "<button type='button' class='indnavy' "+
+  "data-fiche-action='modifier-club'>Informations de ce club"+
+  "</button></div>"+
+  "<div class='clubgrid'>"+
+  (usc?"<div><label class='f' for='ficheFraisPM'>"+
+   "Frais Padel Match (€)</label>"+
+   "<input type='number' id='ficheFraisPM' min='0' step='0.01' value='"+
+   f.fraisPadelMatch+"' data-fiche-field='fraisPadelMatch'></div>":"")+
+  "<div><label class='f' for='ficheFraisPaiement'>"+
+  "Frais de paiement (€)</label>"+
+  "<input type='number' id='ficheFraisPaiement' min='0' step='0.01' "+
+  "value='"+f.fraisPaiement+"' data-fiche-field='fraisPaiement'>"+
+  "</div></div>"+
+  "<div id='indemCalcZone' style='margin-top:8px'>"+ficheCalcHTML()+
+  "</div></div>";}
+/* Le document fiche, seul, exactement comme affiché : il sert
+   à l'écran, à l'aperçu du mail et à la copie mise en forme. */
+function ficheDocumentHTML(avecId){
+ var r=calculFiche(),f=r.f,c=r.c,m=moiIndem();
+ var t=tournoiFiche();
+ var h="<div class='inddoc'"+(avecId?" id='ficheDoc'":"")+">"+
+  "<h4>FICHE D'INDEMNISATION</h4>"+
+  "<p class='inddoc-sub'>Juge-arbitre</p>";
+ h+=ligneCalc("Nom",indEsc(m.nom));
+ h+=ligneCalc("Prénom",indEsc(m.prenom));
+ h+=ligneCalc("Adresse",indEsc(m.adresse));
+ h+=ligneCalc("Titre",indEsc(m.titre));
+ h+=ligneCalc("E-mail",indEsc(m.email),"surligne");
+ h+=ligneCalc("Téléphone",indEsc(m.tel));
+ h+=ligneCalc("Tournoi",indEsc(tournoiLibelle()));
+ h+=ligneCalc("Catégorie",f.cat+
+  (t&&t.genre?" "+indEsc(t.genre):""));
+ h+=ligneCalc("Date",t?dateFrLongue(t.date):"Tournoi sélectionné");
+ h+=ligneCalc("Lieu",indEsc(c.nom));
+ h+=ligneCalc("Adresse du club",indEsc(c.adresse));
+ h+=ligneCalc("E-mail du club (envoi de la fiche)",indEsc(c.email));
+ if(c.tel)h+=ligneCalc("Téléphone du club",indEsc(c.tel));
+ h+=calcLignesHTML(r,true);
+ h+=ligneCalc("Forme du paiement",indEsc(f.formePaiement));
+ h+="<div class='ltot'><span>Total de l'indemnisation</span>"+
+  "<span class='kpi'>"+fmtEuros(r.indemnite)+"</span></div>";
+ h+="<div class='indgrid' style='margin-top:14px'>"+
+  "<div><p style='font-weight:800;color:#0a2540;margin:0 0 6px'>"+
+  "Signature du juge-arbitre</p><div class='sigbox'>"+
+  (f.signature?"<img alt='Signature de "+indEsc(m.prenom)+" "+
+   indEsc(m.nom)+"' src='"+f.signature+"'>"
+   :"<span class='mut small'>À signer dans ⚡ Actions › "+    "Mes informations</span>")+
+  "</div><p class='mut small' style='margin:4px 0 0'>"+
+  indEsc(m.prenom)+" "+indEsc(m.nom)+"</p></div>"+
+  "<div><p style='font-weight:800;color:#0a2540;margin:0 0 6px'>"+
+  "Signature du club : "+indEsc(c.nom)+"</p>"+
+  "<div class='sigbox'></div>"+
+  "<p class='mut small' style='margin:4px 0 0'>Nom, fonction et signature</p>"+
+  "</div></div></div>";
+ return h;}
+function ficheDocHTML(){
+ var r=calculFiche();
+ var h=ficheDocumentHTML(true);
+ h+="<div class='indbtns'>"+
+  "<button class='indnavy' type='button' data-fiche-action='imprimer'>"+
+  "Imprimer / PDF</button>"+
+  "<button class='indgreen' type='button' data-fiche-action='copier-fiche'>"+
+  "Copier la fiche</button>"+
+  (tournoiFiche()?"<button class='btn ghost' type='button' "+
+   "data-fiche-action='reporter'>Reporter ce total dans la liste</button>":"")+
+  "</div>";
+ h+=envoiHTML(r);
+ return h;}
+function envoiHTML(r){
+ var f=r.f,c=r.c;
+ var h="<div class='indbox indenvoi'>"+
+  "<h4>Envoyer au club</h4>"+
+  "<p style='margin:0;color:#0a2540'>À : "+indEsc(c.email)+"</p>"+
+  "<div class='indsend'>"+
+  "<button type='button' data-fiche-action='envoyer-fiche'>Fiche seule"+
+  "<span>L'indemnisation signée</span></button>"+
+  "<button type='button' data-fiche-action='envoyer-bilan'>Fiche + bilan"+
+  "<span>Dans un seul mail</span></button></div>";
+ if(f.apercu){
+  var avecBilan=f.apercu==="fiche+bilan";
+  var objet="Indemnisation "+tournoiLibelle()+" — "+
+   fmtEuros(r.indemnite);
+  var corps=ficheTexte()+(avecBilan?"\n\n"+bilanTexte():"");
+  var dest=c.email.replace(/\s+/g,"");
+  /* Aperçu = copie exacte des documents affichés, même mise
+     en forme : la fiche, et le bilan si demandé. Rien ne part
+     avant que Yann ouvre sa messagerie et clique Envoyer. */
+  h+="<div class='indapercu'><b>Aperçu du mail — "+
+   (avecBilan?"fiche + bilan":"fiche seule")+"</b>"+
+   "<p style='margin:8px 0 0;color:#0a2540'>À : "+indEsc(c.email)+
+   "<br>Objet : "+indEsc(objet)+"</p>"+
+   ficheDocumentHTML(false)+
+   (avecBilan?bilanDocumentHTML():"")+
+   "<p class='mut small' style='margin:14px 0 0'>C'est exactement "+
+   "ce qui s'affiche ci-dessus. « Copier avec la mise en forme » "+
+   "garde cette présentation quand vous collez dans votre mail ; "+
+   "« Ouvrir dans Mail » prépare le même contenu en texte simple.</p>"+
+   "<div class='indbtns'>"+
+   "<button class='btn' type='button' "+
+   "data-fiche-action='copier-mail-riche'>"+
+   "Copier avec la mise en forme</button>"+
+   "<a class='btn ghost' style='text-decoration:none' href='mailto:"+
+   indEsc(dest)+"?subject="+encodeURIComponent(objet)+
+   "&body="+encodeURIComponent(corps)+"'>Ouvrir dans Mail</a>"+
+   "<button class='btn ghost' type='button' "+
+   "data-fiche-action='copier-mail'>Copier en texte simple</button>"+
+   "<button class='btn ghost' type='button' "+
+   "data-fiche-action='fermer-apercu'>Fermer l'aperçu</button>"+
+   "</div></div>";}
+ h+="<div class='indbtns'>"+recuHTML(r)+
+  "<button type='button' class='indpill' "+
+  "data-fiche-action='voir-mail'>Voir le mail avant d'envoyer</button>"+
+  "<button type='button' class='indpill' style='margin-left:auto' "+
+  "data-fiche-action='comment' aria-expanded='"+
+  !!indemOuverts.comment+"'>Comment ça marche</button></div>";
+ if(indemOuverts.comment)
+  h+="<p class='mut small' style='margin:12px 0 0'>Rien ne part tout "+
+   "seul : vous voyez d'abord l'aperçu du mail, puis vous l'ouvrez "+
+   "dans votre messagerie et c'est vous qui cliquez sur Envoyer. "+
+   "Les montants viennent des paiements cochés dans Équipes, des "+
+   "tubes de balles neuves cochés sur les matchs et de la fiche du "+
+   "club dans ⚡ Actions › Informations des clubs.</p>";
+ return h+"</div>";}
+function recuHTML(r){
+ var f=r.f;
+ if(f.recuLe)return "<span class='indsigok' style='font-size:17px'>"+
+  "Argent reçu le "+dateFrLongue(f.recuLe)+"</span>"+
+  "<button class='indnavy' type='button' "+
+  "data-fiche-action='recu-annuler'>Annuler</button>";
+ return "<label class='f' for='ficheRecuLe' style='margin:0'>"+
+  "Argent reçu le</label>"+
+  "<input type='date' id='ficheRecuLe' style='width:auto' value='"+
+  new Date().toISOString().slice(0,10)+"'>"+
+  "<button class='btn ghost' type='button' data-fiche-action='recu'>"+
+  "Marquer l'argent reçu</button>";}
+/* Le document bilan, seul, exactement comme affiché. */
+function bilanDocumentHTML(){
+ var r=calculFiche();
+ var h="<div class='inddoc'><h4>BILAN FINANCIER DU TOURNOI</h4>"+
+  "<p class='inddoc-sub'>"+indEsc(tournoiLibelle())+
+  " · Juge-arbitre : "+indEsc(moiIndem().prenom)+" "+
+  indEsc(moiIndem().nom)+"</p>"+
+  "<div class='bilanrows'><div class='bilanhead'><span>Éq.</span>"+
+  "<span>Joueur</span><span>Mode de paiement</span>"+
+  "<span style='text-align:right'>Montant</span></div>";
+ r.rows.forEach(function(row,i){
+  var premiere=i%2===0;
+  h+="<div class='bilanrow"+(Math.floor(i/2)%2?" alt":"")+"'>"+
+   "<span class='beq"+(premiere?" eqnum":"")+"'>"+
+   (premiere?row.eq:"")+"</span>"+
+   "<span><b>"+indEsc(row.nom)+"</b></span>"+
+   "<span class='bmode'>"+indEsc(row.mode)+"</span>"+
+   "<span class='bmt"+(row.paye?"":" apayer")+"'>"+
+   (row.paye?fmtEuros(row.montant):"à payer")+"</span></div>";});
+ h+="</div><div class='bilantot'><span>Total encaissé</span><span>"+
+  fmtEuros(r.recettes)+"</span></div>";
+ Object.keys(r.parMode).forEach(function(mode){
+  h+=ligneCalc("dont "+mode,fmtEuros(r.parMode[mode]));});
+ if(r.nonPayes)h+=ligneCalc("Pas encore payé",
+  r.nonPayes+" joueur"+(r.nonPayes>1?"s":""));
+ h+=ligneCalc("Homologation ("+r.f.cat+")",
+  "− "+fmtEuros(r.homologation));
+ h+=ligneCalc(ballesLabel(r)+(r.c.horsBilan?" — hors bilan":""),
+  r.c.horsBilan?fmtEuros(r.balles)+" (non déduit)"
+   :"− "+fmtEuros(r.balles));
+ if(r.fraisPM)h+=ligneCalc("Frais Padel Match","− "+fmtEuros(r.fraisPM));
+ if(r.fraisPaiement)
+  h+=ligneCalc("Frais de paiement","− "+fmtEuros(r.fraisPaiement));
+ h+=ligneCalc("Reste après frais",fmtEuros(r.reste));
+ h+=ligneCalc("Indemnité du juge-arbitre"+
+  (r.c.regle==="moitie"?" (la moitié des recettes, après homologation, "+
+   "balles et frais)":""),"− "+fmtEuros(r.indemnite));
+ h+=ligneCalc("Reste pour le club",fmtEuros(r.resteClub));
+ h+="</div>";
+ return h;}
+function bilanDocHTML(){
+ var r=calculFiche();
+ var h=bilanDocumentHTML();
+ h+="<div class='indbtns'>"+
+  "<button class='indorange' type='button' "+
+  "data-fiche-action='envoyer-bilan'>Bilan + fiche : un seul mail"+
+  "</button>"+
+  "<span class='indactions'>"+
+  "<button class='indnavy' type='button' data-fiche-action='actions' "+
+  "aria-expanded='"+!!indemOuverts.actions+"'>Actions ▾</button>"+
+  (indemOuverts.actions?"<span class='indmenu'>"+
+   "<button type='button' data-fiche-action='copier-bilan'>"+
+   "Copier le bilan</button>"+
+   "<button type='button' data-fiche-action='copier-fiche'>"+
+   "Copier la fiche</button>"+
+   "<button type='button' data-fiche-action='envoyer-fiche'>"+
+   "Envoyer la fiche seule</button></span>":"")+
+  "</span></div>";
+ h+="<details class='fold' data-indem-fold='tubes'"+
+  (indemOuverts.tubes?" open":"")+" style='margin-top:14px'>"+
+  "<summary>Voir les matchs avec un tube ("+r.tubes+")</summary>"+
+  "<div class='foldbody'>"+
+  (r.tubesListe.length?r.tubesListe.map(function(x){
+    return "<div class='lrow' style='display:flex;justify-content:"+
+     "space-between;gap:18px;padding:8px 0;border-bottom:1px solid "+
+     "#eef3f7'><span style='color:#0a2540;font-weight:600'>"+
+     indEsc(x)+"</span><b>1 tube · "+fmtEuros(r.tubePrix)+"</b></div>";
+   }).join("")
+   :"<p class='mut small' style='margin:0'>Aucun tube coché pour "+
+    "l'instant. Chaque balle neuve cochée sur un match ajoutera "+
+    "un tube ici, et le déduira du calcul.</p>")+
+  "</div></details>";
+ h+="<p class='mut small' style='margin-top:12px'>Les montants "+
+  "viennent des fiches des équipes (paiements cochés), des tubes "+
+  "cochés sur les matchs (prix du tube : réglé dans ⚡ Actions › "+ "Informations des clubs) et "+
+  "de la fiche du club. Rien à ressaisir.</p>";
+ if(clubsIndemState.fiche.apercu)h+=envoiHTML(r);
+ return h;}
+function ficheTexte(){
+ var r=calculFiche(),f=r.f,c=r.c,m=moiIndem(),t=tournoiFiche();
+ var l=["FICHE D'INDEMNISATION — Juge-arbitre","",
+  "Nom : "+m.nom,"Prénom : "+m.prenom,"Adresse : "+m.adresse,
+  "Titre : "+m.titre,"E-mail : "+m.email,"Téléphone : "+m.tel,"",
+  "Tournoi : "+tournoiLibelle(),
+  "Catégorie : "+f.cat+(t&&t.genre?" "+t.genre:""),
+  "Date : "+(t?dateFrLongue(t.date):""),
+  "Lieu : "+c.nom,"Adresse du club : "+c.adresse,
+  "E-mail du club : "+c.email];
+ if(c.tel)l.push("Téléphone du club : "+c.tel);
+ l.push("","Recettes encaissées : "+fmtEuros(r.recettes),
+  "Homologation ("+f.cat+") : − "+fmtEuros(r.homologation),
+  ballesLabel(r)+" : "+(c.horsBilan
+   ?fmtEuros(r.balles)+" (hors bilan, non déduit)"
+   :"− "+fmtEuros(r.balles)));
+ if(r.fraisPM)l.push("Frais Padel Match : − "+fmtEuros(r.fraisPM));
+ if(r.fraisPaiement)
+  l.push("Frais de paiement : − "+fmtEuros(r.fraisPaiement));
+ l.push("Reste après frais : "+fmtEuros(r.reste),
+  "Indemnité du juge-arbitre : "+fmtEuros(r.indemnite),
+  "Reste pour le club : "+fmtEuros(r.resteClub),
+  "Forme du paiement : "+f.formePaiement,
+  "Total de l'indemnisation : "+fmtEuros(r.indemnite),"",
+  "Signature du juge-arbitre : "+m.prenom+" "+m.nom+
+   (f.signature?" (signée)":""),
+  "Signature du club : "+c.nom);
+ return l.join("\n");}
+function bilanTexte(){
+ var r=calculFiche();
+ var l=["BILAN FINANCIER DU TOURNOI",tournoiLibelle(),""];
+ r.rows.forEach(function(row){
+  l.push("Éq. "+row.eq+" — "+row.nom+" — "+row.mode+" — "+
+   (row.paye?fmtEuros(row.montant):"à payer"));});
+ l.push("","Total encaissé : "+fmtEuros(r.recettes));
+ Object.keys(r.parMode).forEach(function(mode){
+  l.push("dont "+mode+" : "+fmtEuros(r.parMode[mode]));});
+ l.push("Homologation ("+r.f.cat+") : − "+fmtEuros(r.homologation),
+  ballesLabel(r)+" : "+(r.c.horsBilan
+   ?fmtEuros(r.balles)+" (hors bilan, non déduit)"
+   :"− "+fmtEuros(r.balles)));
+ if(r.fraisPM)l.push("Frais Padel Match : − "+fmtEuros(r.fraisPM));
+ if(r.fraisPaiement)
+  l.push("Frais de paiement : − "+fmtEuros(r.fraisPaiement));
+ l.push("Reste après frais : "+fmtEuros(r.reste),
+  "Indemnité du juge-arbitre : − "+fmtEuros(r.indemnite),
+  "Reste pour le club : "+fmtEuros(r.resteClub));
+ return l.join("\n");}
+function copierTexteIndem(texte,quoi){
+ function fait(){toast(quoi+" copié — prêt à coller.");}
+ function secours(){
+  var ta=document.createElement("textarea");
+  ta.value=texte;document.body.appendChild(ta);
+  ta.select();
+  try{document.execCommand("copy");fait();}
+  catch(e){toast("Copie impossible ici : sélectionnez le texte à la main.");}
+  ta.remove();}
+ if(navigator.clipboard&&navigator.clipboard.writeText)
+  navigator.clipboard.writeText(texte).then(fait,secours);
+ else secours();}
+/* Copie du mail avec la mise en forme exacte des documents
+   affichés : à coller dans la messagerie, présentation gardée.
+   Repli en texte simple si le navigateur refuse le riche. */
+function mailRicheHTML(){
+ var avecBilan=clubsIndemState.fiche.apercu==="fiche+bilan";
+ var style="<style>"+
+  ".inddoc{border:1.5px solid #c9dbe8;border-radius:14px;"+
+  "background:#ffffff;padding:22px;margin-top:16px}"+
+  ".inddoc h4{text-align:center;margin:0;color:#0a2540;"+
+  "font-size:19px;letter-spacing:.04em}"+
+  ".inddoc-sub{text-align:center;color:#44637c;font-weight:700;"+
+  "margin:2px 0 14px}"+
+  ".inddoc .lrow{display:flex;justify-content:space-between;"+
+  "gap:18px;padding:8px 0;border-bottom:1px solid #eef3f7;"+
+  "font-size:15px}"+
+  ".inddoc .lrow span:first-child{color:#44637c;font-weight:600}"+
+  ".inddoc .lrow b{flex:0 0 45%;text-align:left;color:#0a2540}"+
+  ".inddoc .lrow.surligne{background:#e6ebf7;"+
+  "box-shadow:inset 4px 0 0 #0a2540;padding-left:10px;"+
+  "padding-right:10px}"+
+  ".inddoc .ltot{display:flex;justify-content:space-between;"+
+  "gap:18px;padding:14px 0 4px;font-weight:900;color:#0a2540;"+
+  "font-size:18px}"+
+  ".inddoc .ltot .kpi{font-size:30px;color:#0a2540}"+
+  ".indgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}"+
+  ".sigbox{border:1.5px solid #b9cbda;border-radius:10px;"+
+  "min-height:96px;text-align:center;padding:6px}"+
+  ".sigbox img{max-height:110px;max-width:100%}"+
+  ".mut{color:#44637c}.small{font-size:13.5px}"+
+  ".bilanhead,.bilanrow{display:grid;"+
+  "grid-template-columns:44px 1fr 110px 90px;gap:10px;"+
+  "padding:7px 10px;font-size:15px;color:#0a2540}"+
+  ".bilanhead{color:#44637c;font-weight:700;font-size:13px;"+
+  "border-bottom:1.5px solid #d7e3ee}"+
+  ".bilanrow.alt{background:#eef2f8}"+
+  ".beq{font-weight:800;text-align:center}"+
+  ".bmode{color:#3f5c74}"+
+  ".bmt{text-align:right;font-weight:700}"+
+  ".bmt.apayer{color:#c62828}"+
+  ".bilantot{display:flex;justify-content:space-between;gap:18px;"+
+  "padding:12px 10px;background:#e6ebf7;color:#0a2540;"+
+  "font-size:17px;margin-top:4px;"+
+  "border-left:4px solid #0a2540}"+
+  "</style>";
+ return "<div style=\"font-family:-apple-system,Helvetica,Arial,"+
+  "sans-serif;color:#0a2540;max-width:760px\">"+style+
+  ficheDocumentHTML(false)+
+  (avecBilan?bilanDocumentHTML():"")+"</div>";}
+function copierMailRiche(){
+ var texte=ficheTexte()+
+  (clubsIndemState.fiche.apercu==="fiche+bilan"
+   ?"\n\n"+bilanTexte():"");
+ if(navigator.clipboard&&navigator.clipboard.write&&
+    typeof ClipboardItem!=="undefined"){
+  var item=new ClipboardItem({
+   "text/html":new Blob([mailRicheHTML()],{type:"text/html"}),
+   "text/plain":new Blob([texte],{type:"text/plain"})});
+  navigator.clipboard.write([item]).then(function(){
+   toast("Mail copié avec la mise en forme — collez-le dans "+
+    "votre messagerie.",5200);},
+  function(){copierTexteIndem(texte,"Mail");});
+ }else copierTexteIndem(texte,"Mail");}
+function telechargerFiche(){
+ var r=calculFiche();
+ var doc="<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>"+
+  "<title>Fiche d'indemnisation — "+indEsc(tournoiLibelle())+"</title>"+
+  "<style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;"+
+  "color:#0a2540;max-width:760px;margin:32px auto;padding:0 20px}"+
+  "h1{text-align:center;font-size:20px;margin:0}"+
+  ".sub{text-align:center;color:#5d7d95;font-weight:700;margin:4px 0 18px}"+
+  ".lrow{display:flex;justify-content:space-between;gap:18px;padding:8px 0;"+
+  "border-bottom:1px solid #e3ebf2}.lrow span{color:#5d7d95;font-weight:600}"+
+  ".ltot{display:flex;justify-content:space-between;padding:14px 0;"+
+  "font-weight:900;font-size:19px}.sigs{display:grid;"+
+  "grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}"+
+  ".sigbox{border:1.5px solid #b9cbda;border-radius:10px;min-height:100px;"+
+  "display:grid;place-items:center}.sigbox img{max-height:110px;max-width:100%}"+
+  "</style></head><body>"+
+  document.getElementById("ficheDoc").outerHTML+
+  "<p style='color:#5d7d95;font-size:13px'>Indemnité : "+
+  fmtEuros(r.indemnite)+" — "+indEsc(r.c.nom)+"</p></body></html>";
+ var blob=new Blob([doc],{type:"text/html;charset=utf-8"});
+ var a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);
+ a.download="fiche-indemnisation.html";
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+ toast("Fiche téléchargée : ouvrez-la pour l'imprimer ou "+
+  "l'enregistrer en PDF.",5200);}
+function ficheIndemHTML(){
+ var f=clubsIndemState.fiche;
+ var onglet=f.onglet==="bilan"?"bilan":"fiche";
+ return "<div id='ficheIndemCard'>"+
+  "<div class='indfiche-head'><span class='indlib'>"+
+  indEsc(tournoiLibelle())+"</span>"+
+  "<button type='button' class='indfermer' "+
+  "data-fiche-action='fermer-fiche'>Fermer</button></div>"+
+  "<div class='indtabs' role='tablist' aria-label='Fiche ou bilan'>"+
+  "<button type='button' role='tab' data-fiche-action='onglet-fiche' "+
+  "aria-selected='"+(onglet==="fiche")+"' class='"+
+  (onglet==="fiche"?"on":"")+"'>Fiche d'indemnisation</button>"+
+  "<button type='button' role='tab' data-fiche-action='onglet-bilan' "+
+  "aria-selected='"+(onglet==="bilan")+"' class='"+
+  (onglet==="bilan"?"on":"")+"'>Bilan du tournoi</button></div>"+
+  ceTournoiHTML()+
+  "<div id='indemDocZone'>"+
+  (onglet==="bilan"?bilanDocHTML():ficheDocHTML())+"</div></div>";}
+function refreshIndemZones(){
+ var cz=document.getElementById("indemCalcZone");
+ if(cz)cz.innerHTML=ficheCalcHTML();
+ var dz=document.getElementById("indemDocZone");
+ if(dz)dz.innerHTML=clubsIndemState.fiche.onglet==="bilan"
+  ?bilanDocHTML():ficheDocHTML();}
+/* Signature dessinable : au doigt ou à la souris, sauvegardée
+   à l'instant dès que le doigt se lève, affichée sur la fiche. */
+function initSignature(){
+ var cv=document.getElementById("sigCanvas");
+ if(!cv||cv._pret)return;
+ cv._pret=true;
+ var ctx=cv.getContext("2d");
+ ctx.lineWidth=3.4;ctx.lineCap="round";ctx.lineJoin="round";
+ ctx.strokeStyle="#0a2540";
+ var sig=clubsIndemState.fiche.signature;
+ if(sig){var img=new Image();
+  img.onload=function(){ctx.drawImage(img,0,0,cv.width,cv.height);};
+  img.src=sig;}
+ var dessine=false,dernier=null;
+ function pos(e){
+  var r=cv.getBoundingClientRect();
+  return{x:(e.clientX-r.left)*cv.width/r.width,
+   y:(e.clientY-r.top)*cv.height/r.height};}
+ cv.addEventListener("pointerdown",function(e){
+  dessine=true;dernier=pos(e);
+  try{cv.setPointerCapture(e.pointerId);}catch(err){}
+  e.preventDefault();});
+ cv.addEventListener("pointermove",function(e){
+  if(!dessine)return;
+  var p=pos(e);
+  ctx.beginPath();ctx.moveTo(dernier.x,dernier.y);
+  ctx.lineTo(p.x,p.y);ctx.stroke();
+  dernier=p;e.preventDefault();});
+ function fin(){
+  if(!dessine)return;
+  dessine=false;
+  clubsIndemState.fiche.signature=cv.toDataURL("image/png");
+  saveState();
+  refreshIndemZones();
+  toast("Signature enregistrée et sauvegardée.");}
+ cv.addEventListener("pointerup",fin);
+ cv.addEventListener("pointercancel",fin);}
+function clubChamp(c,champ,label,type,plein,placeholder){
+ var id="club-"+c.nom.replace(/[^a-z0-9]/gi,"")+"-"+champ;
+ return "<div"+(plein?" class='plein'":"")+"><label class='f' for='"+
+  id+"'>"+label+"</label><input type='"+(type||"text")+"' id='"+id+
+  "' value=\""+indEsc(c[champ])+"\""+
+  (placeholder?" placeholder=\""+indEsc(placeholder)+"\"":"")+
+  " data-club-field='"+champ+"' data-club-nom=\""+indEsc(c.nom)+
+  "\"></div>";}
+function clubFicheHTML(c){
+ var ouvert=clubsIndemOuverts[c.nom]?" open":"";
+ return "<details class='fold clubfiche' data-club-fold=\""+
+  indEsc(c.nom)+"\""+ouvert+"><summary>"+clubLogo(c.nom)+
+  "<span><span class='cf-sum'>"+indEsc(c.nom)+"</span> "+
+  "<span class='cf-sub'>"+indEsc(c.email)+" · "+
+  regleIndemTxt(c)+"</span></span></summary>"+
+  "<div class='foldbody'><div class='clubgrid'>"+
+  clubChamp(c,"adresse","Adresse du club","text",true)+
+  clubChamp(c,"email","E-mail du club (où envoyer le bilan et la fiche)","text",true)+
+  clubChamp(c,"monEmail","Mon e-mail pour ce club","text",true,
+   "yann.padel@icloud.com (adresse habituelle)")+
+  clubChamp(c,"responsable","Responsable")+
+  clubChamp(c,"tel","Téléphone","tel")+
+  "<div><label class='f' for='club-"+c.nom.replace(/[^a-z0-9]/gi,"")+
+  "-regle'>Mon indemnité dans ce club</label>"+
+  "<select id='club-"+c.nom.replace(/[^a-z0-9]/gi,"")+"-regle' "+
+  "data-club-field='regle' data-club-nom=\""+indEsc(c.nom)+"\">"+
+  "<option value='fixe'"+(c.regle==="fixe"?" selected":"")+
+  ">Un prix fixe par joueur</option>"+
+  "<option value='moitie'"+(c.regle==="moitie"?" selected":"")+
+  ">La moitié des recettes, après homologation et balles</option>"+
+  "</select></div>"+
+  "<div><label class='f' for='club-"+c.nom.replace(/[^a-z0-9]/gi,"")+
+  "-horsBilan'>Balles hors bilan</label>"+
+  "<select id='club-"+c.nom.replace(/[^a-z0-9]/gi,"")+"-horsBilan' "+
+  "data-club-field='horsBilan' data-club-nom=\""+indEsc(c.nom)+"\">"+
+  "<option value='oui'"+(c.horsBilan?" selected":"")+
+  ">Oui — ne pas mettre les balles dans le bilan</option>"+
+  "<option value='non'"+(!c.horsBilan?" selected":"")+
+  ">Non — balles dans le bilan</option></select></div>"+
+  clubChamp(c,"prixJoueur","Prix par joueur (€)","number")+
+  clubChamp(c,"tubePrix","Prix d'un tube de balles (€)","number")+
+  clubChamp(c,"marque","Marque des balles","text",true)+
+  "</div></div></details>";}
+function fraisCommunsHTML(){
+ var cats=["P25","P50","P100","P250","P500","P1000","P2000","P3000"];
+ return "<details class='fold' data-club-fold='__frais'"+
+  (clubsIndemOuverts.__frais?" open":"")+"><summary>"+
+  "<span class='cf-sum'>Frais communs à tous les clubs</span> "+
+  "<span class='cf-sub'>homologation, prix du tube par défaut</span>"+
+  "</summary><div class='foldbody'>"+
+  "<p class='mut small' style='margin:0 0 12px'>Droits "+
+  "d'homologation du cahier des charges des tournois FFT 2027 "+
+  "(P25 à P250 : 32, 37, 42, 52 €, puis 62 € à partir du P500). "+
+  "Modifiables.</p><div class='fraisgrid'>"+
+  cats.map(function(cat){
+   return "<div><label class='f' for='frais-"+cat+"'>"+cat+
+    "</label><input type='number' id='frais-"+cat+"' min='0' step='1' "+
+    "value='"+fraisIndem(cat)+"' data-frais-field='"+cat+"'></div>";
+  }).join("")+
+  "<div><label class='f' for='frais-tube'>Tube par défaut (€)</label>"+
+  "<input type='number' id='frais-tube' min='0' step='1' value='"+
+  tubeDefautIndem()+"' data-frais-field='tubeDefaut'></div>"+
+  "</div></div></details>";}
+function indCarteHTML(t){
+ var ind=indemnitePour(t),alloc=allocPour(t),st=indStatut(alloc.statut);
+ var key=calTournoiKey(t);
+ var p=t.date.split("-"),d=new Date(+p[0],+p[1]-1,+p[2],12);
+ var jour=CAL_JOURS[(d.getDay()+6)%7];
+ var dateLab=jour.charAt(0).toUpperCase()+jour.slice(1)+" "+(+p[2])+
+  " "+CAL_MOIS[+p[1]-1]+" "+p[0];
+ var ouvert=indemTournoiOuvert===key;
+ var idm="indm-"+key.replace(/[^a-z0-9]/gi,"");
+ return "<article class='indcard "+(CLUB_TINTS[t.club]||"")+
+  (ouvert?" sel":"")+(t.date>CAL_TODAY?" avenir":"")+
+  "' data-ind-fiche='"+key+"'>"+
+  "<button type='button' class='indmain' data-ind-fiche='"+key+"' "+
+  "aria-label='Ouvrir la fiche et le bilan : "+t.cat+
+  (t.genre?" "+t.genre:"")+", "+indEsc(t.club)+", "+dateLab+"'>"+
+  "<span class='indlogo'>"+clubLogo(t.club)+"</span>"+
+  "<span class='inddate'>"+dateLab+
+  (t.date===CAL_TODAY?"<span class='auj'>Aujourd'hui</span>":"")+
+  (t.date>CAL_TODAY?"<span class='indavenir'>à venir</span>":"")+
+  "</span>"+
+  "<span class='indcat'>"+t.cat+"</span>"+
+  genreBadge(t)+
+  "<span class='indmoment'>"+
+  (t.moment?indEsc(momentFr(t.moment)):"")+"</span>"+
+  "</button>"+
+  "<div class='indside'>"+
+  "<div class='indmontant'><label class='indsr' for='"+idm+
+  "'>Indemnité (€)</label>"+
+  "<input type='number' min='0' step='0.5' value='"+ind.montant+
+  "' data-ind-montant='"+key+"' id='"+idm+"' " +
+  "aria-label='Indemnité en euros, "+t.cat+", "+indEsc(t.club)+
+  "'><span class='eur' aria-hidden='true'>€</span></div>"+
+  "<button type='button' class='indstatut "+st.id+"' "+
+  "data-ind-statut='"+key+"' aria-label='"+
+  (alloc.statut==="partiel"
+   ?"Payé en partie : versé "+fmtEuros(alloc.verse)+" sur "+
+    fmtEuros(alloc.montant)+", reste dû "+fmtEuros(alloc.reste)+
+    " — toucher pour voir les versements de ce club"
+   :alloc.verse>0
+   ?"Reçu : payé par un versement du club — toucher pour voir "+
+    "les versements de ce club"
+   :"Statut "+st.label+" — toucher pour "+st.action)+
+  "'>"+(alloc.statut==="partiel"
+   ?"Partiel<span class='reste'>reste "+fmtEuros(alloc.reste)+"</span>"
+   :st.label)+"</button>"+
+  "</div></article>";}
+/* Bilan du mois par club : pas de logos répétés au milieu de
+   chaque mois. L'en-tête du mois porte un bouton fin
+   « Bilan du mois » qui déplie, sous l'en-tête, le détail des
+   seuls clubs présents dans le mois : dû, versé / reçu,
+   à envoyer et reste dû du mois, plus le reste dû total du
+   club, tous mois joués. */
+function clubsMois(m,alloc){
+ var parClub={};
+ m.items.forEach(function(t){
+  var a=alloc.parKey[calTournoiKey(t)];
+  if(!parClub[a.club])parClub[a.club]={nom:a.club,du:0,verse:0,
+   aenvoyer:0,attente:0,reste:0,avenir:0,nb:0};
+  var c=parClub[a.club];c.nb++;
+  /* Dû, versé et reste : tournois déjà joués seulement, comme
+     le reste dû total du club. Les tournois à venir sont à part,
+     mais leurs fiches comptent déjà dans « À envoyer ». */
+  if(t.date>CAL_TODAY)c.avenir=arrondi2(c.avenir+a.montant);
+  else{
+   c.du=arrondi2(c.du+a.montant);
+   c.verse=arrondi2(c.verse+
+    (a.statut==="recu"&&a.verse===0?a.montant:a.verse));
+   if(a.statut==="attente")c.attente=arrondi2(c.attente+a.reste);
+   c.reste=arrondi2(c.du-c.verse);}
+  if(a.statut==="aenvoyer")c.aenvoyer=arrondi2(c.aenvoyer+a.reste);});
+ return Object.keys(parClub).map(function(k){
+  return parClub[k];}).sort(function(a,b){
+  return b.reste-a.reste||b.du-a.du;});}
+function boutonBilanMoisHTML(m,nomMois){
+ var ouvert=!!indemOuverts["bilan-"+m.cle];
+ return "<button type='button' class='bilanmois-btn' "+
+  "data-bilan-mois='"+m.cle+"' aria-expanded='"+ouvert+"' "+
+  "aria-controls='bilan-"+m.cle+"' aria-label='Bilan du mois, "+
+  nomMois+" : détail par club'>Bilan du mois"+
+  "<span class='bilanmois-chev' aria-hidden='true'>›</span>"+
+  "</button>";}
+function detailBilanMoisHTML(m,alloc,nomMois){
+ var clubs=clubsMois(m,alloc);
+ if(!clubs.length)return "";
+ var ouvert=!!indemOuverts["bilan-"+m.cle];
+ return "<div class='bilanmois' id='bilan-"+m.cle+"'"+
+  (ouvert?"":" hidden")+">"+clubs.map(function(c){
+  var total=alloc.parClub[c.nom]||{reste:0,avance:0};
+  var stat=function(cls,lab,val){
+   return "<span class='bm-stat "+cls+"'><span>"+lab+"</span>"+
+    "<b>"+fmtEuros(val)+"</b></span>";};
+  var sous=c.nb+" tournoi"+(c.nb>1?"s":"")+" en "+nomMois+
+   (c.attente>0?" · en attente "+fmtEuros(c.attente):"")+
+   (c.avenir>0?" · à venir "+fmtEuros(c.avenir):"")+
+   " · reste dû total du club : "+fmtEuros(total.reste)+
+   (total.avance>0?" · avance "+fmtEuros(total.avance):"");
+  return "<div class='bm-row'>"+
+   "<span class='bm-logo'>"+clubLogo(c.nom)+"</span>"+
+   "<span><span class='bm-nom'>"+indEsc(c.nom)+"</span>"+
+   "<span class='bm-sous' style='display:block'>"+sous+"</span></span>"+
+   "<span class='bm-stats'>"+
+   stat("","Dû (joués)",c.du)+
+   stat("verse","Versé / reçu",c.verse)+
+   stat("aenvoyer","À envoyer",c.aenvoyer)+
+   stat("reste"+(c.reste>0?"":" payee"),"Reste dû",c.reste)+
+   "</span></div>";}).join("")+"</div>";}
+function renderIndemnites(){
+ var zone=document.getElementById("indemnitesZone");
+ var ficheZone=document.getElementById("ficheIndemZone");
+ if(ficheZone)ficheZone.innerHTML=
+  indemTournoiOuvert&&tournoiFiche()&&
+  clubsIndemState.fiche.tournoiKey===indemTournoiOuvert
+  ?ficheIndemHTML():"";
+ if(!zone)return;
+ var liste=CAL_TOURNOIS.slice().sort(function(a,b){
+  return a.date<b.date?-1:a.date>b.date?1:0;});
+ /* Totaux du haut : les tournois déjà joués seulement.
+    Un tournoi à venir n'est pas encore de l'argent dû. */
+ indAllocCache=allocationIndemnites();
+ var alloc=indAllocCache;
+ var totaux={},comptes={};
+ IND_STATUTS.forEach(function(st){totaux[st.id]=0;comptes[st.id]=0;});
+ var versePartiel=0,duPartiel=0,avanceTotale=0;
+ Object.keys(alloc.parClub).forEach(function(k){
+  avanceTotale+=alloc.parClub[k].avance;});
+ liste.forEach(function(t){
+  if(t.date>CAL_TODAY)return;
+  var a=alloc.parKey[calTournoiKey(t)];
+  if(a.statut==="partiel"){
+   totaux.partiel+=a.reste;comptes.partiel++;
+   versePartiel+=a.verse;duPartiel+=a.montant;
+   totaux.recu+=a.verse;}
+  else if(a.statut==="recu"){
+   totaux.recu+=a.verse>0?a.verse:a.montant;comptes.recu++;}
+  else{totaux[a.statut]+=a.reste;comptes[a.statut]++;}});
+ totaux.recu+=avanceTotale;
+ var versementsTotal=versementsListe().reduce(function(n,v){
+  return n+v.montant;},0);
+ var sousTitres={aenvoyer:"Fiches pas encore envoyées aux clubs",
+  attente:"Fiches envoyées, argent pas encore reçu",
+  partiel:"Versé "+fmtEuros(versePartiel)+" sur "+
+   fmtEuros(duPartiel)+" — reste dû ci-dessus",
+  recu:"Argent déjà sur le compte"+
+   (versementsTotal>0?" · dont "+fmtEuros(versementsTotal)+
+    " de versements de clubs":"")+
+   (avanceTotale>0?" · avance "+fmtEuros(avanceTotale):"")};
+ var topHTML="<div class='indtopbar'><span class='indtopwrap'>"+
+  "<button type='button' class='indtopbtn' data-ind-menu "+
+  "aria-expanded='"+!!indemOuverts.menu+"' "+
+  "aria-haspopup='true'>⚡ Actions</button>"+
+  (indemOuverts.menu?"<span class='indtopmenu' role='menu'>"+
+   "<button type='button' role='menuitem' data-ind-panel='versement'>"+
+   "Ajouter un versement d'un club</button>"+
+   "<button type='button' role='menuitem' data-ind-panel='infos'>"+
+   "Mes informations</button>"+
+   "<button type='button' role='menuitem' data-ind-panel='clubs'>"+
+   "Informations des clubs</button></span>":"")+
+  "</span></div>";
+ var panelHTML="";
+ if(indemOuverts.panel==="versement")
+  panelHTML=versementFormHTML();
+ else if(indemOuverts.panel==="infos")
+  panelHTML="<section class='indpanel' id='indPanel'>"+
+   "<div class='indpanel-head'><h3>Mes informations</h3>"+
+   "<button type='button' class='indfermer' "+
+   "data-ind-panel-close>Fermer</button></div>"+
+   mesInfosHTML()+"</section>";
+ else if(indemOuverts.panel==="clubs")
+  panelHTML="<section class='indpanel' id='indPanel'>"+
+   "<div class='indpanel-head'><h3>Informations des clubs</h3>"+
+   "<button type='button' class='indfermer' "+
+   "data-ind-panel-close>Fermer</button></div>"+
+   "<p class='mut small' style='margin:0 0 12px'>Touchez un club "+
+   "pour renseigner son adresse, son e-mail, votre indemnité et "+
+   "le prix des balles. Ensuite, la fiche et le bilan de ses "+
+   "tournois se remplissent tout seuls.</p>"+
+   CLUBS_INDEM.map(function(base){
+    return clubFicheHTML(clubIndem(base.nom));}).join("")+
+   fraisCommunsHTML()+"</section>";
+ var parAnnee={};
+ liste.forEach(function(t){
+  if(t.date>CAL_TODAY)return;
+  var an=t.date.slice(0,4),a=alloc.parKey[calTournoiKey(t)];
+  if(!parAnnee[an])parAnnee[an]={du:0,verse:0,reste:0};
+  parAnnee[an].du+=a.montant;
+  parAnnee[an].verse+=a.statut==="recu"&&a.verse===0
+   ?a.montant:a.verse;
+  parAnnee[an].reste+=a.reste;});
+ var anneeHTML=Object.keys(parAnnee).sort().map(function(an){
+  var y=parAnnee[an];
+  return "<div class='indannee'><span class='indannee-titre'>"+
+   "Bilan "+an+"</span>"+
+   "<span class='indannee-chiffre'>Dû<b>"+fmtEuros(y.du)+
+   "</b></span>"+
+   "<span class='indannee-chiffre verse'>Versé<b>"+
+   fmtEuros(y.verse)+"</b></span>"+
+   "<span class='indannee-chiffre reste'>Reste dû<b>"+
+   fmtEuros(y.reste)+"</b></span>"+
+   (avanceTotale>0&&an===CAL_TODAY.slice(0,4)
+    ?"<span class='indannee-chiffre'>Avance des clubs<b>"+
+     fmtEuros(avanceTotale)+"</b></span>":"")+
+   "</div>";}).join("");
+ var totHTML=topHTML+panelHTML+anneeHTML+"<div class='indtot'>"+
+  IND_STATUTS.map(function(st){
+  var n=comptes[st.id];
+  return "<div class='card "+st.id+"'>"+
+   "<div class='indlab'>"+st.label.replace("✓ ","")+"</div>"+
+   "<div class='kpi'>"+fmtEuros(totaux[st.id])+"</div>"+
+   "<div class='indsub'>"+sousTitres[st.id]+" · "+n+
+   " tournoi"+(n>1?"s":"")+"</div></div>";}).join("")+"</div>"+
+  versementsBlocHTML(alloc);
+ /* Un bloc pliable par mois, du plus ancien au plus récent.
+    Le mois en cours arrive ouvert, les autres repliés avec
+    leur total et le détail par statut. */
+ var mois=[],parMois={};
+ liste.forEach(function(t){
+  var cle=t.date.slice(0,7);
+  if(!parMois[cle]){parMois[cle]={cle:cle,items:[]};mois.push(parMois[cle]);}
+  parMois[cle].items.push(t);});
+ var moisHTML="<div class='indmonths'>"+mois.map(function(m){
+  var p=m.cle.split("-");
+  var nom=CAL_MOIS[+p[1]-1];
+  nom=nom.charAt(0).toUpperCase()+nom.slice(1)+" "+p[0];
+  var parStatut={},total=0;
+  IND_STATUTS.forEach(function(st){parStatut[st.id]=0;});
+  m.items.forEach(function(t){
+   var a=alloc.parKey[calTournoiKey(t)];
+   total+=a.montant;
+   if(a.statut==="partiel"){
+    parStatut.partiel+=a.reste;parStatut.recu+=a.verse;}
+   else if(a.statut==="recu")
+    parStatut.recu+=a.verse>0?a.verse:a.montant;
+   else parStatut[a.statut]+=a.reste;});
+  var pills=IND_STATUTS.filter(function(st){
+   return parStatut[st.id]>0;}).map(function(st){
+   return "<span class='indpill2 "+st.id+"'>"+
+    st.label.replace("✓ ","")+" "+fmtEuros(parStatut[st.id])+
+    "</span>";}).join("");
+  var cleOuvert="mois-"+m.cle;
+  var ouvert=cleOuvert in indemOuverts
+   ?indemOuverts[cleOuvert]:m.cle===CAL_TODAY.slice(0,7);
+  return "<details class='indmonth' data-indem-fold='"+cleOuvert+"'"+
+   (ouvert?" open":"")+"><summary>"+
+   "<span><span class='indmonth-name'>"+nom+"</span> "+
+   "<span class='indmonth-count'>· "+m.items.length+
+   " tournoi"+(m.items.length>1?"s":"")+"</span></span>"+
+   "<span class='indmonth-pills'>"+pills+"</span>"+
+   "<span class='indmonth-total'><b>"+fmtEuros(total)+"</b>"+
+   "<span>total du mois</span></span>"+
+   boutonBilanMoisHTML(m,nom)+
+   "<span class='indmonth-chev' aria-hidden='true'>›</span>"+
+   "</summary>"+
+   detailBilanMoisHTML(m,alloc,nom)+
+   "<div class='indcards'>"+
+   m.items.map(indCarteHTML).join("")+
+   "</div></details>";}).join("")+"</div>";
+ zone.innerHTML=totHTML+moisHTML;
+ initSignature();
+}
+document.addEventListener("toggle",function(e){
+ var d=e.target;
+ if(d&&d.getAttribute&&d.getAttribute("data-club-fold"))
+  clubsIndemOuverts[d.getAttribute("data-club-fold")]=d.open;
+ if(d&&d.getAttribute&&d.getAttribute("data-indem-fold"))
+  indemOuverts[d.getAttribute("data-indem-fold")]=d.open;
+},true);
+document.addEventListener("click",function(e){
+ var bb=e.target.closest("[data-bilan-mois]");
+ if(bb){
+  e.preventDefault();e.stopPropagation();
+  var cleB=bb.getAttribute("data-bilan-mois");
+  var ouvertB=!indemOuverts["bilan-"+cleB];
+  indemOuverts["bilan-"+cleB]=ouvertB;
+  bb.setAttribute("aria-expanded",String(ouvertB));
+  var panB=document.getElementById("bilan-"+cleB);
+  if(panB)panB.hidden=!ouvertB;
+  if(ouvertB){
+   var detB=bb.closest("details.indmonth");
+   if(detB&&!detB.open){detB.open=true;
+    indemOuverts["mois-"+cleB]=true;}}
+  return;}
+ var mb=e.target.closest("[data-ind-menu]");
+ if(mb){indemOuverts.menu=!indemOuverts.menu;renderIndemnites();
+  return;}
+ var pb=e.target.closest("[data-ind-panel]");
+ if(pb){indemOuverts.panel=pb.getAttribute("data-ind-panel");
+  indemOuverts.menu=false;
+  if(indemOuverts.panel==="infos")indemOuverts.infos=true;
+  renderIndemnites();
+  var pan=document.getElementById("indPanel");
+  if(pan)pan.scrollIntoView({behavior:"smooth",block:"start"});
+  return;}
+ if(e.target.closest("[data-ind-panel-close]")){
+  indemOuverts.panel="";renderIndemnites();return;}
+ if(indemOuverts.menu&&!e.target.closest(".indtopwrap")){
+  indemOuverts.menu=false;
+  var menuEl=document.querySelector(".indtopmenu");
+  if(menuEl)menuEl.remove();
+  var btnEl=document.querySelector("[data-ind-menu]");
+  if(btnEl)btnEl.setAttribute("aria-expanded","false");}
+ var vaj=e.target.closest("[data-versement-ajouter]");
+ if(vaj){
+  var clubV=vaj.getAttribute("data-versement-ajouter");
+  if(!clubV){
+   var avecReste=Object.keys((indAllocCache||
+    allocationIndemnites()).parClub).map(function(k){
+    return indAllocCache.parClub[k];}).filter(function(c){
+    return c.reste>0;}).sort(function(a,b2){
+    return b2.reste-a.reste;})[0];
+   clubV=avecReste?avecReste.nom:"USC Lésigny";}
+  versementForm={club:clubV,montant:"",date:CAL_TODAY};
+  indemOuverts.panel="versement";indemOuverts.menu=false;
+  renderIndemnites();
+  var panV=document.getElementById("indPanel");
+  if(panV)panV.scrollIntoView({behavior:"smooth",block:"start"});
+  var inpV=document.getElementById("versementMontant");
+  if(inpV)inpV.focus();
+  return;}
+ if(e.target.closest("[data-versement-enregistrer]")){
+  var clubE=document.getElementById("versementClub").value;
+  var montE=arrondi2(parseFloat(String(
+   document.getElementById("versementMontant").value)
+   .replace(",","."))||0);
+  var dateE=document.getElementById("versementDate").value||CAL_TODAY;
+  if(!(montE>0)){
+   toast("Entrez le montant versé par le club, par exemple 450.");
+   document.getElementById("versementMontant").focus();return;}
+  if(!Array.isArray(indemnitesState.versements))
+   indemnitesState.versements=[];
+  indemnitesState.versements.push({id:"v"+Date.now(),
+   club:clubE,montant:montE,date:dateE});
+  indemOuverts.panel="";indemOuverts["reste-club"]=true;
+  renderIndemnites();saveState();
+  var resteE=indAllocCache.parClub[clubE]
+   ?indAllocCache.parClub[clubE].reste:0;
+  toast("Versement de "+fmtEuros(montE)+" de "+clubE+
+   " enregistré : reste dû "+fmtEuros(resteE)+", sauvegardé.");
+  var blocE=document.getElementById("verseBloc");
+  if(blocE)blocE.scrollIntoView({behavior:"smooth",block:"start"});
+  return;}
+ var vsup=e.target.closest("[data-versement-supprimer]");
+ if(vsup){
+  var idSup=vsup.getAttribute("data-versement-supprimer");
+  var avantSup=versementsListe().filter(function(v){
+   return v.id===idSup;})[0];
+  indemnitesState.versements=versementsListe().filter(function(v){
+   return v.id!==idSup;});
+  renderIndemnites();saveState();
+  toast(avantSup?"Versement de "+fmtEuros(avantSup.montant)+" de "+
+   avantSup.club+" supprimé, sauvegardé.":"Versement supprimé.");
+  return;}
+ var b=e.target.closest("[data-ind-statut]");
+ if(b){
+  var key=b.getAttribute("data-ind-statut");
+  var t=calTournoiByKey(key);if(!t)return;
+  var ind=indemnitePour(t);
+  var allocS=allocPour(t);
+  if(allocS.verse>0){
+   var blocS=document.getElementById("verseBloc");
+   if(blocS){blocS.open=true;indemOuverts["reste-club"]=true;
+    blocS.scrollIntoView({behavior:"smooth",block:"start"});}
+   toast(allocS.statut==="partiel"
+    ?"Payé en partie : versé "+fmtEuros(allocS.verse)+" sur "+
+     fmtEuros(allocS.montant)+", reste dû "+fmtEuros(allocS.reste)+"."
+    :"Payé par un versement de "+allocS.club+".");
+   return;}
+  var suivant=indStatut(ind.statut).suivant;
+  indemnitesState.byKey[key]={montant:ind.montant,statut:suivant};
+  renderIndemnites();saveState();
+  toast(suivant==="attente"
+   ?"Fiche marquée envoyée : en attente du paiement, sauvegardé."
+   :suivant==="recu"?"Argent reçu, sauvegardé."
+   :"Repassé en « À envoyer », sauvegardé.");
+  return;}
+ if(e.target.closest("[data-ind-montant]"))return;
+ var fb=e.target.closest("[data-ind-fiche]");
+ if(fb){
+  var t2=calTournoiByKey(fb.getAttribute("data-ind-fiche"));
+  if(!t2)return;
+  clubsIndemState.fiche.club=clubIndemNom(t2.club);
+  clubsIndemState.fiche.cat=t2.cat;
+  clubsIndemState.fiche.tournoiKey=calTournoiKey(t2);
+  indemTournoiOuvert=calTournoiKey(t2);
+  renderIndemnites();saveState();
+  var card=document.getElementById("ficheIndemCard");
+  if(card)card.scrollIntoView({behavior:"smooth",block:"start"});
+  toast("Fiche "+t2.cat+" — "+t2.club+" : calcul automatique selon ce club.");
+  return;}
+ var ab=e.target.closest("[data-fiche-action]");
+ if(!ab)return;
+ var action=ab.getAttribute("data-fiche-action");
+ var ff2=clubsIndemState.fiche;
+ if(action==="onglet-fiche"||action==="onglet-bilan"){
+  ff2.onglet=action==="onglet-bilan"?"bilan":"fiche";
+  renderIndemnites();saveState();}
+ else if(action==="imprimer"){telechargerFiche();}
+ else if(action==="copier-fiche"){
+  indemOuverts.actions=false;refreshIndemZones();
+  copierTexteIndem(ficheTexte(),"Fiche");}
+ else if(action==="copier-bilan"){
+  indemOuverts.actions=false;refreshIndemZones();
+  copierTexteIndem(bilanTexte(),"Bilan");}
+ else if(action==="copier-mail-riche"){copierMailRiche();}
+ else if(action==="copier-mail"){
+  copierTexteIndem(ficheTexte()+
+   (ff2.apercu==="fiche+bilan"?"\n\n"+bilanTexte():""),"Mail");}
+ else if(action==="envoyer-fiche"||action==="envoyer-bilan"){
+  ff2.apercu=action==="envoyer-bilan"?"fiche+bilan":"fiche";
+  if(action==="envoyer-bilan"&&ff2.onglet!=="fiche"){
+   renderIndemnites();saveState();
+   var ap=document.querySelector(".indapercu");
+   if(ap)ap.scrollIntoView({behavior:"smooth",block:"start"});
+  }else{refreshIndemZones();saveState();
+   var ap2=document.querySelector(".indapercu");
+   if(ap2)ap2.scrollIntoView({behavior:"smooth",block:"start"});}
+  toast("Aperçu prêt : rien n'est envoyé tant que vous ne cliquez pas.");}
+ else if(action==="fermer-apercu"){
+  ff2.apercu="";refreshIndemZones();saveState();}
+ else if(action==="fermer-fiche"){
+  indemTournoiOuvert="";renderIndemnites();}
+ else if(action==="signature-effacer"){
+  ff2.signature="";indemOuverts.infos=true;
+  indemOuverts.panel="infos";
+  renderIndemnites();saveState();
+  toast("Signature effacée : dessinez la nouvelle.");}
+ else if(action==="infos-modifier"){
+  indemOuverts.infos=true;indemOuverts.panel="infos";
+  renderIndemnites();}
+ else if(action==="infos-termine"){
+  indemOuverts.infos=false;renderIndemnites();saveState();
+  toast("Mes informations enregistrées et sauvegardées.");}
+ else if(action==="signature-voir"){
+  var cv2=document.getElementById("sigCanvas");
+  if(cv2)cv2.scrollIntoView({behavior:"smooth",block:"center"});}
+ else if(action==="modifier-club"){
+  indemOuverts.panel="clubs";indemOuverts.menu=false;
+  clubsIndemOuverts[ff2.club]=true;
+  renderIndemnites();
+  var pan2=document.getElementById("indPanel");
+  if(pan2)pan2.scrollIntoView({behavior:"smooth",block:"start"});}
+ else if(action==="actions"){
+  indemOuverts.actions=!indemOuverts.actions;
+  refreshIndemZones();}
+ else if(action==="voir-mail"){
+  ff2.apercu=ff2.apercu||"fiche";
+  refreshIndemZones();saveState();
+  var ap3=document.querySelector(".indapercu");
+  if(ap3)ap3.scrollIntoView({behavior:"smooth",block:"start"});}
+ else if(action==="comment"){
+  indemOuverts.comment=!indemOuverts.comment;
+  refreshIndemZones();}
+ else if(action==="recu"){
+  var inpR=document.getElementById("ficheRecuLe");
+  ff2.recuLe=(inpR&&inpR.value)||new Date().toISOString().slice(0,10);
+  var tR=tournoiFiche();
+  var allocR=tR?allocPour(tR):null;
+  if(tR&&allocR&&allocR.verse>0&&allocR.reste>0){
+   if(!Array.isArray(indemnitesState.versements))
+    indemnitesState.versements=[];
+   indemnitesState.versements.push({id:"v"+Date.now(),
+    club:allocR.club,montant:allocR.reste,date:ff2.recuLe});}
+  else if(tR)indemnitesState.byKey[calTournoiKey(tR)]={
+   montant:Math.round(calculFiche().indemnite*100)/100,statut:"recu"};
+  renderIndemnites();saveState();
+  toast("Argent reçu le "+dateFrLongue(ff2.recuLe)+", sauvegardé.");}
+ else if(action==="recu-annuler"){
+  ff2.recuLe="";renderIndemnites();saveState();
+  toast("Mention « argent reçu » retirée.");}
+ else if(action==="reporter"){
+  var key2=clubsIndemState.fiche.tournoiKey;
+  var t3=key2?calTournoiByKey(key2):null;
+  if(!t3)return;
+  var ind3=indemnitePour(t3);
+  var total=Math.round(calculFiche().indemnite*100)/100;
+  indemnitesState.byKey[key2]={montant:total,statut:ind3.statut};
+  renderIndemnites();saveState();
+  toast("Total reporté dans la liste : "+fmtEuros(total)+", sauvegardé.");}
+
+});
+document.addEventListener("input",function(e){
+ var vf=e.target.closest("[data-versement-form]");
+ if(vf){
+  versementForm[vf.getAttribute("data-versement-form")]=vf.value;
+  var apV=document.getElementById("versementApercu");
+  if(apV)apV.innerHTML=versementApercuTxt(versementForm.club,
+   parseFloat(String(versementForm.montant).replace(",","."))||0);
+  return;}
+ var inp=e.target.closest("[data-fiche-field]");
+ if(!inp)return;
+ var champ=inp.getAttribute("data-fiche-field");
+ if(champ!=="fraisPadelMatch"&&champ!=="fraisPaiement")return;
+ clubsIndemState.fiche[champ]=
+  Math.max(0,parseFloat(String(inp.value).replace(",","."))||0);
+ refreshIndemZones();
+ saveState(true);});
+document.addEventListener("change",function(e){
+ var ve=e.target.closest("[data-versement-field]");
+ if(ve){
+  var idVe=ve.getAttribute("data-versement-id");
+  var champVe=ve.getAttribute("data-versement-field");
+  var listeVe=versementsListe();
+  var vVe=listeVe.filter(function(v){return v.id===idVe;})[0];
+  if(!vVe)return;
+  if(champVe==="montant"){
+   var montVe=arrondi2(parseFloat(String(ve.value)
+    .replace(",","."))||0);
+   if(!(montVe>0)){renderIndemnites();
+    toast("Le montant du versement doit être supérieur à 0 €.");
+    return;}
+   vVe.montant=montVe;}
+  else if(champVe==="date"&&ve.value)vVe.date=ve.value;
+  else if(champVe==="club")vVe.club=clubIndemNom(ve.value);
+  indemnitesState.versements=listeVe;
+  renderIndemnites();saveState();
+  var resteVe=indAllocCache.parClub[vVe.club]
+   ?indAllocCache.parClub[vVe.club].reste:0;
+  toast("Versement mis à jour : reste dû "+fmtEuros(resteVe)+
+   " pour "+vVe.club+", sauvegardé.");
+  return;}
+ var inp=e.target.closest("[data-ind-montant]");
+ if(inp){
+  var key=inp.getAttribute("data-ind-montant");
+  var t=calTournoiByKey(key);if(!t)return;
+  var ind=indemnitePour(t);
+  var v=Math.max(0,Math.round((parseFloat(inp.value)||0)*100)/100);
+  indemnitesState.byKey[key]={montant:v,statut:ind.statut};
+  renderIndemnites();saveState();
+  toast("Indemnité mise à jour : "+fmtEuros(v)+", sauvegardée.");
+  return;}
+ var mf=e.target.closest("[data-moi-field]");
+ if(mf){
+  if(!clubsIndemState.fiche.moi)clubsIndemState.fiche.moi={};
+  clubsIndemState.fiche.moi[mf.getAttribute("data-moi-field")]=
+   mf.value.trim();
+  refreshIndemZones();saveState();
+  toast("Mes informations mises à jour et sauvegardées.");
+  return;}
+ var ff=e.target.closest("[data-fiche-field]");
+ if(ff){
+  var champF=ff.getAttribute("data-fiche-field");
+  if(champF==="club"||champF==="cat"){
+   clubsIndemState.fiche[champF]=ff.value;
+   if(champF==="club"){clubsIndemState.fiche.tournoiKey="";
+    clubsIndemState.fiche.recuLe="";}
+   renderIndemnites();saveState();}
+  else if(champF==="formePaiement"){
+   clubsIndemState.fiche.formePaiement=ff.value;
+   refreshIndemZones();saveState();}
+  return;}
+ var cf=e.target.closest("[data-club-field]");
+ if(cf){
+  var nom=cf.getAttribute("data-club-nom");
+  var champC=cf.getAttribute("data-club-field");
+  if(!clubsIndemState.clubs[nom])clubsIndemState.clubs[nom]={};
+  if(champC==="horsBilan")
+   clubsIndemState.clubs[nom][champC]=cf.value==="oui";
+  else if(champC==="prixJoueur"||champC==="tubePrix")
+   clubsIndemState.clubs[nom][champC]=cf.value===""
+    ?"":Math.max(0,parseFloat(cf.value)||0);
+  else clubsIndemState.clubs[nom][champC]=cf.value.trim();
+  renderIndemnites();saveState();
+  toast("Fiche "+nom+" mise à jour et sauvegardée.");
+  return;}
+ var fr=e.target.closest("[data-frais-field]");
+ if(fr){
+  clubsIndemState.frais[fr.getAttribute("data-frais-field")]=
+   Math.max(0,parseFloat(fr.value)||0);
+  renderIndemnites();saveState();
+  toast("Frais communs mis à jour et sauvegardés.");}});
+
+/* ================= Rendu et navigation ================= */
+var navEl=document.getElementById("nav"),screensEl=document.getElementById("screens");
+var SECTIONS=[
+ {group:"Mes clubs",first:"afaire",simple:true},
+ {group:"Tournois",first:"mestournois"},
+ {group:"Communication",first:"communication"},
+ {group:"Mes indemnités",first:"indemnites",simple:true},
+ {group:"Plus",first:"joueur"},
+ {group:"Vue TV",first:"tv",simple:true},
+ {group:"Paramètres",first:"reglages"}];
+/* Sous-onglets dépliés dans le menu de gauche, sous leur partie */
+/* Mes clubs n'a plus de sous-onglets : la liste des clubs suffit,
+   on déplie un club pour travailler dedans. */
+var BUREAU_TABS=[];
+navEl.innerHTML=SECTIONS.map(function(sec,i){
+ /* Titre simple, sans sous-menus ni flèche : Mes clubs et Calendrier.
+    Titre seul, aucun sous-titre, aucun chiffre. */
+ if(sec.simple){
+  return "<div class='navsec' data-navsec='"+sec.group+"'>"+
+   "<div class='navhead'>"+
+   "<button class='navbtn main navtitle' type='button' data-section='"+sec.group+"'"+
+   " aria-label='Aller à "+sec.group+"'>"+
+   "<span class='nt'>"+sec.group+"</span>"+
+   "</button></div></div>";}
+ var subs="";
+ {
+  var siblings=SCREENS.filter(function(s){return s.group===sec.group;});
+  /* Suite du tournoi sélectionné, dans l'ordre du travail :
+     Équipes, Poules, Tableau final, Planning, Classement
+     final, Convocation. */
+  if(sec.group==="Tournois"){
+   var ordreTournois=["calendrier","creation","mestournois",
+    "equipes","poules","tirage","planning","classement",
+    "convocations"];
+   siblings.sort(function(a,b){
+    return ordreTournois.indexOf(a.id)-
+     ordreTournois.indexOf(b.id);});}
+  subs=siblings.map(function(s){
+   var item="<button class='subitem' type='button' data-nav='"+s.id+"'"+
+    (TOURNOI_TABS.indexOf(s.id)>=0?" hidden":"")+
+    "><span>"+s.label+"</span></button>";
+   return item;}).join("");
+  if(sec.group==="Plus"){
+   subs+="<a class='subitem moja-link' href='https://moja.fft.fr'"+
+    " target='_blank' rel='noopener noreferrer'"+
+    " aria-label='Ouvrir Moja, le site de la FFT, dans un nouvel onglet'>"+
+    "<span>Moja — site FFT ↗</span></a>";}
+  if(sec.group==="Tournois"){
+   /* Tournoi sélectionné : son nom en tête du sous-menu, et le
+      retour vers Mes tournois pour sortir, en bas. */
+   subs="<div class='navtournoi' id='navTournoiOuvert' hidden>"+
+    "<span class='nt-logo' id='navTournoiLogo'></span>"+
+    "<span class='nt-name' id='navTournoiName'></span>"+
+    "<span class='nt-date' id='navTournoiDate'></span></div>"+subs+
+    "<button class='subitem navretour' type='button'"+
+    " data-nav='mestournois' id='navRetourTournois' hidden>"+
+    "<span>← Mes tournois</span></button>";}
  }
- rows.sort((x,y)=>y.pts-x.pts||(y.setsW-y.setsL)-(x.setsW-x.setsL)
-   ||(y.gamesW-y.gamesL)-(x.gamesW-x.gamesL)
-   ||(h2h[y.id+'>'+x.id]?1:h2h[x.id+'>'+y.id]?-1:0)
-   ||teamRank(teamById(t,x.id))-teamRank(teamById(t,y.id)));
- return rows;
-}
-
-/* ---------- Tableau final ---------- */
-function qualifiers(t){
- if(!t.pools)return seeded(t).map(tm=>tm.id);
- const stands=t.pools.groups.map((_,gi)=>poolStandings(t,gi));
- let size=1;while(size*2<=Math.min(t.teams.length,2*t.pools.groups.length))size*=2;
- const out=[];
- for(let place=0;out.length<size;place++){
-   for(const st of stands){if(st[place]&&out.length<size)out.push(st[place].id)}
-   if(place>10)break;
- }
- return out;
-}
-function seedOrder(size){
- let order=[1,2];
- while(order.length<size){const n=order.length*2;order=order.flatMap(s=>[s,n+1-s])}
- return order;
-}
-function makeBracket(t){
- const q=qualifiers(t);let size=1;while(size*2<=q.length)size*=2;
- if(size<2)return null;
- const seeds=q.slice(0,size);
- const order=seedOrder(size);
- const rounds=[];let count=size/2,roundIdx=0;
- const totalRounds=Math.log2(size);
- while(count>=1){
-   const matches=[];
-   for(let i=0;i<count;i++){
-     let a=null,b=null;
-     if(roundIdx===0){a=seeds[order[i*2]-1]||null;b=seeds[order[i*2+1]-1]||null}
-     matches.push({id:uid(),stage:'tableau',round:roundIdx,num:i+1,a,b,
-       format:(t.category==='P500'&&roundIdx>=totalRounds-2)?'B2':'D2',
-       sets:[],winner:null,wo:false});
-   }
-   rounds.push(matches);count/=2;roundIdx++;
- }
- return{size,rounds};
-}
-function refreshBracket(t){
- if(!t.bracket)return;
- const R=t.bracket.rounds;
- for(let r=1;r<R.length;r++)for(let i=0;i<R[r].length;i++){
-   const m=R[r][i];
-   const wa=R[r-1][i*2].winner,wb=R[r-1][i*2+1].winner;
-   if(m.a!==wa||m.b!==wb){m.a=wa;m.b=wb;if(m.winner&&m.winner!==wa&&m.winner!==wb){m.winner=null;m.sets=[];m.wo=false}}
+ var open=false;
+ return "<div class='navsec"+(open?" open":"")+"' data-navsec='"+sec.group+"'>"+
+  "<div class='navhead'>"+
+  "<button class='navbtn main navtitle' type='button' data-section='"+sec.group+"'"+
+  " aria-label='Aller à "+sec.group+"'>"+
+  "<span class='nt'>"+sec.group+"</span></button>"+
+  "<button class='navtoggle' type='button' data-navtoggle='"+sec.group+"'"+
+  " aria-expanded='"+(open?"true":"false")+"' aria-controls='navsubs-"+i+"'"+
+  " aria-label='"+(open?"Plier":"Déplier")+" les sous-menus de "+sec.group+"'>"+
+  "<span class='chev' aria-hidden='true'>›</span></button></div>"+
+  "<div class='navsubs' id='navsubs-"+i+"'><div class='navsubs-inner'>"+subs+"</div></div></div>";}).join("");
+/* Pliage / dépliage par la flèche : indépendant pour chaque titre, sans
+   changer l'écran affiché à droite. Le titre, lui, navigue toujours
+   (voir le gestionnaire de clic). L'état est sauvegardé aussitôt par la
+   sauvegarde immédiate (voir collectState). */
+function setNavOpen(secEl,open){
+ if(!secEl||!secEl.querySelector("[data-navtoggle]"))return;
+ secEl.classList.toggle("open",!!open);
+ var btn=secEl.querySelector("[data-navtoggle]");
+ if(btn){btn.setAttribute("aria-expanded",open?"true":"false");
+  btn.setAttribute("aria-label",(open?"Plier":"Déplier")+
+   " les sous-menus de "+secEl.getAttribute("data-navsec"));}
+ var subs=secEl.querySelector(".navsubs");
+ if(subs){
+  if(open){subs.removeAttribute("inert");subs.removeAttribute("aria-hidden");}
+  else{subs.setAttribute("inert","");subs.setAttribute("aria-hidden","true");}
  }
 }
-const ROUND_NAMES={1:'Finale',2:'Demi-finales',4:'Quarts de finale',8:'Huitièmes de finale',16:'Seizièmes de finale'};
+document.querySelectorAll("[data-navsec]").forEach(function(el){
+ setNavOpen(el,el.classList.contains("open"));});
+screensEl.innerHTML=SCREENS.map(function(s){
+ return "<section class='screen' id='screen-"+s.id+"' aria-label='"+s.label+"'>"+s.html+"</section>";}).join("");
+renderCalendar();
+renderIndemnites();
+renderReglement();
+renderSauvegardes();
+renderAideFormule("aideZone","aide");
+renderAideFormule("aideZoneCreation","aidec");
+renderPlanning();
+renderMesTournois();
+renderOpenTournoi();
+updateCreation();
+var current=0;
+/* Historique pour « Retour » et pile d'actions pour « Annuler » */
+var navStack=[],navReady=false,goingBack=false,undoStack=[],suppressUndo=false;
+function toast(msg,ms){var t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");
+ clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove("show");},ms||3400);}
+function currentBureauTab(){
+ var clubs=document.querySelector("[data-bureau-panel='clubs']");
+ if(clubs&&!clubs.hidden)return "clubs";
+ var bt=document.querySelector("[data-bureau-tab].on");
+ return bt?bt.getAttribute("data-bureau-tab"):"clubs";}
+function screenLabel(id){
+ if(id==="score"||id==="jourj")id="poules";
+ if(id==="import")id="equipes";
+ var s=SCREENS.filter(function(x){return x.id===id;})[0];
+ return s?s.label:id;}
+function retourLabel(entry){
+ if(entry.id==="afaire"&&entry.tab){
+  var tab=BUREAU_TABS.filter(function(t){return t[0]===entry.tab;})[0];
+  if(tab)return "Mes clubs — "+tab[1];}
+ return screenLabel(entry.id);}
+function updateWorkTools(){
+ var rb=document.getElementById("btnRetour"),ab=document.getElementById("btnAnnuler");
+ if(!rb||!ab)return;
+ var prev=navStack[navStack.length-1];
+ rb.disabled=!prev;
+ document.getElementById("retourSub").textContent=prev
+  ?"Vers "+retourLabel(prev):"Aucune page précédente";
+ rb.setAttribute("aria-label",prev?"Retour à "+retourLabel(prev):"Retour, aucune page précédente");
+ var last=undoStack[undoStack.length-1];
+ ab.disabled=!last;
+ document.getElementById("annulerSub").textContent=last
+  ?"Défaire "+last.label:"Rien à annuler";
+ ab.setAttribute("aria-label",last?"Annuler "+last.label:"Annuler, rien à annuler");
+}
+function show(id){
+ if(id==="score"||id==="jourj")id="poules";
+ if(id==="import")id="equipes";
+ /* Règle stricte : sur Nouveau tournoi et sur Mes tournois, aucun
+    tournoi n'est sélectionné, même si un tournoi était ouvert avant.
+    Sous Tournois, seuls Nouveau tournoi et Mes tournois apparaissent.
+    Équipes, Poules, Tableau final et Planning ne
+    réapparaissent qu'après un clic sur un tournoi précis dans
+    Mes tournois (ou sa création depuis le Calendrier). */
+ if((id==="calendrier"||id==="creation"||id==="mestournois")&&openTournoiKey){
+  openTournoiKey=null;renderOpenTournoi();renderMesTournois();}
+ /* Équipes, Poules, Tableau final et Planning n'existent que
+    pour un tournoi sélectionné : sans tournoi sélectionné, on revient à
+    Mes tournois. */
+ if(TOURNOI_TABS.indexOf(id)>=0&&!openTournoiKey)id="mestournois";
+ var idx=SCREENS.findIndex(function(s){return s.id===id;});
+ if(idx<0)idx=0;
+ if(navReady&&!goingBack&&SCREENS[current].id!==SCREENS[idx].id){
+  navStack.push({id:SCREENS[current].id,tab:currentBureauTab()});
+  if(navStack.length>50)navStack.shift();}
+ current=idx;
+ document.querySelectorAll(".screen").forEach(function(el,i){el.classList.toggle("on",i===idx);});
+ document.querySelectorAll("[data-section]").forEach(function(el){
+  el.classList.toggle("on",el.getAttribute("data-section")===SCREENS[idx].group);});
+ document.querySelectorAll("[data-navsec]").forEach(function(el){
+  el.classList.toggle("on",el.getAttribute("data-navsec")===SCREENS[idx].group);});
+ /* Naviguer par un sous-menu ou un bouton de page ne force pas le pliage :
+    chaque titre reste plié ou déplié comme Yann l'a laissé. Seul le clic
+    sur un titre principal déplie sa partie, en y amenant toujours. */
+ document.querySelectorAll(".subitem[data-nav]").forEach(function(el){
+  var on=el.getAttribute("data-nav")===SCREENS[idx].id;
+  el.classList.toggle("on",on);
+  if(on)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
+ document.getElementById("topchip").textContent=SCREENS[idx].label;
+ document.getElementById("side").classList.remove("open");
+ document.getElementById("overlay").classList.remove("show");
+ /* Arrivée en haut de page, d'un coup, sans défilement doux :
+    le grand titre commence sous la barre Retour/Annuler, entièrement
+    visible, jamais coupé par elle. Un défilement doux interrompu
+    laissait la page à mi-hauteur, titre à moitié caché. */
+ var racine=document.documentElement,defilDoux=racine.style.scrollBehavior;
+ racine.style.scrollBehavior="auto";
+ window.scrollTo(0,0);
+ racine.style.scrollBehavior=defilDoux;
+ /* Équipes vient d'apparaître : ajuster les noms à la largeur
+    réelle des colonnes pour qu'aucun ne soit coupé. */
+ if(SCREENS[idx].id==="equipes")
+  requestAnimationFrame(function(){fitTeamNames();});
+ /* Tableau final vient d'apparaître : redessiner les traits
+    de l'arbre à la taille réelle des cartes. */
+ if(SCREENS[idx].id==="classement"&&
+    typeof renderClassementFinal==="function")
+  renderClassementFinal();
+ if(SCREENS[idx].id==="convocations"&&
+    typeof renderConvocation==="function")
+  renderConvocation();
+ if(SCREENS[idx].id==="indemnites"){
+  indemTournoiOuvert="";indemOuverts.menu=false;
+  indemOuverts.panel="";renderIndemnites();}
+ if(SCREENS[idx].id==="reglement")renderReglement();
+ if(SCREENS[idx].id==="reglages")renderSauvegardes();
+ if(SCREENS[idx].id==="aideformule")renderAideFormule("aideZone","aide");
+ if(SCREENS[idx].id==="creation")renderAideFormule("aideZoneCreation","aidec");
+ if(SCREENS[idx].id==="tirage"&&
+    typeof drawBracketConnectors==="function")
+  requestAnimationFrame(drawBracketConnectors);
+ updateWorkTools();
+ updateFloatMenu();
+}
+document.addEventListener("click",function(e){
+ var tog=e.target.closest("[data-navtoggle]");
+ if(tog){var togEl=tog.closest("[data-navsec]");
+  setNavOpen(togEl,!togEl.classList.contains("open"));return;}
+ var sec=e.target.closest("[data-section]");
+ if(sec){var group=sec.getAttribute("data-section");
+  var section=SECTIONS.filter(function(x){return x.group===group;})[0];
+  setNavOpen(sec.closest("[data-navsec]"),true);
+  if(section){
+   if(group==="Mes clubs"){
+    var prevTab=currentBureauTab();
+    if(navReady&&SCREENS[current].id==="afaire"&&prevTab!=="clubs"){
+     navStack.push({id:"afaire",tab:prevTab});
+     if(navStack.length>50)navStack.shift();}
+    show("afaire");setBureauTab("clubs");updateWorkTools();
+   }else if(group==="Tournois"){
+    /* Aucun tournoi sélectionné : le titre Tournois amène à Mes
+       tournois. Tournoi sélectionné : on reste dedans, sur son
+       onglet actuel ou Équipes. Sortir se fait par le retour
+       « ← Mes tournois » dans le sous-menu. */
+    if(openTournoiKey)
+     show(TOURNOI_TABS.indexOf(SCREENS[current].id)>=0
+      ?SCREENS[current].id:"equipes");
+    else show("mestournois");
+   }else show(section.first);
+  }
+  return;}
+ var nav=e.target.closest("[data-nav]");if(nav){show(nav.getAttribute("data-nav"));return;}
+ var go=e.target.closest("[data-go]");
+ if(go){show(go.getAttribute("data-go"));
+  if(go.getAttribute("data-go")==="afaire"){setBureauTab("clubs");updateWorkTools();}}
+});
+document.getElementById("burger").addEventListener("click",function(){
+ document.querySelector(".app").classList.remove("menu-hidden");
+ document.getElementById("side").classList.add("open");document.getElementById("overlay").classList.add("show");});
+document.getElementById("hideMenu").addEventListener("click",function(){
+ document.querySelector(".app").classList.add("menu-hidden");
+ document.getElementById("side").classList.remove("open");
+ document.getElementById("overlay").classList.remove("show");
+ requestAnimationFrame(function(){fitTeamNames();});
+ /* Plein écran : le menu flottant du bas se montre un instant pour
+    signaler qu'il est là, puis disparaît. */
+ flashFloatMenu();});
+document.getElementById("showMenu").addEventListener("click",function(){
+ document.querySelector(".app").classList.remove("menu-hidden");
+ requestAnimationFrame(function(){fitTeamNames();});
+ if(window.innerWidth<=1080){
+  document.getElementById("side").classList.add("open");
+  document.getElementById("overlay").classList.add("show");}});
+document.getElementById("overlay").addEventListener("click",function(){
+ document.getElementById("side").classList.remove("open");this.classList.remove("show");});
+/* ================= Interactions ================= */
+/* Mes clubs : "clubs" = la liste des clubs, page d'arrivée ;
+   sinon une des quatre tâches à effectuer, en sous-menu. */
+function setBureauTab(name){
+ if(name!=="clubs"&&!BUREAU_TABS.some(function(t){return t[0]===name;}))name="clubs";
+ document.querySelectorAll("[data-bureau-tab]").forEach(function(b){
+  var on=b.getAttribute("data-bureau-tab")===name;
+  b.classList.toggle("on",on);
+  if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
+ document.querySelectorAll("[data-bureau-panel]").forEach(function(p){
+  p.hidden=p.getAttribute("data-bureau-panel")!==name;});
+ var tab=BUREAU_TABS.filter(function(t){return t[0]===name;})[0];
+ var title=document.getElementById("bureauTitle");
+ if(title){title.hidden=!tab;
+  if(tab)title.innerHTML="Tournois — <span>"+tab[1]+"</span>";}
+ var versionbar=document.getElementById("segBureauVersion");
+ if(versionbar)versionbar.hidden=!tab;
+}
+document.querySelectorAll("[data-bureau-tab]").forEach(function(b){
+ b.addEventListener("click",function(){
+  var name=this.getAttribute("data-bureau-tab"),prevTab=currentBureauTab();
+  if(SCREENS[current].id!=="afaire")show("afaire");
+  else if(navReady&&prevTab!==name){
+   navStack.push({id:"afaire",tab:prevTab});
+   if(navStack.length>50)navStack.shift();}
+  setBureauTab(name);
+  document.getElementById("side").classList.remove("open");
+  document.getElementById("overlay").classList.remove("show");
+  updateWorkTools();});});
 
-function finalRanking(t){
- const out=[];const seen=new Set();
- const push=(id,stage)=>{if(id&&!seen.has(id)){seen.add(id);out.push({id,stage})}};
- if(t.bracket){
-   const R=t.bracket.rounds,last=R[R.length-1][0];
-   if(last.winner){push(last.winner,'Vainqueur');
-     push(last.winner===last.a?last.b:last.a,'Finaliste')}
-   for(let r=R.length-2;r>=0;r--){
-     const losers=R[r].filter(m=>m.winner).map(m=>m.winner===m.a?m.b:m.a);
-     const name=ROUND_NAMES[R[r].length]||'Tableau final';
-     losers.forEach(id=>push(id,name.replace('Demi-finales','Demi-finaliste').replace('Quarts de finale','Quart de finaliste').replace(/s$/,'')));
-   }
+/* Mes clubs : interrupteur Version A grandes cartes / Version B liste simple.
+   Vaut pour les quatre tâches ; le choix est conservé par la sauvegarde
+   immédiate (chaque clic sauvegarde, voir en bas de page). */
+function setBureauVersion(v){
+ v=v==="B"?"B":"A";
+ document.querySelectorAll("#segBureauVersion button").forEach(function(b){
+  var on=b.getAttribute("data-v")===v;
+  b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");});
+ document.querySelectorAll(".bureau-version-a").forEach(function(el){el.hidden=v!=="A";});
+ document.querySelectorAll(".bureau-version-b").forEach(function(el){el.hidden=v!=="B";});
+}
+var segBureauEl=document.getElementById("segBureauVersion");
+if(segBureauEl)segBureauEl.addEventListener("click",function(e){
+ var b=e.target.closest("button");if(!b)return;
+ setBureauVersion(b.getAttribute("data-v"));});
+
+
+/* Calendrier : mois précédent / suivant, retour à aujourd'hui,
+   copie du texte du mois affiché pour WhatsApp ou le mail. */
+document.addEventListener("click",function(e){
+ var navBtn=e.target.closest("[data-cal-nav]");
+ if(navBtn){
+  calMonth+=+navBtn.getAttribute("data-cal-nav");
+  if(calMonth<0){calMonth=11;calYear--;}
+  if(calMonth>11){calMonth=0;calYear++;}
+  renderCalendar();return;}
+ if(e.target.closest("[data-cal-today]")){
+  calYear=2026;calMonth=11;renderCalendar();return;}
+});
+document.getElementById("calCopy").addEventListener("click",function(){
+ var btn=this,texte=document.getElementById("calPreview").value;
+ function confirme(){
+  btn.textContent="Copié ✓ Collez-le dans WhatsApp";
+  var st=document.getElementById("calStatus");
+  st.textContent="Calendrier copié. Collez-le dans WhatsApp ou dans un mail, il est prêt.";
+  st.classList.add("show");
+  toast("Calendrier copié — prêt à coller dans WhatsApp.");
+  clearTimeout(btn._h);
+  btn._h=setTimeout(function(){
+   btn.textContent="Copier pour WhatsApp";
+   st.classList.remove("show");},4200);}
+ function secours(){
+  var zone=document.getElementById("calPreview");
+  zone.focus();zone.select();
+  try{document.execCommand("copy");confirme();}
+  catch(err){toast("Texte sélectionné : copiez-le avec le clic droit ou l'appui long.");}}
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  navigator.clipboard.writeText(texte).then(confirme,secours);
+ }else secours();
+});
+
+/* Calendrier : « Clair » (par défaut, le calendrier actuel inchangé),
+   « Sombre » (contraste inversé, fond bleu nuit) ou « Auto » (suit le
+   réglage clair ou sombre de l'appareil, et bascule tout seul quand
+   ce réglage change). Le tableau d'envoi juste en dessous bascule
+   avec le calendrier, ensemble. Le choix est sauvegardé à l'instant
+   (collectState), sans devenir une action à annuler : c'est un
+   affichage, comme les versions. */
+var calView="clair",calAlt=false;
+var calDarkQuery=window.matchMedia
+ ?window.matchMedia("(prefers-color-scheme: dark)"):null;
+function setCalView(v){
+ calView=(v==="sombre"||v==="auto")?v:"clair";
+ calAlt=calView==="sombre"||
+  (calView==="auto"&&!!(calDarkQuery&&calDarkQuery.matches));
+ var wrap=document.getElementById("calWrap"),
+     share=document.getElementById("calShare");
+ if(wrap)wrap.classList.toggle("alt",calAlt);
+ if(share)share.classList.toggle("alt",calAlt);
+ document.querySelectorAll("[data-cal-view]").forEach(function(b){
+  var actif=b.getAttribute("data-cal-view")===calView;
+  b.classList.toggle("on",actif);
+  b.setAttribute("aria-pressed",actif?"true":"false");});
+}
+document.addEventListener("click",function(e){
+ var viewBtn=e.target.closest("[data-cal-view]");
+ if(viewBtn)setCalView(viewBtn.getAttribute("data-cal-view"));
+});
+/* En « Auto », si l'iPad passe en mode sombre ou revient en clair,
+   le calendrier et le tableau du dessous suivent aussitôt. */
+if(calDarkQuery){
+ var calAutoSuivi=function(){if(calView==="auto")setCalView("auto");};
+ if(calDarkQuery.addEventListener)
+  calDarkQuery.addEventListener("change",calAutoSuivi);
+ else if(calDarkQuery.addListener)calDarkQuery.addListener(calAutoSuivi);
+}
+
+/* ---------- Fiche d'un tournoi du Calendrier ----------
+   Un clic sur la pastille d'un tournoi ouvre sa fiche en fenêtre
+   par-dessus le calendrier. Tout ce qui s'y renseigne — numéro du
+   juge-arbitre, lien d'inscription Ten'Up, pistes — est sauvegardé
+   à l'instant par la sauvegarde immédiate, comme le reste. */
+var tdOpenKey=null,tdTrigger=null;
+var TD_CLUB_COLORS={"Aldea Padel":"#4d7c0f","Carré Padel":"#6d28a8",
+ "Coquelicot Padel":"#0e7490","Tennis & Padel Ozoir":"#b91c1c",
+ "Tennis Padel Ozoir":"#b91c1c","USC Lésigny":"#0a2540"};
+function tdDateComplete(t){
+ var p=t.date.split("-"),d=new Date(+p[0],+p[1]-1,+p[2],12);
+ var jour=CAL_JOURS[(d.getDay()+6)%7];
+ return jour.charAt(0).toUpperCase()+jour.slice(1)+" "+(+p[2])+" "+
+  CAL_MOIS[+p[1]-1]+" "+p[0];}
+function tdGenreHTML(t){return genreBadge(t);}
+/* Numéro français avec des espaces entre les paires : 06 12 34 56 78.
+   Un numéro collé en +33 est gardé en +33 6 12 34 56 78. */
+function formatPhoneFR(v){
+ var s=String(v||"").trim();
+ if(!s)return "";
+ var plus=/^\+/.test(s)||/^00/.test(s.replace(/[\s.]/g,""));
+ var digits=s.replace(/\D/g,"");
+ if(plus&&digits.indexOf("00")===0)digits=digits.slice(2);
+ if(plus&&digits.indexOf("33")===0){
+  var reste=digits.slice(2,11);
+  if(!reste)return "+33";
+  var parts=[reste.charAt(0)];
+  for(var i=1;i<reste.length;i+=2)parts.push(reste.slice(i,i+2));
+  return "+33 "+parts.join(" ");}
+ digits=digits.slice(0,10);
+ var groupes=[];
+ for(var j=0;j<digits.length;j+=2)groupes.push(digits.slice(j,j+2));
+ return groupes.join(" ");}
+function tdNormalizeLink(raw){
+ var s=String(raw||"").trim();
+ if(!s)return "";
+ if(/\s/.test(s))return null;
+ if(!/^https?:\/\//i.test(s)){
+  if(s.indexOf(".")<0)return null;
+  s="https://"+s;}
+ try{var u=new URL(s);
+  if(u.protocol!=="http:"&&u.protocol!=="https:")return null;
+  return u.href;}catch(e){return null;}}
+function tdRefreshLinkBtn(detail){
+ var btn=document.getElementById("tdLinkBtn"),
+     hint=document.getElementById("tdLinkHint");
+ var url=tdNormalizeLink(detail.link);
+ if(url){
+  btn.href=url;btn.classList.remove("td-disabled");
+  btn.removeAttribute("aria-disabled");
+  hint.textContent="Lien enregistré. Il partira avec les infos copiées pour WhatsApp.";
+ }else{
+  btn.href="#";btn.classList.add("td-disabled");
+  btn.setAttribute("aria-disabled","true");
+  hint.textContent=detail.link
+   ?"Ce lien semble incomplet : vérifiez-le, puis le bouton s'activera."
+   :"Le lien Ten'Up de ce tournoi, à coller une fois : il partira avec les infos copiées pour WhatsApp.";
  }
- if(t.pools){
-   const stands=t.pools.groups.map((_,gi)=>poolStandings(t,gi));
-   for(let place=0;place<8;place++)for(const st of stands)
-     if(st[place])push(st[place].id,(place+1)+(place===0?'er':'e')+' de poule');
- }
- seeded(t).forEach(tm=>push(tm.id,''));
- return out;
+ return url;}
+function renderTournoiDetail(){
+ var t=calTournoiByKey(tdOpenKey);if(!t)return;
+ var detail=tournoiDetailRead(tdOpenKey);
+ var panel=document.getElementById("tdPanel");
+ panel.style.setProperty("--td-club",TD_CLUB_COLORS[t.club]||"#0a2540");
+ document.getElementById("tdLogo").innerHTML=clubLogo(t.club);
+ document.getElementById("tdClub").textContent=t.club;
+ document.getElementById("tdTitle").innerHTML=t.cat+tdGenreHTML(t);
+ document.getElementById("tdDate").innerHTML="<b>"+tdDateComplete(t)+"</b>";
+ var horaires=/\d+\s*h\s*\d+/.test(t.moment||"");
+ document.getElementById("tdMomentLab").textContent=
+  horaires||t.convocation?"Horaires":"Période";
+ document.getElementById("tdMoment").textContent=
+  [momentFr(t.moment),
+   t.heureDebut?"début à "+t.heureDebut.replace(":"," h ").replace(/^0/,""):"",
+   t.convocation?"Convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""):""]
+  .filter(Boolean).join(" · ")||"—";
+ var phone=document.getElementById("tdPhone");
+ if(phone.value!==tournoiDetails.phone)phone.value=tournoiDetails.phone;
+ document.getElementById("tdPhoneHint").innerHTML=tournoiDetails.phone
+  ?"<span class='td-saved'>Sauvegardé.</span> Il servira pour tous vos tournois."
+  :"Votre numéro, une seule fois : il servira pour tous vos tournois.";
+ document.querySelectorAll("[data-td-courts]").forEach(function(b){
+  var on=b.getAttribute("data-td-courts")===String(detail.courts||"");
+  b.classList.toggle("on",on);
+  b.setAttribute("aria-pressed",on?"true":"false");});
+ document.getElementById("tdCourtsNote").textContent=detail.courts
+  ?detail.courts+" pistes":"À choisir";
+ var link=document.getElementById("tdLink");
+ if(link.value!==detail.link)link.value=detail.link;
+ tdRefreshLinkBtn(detail);
+ document.getElementById("tdHomologation").textContent=t.homologation||"—";
+ document.getElementById("tdInscrits").textContent=
+  t.created?"Équipes à importer de Moja, dans Équipes"
+  :t.inscrits===0?"Aucun inscrit pour le moment, d'après Moja"
+  :t.inscrits===1?"1 inscrit, d'après Moja"
+  :t.inscrits+" inscrits, d'après Moja";
+ document.getElementById("tdTenupRow").hidden=!t.tenupObligatoire;
+ /* Un tournoi ajouté à la main (ou créé dans Nouveau tournoi)
+    se modifie et se supprime depuis sa fiche. Les tournois
+    venus de Moja, eux, restent tels quels ici. */
+ var modifiable=!!t.created;
+ document.getElementById("tdEdit").hidden=!modifiable;
+ var del=document.getElementById("tdDelete");
+ del.hidden=!modifiable;
+ del.classList.remove("armed");
+ del.textContent="Supprimer ce tournoi";
+}
+function openTournoiDetail(key,trigger){
+ var t=calTournoiByKey(key);if(!t)return;
+ tdOpenKey=key;tdTrigger=trigger||null;
+ var status=document.getElementById("tdStatus");
+ status.classList.remove("show");status.textContent="";
+ renderTournoiDetail();
+ document.getElementById("tdOverlay").hidden=false;
+ document.body.classList.add("td-open");
+ document.getElementById("tdPanel").scrollTop=0;
+ document.getElementById("tdClose").focus();
+}
+function closeTournoiDetail(){
+ document.getElementById("tdOverlay").hidden=true;
+ document.body.classList.remove("td-open");
+ tdOpenKey=null;
+ if(tdTrigger&&document.contains(tdTrigger))tdTrigger.focus();
+ tdTrigger=null;
+}
+document.addEventListener("click",function(e){
+ var pill=e.target.closest("[data-cal-tournoi]");
+ if(pill)openTournoiDetail(pill.getAttribute("data-cal-tournoi"),pill);
+});
+document.getElementById("tdOverlay").addEventListener("click",function(e){
+ if(e.target.closest("[data-td-close]")||e.target.closest("#tdBack")||
+    e.target.closest("#tdClose")){closeTournoiDetail();return;}
+ var courtBtn=e.target.closest("[data-td-courts]");
+ if(courtBtn&&tdOpenKey){
+  var detail=tournoiDetailFor(tdOpenKey);
+  var v=courtBtn.getAttribute("data-td-courts");
+  detail.courts=detail.courts===v?"":v;
+  renderTournoiDetail();
+  toast(detail.courts
+   ?detail.courts+" pistes mises à disposition — sauvegardé à l'instant."
+   :"Nombre de pistes effacé — sauvegardé à l'instant.");
+  return;}
+ if(e.target.closest("#tdLinkBtn")&&
+    document.getElementById("tdLinkBtn").classList.contains("td-disabled")){
+  e.preventDefault();
+  toast("Collez d'abord le lien d'inscription Ten'Up de ce tournoi.");
+  document.getElementById("tdLink").focus();return;}
+ if(e.target.closest("#tdCopy")){tdCopyInfos();return;}
+ if(e.target.closest("#tdPrepare")){tdPrepare();return;}
+ if(e.target.closest("#tdEdit")&&tdOpenKey){
+  var cleEdit=tdOpenKey;closeTournoiDetail();openCalEdit(cleEdit);return;}
+ var delBtn=e.target.closest("#tdDelete");
+ if(delBtn&&tdOpenKey){
+  if(!delBtn.classList.contains("armed")){
+   delBtn.classList.add("armed");
+   delBtn.textContent="Confirmer la suppression";
+   toast("Cliquez encore sur « Confirmer la suppression » "+
+    "pour supprimer ce tournoi. Annuler en haut pourra le remettre.");
+   return;}
+  caDeleteTournoi(tdOpenKey);return;}
+});
+document.getElementById("tdPhone").addEventListener("input",function(){
+ var formate=formatPhoneFR(this.value);
+ if(this.value!==formate)this.value=formate;
+ tournoiDetails.phone=formate;
+ document.getElementById("tdPhoneHint").innerHTML=formate
+  ?"<span class='td-saved'>Sauvegardé à l'instant.</span> Il servira pour tous vos tournois."
+  :"Votre numéro, une seule fois : il servira pour tous vos tournois.";
+});
+document.getElementById("tdLink").addEventListener("input",function(){
+ if(!tdOpenKey)return;
+ var detail=tournoiDetailFor(tdOpenKey);
+ detail.link=this.value.trim();
+ tdRefreshLinkBtn(detail);
+});
+document.getElementById("tdOverlay").addEventListener("keydown",function(e){
+ if(e.key==="Escape"){e.preventDefault();closeTournoiDetail();return;}
+ if(e.key!=="Tab")return;
+ var focusables=Array.prototype.slice.call(
+  this.querySelectorAll("button,a[href],input")).filter(function(el){
+   return !el.disabled&&el.offsetParent!==null;});
+ if(!focusables.length)return;
+ var first=focusables[0],last=focusables[focusables.length-1];
+ if(e.shiftKey&&document.activeElement===first){
+  e.preventDefault();last.focus();}
+ else if(!e.shiftKey&&document.activeElement===last){
+  e.preventDefault();first.focus();}
+});
+/* Texte propre du tournoi, prêt à coller dans WhatsApp : l'essentiel
+   pour les joueurs, avec le lien d'inscription quand il est renseigné.
+   Ni numéro d'homologation, ni nombre d'inscrits : ça reste pour Yann. */
+function tdTexteWhatsApp(t){
+ var detail=tournoiDetailRead(calTournoiKey(t));
+ var lignes=[t.cat+(t.genre?" "+t.genre:"")+
+   (t.moment&&!/\d+\s*h\s*\d+/.test(t.moment)?" — "+momentFr(t.moment):""),
+  tdDateComplete(t)+(t.moment&&/\d+\s*h\s*\d+/.test(t.moment)?" · "+momentFr(t.moment):""),
+  t.club,
+  "Juge-arbitre : Yann HERVÉ"];
+ if(tournoiDetails.phone)
+  lignes.push("Téléphone du juge-arbitre : "+tournoiDetails.phone);
+ if(detail.courts)
+  lignes.push(detail.courts+" pistes mises à disposition");
+ var url=tdNormalizeLink(detail.link);
+ if(url)lignes.push("Inscription sur Ten'Up : "+url);
+ if(t.tenupObligatoire)lignes.push("Paiement Ten'Up obligatoire");
+ lignes.push("Padel+");
+ return lignes.join("\n");}
+function tdCopyInfos(){
+ var t=calTournoiByKey(tdOpenKey);if(!t)return;
+ var texte=tdTexteWhatsApp(t);
+ function confirme(){
+  var st=document.getElementById("tdStatus");
+  st.textContent="Infos du tournoi copiées. Collez-les dans WhatsApp, elles sont prêtes.";
+  st.classList.add("show");
+  toast("Infos du tournoi copiées — prêtes à coller dans WhatsApp.");}
+ function secours(){
+  var zone=document.createElement("textarea");
+  zone.value=texte;zone.setAttribute("readonly","");
+  zone.style.position="absolute";zone.style.left="-9999px";
+  document.getElementById("tdPanel").appendChild(zone);
+  zone.select();
+  try{document.execCommand("copy");confirme();}
+  catch(err){toast("Copie impossible ici : sélectionnez le texte du calendrier à la main.");}
+  zone.remove();}
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  navigator.clipboard.writeText(texte).then(confirme,secours);
+ }else secours();
+}
+/* Nouveau tournoi depuis le calendrier : la création s'ouvre pré-remplie avec ce que
+   Moja dit déjà — catégorie, Hommes/Dames/Mixte quand Moja le dit,
+   club, date, matinée / journée / soirée quand Moja le dit, et les
+   pistes si Yann les a choisies. Rien n'est inventé. */
+function tdPrepare(){
+ var t=calTournoiByKey(tdOpenKey);if(!t)return;
+ var detail=tournoiDetailRead(tdOpenKey);
+ function regler(seg,v){if(v)setSeg(seg,v);}
+ regler("segCat",t.cat);
+ regler("segSexe",t.genre==="Hommes"?"Messieurs":t.genre||"");
+ if(["Matinée","Journée","Soirée"].indexOf(t.moment)>=0)
+  regler("segMoment",t.moment);
+ if(detail.courts)regler("segTerrains",String(detail.courts));
+ var lieux={"Carré Padel":"Carré Padel — Moissy-Cramayel",
+  "Tennis & Padel Ozoir":"Tennis Padel Ozoir"};
+ var lieu=document.getElementById("lieu");
+ if(lieu)lieu.value=lieux[t.club]||t.club;
+ var dateEl=document.getElementById("dateT");
+ if(dateEl)dateEl.value=t.date;
+ updateCreation();
+ closeTournoiDetail();
+ show("creation");
+ toast("Nouveau tournoi pré-rempli : "+t.cat+(t.genre?" "+t.genre:"")+", "+
+  tdDateComplete(t).toLowerCase()+", "+t.club+"."+
+  (t.genre?" Vérifiez, puis créez."
+   :" Choisissez Messieurs, Dames ou Mixte, puis créez."),5200);
 }
 
-/* ---------- Rendu ---------- */
-function render(){renderMenu();renderTop();renderMain()}
-function renderMenuOld(){
- const t=cur();
- const nav=(screen,label)=>`<button class="nav ${state.screen===screen?'active':''}" data-nav="${screen}">${label}</button>`;
- let h=`<img class="logo" src="icon.svg" alt="Padel+">${nav('tournois','Tournois')}`;
- if(t){
-   const c=club(t.clubId);
-   h+=`<div class="selblock"><div class="lbl">Tournoi sélectionné <button class="desel" id="deselBtn" title="Désélectionner">×</button></div>
-     <img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="${esc(c.name)}">
-     <div class="cat">${t.category} ${genrePastille(t.genre)}</div>
-     <div class="date">${fmtDate(t.date)}${t.period?' · '+esc(t.period):''}</div></div>
-     ${nav('equipes','Équipes')}${nav('poules','Poules')}${nav('tableau','Tableau final')}${nav('classement','Classement final')}`;
- }
- h+=`<div class="spacer"></div>${nav('sauvegarde','Sauvegarde')}`;
- $('#menu').innerHTML=h;
- document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{
-   state.screen=b.dataset.nav;draft=null;save();render();
+/* ---------- Calendrier rempli à la main ----------
+   Un clic sur un jour (ou sur son +) ouvre la fenêtre centrée :
+   logo du club, catégorie P25 à P500, genre Hommes / Dames /
+   Mixte, période et horaire, puis Ajouter. Le tournoi entre dans
+   la même liste que les tournois Moja : il apparaît aussitôt au
+   Calendrier et dans Mes tournois (À venir si le jour est à
+   venir), sauvegardé à l'instant, et Annuler en haut peut
+   défaire. Un clic sur sa pastille rouvre sa fiche, d'où il se
+   modifie (même fenêtre, pré-remplie) ou se supprime. Deux
+   tournois le même jour tiennent dans la case scindée en deux
+   moitiés ; le genre y est en couleur et en toutes lettres.
+   Les derniers choix sont repris pour le jour suivant, pour
+   remplir une série de tournois sans tout re-cliquer. */
+var caState=null,caTrigger=null,caDernier=null,caDeleteArmed=false;
+/* Identifiant unique à coup sûr, même pour deux tournois créés
+   dans la même milliseconde : sinon la fiche, la modification et
+   la suppression viseraient le premier des deux. */
+function tournoiNouvelId(prefixe){
+ var id;
+ do{id=prefixe+"-"+Date.now()+"-"+
+  Math.random().toString(36).slice(2,9);}
+ while(CAL_TOURNOIS.some(function(t){return t.id===id;}));
+ return id;}
+function caTournoisDuJour(date,excludeKey){
+ return CAL_TOURNOIS.filter(function(t){
+  return t.date===date&&calTournoiKey(t)!==excludeKey;});}
+function caDuplicate(){
+ if(!caState||!caState.club||!caState.cat||!caState.genre)return null;
+ return CAL_TOURNOIS.filter(function(t){
+  return calTournoiKey(t)!==caState.editKey&&
+   t.date===caState.date&&t.club===caState.club&&
+   t.cat===caState.cat&&t.genre===caState.genre&&
+   (t.moment||"")===caState.moment&&
+   (t.heureDebut||"")===(caState.heure||"");})[0]||null;}
+function renderCalAdd(){
+ if(!caState)return;
+ document.getElementById("caTitle").textContent=caState.editKey
+  ?"Modifier le tournoi":"Ajouter un tournoi";
+ document.getElementById("caDateLabel").textContent=caState.date
+  ?tdDateComplete({date:caState.date}):"Choisissez le jour";
+ var dateEl=document.getElementById("caDate");
+ if(dateEl.value!==caState.date)dateEl.value=caState.date;
+ var deja=caState.date
+  ?caTournoisDuJour(caState.date,caState.editKey):[];
+ var ex=document.getElementById("caExisting");
+ ex.hidden=!deja.length;
+ if(deja.length)ex.innerHTML="<b>Déjà ce jour-là :</b> "+
+  deja.map(function(t){
+   return t.cat+(t.genre?" "+t.genre:"")+" — "+t.club+
+    (t.moment?" · "+momentFr(t.moment):"")+
+    (t.heureDebut?" · "+calHeureTxt(t.heureDebut):"");}).join(" &nbsp;·&nbsp; ")+
+  (deja.length===1
+   ?"<br>Un deuxième tournoi tiendra dans l'autre moitié de la case."
+   :"");
+ function marquer(attr,valeur){
+  document.querySelectorAll("["+attr+"]").forEach(function(b){
+   var on=b.getAttribute(attr)===valeur;
+   b.classList.toggle("on",on);
+   b.setAttribute("aria-pressed",on?"true":"false");});}
+ marquer("data-ca-club",caState.club);
+ marquer("data-ca-cat",caState.cat);
+ marquer("data-ca-genre",caState.genre);
+ marquer("data-ca-moment",caState.moment);
+ marquer("data-ca-heure",caState.heure||"");
+ var libre=document.getElementById("caHeureLibre");
+ if(libre.value!==(caState.heure||""))libre.value=caState.heure||"";
+ var manquants=[];
+ if(!caState.club)manquants.push("le club");
+ if(!caState.cat)manquants.push("la catégorie");
+ if(!caState.genre)manquants.push("le genre");
+ if(!caState.date)manquants.push("le jour");
+ var doublon=caDuplicate();
+ var err=document.getElementById("caError");
+ err.classList.toggle("show",!!doublon);
+ if(doublon)err.textContent="Ce tournoi est déjà au calendrier ce jour-là : "+
+  doublon.cat+" "+doublon.genre+" — "+doublon.club+" · "+
+  momentFr(doublon.moment)+
+  (doublon.heureDebut?" · début à "+calHeureTxt(doublon.heureDebut):"")+
+  ". Changez un choix, ou fermez la fenêtre.";
+ var resume=document.getElementById("caSummary");
+ if(manquants.length){
+  resume.textContent="Choisissez "+manquants.join(", ")+
+   ", puis Ajouter.";
+ }else{
+  resume.textContent=caState.cat+" "+caState.genre+" — "+
+   caState.club+" · "+tdDateComplete({date:caState.date})+
+   " · "+caState.moment+
+   (caState.heure?" · début à "+calHeureTxt(caState.heure):"");}
+ var add=document.getElementById("caAdd");
+ add.disabled=!!manquants.length||!!doublon;
+ add.textContent=caState.editKey
+  ?"Enregistrer":"Ajouter au calendrier";
+ var del=document.getElementById("caDelete");
+ del.hidden=!caState.editKey;
+ del.classList.toggle("armed",caDeleteArmed);
+ del.textContent=caDeleteArmed
+  ?"Confirmer la suppression":"Supprimer";
+}
+function openCalWindow(state,trigger){
+ caState=state;caTrigger=trigger||null;caDeleteArmed=false;
+ renderCalAdd();
+ document.getElementById("caOverlay").hidden=false;
+ document.body.classList.add("ca-open");
+ document.getElementById("caPanel").scrollTop=0;
+ document.getElementById("caClose").focus();}
+function openCalAdd(date,trigger){
+ var d=caDernier||{};
+ openCalWindow({date:date,club:d.club||"",cat:d.cat||"",
+  genre:d.genre||"",moment:d.moment||"Journée",
+  heure:d.heure||"",editKey:null},trigger);}
+function openCalEdit(key){
+ var t=calTournoiByKey(key);
+ if(!t||!t.created)return;
+ openCalWindow({date:t.date,club:t.club,cat:t.cat,
+  genre:t.genre||"",moment:["Matinée","Journée","Soirée"]
+   .indexOf(t.moment)>=0?t.moment:"Journée",
+  heure:t.heureDebut||"",editKey:key},null);}
+function closeCalAdd(){
+ document.getElementById("caOverlay").hidden=true;
+ document.body.classList.remove("ca-open");
+ var date=caState?caState.date:null;
+ caState=null;caDeleteArmed=false;
+ var cible=date?document.querySelector(
+  "[data-cal-day-add='"+date+"']"):null;
+ if(cible)cible.focus();
+ else if(caTrigger&&document.contains(caTrigger))caTrigger.focus();
+ caTrigger=null;}
+function caApresChangement(date){
+ var p=date.split("-");calYear=+p[0];calMonth=+p[1]-1;
+ mesTournoisOnglet=date>=CAL_TODAY?"avenir":"termines";
+ renderCalendar();
+ renderMesTournois();
+ renderOpenTournoi();}
+function caSubmit(){
+ if(!caState||caDuplicate()){renderCalAdd();return;}
+ if(!caState.club||!caState.cat||!caState.genre||!caState.date){
+  renderCalAdd();return;}
+ caDernier={club:caState.club,cat:caState.cat,genre:caState.genre,
+  moment:caState.moment,heure:caState.heure||""};
+ if(caState.editKey){
+  var t=CREATED_TOURNOIS.filter(function(x){
+   return calTournoiKey(x)===caState.editKey;})[0];
+  if(!t){closeCalAdd();return;}
+  t.date=caState.date;t.club=caState.club;t.cat=caState.cat;
+  t.genre=caState.genre;t.moment=caState.moment;
+  t.heureDebut=caState.heure||"";
+  /* Les paramètres stockés du tournoi suivent la modification,
+     sinon ils réécriraient l'ancien club ou l'ancienne date. */
+  var detail=tournoiDetails.byId[caState.editKey];
+  if(detail&&detail.params){
+   detail.params.date=t.date;detail.params.club=t.club;
+   detail.params.cat=t.cat;detail.params.genre=t.genre;
+   detail.params.moment=t.moment;
+   detail.params.heureDebut=t.heureDebut;}
+  rebuildTournois();
+  var dateModif=t.date,nomModif=tournoiNom(t),
+      jourModif=tdDateComplete(t).toLowerCase();
+  closeCalAdd();
+  caApresChangement(dateModif);
+  toast("Tournoi modifié : "+nomModif+", "+jourModif+
+   ". Calendrier et Mes tournois à jour — sauvegardé à l'instant, "+
+   "Annuler en haut peut défaire.",5600);
+  saveState();return;}
+ var nouveau={id:tournoiNouvelId("manuel"),date:caState.date,
+  cat:caState.cat,genre:caState.genre,moment:caState.moment,
+  club:caState.club,homologation:"",inscrits:0,
+  tenupObligatoire:false,created:true,manuel:true,
+  heureDebut:caState.heure||""};
+ CREATED_TOURNOIS.push(nouveau);
+ rebuildTournois();
+ var dateAjout=nouveau.date,nomAjout=tournoiNom(nouveau),
+     jourAjout=tdDateComplete(nouveau).toLowerCase(),
+     aVenir=dateAjout>=CAL_TODAY;
+ closeCalAdd();
+ caApresChangement(dateAjout);
+ toast("Tournoi ajouté : "+nomAjout+", "+jourAjout+
+  ". Il est au Calendrier et dans Mes tournois ("+
+  (aVenir?"À venir":"Terminés")+
+  ") — sauvegardé à l'instant, Annuler en haut peut défaire.",5600);
+ saveState();}
+function caDeleteTournoi(key){
+ var t=calTournoiByKey(key);
+ if(!t||!t.created)return;
+ var date=t.date,nom=tournoiNom(t),
+     jour=tdDateComplete(t).toLowerCase();
+ CREATED_TOURNOIS=CREATED_TOURNOIS.filter(function(x){
+  return calTournoiKey(x)!==key;});
+ rebuildTournois();
+ if(openTournoiKey===key)openTournoiKey=null;
+ delete tournoiDetails.byId[key];
+ if(tdOpenKey)closeTournoiDetail();
+ if(caState)closeCalAdd();
+ caApresChangement(date);
+ toast("Tournoi supprimé : "+nom+", "+jour+
+  ". Sauvegardé à l'instant, Annuler en haut peut le remettre.",5600);
+ saveState();}
+/* Clic sur un jour du calendrier : la fenêtre s'ouvre pour ce
+   jour-là. Un clic sur la pastille d'un tournoi garde son rôle :
+   ouvrir sa fiche. */
+document.addEventListener("click",function(e){
+ var addBtn=e.target.closest("[data-cal-day-add]");
+ if(addBtn){
+  openCalAdd(addBtn.getAttribute("data-cal-day-add"),addBtn);return;}
+ if(e.target.closest("[data-cal-tournoi]"))return;
+ var jour=e.target.closest("[data-cal-day]");
+ if(jour)openCalAdd(jour.getAttribute("data-cal-day"),jour);});
+document.getElementById("caOverlay").addEventListener("click",
+ function(e){
+  if(e.target.closest("[data-ca-close]")||
+     e.target.closest("#caClose")||
+     e.target.closest("#caCancel")){closeCalAdd();return;}
+  if(!caState)return;
+  var choix=[["data-ca-club","club"],["data-ca-cat","cat"],
+   ["data-ca-genre","genre"],["data-ca-moment","moment"],
+   ["data-ca-heure","heure"]];
+  for(var i=0;i<choix.length;i++){
+   var b=e.target.closest("["+choix[i][0]+"]");
+   if(b){caState[choix[i][1]]=b.getAttribute(choix[i][0]);
+    caDeleteArmed=false;renderCalAdd();return;}}
+  if(e.target.closest("#caAdd")){caSubmit();return;}
+  if(e.target.closest("#caDelete")&&caState.editKey){
+   if(!caDeleteArmed){caDeleteArmed=true;renderCalAdd();
+    toast("Cliquez encore sur « Confirmer la suppression » "+
+     "pour supprimer ce tournoi. Annuler en haut pourra le remettre.");
+    return;}
+   caDeleteTournoi(caState.editKey);return;}
  });
-}
-function renderTop(){
- $('#topbar').innerHTML=`
-  ${!['tournois','clubs'].includes(state.screen)?'<button class="pill" id="backBtn">‹ Retour</button>':''}
-  <button class="pill" id="undoBtn" ${undoStack.length?'':'disabled'}>Annuler</button>
-  <div class="saved" id="saved"><span></span><b>Prêt</b></div>`;
- const back=$('#backBtn');if(back)back.onclick=()=>{state.screen='tournois';draft=null;save();render()};
- $('#undoBtn').onclick=undo;
- if(state.updatedAt)showSaved(state.updatedAt);
-}
-function banner(t,title){
- const c=club(t.clubId);
- return`<div class="banner"><img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="">
-  <div><h1>${title} · ${t.category} ${genrePastille(t.genre)}</h1>
-  <div class="sub">${fmtDate(t.date)}${t.period?' · '+esc(t.period):''} · ${t.courts} piste${t.courts>1?'s':''}</div></div></div>`;
-}
-function renderMainOld(){
- const t=cur();
- if(state.screen==='sauvegarde')return renderSave();
- if(state.screen==='tournois'||!t)return renderTournois();
- if(state.screen==='equipes')return renderEquipes(t);
- if(state.screen==='poules')return renderPoules(t);
- if(state.screen==='tableau')return renderTableau(t);
- if(state.screen==='classement')return renderClassement(t);
+document.getElementById("caDate").addEventListener("change",function(){
+ if(!caState)return;
+ caState.date=this.value;caDeleteArmed=false;renderCalAdd();});
+document.getElementById("caHeureLibre").addEventListener("input",
+ function(){
+  if(!caState)return;
+  caState.heure=this.value;caDeleteArmed=false;renderCalAdd();});
+document.getElementById("caOverlay").addEventListener("keydown",
+ function(e){
+  if(e.key==="Escape"){e.preventDefault();closeCalAdd();return;}
+  if(e.key!=="Tab")return;
+  var focusables=Array.prototype.slice.call(
+   this.querySelectorAll("button,input")).filter(function(el){
+    return !el.disabled&&!el.hidden&&el.offsetParent!==null;});
+  if(!focusables.length)return;
+  var first=focusables[0],last=focusables[focusables.length-1];
+  if(e.shiftKey&&document.activeElement===first){
+   e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&document.activeElement===last){
+   e.preventDefault();first.focus();}
+ });
+
+/* Version B : un clic sur la bande d'un club le replie ou le déplie,
+   mois et tournois compris, comme les mois sur la page de Yann. */
+document.querySelectorAll("[data-club-toggle]").forEach(function(btn){
+ btn.addEventListener("click",function(){
+  var body=document.getElementById(btn.getAttribute("aria-controls"));
+  var open=btn.getAttribute("aria-expanded")==="true";
+  btn.setAttribute("aria-expanded",open?"false":"true");
+  if(body)body.hidden=open;});});
+/* Les compteurs de la bande suivent l'état réel des lignes : quand un
+   classement est marqué comme rentré sur Moja, son club passe au vert. */
+/* Le point rouge de la bande suit l'état réel des lignes : quand
+   tout est fait dans un club, le point disparaît. */
+function refreshClubBands(){
+ document.querySelectorAll(".clubgroup").forEach(function(group){
+  var aFaire=!!group.querySelector(".tact.attente");
+  var meta=group.querySelector(".clubband-meta");
+  if(meta)meta.innerHTML=aFaire
+   ?"<span class='clubdot' aria-hidden='true'></span>":"";
+  var band=group.querySelector(".clubband"),
+      name=group.querySelector(".clubband-name");
+  if(band&&name)band.setAttribute("aria-label",
+   name.textContent+(aFaire?", quelque chose à faire":""));});
 }
 
-/* ----- Tournois ----- */
-function renderTournoisOld(){
- const list=[...state.tournaments].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
- let h=`<div class="banner"><h1>Tournois</h1><div class="right">
-   <button class="btn" id="newBtn">Nouveau tournoi</button></div></div>`;
- if(draft)h+=draftForm();
- if(!list.length&&!draft)h+=`<div class="empty">Aucun tournoi. Touche « Nouveau tournoi ».</div>`;
- for(const t of list){
-   const c=club(t.clubId);
-   h+=`<button class="trow" data-open="${t.id}">
-     <img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="${esc(c.name)}">
-     <span class="cat">${t.category}</span>${genrePastille(t.genre)}
-     <span class="when">${fmtDate(t.date)||'Date à fixer'}</span>
-     <span class="per">${esc(t.period||'')}</span>
-     <span class="nb">${t.teams.length} équipe${t.teams.length>1?'s':''}</span></button>`;
- }
- $('#main').innerHTML=h;
- $('#newBtn').onclick=()=>{draft={category:'P250',genre:'H',clubId:'carre',
-   date:new Date().toISOString().slice(0,10),period:'Journée',courts:4};render()};
- document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{
-   state.currentId=b.dataset.open;state.screen='equipes';save();render();
- });
- if(draft)bindDraft();
+/* Rentrer les classements sur Moja : marquer comme fait passe la carte en vert */
+var mojaDone={};
+function refreshMoja(){
+ /* Chaque tournoi existe des deux côtés (carte Version A et ligne Version B) :
+    on met à jour les deux, mais on ne compte chaque tournoi qu'une fois. */
+ var rest=0,seen={};
+ document.querySelectorAll("[data-moja-card]").forEach(function(card){
+  var id=card.getAttribute("data-moja-card"),done=!!mojaDone[id];
+  card.classList.toggle("fait",done);
+  card.classList.toggle("attente",!done);
+  var etat=card.querySelector(".etat"),btn=card.querySelector("[data-moja-done]");
+  if(done){etat.className="etat fait";
+   etat.textContent="Classement rentré sur Moja";
+   if(btn){btn.disabled=true;btn.textContent="✓ Rentré";}}
+  else{if(!seen[id]){seen[id]=true;rest++;}etat.className="etat attente";
+   etat.textContent="Classement à rentrer sur Moja";
+   if(btn){btn.disabled=false;btn.textContent="Rentré sur Moja";}}});
+ var intro=document.getElementById("mojaIntro");
+ if(intro)intro.innerHTML=rest===0
+  ?"<b>Tous les classements sont rentrés sur Moja.</b> Rien à faire."
+  :rest===1
+  ?"<b>Un classement est à rentrer sur Moja.</b> Tournoi terminé, classement final prêt à saisir."
+  :"<b>Deux classements sont à rentrer sur Moja.</b> Tournois terminés, classement final prêt à saisir.";
+ refreshClubBands();
 }
-function draftForm(){
- const d=draft;
- const choices=(key,vals,fmt=v=>v)=>`<div class="choices">${vals.map(v=>
-   `<button class="choice ${d[key]===v?'on':''}" data-draft="${key}" data-val="${v}">${fmt(v)}</button>`).join('')}</div>`;
- return`<section class="card"><h2>Nouveau tournoi</h2>
-  <div class="field"><span>Catégorie</span>${choices('category',CATS)}</div>
-  <div class="field"><span>Genre</span><div class="choices">
-    ${[['H','Hommes'],['F','Dames'],['M','Mixte']].map(([v,l])=>
-    `<button class="choice ${d.genre===v?'on':''}" data-draft="genre" data-val="${v}">${genrePastille(v,true)} ${l}</button>`).join('')}
-  </div></div>
-  <div class="field"><span>Club</span><div class="choices">
-    ${CLUBS.map(c=>`<button class="choice ${d.clubId===c.id?'on':''}" data-draft="clubId" data-val="${c.id}">
-      <img class="${c.id==='lesigny'?'':'sq'}" src="${c.logo}" alt="">${esc(c.name)}</button>`).join('')}
-  </div></div>
-  <div class="grid2">
-    <div class="field"><span>Date</span><input type="date" id="dDate" value="${d.date}"></div>
-    <div class="field"><span>Période</span>${choices('period',PERIODS)}</div>
-  </div>
-  <div class="field"><span>Pistes</span><div class="choices">
-    ${[1,2,3,4,5,6,7,8].map(n=>`<button class="choice ${d.courts===n?'on':''}" data-draft="courts" data-val="${n}">${n}</button>`).join('')}
-  </div></div>
-  <div class="actions"><button class="btn" id="createBtn">Créer le tournoi</button>
-  <button class="btn ghost" id="cancelDraft">Annuler</button></div></section>`;
-}
-function bindDraft(){
- document.querySelectorAll('[data-draft]').forEach(b=>b.onclick=()=>{
-   draft[b.dataset.draft]=b.dataset.draft==='courts'?Number(b.dataset.val):b.dataset.val;render();
- });
- $('#dDate').oninput=e=>{draft.date=e.target.value};
- $('#cancelDraft').onclick=()=>{draft=null;render()};
- $('#createBtn').onclick=()=>{
-   const d={...draft};draft=null;
-   mutate(()=>{const t=newTournament(d);state.tournaments.push(t);
-     state.currentId=t.id;state.screen='equipes'});
- };
-}
+document.querySelectorAll("[data-moja-done]").forEach(function(btn){
+ btn.addEventListener("click",function(){
+  mojaDone[this.getAttribute("data-moja-done")]=true;
+  refreshMoja();
+  toast("Classement marqué comme rentré sur Moja.");
+  saveState();});});
+refreshMoja();
+/* Relancer un club pour un paiement en attente : rien ne part sans
+   le clic de Yann, et la relance est préparée, pas envoyée seule. */
+document.querySelectorAll("[data-relance-paiement]").forEach(function(btn){
+ btn.addEventListener("click",function(){
+  toast("Relance préparée pour "+this.getAttribute("data-relance-paiement")+
+   " : paiement de 180 € en attente depuis 13 jours.");});});
 
-/* ----- Équipes ----- */
-function renderEquipesOld(t){
- const order=seeded(t);
- const tsOf=id=>order.findIndex(x=>x.id===id)+1;
- const player=(tm,key)=>{const p=tm[key];return`<div class="player">
-   <button class="dot ${p.present?'present':''}" data-present="${tm.id}:${key}" title="Présent"></button>
-   <span class="pname">${pname(p)}<button class="euro ${p.paid?'paid':''}" data-paid="${tm.id}:${key}" title="Paiement">€</button></span>
-   <span></span><span class="rank">${p.rank||''}</span></div>`};
- let h=banner(t,'Équipes');
- h+=`<section class="card"><h2>Ajouter une équipe</h2>
-  <form class="addform" id="addTeam">
-   <label>Prénom<input name="f1" autocomplete="off" required></label>
-   <label>Nom<input name="l1" autocomplete="off" required></label>
-   <label>Classement<input name="r1" type="number" min="1" inputmode="numeric"></label>
-   <label>Prénom<input name="f2" autocomplete="off" required></label>
-   <label>Nom<input name="l2" autocomplete="off" required></label>
-   <label>Classement<input name="r2" type="number" min="1" inputmode="numeric"></label>
-   <button class="btn" type="submit">Ajouter</button>
-  </form></section>`;
- if(!t.teams.length)h+=`<div class="empty">Aucune équipe pour l’instant.</div>`;
- for(const tm of order){
-   const ts=tsOf(tm.id);
-   h+=`<div class="team"><span class="ts ${ts<=8?'':'none'}">TS${ts}</span>
-     ${player(tm,'p1')}${player(tm,'p2')}
-     <button class="del" data-del="${tm.id}" title="Retirer l’équipe">×</button></div>`;
- }
- if(t.teams.length>=4)h+=`<div class="actions" style="margin-top:16px">
-   <button class="btn navy" id="goPools">${t.pools?'Refaire les poules':'Constituer les poules'}</button></div>`;
- $('#main').innerHTML=h;
- $('#addTeam').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
-   mutate(()=>{t.teams.push({id:uid(),
-     p1:{first:f.get('f1').trim(),last:f.get('l1').trim(),rank:Number(f.get('r1'))||null,present:false,paid:false},
-     p2:{first:f.get('f2').trim(),last:f.get('l2').trim(),rank:Number(f.get('r2'))||null,present:false,paid:false}})});
-   const first=$('#addTeam input[name=f1]');if(first)first.focus();
- };
- document.querySelectorAll('[data-present]').forEach(b=>b.onclick=()=>{
-   const[id,key]=b.dataset.present.split(':');
-   mutate(()=>{const p=teamById(t,id)[key];p.present=!p.present});
- });
- document.querySelectorAll('[data-paid]').forEach(b=>b.onclick=()=>{
-   const[id,key]=b.dataset.paid.split(':');
-   mutate(()=>{const p=teamById(t,id)[key];p.paid=!p.paid});
- });
- document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
-   if(!confirm('Retirer cette équipe ?'))return;
-   mutate(()=>{t.teams=t.teams.filter(x=>x.id!==b.dataset.del);t.pools=null;t.bracket=null});
- });
- const gp=$('#goPools');if(gp)gp.onclick=()=>{
-   if(t.pools&&!confirm('Refaire les poules efface les scores de poules et le tableau. Continuer ?'))return;
-   mutate(()=>{t.pools=makePools(t);t.bracket=null;state.screen='poules'});
- };
+/* Création : un seul bloc de réglages, résumé en direct */
+function segValue(id){var b=document.querySelector("#"+id+" button.on");return b?b.getAttribute("data-v"):"";}
+function setSeg(id,v){
+ document.querySelectorAll("#"+id+" button").forEach(function(b){
+  var on=b.getAttribute("data-v")===v;
+  b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");});
 }
+var CREATION_SEGS=["segCat","segSexe","segMoment","segEquipes",
+ "segTetes","segPoules","segQualifies","segMeilleurs","segClassement",
+ "segTerrains"];
+document.getElementById("segMoment").setAttribute("role","group");
+document.getElementById("segMoment").setAttribute("aria-label",
+ "Période du tournoi : matinée, journée ou soirée");
+document.getElementById("segSexe").setAttribute("role","group");
+document.getElementById("segSexe").setAttribute("aria-label",
+ "Genre : Messieurs, Dames ou Mixte");
+/* Les choix qui dépendent du nombre d'équipes sont réécrits en
+   lignes cliquables visibles : têtes de série dans le bloc Formule,
+   puis les formules proposées, la conseillée en avant et les autres
+   formules possibles en dessous, tableau direct compris. Si le choix
+   actuel n'existe plus pour ce nombre d'équipes, la conseillée est
+   pré-sélectionnée, bien visible. */
+function renderChoixEquipes(n,tetesChoisi,pouleChoisie,meilleursChoisi){
+ n=+n||20;
+ var tetes=tetesPour(n),zoneT=document.getElementById("segTetes");
+ var tv=tetes[0].indexOf(+tetesChoisi)>=0?+tetesChoisi:tetes[1];
+ if(zoneT){
+  zoneT.innerHTML=tetes[0].map(function(v){
+   return "<button type='button' data-v='"+v+"' aria-pressed='"+(v===tv)+"'"+
+    (v===tv?" class='on'":"")+">"+v+"</button>";}).join("");}
+ /* Les têtes de série ne jouent pas les poules : les formules
+    proposées portent sur les équipes restantes. 20 équipes et
+    4 têtes de série donnent 16 équipes en poules, 4 poules de 4. */
+ var formules=poulesPour(n-tv).concat([["direct","Tableau direct"]]),
+     zoneP=document.getElementById("segPoules");
+ if(zoneP){
+  var pv=formules.some(function(f){return f[0]===pouleChoisie;})
+   ?pouleChoisie:formules[0][0];
+  zoneP.innerHTML=formules.map(function(f,i){
+   var cls=(i===0?"conseillee":"")+(f[0]===pv?(i===0?" on":"on"):"");
+   return "<button type='button' data-v='"+f[0]+"' aria-pressed='"+
+    (f[0]===pv)+"'"+(cls?" class='"+cls+"'":"")+"><span>"+f[1]+"</span>"+
+    (i===0?"<span class='conseilleebadge'>Conseillée</span>":"")+
+    "</button>";}).join("");}
+ var direct=segValue("segPoules")==="direct";
+ /* Qualifiés et meilleurs seconds : si le 1er et le 2e de chaque
+    poule sont déjà qualifiés, il n'y a pas de meilleur second à
+    ajouter. Si seul le 1er est qualifié, on peut ajouter les
+    meilleurs seconds : aucun, 1, 2 ou 4, selon le nombre de poules. */
+ var qualifies=+segValue("segQualifies")||2;
+ var nb=nbPoules(segValue("segPoules"));
+ var zoneM=document.getElementById("segMeilleurs");
+ if(zoneM){
+  var options=qualifies>=2?[0]
+   :[0,1,2,4].filter(function(v){return v<=Math.max(nb,1);});
+  var mv=options.indexOf(+meilleursChoisi)>=0?+meilleursChoisi:0;
+  zoneM.innerHTML=options.map(function(v){
+   return "<button type='button' data-v='"+v+"' aria-pressed='"+
+    (v===mv)+"'"+(v===mv?" class='on'":"")+">"+
+    (v===0?"Aucun":v)+"</button>";}).join("");}
+ var mNote=document.getElementById("meilleursNote");
+ if(mNote)mNote.hidden=direct||qualifies<2;
+ ["rowQualifies","rowMeilleurs","rowClassement"].forEach(function(id){
+  var row=document.getElementById(id);
+  if(row)row.hidden=direct;});
+}
+function reconcileCreation(){updateCreation();}
+function updateCreation(){
+ renderChoixEquipes(segValue("segEquipes"),
+  segValue("segTetes"),segValue("segPoules"),segValue("segMeilleurs"));
+ var lieu=document.getElementById("lieu").value.split(" — ")[0];
+ var logo=document.getElementById("creationClubLogo"),club=CLUB_LOGOS[lieu];
+ if(logo){if(club){logo.src=club[0];logo.alt=club[1];
+  logo.className="clublogo resume"+(club[2]?" blanc":"")+(lieu==="USC Lésigny"?" lesigny":"");logo.style.display="";}
+  else{logo.style.display="none";}}
+ var d=document.getElementById("dateT").value;
+ var dateTxt="samedi 19 décembre 2026";
+ if(d){var dt=new Date(d+"T12:00:00");dateTxt=dt.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"});}
+ var moment=segValue("segMoment")||"Journée";
+ document.getElementById("creationResume").innerHTML=segValue("segCat")+
+  genreBadge({cat:segValue("segCat"),genre:segValue("segSexe")})+
+  " — "+lieu+", "+dateTxt+" · "+moment;
+ var fm=document.getElementById("formatMatch");
+ var code=fm?matchFormatCode(fm.value):"D2";
+ if(fm&&fm.value!==code)fm.value=code;
+ var direct=segValue("segPoules")==="direct";
+ var resume=document.getElementById("qualifResume");
+ if(resume){
+  if(direct){
+   resume.textContent="Tableau direct : tableau de "+
+    segValue("segEquipes")+" équipes, sans poules, "+
+    segValue("segTetes")+" têtes de série.";
+  }else{
+   var nb=nbPoules(segValue("segPoules")),
+       parPoule=+segValue("segQualifies")||1,
+       qualifies=nb*parPoule,
+       meilleurs=+segValue("segMeilleurs")||0,
+       tetes=+segValue("segTetes")||0,
+       enPoules=(+segValue("segEquipes")||0)-tetes;
+   resume.textContent=pouleLabel(enPoules,segValue("segPoules"))+
+     " ("+enPoules+" équipes en poules) → "+tetes+
+     " têtes de série + "+qualifies+" qualifié"+
+     (qualifies>1?"s":"")+
+     (meilleurs?" + "+meilleurs+" meilleur"+
+      (meilleurs>1?"s seconds":" second"):"")+
+     " = tableau de "+(tetes+qualifies+meilleurs)+". "+
+     (segValue("segClassement")==="oui"
+      ?"Matchs de classement des poules : Oui."
+      :"Pas de matchs de classement pour les équipes de poule.");}}
+ var debutEl=document.getElementById("heureDebut");
+ var debut=debutEl&&debutEl.value
+  ?debutEl.value.replace(":"," h ").replace(/^0/,""):"";
+ document.getElementById("creationDetail").textContent=segValue("segEquipes")+" équipes, "+
+  segValue("segTetes")+" têtes de série, "+
+  segValue("segTerrains")+" pistes"+
+  (debut?", début à "+debut:"")+", "+
+  (direct?"tableau direct, sans poules"
+   :pouleLabel((+segValue("segEquipes")||0)-
+     (+segValue("segTetes")||0),segValue("segPoules")))+
+  ", matchs en "+code+".";
+}
+CREATION_SEGS.forEach(function(id){
+ document.getElementById(id).addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  setSeg(id,b.getAttribute("data-v"));
+  updateCreation();
+  /* Format mis en place : le tableau final se reconstruit tout
+     seul, sans aucun choix de taille à faire dans le tableau. */
+  if(["segCat","segEquipes","segTetes","segPoules",
+      "segQualifies","segMeilleurs","segClassement"].indexOf(id)>=0&&
+     typeof bracketSyncDepuisCreation==="function")
+   bracketSyncDepuisCreation();});
+});
+["lieu","dateT","heureDebut","formatMatch"].forEach(function(id){
+ document.getElementById(id).addEventListener("change",updateCreation);});
 
-/* ----- Matchs (affichage commun) ----- */
-function matchHtml(t,m,tag,color){
- const A=teamById(t,m.a),B=teamById(t,m.b);
- const setBoxes=side=>m.sets.map(([x,y])=>{
-   const v=side==='a'?x:y,other=side==='a'?y:x;
-   return`<span class="setbox ${v>other?'won':''}">${v}</span>`}).join('');
- const line=(tm,side)=>{
-   const isW=m.winner&&((side==='a'&&m.winner===m.a)||(side==='b'&&m.winner===m.b));
-   const isL=m.winner&&!isW;
-   const dots=tm?[tm.p1,tm.p2].map(p=>p.present?'<span class="dot present" style="display:inline-block"></span>':'').join(' '):'';
-   return`<div class="mteam ${isW?'winner':isL?'loser':''}">
-     <span>${dots}</span><span class="names">${tm?teamNames(tm):'<span class="sep">À déterminer</span>'}</span>
-     <span class="sets">${m.wo&&isW?'<span class="wo">WO</span>':setBoxes(side)}</span></div>`};
- return`<div class="match ${m.winner?'done':''}">
-  <div class="mhead"><span class="mtag" style="background:${color}">${tag}</span>
-   <span class="mfmt">${m.format}</span><span class="sp"></span>
-   ${A&&B?(m.winner?`<button class="correct" data-score="${m.id}">Corriger le score</button>`
-                    :`<button class="scorebtn" data-score="${m.id}">Score</button>`):''}
-  </div>${line(A,'a')}${line(B,'b')}</div>`;
-}
-function findMatch(t,id){
- if(t.pools){const m=t.pools.matches.find(x=>x.id===id);if(m)return m}
- if(t.bracket)for(const r of t.bracket.rounds){const m=r.find(x=>x.id===id);if(m)return m}
- return null;
-}
-function bindScores(t){
- document.querySelectorAll('[data-score]').forEach(b=>b.onclick=()=>{
-   const m=findMatch(t,b.dataset.score);if(m)openScore(t,m);
- });
-}
+/* Mes tournois : un clic sur une ligne ouvre le tournoi et amène
+   dans Équipes, ses sous-onglets désormais visibles dans le menu. */
+document.addEventListener("click",function(e){
+ var ongletBtn=e.target.closest("[data-mt-onglet]");
+ if(ongletBtn){
+  mesTournoisOnglet=ongletBtn.getAttribute("data-mt-onglet");
+  renderMesTournois();return;}
+ var row=e.target.closest("[data-open-tournoi]");
+ if(!row)return;
+ var t=openTournoi(row.getAttribute("data-open-tournoi"),"equipes");
+ if(t)toast("Tournoi sélectionné : "+tournoiNom(t)+", "+
+  tdDateComplete(t).toLowerCase()+".");
+ saveState();
+});
+/* Nouveau tournoi, bouton Créer : le tournoi s'ajoute à Mes tournois
+   et au Calendrier (même liste), devient le tournoi sélectionné et on
+   arrive dans Équipes. S'il existe déjà (même date, même catégorie,
+   même club — par exemple pré-rempli depuis le Calendrier), on
+   l'ouvre sans le créer en double. Sauvegardé à la seconde. */
+document.getElementById("btnCreateTournoi").addEventListener("click",function(){
+ var date=document.getElementById("dateT").value;
+ if(!date){toast("Choisissez d'abord le jour du tournoi.");
+  document.getElementById("dateT").focus();return;}
+ var cat=segValue("segCat"),sexe=segValue("segSexe");
+ var genre=sexe==="Messieurs"?"Hommes":sexe;
+ var club=document.getElementById("lieu").value.split(" — ")[0];
+ if(club==="Tennis Padel Ozoir")club="Tennis & Padel Ozoir";
+ var moment=segValue("segMoment")||"Journée";
+ var existant=CAL_TOURNOIS.filter(function(t){
+  return t.date===date&&t.cat===cat&&t.club===club&&
+   (!t.genre||t.genre===genre)&&
+   (!t.moment||t.moment===moment||/\d+\s*h\s*\d+/.test(t.moment));})[0];
+ if(existant){
+  openTournoi(calTournoiKey(existant),"equipes");
+  toast("Ce tournoi est déjà dans Mes tournois et au Calendrier : "+
+   tournoiNom(existant)+", "+tdDateComplete(existant).toLowerCase()+
+   ". Il est ouvert, sans doublon.",5200);
+  saveState();return;}
+ var direct=segValue("segPoules")==="direct";
+ var t={id:tournoiNouvelId("cree"),date:date,cat:cat,genre:genre,moment:moment,
+  club:club,homologation:"",inscrits:0,tenupObligatoire:false,
+  created:true,
+  heureDebut:document.getElementById("heureDebut").value,
+  format:direct?"Tableau direct":"Poules + tableau final",
+  formatMatch:matchFormatCode(document.getElementById("formatMatch").value),
+  equipes:segValue("segEquipes"),tetes:segValue("segTetes"),
+  poules:direct?"":segValue("segPoules"),
+  poulesLabel:pouleLabel((+segValue("segEquipes")||0)-
+   (+segValue("segTetes")||0),segValue("segPoules")),
+  qualifies:direct?"":segValue("segQualifies"),
+  meilleursSeconds:direct?"":segValue("segMeilleurs"),
+  matchsClassement:direct?"":segValue("segClassement"),
+  pistes:segValue("segTerrains"),terrains:segValue("segTerrains")};
+ CREATED_TOURNOIS.push(t);
+ rebuildTournois();
+ if(typeof appliquerParamsStockes==="function")
+  appliquerParamsStockes();
+ if(typeof bracketSyncDepuisCreation==="function")
+  bracketSyncDepuisCreation();
+ var p=date.split("-");calYear=+p[0];calMonth=+p[1]-1;
+ renderCalendar();
+ openTournoi(t.id,"equipes");
+ toast("Tournoi créé : "+tournoiNom(t)+", "+
+  tdDateComplete(t).toLowerCase()+
+  ". Il est dans Mes tournois et au Calendrier — sauvegardé à l'instant.",5600);
+ saveState();
+});
 
-/* ----- Poules ----- */
-function renderPoulesOld(t){
- let h=banner(t,'Poules');
- if(!t.pools){
-   h+=`<div class="empty">Les poules ne sont pas constituées.</div>
-     <div class="actions" style="justify-content:center">
-     <button class="btn navy" id="makePools" ${t.teams.length>=4?'':'disabled'}>Constituer les poules</button></div>`;
-   $('#main').innerHTML=h;
-   const b=$('#makePools');if(b)b.onclick=()=>mutate(()=>{t.pools=makePools(t);t.bracket=null});
-   return;
- }
- t.pools.groups.forEach((g,gi)=>{
-   const color=POOL_COLORS[gi%POOL_COLORS.length];
-   const letter=String.fromCharCode(65+gi);
-   const stands=poolStandings(t,gi);
-   const allDone=t.pools.matches.filter(m=>m.pool===gi).every(m=>m.winner);
-   h+=`<section class="card"><div class="poolhead">
-     <span class="poolletter" style="background:${color}">${letter}</span><h2 style="margin:0">Poule ${letter}</h2></div>
-     <table class="stand"><thead><tr><th></th><th>Équipe</th><th class="num">J</th><th class="num">V</th>
-     <th class="num">D</th><th class="num">Sets</th><th class="num">Jeux</th><th class="num">Pts</th><th></th></tr></thead><tbody>`;
-   stands.forEach((r,i)=>{
-     const tm=teamById(t,r.id);
-     const bg=i===0?color:i===1?color+'99':'#c8d8e4';
-     h+=`<tr><td><span class="pos" style="background:${bg}">${i+1}</span></td>
-       <td>${teamNames(tm)}</td><td class="num">${r.j}</td><td class="num">${r.v}</td><td class="num">${r.d}</td>
-       <td class="num">${r.setsW-r.setsL>0?'+':''}${r.setsW-r.setsL}</td>
-       <td class="num">${r.gamesW-r.gamesL>0?'+':''}${r.gamesW-r.gamesL}</td>
-       <td class="num"><span class="pts">${r.pts}</span></td>
-       <td>${allDone&&i<2?'<span class="qual">✓ Qualifié</span>':''}</td></tr>`;
-   });
-   h+=`</tbody></table>`;
-   for(const m of t.pools.matches.filter(m=>m.pool===gi))
-     h+=matchHtml(t,m,'M'+m.num,color);
-   h+=`</section>`;
- });
- const poolsDone=t.pools.matches.every(m=>m.winner);
- h+=`<div class="actions"><button class="btn navy" id="goBracket">
-   ${t.bracket?'Refaire le tableau final':'Tableau final'}${poolsDone?'':' (poules non terminées)'}</button></div>`;
- $('#main').innerHTML=h;bindScores(t);
- $('#goBracket').onclick=()=>{
-   if(!poolsDone&&!confirm('Les poules ne sont pas terminées. Créer quand même le tableau avec le classement actuel ?'))return;
-   if(t.bracket&&!confirm('Refaire le tableau efface ses scores. Continuer ?'))return;
-   mutate(()=>{t.bracket=makeBracket(t);state.screen='tableau'});
- };
-}
-
-/* ----- Tableau final ----- */
-function renderTableauOld(t){
- let h=banner(t,'Tableau final');
- if(!t.bracket){
-   h+=`<div class="empty">Le tableau n’est pas créé.</div>
-     <div class="actions" style="justify-content:center">
-     <button class="btn navy" id="makeBracket" ${t.teams.length>=2?'':'disabled'}>Créer le tableau final</button></div>`;
-   $('#main').innerHTML=h;
-   const b=$('#makeBracket');if(b)b.onclick=()=>mutate(()=>{t.bracket=makeBracket(t)});
-   return;
- }
- refreshBracket(t);
- h+=`<div class="rounds">`;
- t.bracket.rounds.forEach((round,ri)=>{
-   h+=`<div class="round"><h3>${ROUND_NAMES[round.length]||'Tour '+(ri+1)}</h3>`;
-   round.forEach(m=>{h+=matchHtml(t,m,'M'+m.num,'#0a2540')});
-   h+=`</div>`;
- });
- h+=`</div>`;
- $('#main').innerHTML=h;bindScores(t);
-}
-
-/* ----- Classement final ----- */
-function renderClassement(t){
- let h=banner(t,'Classement final');
- const ranking=finalRanking(t);
- if(!ranking.length)h+=`<div class="empty">Aucune équipe.</div>`;
- ranking.forEach((r,i)=>{
-   const tm=teamById(t,r.id);
-   h+=`<div class="crow ${i===0&&r.stage==='Vainqueur'?'first':''}">
-     <span class="place">${i+1}</span><span>${teamNames(tm)}</span>
-     <span class="stage">${esc(r.stage)}</span></div>`;
- });
- $('#main').innerHTML=h;
-}
-
-/* ----- Sauvegarde ----- */
-function renderSave(){
- $('#main').innerHTML=`<div class="banner"><h1>Sauvegarde</h1></div>
- <section class="card"><p class="hint" id="storageInfo">Vérification…</p>
-  <div class="actions">
-   <button class="btn" id="exportBtn">Exporter dans un fichier</button>
-   <label class="btn ghost" style="display:inline-flex;align-items:center">Importer un fichier
-     <input id="importFile" type="file" accept="application/json,.json" hidden></label>
-   <button class="btn ghost" id="snapshotBtn">Garder une copie datée</button>
-  </div>
-  <h2 style="margin-top:22px">Copies datées</h2><div id="history"></div>
- </section>`;
- $('#snapshotBtn').onclick=async()=>{await snapshot('Copie manuelle');renderSave()};
- $('#exportBtn').onclick=async()=>{
-   await snapshot('Avant export');
-   const blob=new Blob([JSON.stringify({app:'Padel+',version:2,exportedAt:new Date().toISOString(),data:state},null,2)],{type:'application/json'});
-   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-   a.download='padel-plus-sauvegarde.json';a.click();URL.revokeObjectURL(a.href);renderSave();
- };
- $('#importFile').onchange=async e=>{
-   const file=e.target.files[0];if(!file)return;
-   try{const parsed=JSON.parse(await file.text());if(!parsed.data)throw Error('format');
-     await snapshot('Avant import');
-     mutate(()=>{state={...state,...parsed.data}});
-     alert('Sauvegarde importée.');
-   }catch(err){alert('Ce fichier ne peut pas être importé.')}
-   e.target.value='';
- };
- (async()=>{
-   let persisted='non demandée';
-   if(navigator.storage?.persist)persisted=await navigator.storage.persist()?'accordée':'refusée par le navigateur';
-   const el=$('#storageInfo');if(el)el.textContent=
-     `Sauvegarde immédiate sur l’appareil à chaque action. Protection prioritaire de la mémoire : ${persisted}. ${navigator.onLine?'Réseau présent.':'Sans réseau : saisie possible, tout est gardé sur l’appareil.'}`;
-   const box=$('#history');if(!box)return;
-   if(!db){box.innerHTML='<p class="hint">Historique indisponible.</p>';return}
-   const all=(await tx('copies','readonly',s=>s.getAll())).sort((a,b)=>b.at.localeCompare(a.at));
-   box.innerHTML=all.length?'':'<p class="hint">Aucune copie pour l’instant.</p>';
-   for(const c of all){
-     const d=document.createElement('div');d.className='copy';
-     d.innerHTML=`<time>${new Date(c.at).toLocaleString('fr-FR')}</time><span>${esc(c.label)}</span>`;
-     const b=document.createElement('button');b.className='btn ghost';b.textContent='Restaurer';
-     b.onclick=async()=>{await snapshot('Avant restauration');
-       mutate(()=>{state=structuredClone(c.data)})};
-     d.append(b);box.append(d);
-   }
- })();
-}
-
-/* ---------- Saisie du score ---------- */
-function openScore(t,m){
- const A=teamById(t,m.a),B=teamById(t,m.b);
- if(!A||!B)return;
- let format=m.format,sets=[],step='format';
- const modal=$('#modal');
- const close=()=>{modal.hidden=true;modal.innerHTML=''};
- const finish=(finalSets,winner,wo)=>{
-   close();
-   mutate(()=>{m.format=format;m.sets=finalSets;m.winner=winner;m.wo=!!wo;refreshBracket(t)});
- };
- const setsWon=side=>sets.filter(([x,y])=>side==='a'?x>y:y>x).length;
- const needed=()=>FORMATS[format].sets.length===1?1:2;
- function draw(){
-   let h=`<div class="sheet"><h2>Score</h2>`;
-   if(step==='format'){
-     h+=`<div class="field"><span>Format du match</span><div class="choices">
-       ${Object.keys(FORMATS).map(f=>`<button class="choice ${format===f?'on':''}" data-fmt="${f}">${FORMATS[f].label}</button>`).join('')}
-       </div></div>
-       <div class="row"><button class="btn" id="startScore">Saisir le score</button>
-       <button class="btn ghost" id="woBtn">WO</button>
-       <button class="btn ghost" id="closeBtn">Fermer</button></div>`;
+/* Import Moja, depuis Équipes : les équipes arrivent déjà rangées
+   dans l'organisation du tournoi, jamais en vrac. Import simulé
+   dans la maquette, sauvegardé à l'instant comme tout le reste. */
+/* Réimport Moja : seulement depuis les Paramètres du tournoi,
+   en petit bouton discret. La page Équipes reste propre :
+   les équipes déjà importées, rien d'autre. */
+function reimporterMoja(btn){
+ if(btn){btn.disabled=true;btn.textContent="Réimport en cours…";}
+ setTimeout(function(){
+  if(btn){btn.disabled=false;btn.textContent="Réimporter";}
+  renderTeams(document.getElementById("teamSearch").value);
+  var note=document.getElementById("tpNote");
+  if(note)note.textContent="Réimport Moja terminé à l'instant : "+
+   "40 joueurs, 20 équipes rangées — 4 têtes de série, "+
+   "puis 4 poules de 4. Sauvegardé.";
+  toast("Réimport Moja terminé : 4 têtes de série, 4 poules de 4.");
+  saveState();},1100);}
+/* Équipes : colonne des têtes de série, poules en serpentin,
+   recherche qui met l'équipe en évidence sans casser l'organisation,
+   coordonnées en fenêtre au milieu de l'écran au toucher. */
+function sansAccents(s){
+ return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
+/* Paiement de l'équipe, en bas de carte : payé en vert avec le mode
+   de paiement, à payer en rouge. Exemple : les équipes 15 et 16,
+   aussi en attente de confirmation, n'ont pas encore payé. */
+/* Paiement, les mêmes mots partout : Carte, Espèces, En ligne.
+   Le prix choisi dans le menu déroulant : 20, 25, 40, 45, 50,
+   Offert ou Avoir. Pour l'équipe, le montant entier est porté
+   par celui qui paie, son partenaire est payé par lui. */
+function pfModeLabel(m){
+ return m==="CB"||m==="CB + Espèces"?"Carte":(m||"");}
+function pfPrixLabel(prix){
+ return prix==="offert"?"Offert":prix==="avoir"?"Avoir":prix+" €";}
+function pfPayLabel(p){
+ if(p.prix==="offert")return "Offert";
+ if(p.prix==="avoir")return "Avoir";
+ if(p.paye&&p.payScope==="equipe"&&!(+p.montant)&&p.payPar)
+  return "Payé par "+pfPrenom(p.payPar)+" · "+pfModeLabel(p.mode);
+ if(p.paye)return "Payé · "+p.montant+" € · "+pfModeLabel(p.mode);
+ if(p.payScope==="equipe"&&!(+p.montant)&&p.payPar)
+  return "À payer pour les 2 · "+p.prix+" €";
+ return "À payer · "+p.montant+" €";}
+/* La ligne fine qui reste quand le bloc Paiement est plié :
+   « Paiement — Payé · 25 € · Carte ». */
+function pfPaySummary(p){
+ if(p.prix==="offert"||p.prix==="avoir")
+  return pfPrixLabel(p.prix)+
+   (p.payScope==="equipe"?" pour les 2":"");
+ if(p.paye&&p.payScope==="equipe"&&!(+p.montant)&&p.payPar)
+  return "Payé par "+pfPrenom(p.payPar)+" · "+pfModeLabel(p.mode);
+ if(p.paye)return "Payé"+(p.payScope==="equipe"?" pour les 2":"")+
+  " · "+p.montant+" € · "+pfModeLabel(p.mode);
+ return pfPayLabel(p);}
+/* Ligne du bas de la carte équipe, fine et en un coup d'œil :
+   0/2 rouge, 1/2 orange, 2/2 vert, avec le montant et le
+   moyen. Offert et Avoir en turquoise. Le petit € devant le
+   classement de chaque joueur dit qui a payé. */
+function paiementEquipe(t){
+ var a=getPlayer(t,0),b=getPlayer(t,1);
+ var total=(+a.montant||0)+(+b.montant||0);
+ var paye=a.paye&&b.paye;
+ var nbPaye=(a.paye?1:0)+(b.paye?1:0);
+ var ma=pfModeLabel(a.mode),mb=pfModeLabel(b.mode);
+ var specialA=a.prix==="offert"||a.prix==="avoir";
+ var specialB=b.prix==="offert"||b.prix==="avoir";
+ var pourLes2=a.payScope==="equipe"||b.payScope==="equipe";
+ if(paye&&(specialA||specialB)&&!total){
+  var mot=a.prix==="avoir"||b.prix==="avoir"?"Avoir":"Offert";
+  return{paye:paye,total:total,cls:"payspecial",libelle:"2/2",
+   mode:mot+(pourLes2?" pour les 2":"")};}
+ if(paye){
+  var modes=ma===mb?ma:[ma,mb].filter(function(m){
+   return m&&m!=="Offert"&&m!=="Avoir";}).join("/");
+  var mode=total+" €"+(modes?" · "+modes:"");
+  if(specialA||specialB)
+   mode=(specialA?pfPrixLabel(a.prix):pfPrixLabel(b.prix))+
+    " + "+mode;
+  return{paye:paye,total:total,cls:"payok",mode:mode,
+   libelle:"2/2"};}
+ if(nbPaye===1){
+  var reste=(a.paye?+b.montant||0:+a.montant||0);
+  var fait=specialA||specialB
+   ?pfPrixLabel(specialA?a.prix:b.prix)
+   :(a.paye?ma:mb);
+  return{paye:false,total:total,cls:"paypart",libelle:"1/2",
+   mode:(fait?fait+" · ":"")+"reste "+reste+" €"};}
+ return{paye:false,total:total,cls:"paytodo",libelle:"0/2",
+  mode:total+" € à payer"};}
+function teamRowHTML(id,badge,f){
+ var t=T(id),pay=paiementEquipe(t);
+ var trouve=!f||sansAccents(t.p1+" "+t.p2).indexOf(f)>=0;
+ function joueur(idx){
+  var nom=idx?t.p2:t.p1,rank=idx?t.r2:t.r1;
+  var p=getPlayer(t,idx);
+  var special=p.paye&&(p.prix==="offert"||p.prix==="avoir");
+  var euroCls=special?"special":p.paye?"ok":"todo";
+  var euroMot=special?pfPrixLabel(p.prix)
+   :p.paye?"payé":"à payer";
+  var cleConv=t.id+"-"+idx;
+  var etatConv=typeof convEtatLabel==="function"
+   ?convEtatLabel(cleConv):"Pas encore convoqué";
+  var pointConv=typeof convPointHTML==="function"
+   ?convPointHTML(cleConv,true):"";
+  return "<span class='tp'>"+pointConv+
+   "<button type='button' class='tpnamebtn' data-player='"+
+   t.id+"-"+idx+
+   "' aria-label='Ouvrir la fiche de "+fmtNom(nom)+", classement "+rank+
+   ", convocation : "+etatConv.toLowerCase()+
+   ", paiement : "+euroMot+"'>"+
+   "<span class='tpname'>"+fmtNom(nom)+
+   "<span class='tpeuro "+euroCls+"' aria-hidden='true'>€</span></span>"+
+   "<span class='tprankline'>"+
+   "<span class='tprank'>"+rank+"</span></span>"+
+   "<span class='tpchev' aria-hidden='true'>›</span></button></span>";}
+ return "<article class='teamrow"+(f?(trouve?" found":" dim"):"")+
+  "' aria-label='"+badge+" : "+fmtNom(t.p1)+" et "+fmtNom(t.p2)+
+  ". Classement de l'équipe : "+t.poids+
+  ". Paiement : "+pay.libelle+(pay.mode?", "+pay.mode:"")+".'>"+
+  "<span class='teamtop'><span class='teambadge'>"+badge+"</span>"+
+  "<span class='teampoids'>Équipe<b>"+t.poids+"</b></span></span>"+
+  "<span class='teamplayers'>"+joueur(0)+joueur(1)+"</span>"+
+  "<span class='teampay "+pay.cls+"'>"+
+  "<span class='"+pay.cls+"'>"+pay.libelle+"</span>"+
+  "<span class='paymode'>· "+pay.mode+"</span></span>"+
+  "</article>";}
+/* Noms en entier, jamais coupés : si un prénom + nom dépasse
+   la largeur de sa colonne, on réduit sa taille juste ce qu'il
+   faut pour qu'il tienne en entier sur une seule ligne. La
+   cellule garde la même hauteur, donc l'alignement des 5
+   colonnes ne bouge pas. */
+function fitTeamNames(){
+ var noms=document.querySelectorAll("#teamOrg .tpname");
+ var mesure=document.createRange();
+ function largeurTexte(el){
+  mesure.selectNodeContents(el);
+  /* Union des rectangles du texte : elle compte aussi le €
+     accolé au nom et sa marge, pour qu'il ne soit jamais
+     coupé au bord sur les noms longs. */
+  var rects=mesure.getClientRects(),gauche=Infinity,droite=0;
+  for(var j=0;j<rects.length;j++){
+   gauche=Math.min(gauche,rects[j].left);
+   droite=Math.max(droite,rects[j].right);}
+  return droite>gauche?droite-gauche:0;}
+ for(var i=0;i<noms.length;i++){
+  var el=noms[i];
+  el.style.fontSize="";
+  /* Un pixel de sécurité : même un demi-pixel de trop compte. */
+  var dispo=el.clientWidth-1,besoin=largeurTexte(el);
+  if(dispo<=0||besoin<=dispo)continue;
+  var taille=parseFloat(window.getComputedStyle(el).fontSize)||15;
+  var reduite=Math.max(9.5,Math.floor(taille*dispo/besoin*99)/100);
+  el.style.fontSize=reduite+"px";
+  /* Second passage, au cas où l'arrondi laisserait un pixel de trop. */
+  while(largeurTexte(el)>dispo&&reduite>9.5){
+   reduite=Math.round((reduite-0.25)*100)/100;
+   el.style.fontSize=reduite+"px";}}}
+function renderTeams(filter){
+ var f=sansAccents((filter||"").trim());
+ var zone=document.getElementById("teamOrg");if(!zone)return;
+ var trouvees=f?TEAMS.filter(function(t){
+  return sansAccents(t.p1+" "+t.p2).indexOf(f)>=0;}).length:TEAMS.length;
+ /* 5 colonnes côte à côte : Têtes de série convoquées à 13 h 00
+    pour le tableau, poules convoquées à 9 h 00. */
+ function heureCol(blocId,defaut){
+  return typeof convHeure==="function"&&
+   typeof CONV_STATE!=="undefined"&&CONV_STATE
+   ?convHeureFr(convHeure(convTournoi(),blocId)):defaut;}
+ /* Têtes de série en 2 groupes : l'en-tête dit les deux heures. */
+ function heureTS(){
+  var deux=typeof CONV_STATE!=="undefined"&&CONV_STATE&&
+   CONV_STATE.heures&&CONV_STATE.heures.tsDeuxGroupes;
+  if(!deux)return heureCol("TS","13 h 00");
+  function compact(h){
+   return /:00$/.test(h)?convHeureFr(h).replace(" h 00"," h")
+    :convHeureFr(h);}
+  return compact(convHeure(convTournoi(),"TS1"))+" / "+
+   compact(convHeure(convTournoi(),"TS2"));}
+ var colonnes=[{cls:"col-ts",titre:"Têtes de série",
+   heure:heureTS(),
+   ids:ORG_TS,badge:function(id,i){return "TS"+(i+1);}}]
+  .concat(Object.keys(ORG_POOLS).map(function(lettre){
+   return{cls:"col-"+lettre.toLowerCase(),titre:"Poule "+lettre,
+    heure:heureCol(lettre,"9 h 00"),ids:ORG_POOLS[lettre],
+    badge:function(id){return String(id);}};}));
+ if(EQ_STATE.effacees){
+  zone.innerHTML="<p class='eq-vide'>Aucune équipe dans ce "+
+   "tournoi.<br>⚡ Actions, en haut : constituer les équipes "+
+   "depuis Moja, ou ajouter une équipe.</p>";
+  return;}
+ zone.innerHTML=
+  (f&&!trouvees?"<p class='orgnone'>Aucun joueur trouvé. Essayez un autre prénom ou un autre nom.</p>":"")+
+  "<p class='convlegende'>"+
+  "<span><span class='convpoint gris'></span>Pas encore convoqué</span>"+
+  "<span><span class='convicon'>"+convEnveloppeSVG()+
+  "</span>Convoqué — touchez l'enveloppe le jour J</span>"+
+  "<span><span class='convpoint vert'></span>Présent</span></p>"+
+  "<div class='orgcols'>"+
+  colonnes.map(function(col){
+   return "<section class='orgcol "+col.cls+"' aria-label='"+col.titre+", "+
+    col.ids.length+" équipes, convocation à "+col.heure+"'>"+
+    "<div class='orghead'><h3>"+col.titre+"</h3>"+
+    "<div class='orgheadsub'><span>"+col.ids.length+" équipes</span>"+
+    "<span class='orgheure'>◷ "+col.heure+"</span></div></div>"+
+    col.ids.map(function(id,i){
+     return teamRowHTML(id,col.badge(id,i),f);}).join("")+
+    "</section>";}).join("")+
+  /* Équipes ajoutées : en attente, à droite, hors poules. */
+  (EQ_STATE.extra.length?
+   "<section class='orgcol col-attente' aria-label='Équipes en "+
+   "attente, "+EQ_STATE.extra.length+" équipes'>"+
+   "<div class='orghead'><h3>En attente</h3>"+
+   "<div class='orgheadsub'><span>"+EQ_STATE.extra.length+
+   " équipe"+(EQ_STATE.extra.length>1?"s":"")+"</span>"+
+   "<span class='orgheure'>à placer</span></div></div>"+
+   EQ_STATE.extra.map(function(x,i){
+    var trouve=!f||sansAccents(x.p1+" "+x.p2).indexOf(f)>=0;
+    return "<article class='teamrow"+(f?(trouve?" found":" dim"):"")+
+     "' aria-label='Équipe en attente : "+fmtNom(x.p1)+" et "+
+     fmtNom(x.p2)+"'>"+
+     "<span class='teamtop'><span class='teambadge'>+"+(i+1)+
+     "</span><span class='teampoids'>Équipe<b>"+
+     (x.r1+x.r2)+"</b></span></span>"+
+     "<span class='teamplayers'>"+
+     "<span class='tp'><span class='tpname'>"+fmtNom(x.p1)+
+     "</span><span class='tprankline'><span class='tprank'>"+
+     x.r1+"</span></span></span>"+
+     "<span class='tp'><span class='tpname'>"+fmtNom(x.p2)+
+     "</span><span class='tprankline'><span class='tprank'>"+
+     x.r2+"</span></span></span></span>"+
+     "<span class='teampay paytodo'><span class='paytodo'>0/2</span>"+
+     "<span class='paymode'>· 50 € à payer</span></span>"+
+     "</article>";}).join("")+
+   "</section>":"")+
+  "</div>";
+ fitTeamNames();}
+renderTeams("");
+/* Rotation de l'iPad, menu masqué ou affiché, police arrivée :
+   on réajuste les noms pour qu'aucun ne soit jamais coupé. */
+var fitTimer=null;
+window.addEventListener("resize",function(){
+ clearTimeout(fitTimer);fitTimer=setTimeout(fitTeamNames,120);});
+if(document.fonts&&document.fonts.ready)
+ document.fonts.ready.then(function(){fitTeamNames();});
+document.getElementById("teamSearch").addEventListener("input",function(){renderTeams(this.value);});
+/* ⚡ Actions, en haut d'Équipes : menu caché, panneau plié par
+   défaut. Heures de convocation par groupe, paiement rapide de
+   tous les joueurs, tout le monde d'un coup, constitution des
+   équipes depuis Moja, ajout d'équipe (à la main ou depuis la
+   base), effacement avec confirmation. Tout est sauvegardé à
+   l'instant, Annuler en haut peut défaire. */
+var eqView="menu";
+function eqVueHead(titre){
+ return "<div class='eq-vue-head'>"+
+  "<button type='button' class='eq-retour' data-eq-vue='menu'>"+
+  "← Actions</button><h3>"+titre+"</h3></div>";}
+function eqMenuHTML(){
+ var items=[
+  ["heures","Heures de convocation",
+   "Par groupe : têtes de série, poules"],
+  ["paiement","Paiement rapide",
+   "Tous les joueurs sur un seul écran"],
+  ["toutlemonde","Tout le monde d'un coup",
+   "Convoqués, confirmés, arrivés"],
+  ["moja","Constituer les équipes depuis Moja",
+   "Les inscrits arrivent déjà rangés"],
+  ["ajouter","Ajouter une équipe",
+   "Deux joueurs, à la main"],
+  ["base","Ajouter une équipe depuis la base",
+   "Joueurs déjà connus"],
+  ["effacer","Effacer toutes les équipes",
+   "Une confirmation sera demandée","danger"]];
+ return "<div class='eq-menu'>"+
+  items.map(function(it){
+   return "<button type='button' class='eq-menuitem"+
+    (it[3]?" "+it[3]:"")+"' data-eq-vue='"+it[0]+"'>"+
+    "<span class='eq-menu-txt'><b>"+it[1]+"</b></span>"+
+    "<span class='eq-chev' aria-hidden='true'>›</span></button>";
+  }).join("")+"</div>";}
+function eqHeureChamp(bloc,titre,couleur,valeur){
+ return "<label class='eq-heure'>"+
+  "<span class='eq-heure-titre'><span class='eq-dot'"+
+  " style='background:"+couleur+"' aria-hidden='true'></span>"+
+  titre+"</span>"+
+  "<input type='time' data-eq-heure='"+bloc+"' value='"+valeur+
+  "' aria-label='Heure de convocation "+titre+"'></label>";}
+function eqHeuresHTML(){
+ var t=convTournoi();
+ var deux=!!(CONV_STATE.heures&&CONV_STATE.heures.tsDeuxGroupes);
+ var heuresPoules=["A","B","C","D"].map(function(l){
+  return convHeure(t,l);});
+ var commune=heuresPoules.every(function(h){
+  return h===heuresPoules[0];})?heuresPoules[0]:"";
+ var champs="";
+ if(deux){
+  champs+=eqHeureChamp("TS1","TS1–TS2","#0aa887",
+   convHeure(t,"TS1"));
+  champs+=eqHeureChamp("TS2","TS3–TS4","#0b8f73",
+   convHeure(t,"TS2"));
+ }else{
+  champs+=eqHeureChamp("TS","Têtes de série","#0aa887",
+   convHeure(t,"TS"));}
+ champs+=eqHeureChamp("TOUTES","Toutes les poules d'un coup",
+  "#33475c",commune);
+ champs+=[["A","Poule A","#1b6fd1"],["B","Poule B","#6d4fc2"],
+  ["C","Poule C","#0e7a3d"],["D","Poule D","#c2185b"]]
+  .map(function(b){
+   return eqHeureChamp(b[0],b[1],b[2],convHeure(t,b[0]));
+  }).join("");
+ return eqVueHead("Heures de convocation")+
+  "<p class='eq-note'>Une heure par groupe : les en-têtes des "+
+  "colonnes ici et la page Convocation suivent à l'instant.</p>"+
+  "<button type='button' class='eq-toggle' data-eq-ts2 "+
+  "aria-pressed='"+deux+"'>"+
+  "<span class='eq-toggle-dot' aria-hidden='true'>"+
+  (deux?"✓":"")+"</span>"+
+  "Les têtes de série en 2 groupes (TS1–TS2, TS3–TS4)</button>"+
+  "<div class='eq-heures'>"+champs+"</div>";}
+/* Paiement rapide : tous les joueurs, Prénom NOM, un toucher
+   fait tourner En ligne → Espèces → Carte → À payer, un
+   toucher sur le prix fait tourner le prix. */
+function eqPrixActuel(p){
+ var opts=["20","25","40","45","50","offert","avoir"];
+ return opts.indexOf(String(p.prix))>=0?String(p.prix)
+  :String(+p.montant||25);}
+function eqModeActuel(p){
+ if(!p.paye)return "À payer";
+ if(p.prix==="offert"||p.prix==="avoir")
+  return pfPrixLabel(p.prix);
+ return pfModeLabel(p.mode)||"Carte";}
+function eqPayNormaliserPartenaire(t,idx){
+ var partner=getPlayer(t,1-idx);
+ if(partner.payScope==="equipe"||partner.payPar){
+  setPlayerEdit(t,1-idx,"payScope","lui");
+  setPlayerEdit(t,1-idx,"payPar","");
+  if(partner.paye&&!(+partner.montant)&&
+     partner.prix!=="offert"&&partner.prix!=="avoir"){
+   setPlayerEdit(t,1-idx,"montant",25);
+   setPlayerEdit(t,1-idx,"prix","25");}}}
+function eqPayAppliquer(t,idx,mode,prix){
+ eqPayNormaliserPartenaire(t,idx);
+ var special=prix==="offert"||prix==="avoir";
+ if(mode==="À payer"){
+  setPlayerEdit(t,idx,"paye",false);
+  setPlayerEdit(t,idx,"montant",special?25:+prix);
+  setPlayerEdit(t,idx,"prix",special?"25":prix);
+ }else{
+  setPlayerEdit(t,idx,"paye",true);
+  setPlayerEdit(t,idx,"mode",special?pfPrixLabel(prix):mode);
+  setPlayerEdit(t,idx,"montant",special?0:+prix);
+  setPlayerEdit(t,idx,"prix",prix);}
+ setPlayerEdit(t,idx,"payScope","lui");
+ setPlayerEdit(t,idx,"payPar","");}
+function eqPaiementHTML(){
+ if(EQ_STATE.effacees)
+  return eqVueHead("Paiement rapide")+
+   "<p class='eq-note'>Aucune équipe dans ce tournoi : "+
+   "constituez les équipes depuis Moja d'abord.</p>";
+ var nbPaye=0;
+ TEAMS.forEach(function(t){
+  [0,1].forEach(function(idx){
+   if(getPlayer(t,idx).paye)nbPaye++;});});
+ var colonnes=[{titre:"Têtes de série",ids:ORG_TS,
+   badge:function(id,i){return "TS"+(i+1);}}]
+  .concat(Object.keys(ORG_POOLS).map(function(l){
+   return{titre:"Poule "+l,ids:ORG_POOLS[l],
+    badge:function(id){return String(id);}};}));
+ return eqVueHead("Paiement rapide")+
+  "<p class='eq-note'>Touchez le moyen de paiement pour le "+
+  "faire tourner : En ligne → Espèces → Carte → À payer. "+
+  "Touchez le prix pour le changer. Sauvegardé à chaque "+
+  "toucher.</p>"+
+  "<div class='eq-paytop'><span class='eq-paycount'>"+nbPaye+
+  " / 40 joueurs payés</span>"+
+  "<button type='button' class='eq-retour' data-eq-toutligne>"+
+  "Tout le monde en ligne · 25 €</button></div>"+
+  "<div class='eq-paycols'>"+colonnes.map(function(col){
+   return "<div class='eq-paycol'><h4>"+col.titre+"</h4>"+
+    col.ids.map(function(id,i){
+     var t=T(id);
+     return "<div class='eq-payteam'>"+
+      "<span class='eq-paybadge'>"+col.badge(id,i)+
+      " · Équipe "+t.poids+"</span>"+
+      [0,1].map(function(idx){
+       var p=getPlayer(t,idx);
+       var mode=eqModeActuel(p);
+       return "<div class='eq-payrow'>"+
+        "<span class='eq-paynom'>"+fmtNom(p.nom)+"</span>"+
+        "<button type='button' class='eq-paymode "+
+        (p.paye?"ok":"todo")+"' data-eq-paymode='"+
+        t.id+"-"+idx+"' aria-label='Paiement de "+
+        fmtNom(p.nom)+" : "+mode+
+        ". Toucher pour changer.'>"+mode+"</button>"+
+        "<button type='button' class='eq-payprix' "+
+        "data-eq-payprix='"+t.id+"-"+idx+
+        "' aria-label='Prix pour "+fmtNom(p.nom)+" : "+
+        pfPrixLabel(eqPrixActuel(p))+
+        ". Toucher pour changer.'>"+
+        pfPrixLabel(eqPrixActuel(p))+"</button></div>";
+      }).join("")+"</div>";
+    }).join("")+"</div>";
+  }).join("")+"</div>";}
+function eqComptes(){
+ var c={convoques:0,confirmes:0,presents:0};
+ TEAMS.forEach(function(t){
+  [0,1].forEach(function(idx){
+   var cle=t.id+"-"+idx;
+   if(CONV_STATE.envois[cle])c.convoques++;
+   if(CONV_STATE.confirmations[cle])c.confirmes++;
+   if(CONV_STATE.presences[cle])c.presents++;});});
+ return c;}
+function eqToutLeMondeHTML(){
+ if(EQ_STATE.effacees)
+  return eqVueHead("Tout le monde d'un coup")+
+   "<p class='eq-note'>Aucune équipe dans ce tournoi : "+
+   "constituez les équipes depuis Moja d'abord.</p>";
+ var c=eqComptes();
+ function gros(action,titre,compte){
+  return "<button type='button' class='eq-grosbtn' "+
+   "data-eq-tout='"+action+"'><b>"+titre+"</b>"+
+   "<span class='eq-compte'>"+compte+" / 40</span></button>";}
+ return eqVueHead("Tout le monde d'un coup")+
+  "<p class='eq-note'>Un seul toucher pour les 40 joueurs. "+
+  "Confirmés suppose convoqués, arrivés suppose les deux. "+
+  "Annuler, en haut, peut défaire.</p>"+
+  gros("convoques","Tous convoqués",c.convoques)+
+  gros("confirmes","Tous confirmés",c.confirmes)+
+  gros("presents","Tous arrivés",c.presents);}
+function eqMojaHTML(){
+ return eqVueHead("Constituer les équipes depuis Moja")+
+  "<p class='eq-note'>Les inscrits de Moja arrivent déjà "+
+  "rangés : têtes de série dans l'ordre, puis les poules en "+
+  "serpentin. Cela remplace la liste actuelle des équipes "+
+  "et repart des convocations à zéro — les heures de "+
+  "convocation réglées sont gardées. Annuler, en haut, peut "+
+  "défaire.</p>"+
+  "<button type='button' class='eq-grosbtn primaire' "+
+  "data-eq-moja><b>Importer depuis Moja</b>"+
+  "<span class='eq-compte'>20 équipes</span></button>";}
+function eqAjouterHTML(){
+ return eqVueHead("Ajouter une équipe")+
+  "<p class='eq-note'>L'équipe arrive en attente, après "+
+  "les poules, le temps de la placer.</p>"+
+  "<form class='eq-form' id='eqAddForm'>"+
+  "<label>Joueur 1 — prénom et nom"+
+  "<input id='eqAddP1' type='text' autocomplete='off' "+
+  "aria-label='Joueur 1, prénom et nom' "+
+  "placeholder='Prénom NOM'></label>"+
+  "<label>Son classement"+
+  "<input id='eqAddR1' type='number' min='1' inputmode='numeric' "+
+  "aria-label='Classement du joueur 1' "+
+  "placeholder='Ex. 640'></label>"+
+  "<label>Joueur 2 — prénom et nom"+
+  "<input id='eqAddP2' type='text' autocomplete='off' "+
+  "aria-label='Joueur 2, prénom et nom' "+
+  "placeholder='Prénom NOM'></label>"+
+  "<label>Son classement"+
+  "<input id='eqAddR2' type='number' min='1' inputmode='numeric' "+
+  "aria-label='Classement du joueur 2' "+
+  "placeholder='Ex. 720'></label>"+
+  "<div class='eq-form-actions'>"+
+  "<button type='submit' class='eq-grosbtn primaire'>"+
+  "<b>Ajouter l'équipe en attente</b></button></div></form>";}
+function eqBaseHTML(){
+ var options=EQ_BASE.map(function(j,i){
+  return "<option value='"+i+"'>"+fmtNom(j.nom)+
+   " · classement "+j.rank+"</option>";}).join("");
+ return eqVueHead("Ajouter une équipe depuis la base")+
+  "<p class='eq-note'>Deux joueurs déjà connus, hors tournoi. "+
+  "L'équipe arrive en attente, après les poules.</p>"+
+  "<form class='eq-form' id='eqBaseForm'>"+
+  "<label>Joueur 1<select id='eqBase1' "+
+  "aria-label='Joueur 1 dans la base'>"+options+
+  "</select></label>"+
+  "<label>Joueur 2<select id='eqBase2' "+
+  "aria-label='Joueur 2 dans la base'>"+options+
+  "</select></label>"+
+  "<div class='eq-form-actions'>"+
+  "<button type='submit' class='eq-grosbtn primaire'>"+
+  "<b>Ajouter l'équipe en attente</b></button></div></form>";}
+function eqEffacerHTML(){
+ if(EQ_STATE.effacees)
+  return eqVueHead("Effacer toutes les équipes")+
+   "<p class='eq-note'>Il n'y a déjà plus aucune équipe "+
+   "dans ce tournoi.</p>";
+ return eqVueHead("Effacer toutes les équipes")+
+  "<p class='eq-note'>Les 20 équipes du tournoi"+
+  (EQ_STATE.extra.length?" et les "+EQ_STATE.extra.length+
+   " en attente":"")+
+  " disparaissent de la page Équipes. Vous pourrez les "+
+  "reconstituer depuis Moja, et Annuler, en haut, peut "+
+  "défaire.</p>"+
+  "<button type='button' class='eq-grosbtn danger' "+
+  "data-eq-effacer><b>Oui, effacer toutes les équipes</b>"+
+  "</button>"+
+  "<button type='button' class='eq-grosbtn' data-eq-vue='menu'>"+
+  "<b>Non, garder les équipes</b></button>";}
+function renderEqActions(vue){
+ var panel=document.getElementById("eqActionsPanel");
+ if(!panel||typeof CONV_STATE==="undefined"||!CONV_STATE)return;
+ if(vue)eqView=vue;
+ panel.classList.toggle("eq-menu-open",eqView==="menu");
+ panel.innerHTML=
+  eqView==="heures"?eqHeuresHTML():
+  eqView==="paiement"?eqPaiementHTML():
+  eqView==="toutlemonde"?eqToutLeMondeHTML():
+  eqView==="moja"?eqMojaHTML():
+  eqView==="ajouter"?eqAjouterHTML():
+  eqView==="base"?eqBaseHTML():
+  eqView==="effacer"?eqEffacerHTML():
+  eqMenuHTML();
+ if(eqView==="base"){
+  var s2=document.getElementById("eqBase2");
+  if(s2&&EQ_BASE.length>1)s2.selectedIndex=1;}}
+function eqApresChangement(){
+ renderTeams(document.getElementById("teamSearch").value);
+ if(typeof renderConvocation==="function")renderConvocation();
+ if(typeof refreshPool==="function")refreshPool();
+ saveState();}
+document.getElementById("eqActionsBtn")
+ .addEventListener("click",function(){
+  var panel=document.getElementById("eqActionsPanel");
+  var ouvrir=panel.hidden;
+  if(ouvrir)renderEqActions("menu");
+  panel.hidden=!ouvrir;
+  this.setAttribute("aria-expanded",ouvrir?"true":"false");});
+function eqFermerActions(){
+ var panel=document.getElementById("eqActionsPanel");
+ var btn=document.getElementById("eqActionsBtn");
+ if(panel&&!panel.hidden){panel.hidden=true;
+  if(btn)btn.setAttribute("aria-expanded","false");}}
+document.addEventListener("click",function(e){
+ var panel=document.getElementById("eqActionsPanel");
+ var btn=document.getElementById("eqActionsBtn");
+ if(!panel||panel.hidden)return;
+ /* composedPath : le clic dans la fenêtre peut la reconstruire
+    (choix d'un outil), la cible d'origine n'est alors plus dans
+    la page, mais le chemin du clic, lui, reste vrai. */
+ var chemin=e.composedPath?e.composedPath():[];
+ if(chemin.indexOf(panel)>=0||chemin.indexOf(btn)>=0)return;
+ eqFermerActions();});
+document.addEventListener("keydown",function(e){
+ if(e.key==="Escape")eqFermerActions();});
+document.getElementById("eqActionsPanel")
+ .addEventListener("click",function(e){
+  var vue=e.target.closest("[data-eq-vue]");
+  if(vue){renderEqActions(vue.getAttribute("data-eq-vue"));
+   return;}
+  if(e.target.closest("[data-eq-ts2]")){
+   var deux=!(CONV_STATE.heures&&
+    CONV_STATE.heures.tsDeuxGroupes);
+   CONV_STATE.heures.tsDeuxGroupes=deux;
+   if(deux){
+    if(!CONV_STATE.heures.TS1)
+     CONV_STATE.heures.TS1=convHeure(convTournoi(),"TS");
+    if(!CONV_STATE.heures.TS2)
+     CONV_STATE.heures.TS2=convHeure(convTournoi(),"TS");
    }else{
-     const idx=sets.length,target=FORMATS[format].sets[idx];
-     h+=`<div class="setline">${sets.map(([x,y])=>`<span class="setbox ${x>y?'won':''}">${x}</span>–<span class="setbox ${y>x?'won':''}">${y}</span>`).join(' ')}
-       <span>${target==='STB'?'Super tie-break : qui le gagne ?':'Set '+(idx+1)+' : qui le gagne ?'}</span></div>
-       <div class="winnerpick">
-         <button class="wpick" data-win="a">${teamNames(A)}</button>
-         <button class="wpick" data-win="b">${teamNames(B)}</button>
-       </div>
-       <div id="loserScores"></div>
-       <div class="row"><button class="btn ghost" id="backFmt">Changer le format</button>
-       <button class="btn ghost" id="closeBtn">Fermer</button></div>`;
-   }
-   h+=`</div>`;modal.innerHTML=h;modal.hidden=false;
-   modal.querySelectorAll('[data-fmt]').forEach(b=>b.onclick=()=>{format=b.dataset.fmt;draw()});
-   const cb=$('#closeBtn');if(cb)cb.onclick=close;
-   const sb=$('#startScore');if(sb)sb.onclick=()=>{sets=[];step='set';draw()};
-   const bf=$('#backFmt');if(bf)bf.onclick=()=>{step='format';draw()};
-   const wo=$('#woBtn');if(wo)wo.onclick=()=>{
-     modal.innerHTML=`<div class="sheet"><h2>WO : qui gagne ?</h2><div class="winnerpick">
-       <button class="wpick" data-wo="a">${teamNames(A)}</button>
-       <button class="wpick" data-wo="b">${teamNames(B)}</button></div>
-       <div class="row"><button class="btn ghost" id="closeBtn2">Fermer</button></div></div>`;
-     $('#closeBtn2').onclick=close;
-     modal.querySelectorAll('[data-wo]').forEach(b=>b.onclick=()=>{
-       const side=b.dataset.wo;
-       finish([[side==='a'?9:0,side==='a'?0:9]],side==='a'?m.a:m.b,true);
-     });
-   };
-   modal.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>{
-     modal.querySelectorAll('[data-win]').forEach(x=>x.classList.toggle('on',x===b));
-     const side=b.dataset.win,target=FORMATS[format].sets[sets.length];
-     const winScore=target==='STB'?10:target;
-     const maxLoser=target==='STB'?9:target-1;
-     let opts='';
-     for(let l=0;l<=maxLoser;l++)opts+=`<button class="scorepick" data-loser="${l}">${winScore}–${l}</button>`;
-     if(target!=='STB')opts+=`<button class="scorepick" data-loser="${target-1}" data-tb="1">${target}–${target-1} TB</button>`;
-     else opts+=`<button class="scorepick" data-loser="9" data-win2="11">11–9</button><button class="scorepick" data-loser="10" data-win2="12">12–10</button>`;
-     $('#loserScores').innerHTML=`<div class="field"><span>Score du set</span><div class="scoregrid">${opts}</div></div>`;
-     modal.querySelectorAll('[data-loser]').forEach(sb2=>sb2.onclick=()=>{
-       const loser=Number(sb2.dataset.loser),win=Number(sb2.dataset.win2||winScore);
-       sets.push(side==='a'?[win,loser]:[loser,win]);
-       if(setsWon('a')>=needed()||setsWon('b')>=needed()){
-         finish(sets,setsWon('a')>setsWon('b')?m.a:m.b,false);
-       }else draw();
-     });
+    CONV_STATE.heures.TS=convHeure(convTournoi(),"TS1");}
+   renderEqActions("heures");eqApresChangement();
+   toast(deux
+    ?"Têtes de série en 2 groupes : TS1–TS2 à "+
+     convHeureFr(convHeure(convTournoi(),"TS1"))+", TS3–TS4 à "+
+     convHeureFr(convHeure(convTournoi(),"TS2"))+
+     ". Convocation suit, sauvegardé à l'instant."
+    :"Têtes de série regroupées à "+
+     convHeureFr(convHeure(convTournoi(),"TS"))+
+     ". Convocation suit, sauvegardé à l'instant.",5200);
+   return;}
+  var payMode=e.target.closest("[data-eq-paymode]");
+  if(payMode){
+   var parts=payMode.getAttribute("data-eq-paymode").split("-");
+   var t=T(+parts[0]),idx=+parts[1],p=getPlayer(t,idx);
+   var ordre=["En ligne","Espèces","Carte","À payer"];
+   var actuel=eqModeActuel(p);
+   var suivant=ordre[(ordre.indexOf(actuel)+1)%ordre.length];
+   var prix=eqPrixActuel(p);
+   if(suivant!=="À payer"&&(prix==="offert"||prix==="avoir"))
+    prix="25";
+   eqPayAppliquer(t,idx,suivant,prix);
+   renderEqActions("paiement");eqApresChangement();
+   toast(fmtNom(p.nom)+" : "+
+    (suivant==="À payer"?"remis à payer"
+     :"payé en "+suivant.toLowerCase()+
+      " · "+pfPrixLabel(prix))+
+    ", sauvegardé à l'instant.");
+   return;}
+  var payPrix=e.target.closest("[data-eq-payprix]");
+  if(payPrix){
+   var parts2=payPrix.getAttribute("data-eq-payprix").split("-");
+   var t2=T(+parts2[0]),idx2=+parts2[1],p2=getPlayer(t2,idx2);
+   var opts=["20","25","40","45","50","offert","avoir"];
+   var nouveau=opts[(opts.indexOf(eqPrixActuel(p2))+1)%opts.length];
+   var mode2=eqModeActuel(p2);
+   if(nouveau==="offert"||nouveau==="avoir")
+    eqPayAppliquer(t2,idx2,pfPrixLabel(nouveau),nouveau);
+   else
+    eqPayAppliquer(t2,idx2,
+     mode2==="Offert"||mode2==="Avoir"?"Carte":mode2,nouveau);
+   renderEqActions("paiement");eqApresChangement();
+   toast(fmtNom(p2.nom)+" : prix "+pfPrixLabel(nouveau)+
+    ", sauvegardé à l'instant.");
+   return;}
+  if(e.target.closest("[data-eq-toutligne]")){
+   TEAMS.forEach(function(eq){
+    [0,1].forEach(function(i){
+     eqPayAppliquer(eq,i,"En ligne","25");});});
+   renderEqActions("paiement");eqApresChangement();
+   toast("Tout le monde a payé en ligne · 25 €. "+
+    "Touchez ensuite les exceptions. Sauvegardé à l'instant ; "+
+    "Annuler, en haut, peut défaire.",5600);
+   return;}
+  var tout=e.target.closest("[data-eq-tout]");
+  if(tout){
+   var action=tout.getAttribute("data-eq-tout");
+   var maintenant=Date.now();
+   TEAMS.forEach(function(eq){
+    [0,1].forEach(function(i){
+     var cle=eq.id+"-"+i;
+     if(!CONV_STATE.envois[cle])
+      CONV_STATE.envois[cle]=maintenant;
+     if(action!=="convoques"){
+      if(!CONV_STATE.confirmations[cle])
+       CONV_STATE.confirmations[cle]=maintenant;
+      setPlayerEdit(eq,i,"statut","Confirmé");}
+     if(action==="presents"&&!CONV_STATE.presences[cle])
+      CONV_STATE.presences[cle]=maintenant;});});
+   renderEqActions("toutlemonde");eqApresChangement();
+   toast(action==="presents"
+    ?"Tout le monde est arrivé : 40 présents, sauvegardé à "+
+     "l'instant. Annuler, en haut, peut défaire."
+    :action==="confirmes"
+    ?"Tout le monde est confirmé : 40 confirmations, "+
+     "sauvegardé à l'instant. Annuler, en haut, peut défaire."
+    :"Tout le monde est convoqué : 40 convocations, "+
+     "sauvegardé à l'instant. Annuler, en haut, peut défaire.",
+    5600);
+   return;}
+  var moja=e.target.closest("[data-eq-moja]");
+  if(moja){
+   moja.disabled=true;
+   moja.querySelector("b").textContent="Import Moja en cours…";
+   setTimeout(function(){
+    var heures=CONV_STATE.heures;
+    PLAYER_EDITS={};applyPlayerEdits();
+    EQ_STATE={extra:[],effacees:false};
+    CONV_STATE=convNormalise(null);
+    CONV_STATE.heures=heures;
+    renderEqActions("menu");eqApresChangement();
+    toast("Équipes constituées depuis Moja : 40 joueurs, "+
+     "20 équipes rangées — 4 têtes de série, puis 4 poules "+
+     "de 4. Sauvegardé à l'instant ; Annuler, en haut, peut "+
+     "défaire.",6200);},900);
+   return;}
+  if(e.target.closest("[data-eq-effacer]")){
+   EQ_STATE={extra:[],effacees:true};
+   renderEqActions("menu");eqApresChangement();
+   toast("Toutes les équipes sont effacées. Pour les "+
+    "reconstituer : ⚡ Actions, Constituer les équipes "+
+    "depuis Moja. Annuler, en haut, peut défaire.",6200);
+   return;}});
+document.getElementById("eqActionsPanel")
+ .addEventListener("submit",function(e){
+  e.preventDefault();
+  if(e.target.id==="eqAddForm"){
+   var p1=document.getElementById("eqAddP1").value.trim();
+   var p2=document.getElementById("eqAddP2").value.trim();
+   var r1=+document.getElementById("eqAddR1").value||999;
+   var r2=+document.getElementById("eqAddR2").value||999;
+   if(!p1||!p2){
+    toast("Il faut les deux joueurs : prénom et nom de "+
+     "chacun.");return;}
+   EQ_STATE.extra.push({p1:p1,p2:p2,r1:r1,r2:r2});
+   EQ_STATE.effacees=false;
+   renderEqActions("menu");eqApresChangement();
+   toast(fmtNom(p1)+" / "+fmtNom(p2)+" : équipe ajoutée "+
+    "en attente, après les poules. Sauvegardé à "+
+    "l'instant ; Annuler, en haut, peut défaire.",5600);
+   return;}
+  if(e.target.id==="eqBaseForm"){
+   var i1=+document.getElementById("eqBase1").value;
+   var i2=+document.getElementById("eqBase2").value;
+   if(i1===i2){
+    toast("Choisissez deux joueurs différents.");return;}
+   var j1=EQ_BASE[i1],j2=EQ_BASE[i2];
+   EQ_STATE.extra.push({p1:j1.nom,p2:j2.nom,
+    r1:j1.rank,r2:j2.rank});
+   EQ_STATE.effacees=false;
+   renderEqActions("menu");eqApresChangement();
+   toast(fmtNom(j1.nom)+" / "+fmtNom(j2.nom)+" : équipe "+
+    "ajoutée depuis la base, en attente après les "+
+    "poules. Sauvegardé à l'instant ; Annuler, en haut, "+
+    "peut défaire.",5600);}});
+document.addEventListener("change",function(e){
+ var champ=e.target.closest("[data-eq-heure]");
+ if(!champ||!champ.value)return;
+ var bloc=champ.getAttribute("data-eq-heure");
+ var titre;
+ if(bloc==="TOUTES"){
+  ["A","B","C","D"].forEach(function(l){
+   CONV_STATE.heures[l]=champ.value;});
+  titre="Toutes les poules";
+ }else{
+  CONV_STATE.heures[bloc]=champ.value;
+  titre=bloc==="TS"?"Têtes de série"
+   :bloc==="TS1"?"TS1–TS2":bloc==="TS2"?"TS3–TS4"
+   :"Poule "+bloc;}
+ /* Les autres champs d'heure du panneau suivent sans le
+    refermer : toutes les poules, et le champ commun. */
+ var t=convTournoi();
+ document.querySelectorAll("[data-eq-heure]").forEach(
+  function(input){
+   var b=input.getAttribute("data-eq-heure");
+   if(b==="TOUTES"){
+    var hs=["A","B","C","D"].map(function(l){
+     return convHeure(t,l);});
+    input.value=hs.every(function(h){return h===hs[0];})
+     ?hs[0]:"";
+   }else input.value=convHeure(t,b);});
+ renderTeams(document.getElementById("teamSearch").value);
+ if(typeof renderConvocation==="function")renderConvocation();
+ saveState();
+ toast(titre+" : convocation à "+convHeureFr(champ.value)+
+  ". En-tête de la colonne et Convocation à jour, "+
+  "sauvegardé à l'instant. Annuler, en haut, peut défaire.",
+  5200);});
+/* Fiche joueur en fenêtre au milieu de l'écran : un clic sur un
+   nom ouvre SA fiche. Téléphone, e-mail, classement et âge se
+   corrigent directement dans la fenêtre ; chaque modification est
+   sauvegardée à l'instant. SMS à l'équipe en premier (le plus
+   utilisé), puis SMS, WhatsApp, e-mail : le clic ouvre le message
+   tout prêt, rien ne part sans que Yann appuie sur Envoyer. */
+var teamLastFocus=null,pfCurrent=null;
+var PF_ICONS={
+ sms:"<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/></svg>",
+ equipe:"<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/><circle cx='9' cy='7' r='4'/><path d='M23 21v-2a4 4 0 0 0-3-3.87'/><path d='M16 3.13a4 4 0 0 1 0 7.75'/></svg>",
+ wa:"<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z'/></svg>",
+ mail:"<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect x='2' y='4' width='20' height='16' rx='2'/><path d='m22 7-10 6L2 7'/></svg>",
+ copy:"<svg viewBox='0 0 24 24' width='20' height='20' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect x='9' y='9' width='13' height='13' rx='2'/><path d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'/></svg>",
+ check:"<svg viewBox='0 0 24 24' width='20' height='20' fill='none' stroke='currentColor' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M20 6 9 17l-5-5'/></svg>"};
+function pfEsc(s){
+ return String(s==null?"":s).replace(/&/g,"&amp;")
+  .replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")
+  .replace(/'/g,"&#39;");}
+function pfDigits(tel){return String(tel||"").replace(/[^0-9+]/g,"");}
+function pfWaNum(tel){
+ var d=pfDigits(tel).replace(/^\+/,"");
+ if(d.charAt(0)==="0")d="33"+d.slice(1);
+ return d;}
+function pfContactLinks(p,partner){
+ var prenom=pfPrenom(p.nom),prenom2=pfPrenom(partner.nom);
+ var msgSolo="Bonjour "+prenom+", c'est Yann HERVÉ, juge-arbitre. ";
+ var msgEquipe="Bonjour "+prenom+" et "+prenom2+
+  ", c'est Yann HERVÉ, juge-arbitre. ";
+ var nums=[pfDigits(p.tel),pfDigits(partner.tel)]
+  .filter(function(n){return n;});
+ return{
+  sms:p.tel?"sms:"+pfDigits(p.tel)+"?&body="+
+   encodeURIComponent(msgSolo):"",
+  equipe:nums.length?"sms:"+nums.join(",")+"?&body="+
+   encodeURIComponent(msgEquipe):"",
+  wa:p.tel?"https://wa.me/"+pfWaNum(p.tel)+"?text="+
+   encodeURIComponent(msgSolo):"",
+  mail:p.email?"mailto:"+p.email+"?subject="+
+   encodeURIComponent("Tournoi de padel — message du juge-arbitre")+
+   "&body="+encodeURIComponent(msgSolo):""};}
+function pfSavedNote(){
+ var el=document.getElementById("pfSaved");
+ if(el)el.innerHTML="<i aria-hidden='true'></i>Modification "+
+  "sauvegardée à l'instant · "+
+  fmtTime(new Date());}
+function pfRefreshCard(){
+ renderTeams(document.getElementById("teamSearch").value);
+ if(typeof renderPoolTS==="function")renderPoolTS();}
+function openPlayerModal(t,idx,fromBtn){
+ var p=getPlayer(t,idx),partner=getPlayer(t,1-idx);
+ var prixOptions=["20","25","40","45","50","offert","avoir"];
+ var payPrix=prixOptions.indexOf(String(p.prix))>=0?String(p.prix)
+  :prixOptions.indexOf(String(p.montant))>=0?String(p.montant):"25";
+ pfCurrent={teamId:t.id,idx:idx,
+  payScope:p.payScope==="equipe"?"equipe":"lui",payPrix:payPrix};
+ if(fromBtn)teamLastFocus=fromBtn;
+ var place=orgPlace(t.id);
+ var heure=typeof convHeure==="function"
+  ?convHeureFr(convHeure(convTournoi(),
+    convBlocIdPourEquipe(t.id)))
+  :(ORG_TS.indexOf(t.id)>=0?"13 h 00":"9 h 00");
+ var links=pfContactLinks(p,partner);
+ var paySummary="<span class='pf-paysummary "+(p.paye?"ok":"todo")+
+  "' id='pfPaySummary'>— "+pfEsc(pfPaySummary(p))+"</span>";
+ var total=(+p.montant||0)+(+partner.montant||0);
+ var payIcons={
+  carte:"<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect x='2' y='5' width='20' height='14' rx='2'/><path d='M2 10h20'/></svg>",
+  especes:"<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><rect x='2' y='6' width='20' height='12' rx='2'/><circle cx='12' cy='12' r='2.6'/></svg>",
+  ligne:"<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='12' cy='12' r='10'/><path d='M2 12h20'/><path d='M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20z'/></svg>"};
+ function scopeBtn(val,titre,sous){
+  var on=pfCurrent.payScope===val;
+  return "<button type='button' class='pf-choice"+(on?" on":"")+
+   "' data-pay-scope='"+val+"' aria-pressed='"+on+"'>"+titre+
+   "<small>"+sous+"</small></button>";}
+ function modeBtn(val,icon){
+  var on=p.paye&&pfModeLabel(p.mode)===val;
+  return "<button type='button' class='pf-choice"+(on?" on":"")+
+   "' data-pay-mode='"+val+"' aria-pressed='"+on+"'>"+icon+
+   val+"</button>";}
+ var parts=p.nom.trim().split(/\s+/);
+ var prenom=fmtPrenom(parts[0]||""),nomFamille=parts.slice(1).join(" ");
+ function cbtn(cls,href,icon,titre,sous,id){
+  return "<a class='pf-cbtn "+cls+(href?"":" off")+"' id='"+id+
+   "' href='"+pfEsc(href||"#")+"'"+
+   (href&&href.indexOf("https:")===0
+    ?" target='_blank' rel='noopener'":"")+
+   (href?"":" aria-disabled='true' tabindex='-1'")+">"+
+   icon+"<span>"+titre+"</span><small>"+sous+"</small></a>";}
+ function copyBtn(cible,libelle){
+  return "<button type='button' class='pf-copy' data-copy='"+cible+
+   "' aria-label='Copier "+libelle+" de "+pfEsc(fmtNom(p.nom))+"'>"+
+   PF_ICONS.copy+"</button>";}
+ document.getElementById("teamModalBody").innerHTML=
+  "<div class='pf-head'><div class='pf-headrow'>"+
+  "<div class='pf-avatar' id='pfAvatar' aria-hidden='true'>"+
+  pfEsc(pfInitiales(p.nom))+"</div><div>"+
+  "<p class='pf-place'>"+pfEsc(place)+" · convocation "+heure+"</p>"+
+  "<h3 class='pf-name' id='teamModalTitle'>"+pfEsc(fmtNom(p.nom))+"</h3>"+
+  "<div class='pf-meta'>"+
+  "<span id='pfMetaAge'><b>"+p.age+" ans</b> · "+pfCategorie(p.age)+"</span>"+
+  "<span>Classement <b id='pfMetaRank'>"+p.rank+"</b></span>"+
+  "<span>Équipe <b id='pfMetaPoids'>"+t.poids+"</b></span>"+
+  "<span>avec <b>"+pfEsc(fmtNom(partner.nom))+"</b></span>"+
+  "</div>"+
+  "<div class='pf-teamnote' id='pfTeamNoteHead'>"+
+  (teamNote(t.id)?teamNoteBtnHTML(t.id):"")+"</div>"+
+  "</div></div></div>"+
+  "<div class='pf-body'>"+
+  "<p class='pf-saved' id='pfSaved' role='status'>"+
+  "<i aria-hidden='true'></i>Tout est sauvegardé. "+
+  "Chaque correction l'est à l'instant.</p>"+
+  "<div class='pf-cols'><div class='pf-col pf-col-left'>"+
+  "<div class='pf-grid'>"+
+  "<div class='pf-field'><label for='pfTel'>Téléphone</label>"+
+  "<div class='pf-inrow'><input id='pfTel' data-edit='tel' type='tel'"+
+  " inputmode='tel' autocomplete='off' value='"+pfEsc(p.tel)+
+  "' placeholder='À renseigner'>"+copyBtn("tel","le téléphone")+
+  "</div></div>"+
+  "<div class='pf-field'><label for='pfEmail'>E-mail</label>"+
+  "<div class='pf-inrow'><input id='pfEmail' data-edit='email'"+
+  " type='email' inputmode='email' autocomplete='off' value='"+
+  pfEsc(p.email)+"' placeholder='À renseigner'>"+
+  copyBtn("email","l'e-mail")+"</div></div>"+
+  "</div>"+
+  "<div class='pf-grid4'>"+
+  "<div class='pf-field'><span class='pf-lab'>Licence</span>"+
+  "<span class='pf-val' id='pfLicenceVal'>"+pfEsc(p.licence)+"</span></div>"+
+  "<div class='pf-field'><label for='pfRank'>Classement</label>"+
+  "<input id='pfRank' data-edit='rank' type='number' inputmode='numeric'"+
+  " min='1' aria-label='Classement' value='"+p.rank+"'></div>"+
+  "<div class='pf-field'><label for='pfAge'>Âge</label>"+
+  "<input id='pfAge' data-edit='age' type='number' inputmode='numeric'"+
+  " min='10' max='99' aria-label='Âge' value='"+p.age+"'></div>"+
+  "<div class='pf-field'><span class='pf-lab'>Club</span>"+
+  "<span class='pf-val' id='pfClubVal'>"+pfEsc(p.club)+"</span></div>"+
+  "</div>"+
+  "<div class='pf-contact' aria-label='Contacter'>"+
+  cbtn("main",links.equipe,PF_ICONS.equipe,"SMS à l'équipe",
+   pfEsc(pfPrenom(p.nom))+" + "+pfEsc(pfPrenom(partner.nom)),"pfBtnEquipe")+
+  cbtn("",links.sms,PF_ICONS.sms,"SMS",pfEsc(prenom),"pfBtnSms")+
+  cbtn("wa",links.wa,PF_ICONS.wa,"WhatsApp",pfEsc(prenom),"pfBtnWa")+
+  cbtn("mail",links.mail,PF_ICONS.mail,"E-mail",pfEsc(prenom),"pfBtnMail")+
+  "</div>"+
+  "<p class='pf-note'>Le message s'ouvre tout prêt dans votre "+
+  "application : rien ne part tant que vous n'appuyez pas sur Envoyer.</p>"+
+  "<details class='pf-fold'><summary>Modifier les informations"+
+  "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
+  "<div class='pf-foldbody'>"+
+  "<p class='pf-note' style='margin:12px 0 14px'>Téléphone, e-mail, "+
+  "classement et âge se corrigent directement en haut de la fiche. "+
+  "Ici : l'identité.</p>"+
+  "<div class='pf-grid'>"+
+  "<div class='pf-field'><label for='pfPrenom'>Prénom</label>"+
+  "<input id='pfPrenom' data-edit='prenom' type='text' value='"+
+  pfEsc(prenom)+"'></div>"+
+  "<div class='pf-field'><label for='pfNom'>Nom</label>"+
+  "<input id='pfNom' data-edit='nomFamille' type='text' value='"+
+  pfEsc(nomFamille.toLocaleUpperCase("fr"))+"'></div>"+
+  "<div class='pf-field'><label for='pfLicence'>Licence</label>"+
+  "<input id='pfLicence' data-edit='licence' type='text'"+
+  " inputmode='numeric' value='"+pfEsc(p.licence)+"'></div>"+
+  "<div class='pf-field'><label for='pfClub'>Club</label>"+
+  "<input id='pfClub' data-edit='club' type='text' value='"+
+  pfEsc(p.club)+"'></div>"+
+  "<div class='pf-field'><label for='pfNaissance'>Naissance</label>"+
+  "<input id='pfNaissance' data-edit='naissance' type='date' value='"+
+  pfEsc(p.naissance)+"'></div>"+
+  "<div class='pf-field'><span class='pf-lab'>Naissance (lue)</span>"+
+  "<span class='pf-val' id='pfNaissanceVal'>"+
+  pfDateFr(p.naissance)+"</span></div>"+
+  "</div></div></details>"+
+  "</div><div class='pf-col pf-col-right'>"+
+  /* Payé : plié d'emblée, une seule ligne fine. À payer : déplié. */
+  "<details class='pf-fold' id='pfPayFold'"+(p.paye?"":" open")+
+  "><summary><span>Paiement</span>"+paySummary+
+  "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
+  "<div class='pf-foldbody'>"+
+  "<div class='pf-paystep'><span class='pf-paylab'>Qui paie ?</span>"+
+  "<div class='pf-choices scope' role='group' "+
+  "aria-label='Qui paie'>"+
+  scopeBtn("lui","Individuel",pfEsc(pfPrenom(p.nom)))+
+  scopeBtn("equipe","Pour les 2",
+   pfEsc(pfPrenom(p.nom))+" + "+pfEsc(pfPrenom(partner.nom)))+
+  "</div></div>"+
+  "<div class='pf-paystep'><span class='pf-paylab'>Moyen de paiement</span>"+
+  "<div class='pf-choices mode' role='group' "+
+  "aria-label='Moyen de paiement'>"+
+  modeBtn("Espèces",payIcons.especes)+
+  modeBtn("Carte",payIcons.carte)+
+  modeBtn("En ligne",payIcons.ligne)+
+  "</div></div>"+
+  "<div class='pf-paystep'><div class='pf-payamount'>"+
+  "<label class='pf-paylab' for='pfMontant'>Prix</label>"+
+  "<select id='pfMontant' data-edit='prix' "+
+  "aria-label='Prix du paiement'>"+
+  prixOptions.map(function(v){
+   return "<option value='"+v+"'"+
+    (v===payPrix?" selected":"")+">"+pfPrixLabel(v)+"</option>";})
+   .join("")+"</select></div></div>"+
+  "<div class='pf-paystatus "+(p.paye?"ok":"todo")+
+  "' id='pfPayStatus' role='status'><span id='pfPayStatusTxt'></span>"+
+  "<button type='button' class='pf-payreset' data-pay-reset"+
+  (p.paye?"":" hidden")+">Remettre à payer</button></div>"+
+  "<div class='pf-row'><span class='pf-rlab'>"+pfEsc(fmtNom(partner.nom))+"</span>"+
+  "<span id='pfPartnerPay'></span>"+
+  "<button type='button' class='pf-partner' data-partner>"+
+  "Voir sa fiche ›</button>"+
+  "<span class='pf-total' id='pfTotal'>Équipe : <b>"+total+" €</b></span>"+
+  "</div></div></details>"+
+  "<details class='pf-fold'><summary>Pour ce tournoi"+
+  "<span class='pf-badge info'>"+pfEsc(place)+"</span>"+
+  "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
+  "<div class='pf-foldbody'>"+
+  "<div class='pf-row'><span class='pf-rlab'>Partenaire</span>"+
+  "<button type='button' class='pf-partner' data-partner>"+
+  pfEsc(fmtNom(partner.nom))+" · classement "+partner.rank+" ›</button></div>"+
+  "<div id='pfConvZone'>"+pfConvHTML(t,idx)+"</div>"+
+  "<div id='pfTeamNoteZone'>"+teamNoteFicheHTML(t.id)+"</div>"+
+  "<div class='pf-row'><label class='pf-rlab' for='pfRemarque'>"+
+  "Remarque</label>"+
+  "<textarea class='pf-textarea' id='pfRemarque' data-edit='remarque'"+
+  " placeholder='Ex. : arrive à 8 h 30, paie sur place…'>"+
+  pfEsc(p.remarque)+"</textarea></div>"+
+  "</div></details>"+
+  "<button type='button' class='pf-replace' id='pfReplaceBtn'"+
+  " aria-expanded='false'>Remplacer ce joueur</button>"+
+  "<div id='pfReplaceZone' hidden>"+
+  "<details class='pf-fold' open><summary>Qui le remplace ?"+
+  "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
+  "<div class='pf-foldbody'>"+
+  "<p class='pf-note' style='margin:12px 0'>Le remplaçant prend sa "+
+  "place dans l'équipe, avec "+pfEsc(fmtNom(partner.nom))+". "+
+  "Vous pourrez annuler avec le bouton Annuler en haut de la page.</p>"+
+  "<div class='pf-row'><label class='pf-rlab' for='pfReplaceSel'>"+
+  "Liste d'attente</label>"+
+  "<select class='pf-select' id='pfReplaceSel'>"+
+  "<option value='Karim Haddad|640'>Karim HADDAD · classement 640</option>"+
+  "<option value='Benoît Leroy|720'>Benoît LEROY · classement 720</option>"+
+  "</select>"+
+  "<button type='button' class='pf-partner' id='pfReplaceGo'>"+
+  "Confirmer le remplacement</button></div>"+
+  "</div></details></div>"+
+  "<details class='pf-fold'><summary>Palmarès"+
+  "<span class='pf-badge info'>"+pfPalmares(p).length+"</span>"+
+  "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
+  "<div class='pf-foldbody'>"+
+  pfPalmares(p).map(function(r){
+   return "<div class='pf-palm'><b>"+r[0]+"</b><span>"+r[1]+
+    "</span></div>";}).join("")+
+  "</div></details>"+
+  "<button type='button' class='pf-closebtn' data-pf-close>Fermer</button>"+
+  "</div></div></div>";
+ pfUpdatePaymentUI();
+ var ov=document.getElementById("teamOverlay");
+ ov.hidden=false;
+ document.body.classList.add("team-open");
+ document.getElementById("teamClose").focus();}
+function closeTeamModal(){
+ var ov=document.getElementById("teamOverlay");
+ if(ov.hidden)return;
+ ov.hidden=true;
+ document.body.classList.remove("team-open");
+ pfCurrent=null;
+ if(teamLastFocus&&document.contains(teamLastFocus))teamLastFocus.focus();
+ teamLastFocus=null;}
+function pfUpdateContact(){
+ if(!pfCurrent)return;
+ var t=T(pfCurrent.teamId);
+ var p=getPlayer(t,pfCurrent.idx),partner=getPlayer(t,1-pfCurrent.idx);
+ var links=pfContactLinks(p,partner);
+ [["pfBtnEquipe",links.equipe],["pfBtnSms",links.sms],
+  ["pfBtnWa",links.wa],["pfBtnMail",links.mail]].forEach(function(x){
+  var a=document.getElementById(x[0]);if(!a)return;
+  a.href=x[1]||"#";
+  a.classList.toggle("off",!x[1]);
+  if(x[1]){a.removeAttribute("aria-disabled");
+   a.removeAttribute("tabindex");}
+  else{a.setAttribute("aria-disabled","true");
+   a.setAttribute("tabindex","-1");}});}
+function pfUpdatePayBadge(){pfUpdatePaymentUI();}
+function pfPayStatusText(p,partner){
+ var scope=pfCurrent.payScope;
+ var pour=scope==="equipe"?"pour les 2":"en Individuel";
+ if(p.paye){
+  var par=p.payPar&&p.payPar!==p.nom
+   ?" par "+pfPrenom(p.payPar):"";
+  if(p.prix==="offert"||p.prix==="avoir")
+   return pfPrixLabel(p.prix)+" "+pour+par+".";
+  return "Payé "+pour+par+" · "+pfModeLabel(p.mode)+" · "+
+   pfPrixLabel(pfCurrent.payPrix)+".";}
+ return "À payer · "+pfPrixLabel(pfCurrent.payPrix)+" "+pour+
+  " — touchez Carte, Espèces ou En ligne quand c'est payé.";}
+function pfUpdatePaymentUI(){
+ if(!pfCurrent)return;
+ var t=T(pfCurrent.teamId);
+ var p=getPlayer(t,pfCurrent.idx),partner=getPlayer(t,1-pfCurrent.idx);
+ var sommaire=document.getElementById("pfPaySummary");
+ if(sommaire){
+  sommaire.className="pf-paysummary "+(p.paye?"ok":"todo");
+  sommaire.textContent="— "+pfPaySummary(p);}
+ document.querySelectorAll("[data-pay-scope]").forEach(function(b){
+  var on=b.getAttribute("data-pay-scope")===pfCurrent.payScope;
+  b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);});
+ document.querySelectorAll("[data-pay-mode]").forEach(function(b){
+  var on=p.paye&&pfModeLabel(p.mode)===
+   b.getAttribute("data-pay-mode");
+  b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);});
+ var sel=document.getElementById("pfMontant");
+ if(sel)sel.value=pfCurrent.payPrix;
+ var st=document.getElementById("pfPayStatus");
+ if(st)st.className="pf-paystatus "+(p.paye?"ok":"todo");
+ var stTxt=document.getElementById("pfPayStatusTxt");
+ if(stTxt)stTxt.textContent=pfPayStatusText(p,partner);
+ var reset=document.querySelector("[data-pay-reset]");
+ if(reset)reset.hidden=!p.paye;
+ var pp=document.getElementById("pfPartnerPay");
+ if(pp)pp.innerHTML="<b style='color:"+
+  (partner.paye?"#0e7a3d":"#a61f1f")+"'>"+
+  pfEsc(pfPayLabel(partner))+"</b>";
+ var tot=document.getElementById("pfTotal");
+ if(tot){
+  var total=(+p.montant||0)+(+partner.montant||0);
+  tot.innerHTML="Équipe : <b>"+
+   (total?total+" €"
+    :p.prix==="avoir"||partner.prix==="avoir"?"Avoir"
+    :p.prix==="offert"||partner.prix==="offert"?"Offert":"0 €")+
+   "</b>";}}
+/* Enregistrer le paiement : pour lui seul, ou pour l'équipe
+   entière portée par celui qui paie. Offert et Avoir règlent
+   aussi le paiement, sans mode. Sauvegarde à l'instant. */
+function pfApplyPayment(t,idx,mode){
+ var p=getPlayer(t,idx),partner=getPlayer(t,1-idx);
+ var scope=pfCurrent.payScope,prix=pfCurrent.payPrix;
+ var special=prix==="offert"||prix==="avoir";
+ var modeFinal=special?pfPrixLabel(prix):mode;
+ if(scope==="lui"&&partner.payScope==="equipe"&&partner.payPar){
+  if(partner.payPar===p.nom){
+   /* Il ne couvre plus son partenaire : à payer pour lui. */
+   setPlayerEdit(t,1-idx,"paye",false);
+   setPlayerEdit(t,1-idx,"montant",25);
+   setPlayerEdit(t,1-idx,"prix","25");
+   setPlayerEdit(t,1-idx,"payScope","lui");
+   setPlayerEdit(t,1-idx,"payPar","");
+  }else if(p.payPar===partner.nom){
+   /* Son partenaire ne paie plus que pour lui-même. */
+   var prixPart={ "40":"20","45":"25","50":"25"}[partner.prix]||"25";
+   setPlayerEdit(t,1-idx,"montant",+prixPart);
+   setPlayerEdit(t,1-idx,"prix",prixPart);
+   setPlayerEdit(t,1-idx,"payScope","lui");
+   setPlayerEdit(t,1-idx,"payPar","");}}
+ var cibles=scope==="equipe"?[idx,1-idx]:[idx];
+ cibles.forEach(function(i){
+  setPlayerEdit(t,i,"paye",true);
+  setPlayerEdit(t,i,"montant",
+   special?0:(i===idx?+prix:0));
+  setPlayerEdit(t,i,"prix",prix);
+  setPlayerEdit(t,i,"mode",modeFinal);
+  setPlayerEdit(t,i,"payScope",scope);
+  setPlayerEdit(t,i,"payPar",scope==="equipe"?p.nom:"");});
+ pfUpdatePaymentUI();pfRefreshCard();saveState();pfSavedNote();
+ /* C'est payé : le bloc se plie tout seul, il ne reste que la
+    ligne fine. Un clic dessus le déplie pour corriger. */
+ var pli=document.getElementById("pfPayFold");
+ if(pli){
+  pli.open=false;
+  var ligne=pli.querySelector("summary");
+  if(ligne)ligne.focus({preventScroll:true});}
+ toast(fmtNom(p.nom)+" : "+
+  (special?pfPrixLabel(prix):"payé en "+modeFinal)+
+  (scope==="equipe"?" pour les 2":" en Individuel")+
+  (special?"":" · "+pfPrixLabel(prix))+
+  ", sauvegardé à l'instant.");}
+function pfResetPayment(t,idx){
+ var p=getPlayer(t,idx);
+ var scope=pfCurrent.payScope;
+ if(pfCurrent.payPrix==="offert"||pfCurrent.payPrix==="avoir")
+  pfCurrent.payPrix=scope==="equipe"?"50":"25";
+ var prix=pfCurrent.payPrix;
+ var cibles=scope==="equipe"?[idx,1-idx]:[idx];
+ cibles.forEach(function(i){
+  setPlayerEdit(t,i,"paye",false);
+  setPlayerEdit(t,i,"montant",i===idx?+prix:0);
+  setPlayerEdit(t,i,"prix",prix);
+  setPlayerEdit(t,i,"payScope",scope);
+  setPlayerEdit(t,i,"payPar",scope==="equipe"?p.nom:"");});
+ pfUpdatePaymentUI();pfRefreshCard();saveState();pfSavedNote();
+ /* À payer : le bloc reste déplié, prêt à encaisser. */
+ var pli=document.getElementById("pfPayFold");
+ if(pli)pli.open=true;
+ toast(fmtNom(p.nom)+" : remis à payer"+
+  (scope==="equipe"?" pour les 2":" en Individuel")+
+  ", sauvegardé à l'instant.");}
+document.getElementById("teamOrg").addEventListener("click",function(e){
+ var b=e.target.closest("[data-player]");if(!b)return;
+ var parts=b.getAttribute("data-player").split("-");
+ openPlayerModal(T(+parts[0]),+parts[1],b);});
+document.getElementById("teamModalBody").addEventListener("input",
+ function(e){
+  var el=e.target.closest("[data-edit]");
+  if(!el||!pfCurrent)return;
+  var t=T(pfCurrent.teamId),idx=pfCurrent.idx;
+  var key=el.getAttribute("data-edit"),val=el.value;
+  if(key==="prix"){
+   /* Le seul menu déroulant du paiement : le montant. */
+   pfCurrent.payPrix=val;
+   var p0=getPlayer(t,idx);
+   var mode0=pfModeLabel(p0.mode);
+   if(["Carte","Espèces","En ligne"].indexOf(mode0)<0)mode0="Carte";
+   if(val==="offert"||val==="avoir"||p0.paye)
+    pfApplyPayment(t,idx,mode0);
+   else pfUpdatePaymentUI();
+   return;}
+  if(key==="rank"||key==="age")
+   val=val===""?"":+val;
+  if(key==="prenom"||key==="nomFamille"){
+   var cur=getPlayer(t,idx).nom.trim().split(/\s+/);
+   var prenom=key==="prenom"?val:(cur[0]||"");
+   var famille=key==="nomFamille"?val:cur.slice(1).join(" ");
+   setPlayerEdit(t,idx,"nom",(prenom+" "+famille).trim());
+   var titre=document.getElementById("teamModalTitle");
+   if(titre)titre.textContent=fmtNom(getPlayer(t,idx).nom);
+   var av=document.getElementById("pfAvatar");
+   if(av)av.textContent=pfInitiales(getPlayer(t,idx).nom);
+  }else{
+   setPlayerEdit(t,idx,key,val);}
+  if(key==="naissance"&&val){
+   var an=+val.slice(0,4);
+   if(an>1930&&an<2026)setPlayerEdit(t,idx,"age",2026-an);
+   var nv=document.getElementById("pfNaissanceVal");
+   if(nv)nv.textContent=pfDateFr(val);
+   var ageEl=document.getElementById("pfAge");
+   if(ageEl)ageEl.value=getPlayer(t,idx).age;}
+  if(key==="licence"){
+   var lv=document.getElementById("pfLicenceVal");
+   if(lv)lv.textContent=val||"À renseigner";}
+  if(key==="club"){
+   var cv=document.getElementById("pfClubVal");
+   if(cv)cv.textContent=val||"À renseigner";}
+  var p=getPlayer(t,idx);
+  var metaAge=document.getElementById("pfMetaAge");
+  if(metaAge)metaAge.innerHTML="<b>"+p.age+" ans</b> · "+
+   pfCategorie(p.age);
+  var metaRank=document.getElementById("pfMetaRank");
+  if(metaRank)metaRank.textContent=p.rank;
+  var metaPoids=document.getElementById("pfMetaPoids");
+  if(metaPoids)metaPoids.textContent=t.poids;
+  pfUpdateContact();pfUpdatePayBadge();pfRefreshCard();
+  saveState(true);pfSavedNote();});
+document.getElementById("teamModalBody").addEventListener("click",
+ function(e){
+  if(!pfCurrent)return;
+  var t=T(pfCurrent.teamId),idx=pfCurrent.idx;
+  var copy=e.target.closest("[data-copy]");
+  if(copy){
+   var p=getPlayer(t,idx);
+   var valeur=copy.getAttribute("data-copy")==="tel"?p.tel:p.email;
+   var libelle=copy.getAttribute("data-copy")==="tel"
+    ?"Téléphone":"E-mail";
+   if(!valeur){toast(libelle+" à renseigner avant de copier.");return;}
+   var fait=function(){
+    copy.innerHTML=PF_ICONS.check;
+    copy.style.background="#e6f4ec";
+    copy.style.borderColor="#0e7a3d";
+    copy.style.color="#0e7a3d";
+    toast(libelle+" copié : "+valeur);
+    setTimeout(function(){
+     copy.innerHTML=PF_ICONS.copy;
+     copy.style.background="";copy.style.borderColor="";
+     copy.style.color="";},2200);};
+   if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(valeur).then(fait,function(){
+     toast("Copie impossible ici : "+valeur);});
+   }else{
+    var ta=document.createElement("textarea");
+    ta.value=valeur;document.body.appendChild(ta);
+    ta.select();
+    try{document.execCommand("copy");fait();}
+    catch(err){toast("Copie impossible ici : "+valeur);}
+    document.body.removeChild(ta);}
+   return;}
+  var scopeBtn=e.target.closest("[data-pay-scope]");
+  if(scopeBtn){
+   var scope=scopeBtn.getAttribute("data-pay-scope");
+   if(scope!==pfCurrent.payScope){
+    pfCurrent.payScope=scope;
+    /* Le prix suit : 20/25 en Individuel, 40/50 Pour les 2. */
+    var suivi=scope==="equipe"
+     ?{"20":"40","25":"50"}:{"40":"20","45":"25","50":"25"};
+    if(suivi[pfCurrent.payPrix])
+     pfCurrent.payPrix=suivi[pfCurrent.payPrix];
+    var pS=getPlayer(t,idx);
+    if(pS.paye){
+     var modeS=pfModeLabel(pS.mode);
+     if(["Carte","Espèces","En ligne"].indexOf(modeS)<0)
+      modeS="Carte";
+     pfApplyPayment(t,idx,modeS);
+    }else pfUpdatePaymentUI();}
+   return;}
+  var modeBtn=e.target.closest("[data-pay-mode]");
+  if(modeBtn){
+   /* Un clic sur le moyen de paiement : c'est payé. */
+   if(pfCurrent.payPrix==="offert"||pfCurrent.payPrix==="avoir")
+    pfCurrent.payPrix=pfCurrent.payScope==="equipe"?"50":"25";
+   pfApplyPayment(t,idx,modeBtn.getAttribute("data-pay-mode"));
+   return;}
+  if(e.target.closest("[data-pay-reset]")){
+   pfResetPayment(t,idx);return;}
+  if(e.target.closest("[data-pf-simuler-confirmation]")){
+   var cleSim=t.id+"-"+idx;
+   CONV_STATE.confirmations[cleSim]=Date.now();
+   setPlayerEdit(t,idx,"statut","Confirmé");
+   var zoneSim=document.getElementById("pfConvZone");
+   if(zoneSim)zoneSim.innerHTML=pfConvHTML(t,idx);
+   pfRefreshCard();
+   if(typeof renderConvocation==="function")renderConvocation();
+   saveState();pfSavedNote();
+   toast(fmtNom(getPlayer(t,idx).nom)+" : confirmation "+
+    "simulée à l'instant. L'enveloppe reste dans Équipes : "+
+    "le point vert viendra le jour J, quand il sera présent. "+
+    "Sauvegardé ; Annuler, en haut, peut défaire.",5600);
+   return;}
+  if(e.target.closest("[data-pf-remettre-attente]")){
+   var cleAtt=t.id+"-"+idx;
+   delete CONV_STATE.confirmations[cleAtt];
+   setPlayerEdit(t,idx,"statut","En attente");
+   var zoneAtt=document.getElementById("pfConvZone");
+   if(zoneAtt)zoneAtt.innerHTML=pfConvHTML(t,idx);
+   pfRefreshCard();
+   if(typeof renderConvocation==="function")renderConvocation();
+   saveState();pfSavedNote();
+   toast(fmtNom(getPlayer(t,idx).nom)+" : remis en attente "+
+    "de confirmation. Sauvegardé.",5200);
+   return;}
+  if(e.target.closest("[data-partner]")){
+   openPlayerModal(t,1-idx,null);return;}
+  if(e.target.closest("#pfReplaceBtn")){
+   var zone=document.getElementById("pfReplaceZone");
+   zone.hidden=!zone.hidden;
+   e.target.closest("#pfReplaceBtn")
+    .setAttribute("aria-expanded",!zone.hidden);
+   if(!zone.hidden)
+    document.getElementById("pfReplaceSel").focus();
+   return;}
+  if(e.target.closest("#pfReplaceGo")){
+   var sel=document.getElementById("pfReplaceSel").value.split("|");
+   var ancien=getPlayer(t,idx).nom;
+   var partenaire=getPlayer(t,1-idx);
+   if(partenaire.payScope==="equipe"&&partenaire.payPar===ancien){
+    setPlayerEdit(t,1-idx,"paye",false);
+    setPlayerEdit(t,1-idx,"montant",25);
+    setPlayerEdit(t,1-idx,"prix","25");
+    setPlayerEdit(t,1-idx,"payScope","lui");
+    setPlayerEdit(t,1-idx,"payPar","");}
+   setPlayerEdit(t,idx,"nom",sel[0]);
+   setPlayerEdit(t,idx,"rank",+sel[1]);
+   setPlayerEdit(t,idx,"email",pfEmail(sel[0]));
+   setPlayerEdit(t,idx,"tel","");
+   setPlayerEdit(t,idx,"licence","");
+   setPlayerEdit(t,idx,"statut","En attente");
+   setPlayerEdit(t,idx,"paye",false);
+   setPlayerEdit(t,idx,"montant",25);
+   setPlayerEdit(t,idx,"prix","25");
+   setPlayerEdit(t,idx,"mode","Carte");
+   setPlayerEdit(t,idx,"payScope","lui");
+   setPlayerEdit(t,idx,"payPar","");
+   pfRefreshCard();saveState();
+   openPlayerModal(t,idx,null);
+   toast(fmtNom(sel[0])+" remplace "+fmtNom(ancien)+
+    ". Téléphone et licence à renseigner, tout est sauvegardé.",5600);
+   return;}
+  if(e.target.closest("[data-pf-close]"))closeTeamModal();});
+document.getElementById("teamClose").addEventListener("click",closeTeamModal);
+document.getElementById("teamOverlay").addEventListener("click",function(e){
+ if(e.target.closest("[data-team-close]"))closeTeamModal();});
+document.addEventListener("keydown",function(e){
+ var ov=document.getElementById("teamOverlay");
+ if(ov.hidden)return;
+ if(e.key==="Escape"){e.preventDefault();closeTeamModal();return;}
+ if(e.key!=="Tab")return;
+ var focusables=ov.querySelectorAll(
+  "button,a[href],input,select,textarea,summary");
+ focusables=Array.prototype.filter.call(focusables,function(el){
+  return el.offsetParent!==null&&!el.disabled;});
+ if(!focusables.length)return;
+ var first=focusables[0],last=focusables[focusables.length-1];
+ if(e.shiftKey&&document.activeElement===first){
+  e.preventDefault();last.focus();}
+ else if(!e.shiftKey&&document.activeElement===last){
+  e.preventDefault();first.focus();}});
+
+/* Poules : onglets colorés comme les colonnes d'Équipes.
+   Bandeau d'état, classement, puis les matchs en dessous.
+   Aucun texte explicatif entre le classement et les matchs :
+   seule la place qualifiée est indiquée, en légende courte. */
+function poolDiff(v){
+ var cls=v>0?"pooldiff-pos":v<0?"pooldiff-neg":"pooldiff-zero";
+ return "<span class='"+cls+"'>"+(v>0?"+"+v:v)+"</span>";}
+/* Matchs de la poule : cartes M1 à M6 dans l'ordre réel.
+   Lancer un match démarre l'échauffement de 5 minutes en
+   décompte, puis le chronomètre du match monte tout seul.
+   Balles neuves : mini-pastille de 18 px à droite de la ligne,
+   contour gris vide = pas encore données, turquoise pleine avec
+   petit point = données, libellé fin au survol seulement.
+   Gagnant d'un coup d'œil : petit ✓ fin à côté du nom, texte
+   bleu nuit gras sur fond vert très pâle, perdant grisé.
+   Score en 2 clics : 1. l'équipe gagnante, 2. le score proposé
+   selon le format du tournoi (ou WO, ou un autre score). */
+var currentPool="A",poolSelWinner=null,poolAutreOpen=null,
+ poolChangerOpen=null,poolPisteOpen=null,poolScoreOpen=null,
+ poolAbandonOpen=null,poolLancerOpen=null,poolAbandonSel=null,
+ poolLancerFormat=null;
+/* Saisie set par set en cours dans les Poules (formats A, B, C) :
+   {letter,matchId,sa,special} — special = "wo", "abandon" ou
+   "autre" quand on sort de la saisie set par set. */
+var poolSaisie=null;
+/* Correction : format choisi en attente, appliqué seulement
+   quand le nouveau score est entré (classement recalculé). */
+var poolFormatOpen=null,poolFormatChoix=null;
+function poolFormatSaisie(letter,id,base){
+ return poolFormatChoix&&poolFormatChoix.letter===letter&&
+  poolFormatChoix.matchId===id&&matchFormatValide(poolFormatChoix.code)
+  ?poolFormatChoix.code:base;}
+function poolSaisiePour(letter,id){
+ if(!poolSaisie||poolSaisie.letter!==letter||
+    poolSaisie.matchId!==id)
+  poolSaisie={letter:letter,matchId:id,sa:saisieNeuve(),
+   special:null};
+ return poolSaisie;}
+function poolPistesOccupees(){
+ var occ={};
+ ["A","B","C","D"].forEach(function(l){
+  resolvePool(l).forEach(function(x){
+   if(x.etat==="encours")occ[x.piste]={letter:l,slot:x,
+    label:"M"+x.num+" poule "+l};});});
+ /* Les matchs du tableau final en cours occupent aussi leur
+    piste : impossible de lancer deux matchs sur la même. */
+ if(typeof bracketPistesOccupees==="function"){
+  var bo=bracketPistesOccupees();
+  Object.keys(bo).forEach(function(pl){occ[pl]=bo[pl];});}
+ return occ;}
+/* Format du match, par match : au clic Lancer, il est
+   pré-sélectionné par défaut et modifiable avant le lancement,
+   puis sauvegardé avec le match. Défaut : D2, 1 set à 9 jeux,
+   point décisif à égalité (no-ad), partout — poules, tableau
+   et matchs de classement — sauf les demi-finales et la finale
+   du tableau principal d'un P500, en B2 (2 sets à 6 jeux, 3e
+   set en super jeu décisif, point décisif). Le format choisi
+   est écrit en petit sur la carte et détermine la saisie du
+   score : scores proposés, WO compté, abandon, autre score. */
+function tournoiCategorie(){
+ if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE.format&&
+    BRACKET_STATE.format.cat)return BRACKET_STATE.format.cat;
+ var b=document.querySelector("#segCat button.on");
+ return b?b.getAttribute("data-v"):"P250";}
+function matchFormatValide(code){
+ return OPT_MATCH.some(function(x){return x[0]===code;});}
+function matchFormatDefaut(def){
+ if(tournoiCategorie()==="P500"&&def&&def.vue==="principal"&&
+    (def.round==="d"||def.round==="f"))return "B2";
+ var el=document.getElementById("defFormat");
+ var code=el?matchFormatCode(el.value):"D2";
+ return matchFormatValide(code)?code:"D2";}
+function matchFormatEffectif(code,def){
+ return matchFormatValide(code)?code:matchFormatDefaut(def);}
+function matchFormatBadgeHTML(code,def){
+ var c=matchFormatEffectif(code,def);
+ return "<span class='mf-badge' title='Format du match : "+
+  matchFormatLabel(c)+"'>"+c+"</span>";}
+/* Fenêtre Lancer, un seul modèle partout (Planning, Tableau,
+   Poules) : deux sections au titre identique et numéroté,
+   « 1 Format du match » puis « 2 Sur quelle piste ? », format
+   pleine largeur, pistes en grille régulière de cases toutes
+   de la même taille. Libre blanc à bord turquoise, prévue au
+   planning en turquoise clair, occupée grisée et impossible. */
+function lxHead(num,titre,note){
+ return "<p class='lx-head'><span class='lx-num' aria-hidden='true'>"+
+  num+"</span><span class='lx-title'>"+titre+"</span>"+
+  "<span class='lx-rule' aria-hidden='true'></span>"+
+  (note?"<span class='lx-note'>"+note+"</span>":"")+"</p>";}
+function lxPisteInner(p,etat,small){
+ return "<span class='lx-pname'>Piste "+p+"</span>"+
+  "<span class='lx-petat'><span class='lx-dot' aria-hidden='true'>"+
+  "</span>"+etat+"</span>"+
+  (small?"<small>"+small+"</small>":"");}
+function lxPisteSection(nb,boutons,note){
+ var cols=nb<=4?nb:3;
+ return "<div class='lx-sec'>"+
+  lxHead(2,"Sur quelle piste ?",note||"Touchez une piste libre pour lancer")+
+  "<div class='lx-grid' style='--lx-cols:"+cols+"'>"+boutons+
+  "</div></div>";}
+function matchFormatSelectHTML(code,attrs){
+ return "<div class='lx-sec'>"+
+  lxHead(1,"Format du match","Pré-réglé, modifiable")+
+  "<label class='lx-format'><select "+attrs+
+  " aria-label='Format du match'>"+
+  OPT_MATCH.map(function(o){
+   return "<option value='"+o[0]+"'"+
+    (o[0]===code?" selected":"")+">"+o[1]+"</option>";}).join("")+
+  "</select></label></div>";}
+function poolScoreProposals(code){
+ code=code||"D2";
+ if(code==="A1"||code==="A2")return["6-0 6-0","6-1 6-2","6-2 6-3",
+  "6-3 6-4","6-4 6-4","6-4 7-5","7-6 7-5","6-4 3-6 6-3",
+  "4-6 6-4 6-2","6-3 4-6 7-5"];
+ if(code==="C1"||code==="C2")return["4-0 4-0","4-1 4-1","4-1 4-2",
+  "4-2 4-2","4-2 4-3","5-4 4-2","4-2 2-4 10-8","2-4 4-2 10-7"];
+ if(code==="D1"||code==="D2")return["9-0","9-1","9-2","9-3",
+  "9-4","9-5","9-6","9-7","9-8"];
+ if(code==="E")return["10-0","10-4","10-6","10-8","11-9","12-10"];
+ if(code==="F")return["4-0","4-1","4-2","4-3"];
+ return["6-0 6-0","6-1 6-2","6-2 6-2","6-3 6-3","6-3 6-4",
+  "6-4 6-4","6-4 7-5","7-5 7-6","6-4 3-6 10-8","4-6 6-4 10-8",
+  "6-3 4-6 10-6","3-6 6-3 11-9"];}
+/* ---------- Saisie du score set par set (formats A, B, C) ----------
+   Le même déroulement partout — Poules, Tableau final, Planning :
+   « Qui a gagné le set 1 ? » clic sur l'équipe, clic sur le score
+   du set ; « Qui a gagné le set 2 ? » pareil. 2-0 : match terminé,
+   enregistré tout seul. 1-1 : « Qui a gagné le super tie-break ? »
+   (formats B et C) ou le 3e set (format A, set complet), clic sur
+   l'équipe, clic sur le score, terminé. Aucun score de match
+   entier à choisir dans une liste. WO, Abandon et Autre score
+   restent accessibles en dessous. */
+function saisieMultiSets(fmt){
+ return ["A1","A2","B1","B2","C1","C2"].indexOf(fmt)>=0;}
+function saisieSetScores(fmt,idx){
+ /* Scores d'un set, toujours dans le sens du gagnant du set. */
+ if(idx===2&&fmt.charAt(0)!=="A")
+  return["10-0","10-1","10-2","10-3","10-4","10-5","10-6",
+   "10-7","10-8","11-9","12-10"];
+ if(fmt.charAt(0)==="C")return["4-0","4-1","4-2","4-3","5-4"];
+ return["6-0","6-1","6-2","6-3","6-4","7-5","7-6"];}
+function saisieNeuve(){return{sets:[],choix:null};}
+function saisieSetsGagnes(sa){
+ var g=[0,0];sa.sets.forEach(function(x){g[x.cote]++;});return g;}
+function saisieTerminee(sa){
+ var g=saisieSetsGagnes(sa);return g[0]===2||g[1]===2;}
+function saisieResultat(sa){
+ /* {cote du vainqueur du match, score dans son sens} */
+ var g=saisieSetsGagnes(sa),cote=g[0]===2?0:1;
+ return{cote:cote,score:sa.sets.map(function(x){
+  if(x.cote===cote)return x.score;
+  var p=x.score.split("-");return p[1]+"-"+p[0];}).join(" ")};}
+function saisieNomEtape(fmt,idx){
+ if(idx===0)return"le set 1";
+ if(idx===1)return"le set 2";
+ return fmt.charAt(0)==="A"?"le 3e set":"le super tie-break";}
+function saisieSetsHTML(o){
+ /* o : fmt, sa, noms (HTML), plains, badges (HTML ou null),
+    prefix ("pm" Poules, "bm" Tableau et Planning),
+    teamAttr(cote), scoreAttr(score), resetAttr. */
+ var p=o.prefix,idx=o.sa.sets.length;
+ var html="";
+ if(o.sa.sets.length){
+  html+="<div class='"+p+"-setrecap'>"+o.sa.sets.map(
+   function(x,i){
+    return"<span class='"+p+"-setfait'><b>"+
+     (i===2?(o.fmt.charAt(0)==="A"?"3e set":"Super tie-break")
+      :"Set "+(i+1))+"</b> "+o.plains[x.cote]+" "+
+     scoreBoxesHTML(x.score,null,o.fmt)+"</span>";}).join("")+
+   "<button type='button' class='"+p+"-setreset' "+o.resetAttr+
+   ">Recommencer la saisie</button></div>";}
+ html+="<p class='"+p+"-step'><b>"+
+  (idx===2?"1-1 — Qui a gagné ":"Qui a gagné ")+
+  saisieNomEtape(o.fmt,idx)+" ?</b></p>"+
+  "<div class='"+p+"-winnerchoix'>"+[0,1].map(function(cote){
+   var choisie=o.sa.choix===cote;
+   return"<button type='button' class='"+p+"-winnerbtn"+
+    (choisie?" choisie":"")+"' "+o.teamAttr(cote)+
+    " aria-pressed='"+!!choisie+"' aria-label='"+o.plains[cote]+
+    " a gagné "+saisieNomEtape(o.fmt,idx)+"'>"+
+    (o.badges?o.badges[cote]:"")+"<span>"+o.noms[cote]+"</span>"+
+    (choisie?"<span class='"+p+"-check'>✓</span>":"")+
+    "</button>";}).join("")+"</div>";
+ if(o.sa.choix!=null){
+  html+="<p class='"+p+"-step'><b>"+o.plains[o.sa.choix]+
+   "</b> a gagné "+saisieNomEtape(o.fmt,idx)+" ✓ — "+
+   "<b>touchez le score</b> :</p><div class='"+p+"-scores'>"+
+   saisieSetScores(o.fmt,idx).map(function(sc){
+    return"<button type='button' class='"+p+"-scorechip sets-1' "+
+     o.scoreAttr(sc)+" aria-label='Score du set : "+sc+"'>"+
+     scoreBoxesHTML(sc,null,o.fmt)+"</button>";}).join("")+"</div>";}
+ return html;}
+/* Affichage flagrant des sets, toujours dans le sens entré
+   (vainqueur du match d'abord quand on touche un score) :
+   dans chaque set, le chiffre du vainqueur du set en fond vert,
+   texte blanc, dans un cadre ; l'autre en blanc/gris, cadre fin.
+   Ex. 9-3 : le 9 en vert, le 3 en blanc. 9-8 en format D (et
+   4-3 en format F) porte la mention TB : jeu décisif à 8-8. */
+function scoreTB(score,code){
+ code=code||"D2";
+ return (code==="D1"||code==="D2")&&score==="9-8"||
+  code==="F"&&score==="4-3";}
+function scoreBoxesHTML(score,winnerSide,code){
+ var sets=parseScore(score);
+ return "<span class='pm-setboxes' aria-hidden='true'>"+
+  sets.map(function(x){
+   var win0=winnerSide===0||(winnerSide==null&&x[0]>x[1]);
+   var win1=winnerSide===1||(winnerSide==null&&x[1]>x[0]);
+   return "<span class='pm-set'>"+
+    "<span class='pm-digit"+(win0?" setwin":"")+"'>"+x[0]+"</span>"+
+    "<span class='pm-setdash'>–</span>"+
+    "<span class='pm-digit"+(win1?" setwin":"")+"'>"+x[1]+"</span>"+
+    "</span>";}).join("")+
+  (scoreTB(score,code)?"<span class='pm-tb'>TB</span>":"")+"</span>";}
+function poolFormatShort(code){
+ code=code||"D2";
+ if(code==="D1")return "1 set à 9 jeux, avec avantage";
+ if(code==="D2")return "1 set à 9 jeux, point décisif";
+ if(code==="B2")return "2 sets à 6 jeux, super jeu décisif au 3e, point décisif";
+ if(code==="F")return "1 set à 4 jeux";
+ if(code==="E")return "1 super jeu décisif à 10 points";
+ if(code==="C1"||code==="C2")return "2 sets à 4 jeux";
+ if(code==="A1"||code==="A2")return "3 sets à 6 jeux";
+ return "2 sets à 6 jeux, super jeu décisif au 3e";}
+/* Abandon : score au moment de l'arrêt en cases cliquables,
+   rien à taper. Deux rangées de chiffres : jeux du vainqueur,
+   jeux de l'équipe qui abandonne, toujours vainqueur à gauche
+   (ex. 6-5, 2-1). Le maximum suit le format du match. */
+function abandonMax(code){
+ code=code||"D2";
+ if(code==="D1"||code==="D2")return 8;
+ if(code==="F"||code==="C1"||code==="C2")return 4;
+ if(code==="E")return 10;
+ return 7;}
+function abandonChoixHTML(sel,attrs,code){
+ var max=abandonMax(code);
+ function rangee(cote,titre){
+  var boutons="";
+  for(var n=0;n<=max;n++){
+   var on=sel&&sel[cote]===n;
+   boutons+="<button type='button' class='ab-num"+(on?" on":"")+
+    "' "+attrs+" data-cote='"+cote+"' data-val='"+n+
+    "' aria-pressed='"+!!on+"' aria-label='"+
+    titre.replace(/'/g,"’")+" : "+n+"'>"+
+    n+"</button>";}
+  return "<div class='ab-rangee'><span class='ab-lab'>"+titre+
+   "</span><span class='ab-nums'>"+boutons+"</span></div>";}
+ var pret=sel&&sel.w!=null&&sel.l!=null;
+ return "<div class='ab-choix'>"+
+  rangee("w","Jeux du vainqueur")+
+  rangee("l","Jeux de l'équipe qui abandonne")+
+  "<p class='ab-resume'>"+(pret
+   ?"Abandon <b>"+sel.w+"-"+sel.l+"</b>, vainqueur à gauche."
+   :"Touchez un chiffre dans chaque rangée.")+"</p></div>";}
+function fmtChrono(sec){
+ sec=Math.max(0,Math.round(sec));
+ var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
+ function deux(n){return(n<10?"0":"")+n;}
+ return h?h+":"+deux(m)+":"+deux(s):m+":"+deux(s);}
+function poolTimerState(lanceA){
+ var ecoule=(Date.now()-lanceA)/1000;
+ if(ecoule<300)return{phase:"echauffement",lab:"Échauffement",
+  val:fmtChrono(300-ecoule)};
+ return{phase:"match",lab:"Match",val:fmtChrono(ecoule-300)};}
+function poolTeamCell(letter,s,side){
+ var id=side==="a"?s.a:s.b;
+ var seed=side==="a"?s.aSeed:s.bSeed;
+ var lab=side==="a"?s.aLab:s.bLab;
+ if(!id)return "<span class='pm-team attente'>"+
+  "<span class='pm-seed'>?</span><span class='pm-names'>"+
+  (lab?lab.lab:"")+"</span></span>";
+ var tEq=T(id);
+ /* Un joueur par ligne, son point vert juste devant son nom :
+    jamais le point du 2e joueur accroché à la fin de la ligne
+    du 1er. Les deux points sont alignés l'un sous l'autre. */
+ var noms="<span class='pm-names'>"+
+  "<span class='pm-player'>"+
+  (typeof convPointPresentHTML==="function"
+   ?convPointPresentHTML(id+"-0"):"")+
+  "<span class='pname'>"+fmtNom(tEq.p1)+"</span>"+
+  "<span class='sep'>/</span></span>"+
+  "<span class='pm-player'>"+
+  (typeof convPointPresentHTML==="function"
+   ?convPointPresentHTML(id+"-1"):"")+
+  "<span class='pname'>"+fmtNom(tEq.p2)+"</span></span></span>";
+ var badge="<span class='pm-seed' title='Équipe "+seed+
+  " de la poule'>"+seed+"</span>";
+ if(s.etat==="termine"){
+  var gagne=s.winner===id;
+  /* Vainqueur d'un coup d'œil : encadré vert fin, fond vert très
+     pâle et noms en gras. Pas de coche verte en plus, doublon.
+     Perdant en gris. */
+  return "<span class='pm-team "+(gagne?"gagnante":"perdante")+
+   "'"+(gagne?" aria-label='Vainqueur : "+teamPlain(id)+"'":"")+">"+
+   badge+noms+"</span>";}
+ var choisie=poolSelWinner&&poolSelWinner.letter===letter&&
+  poolSelWinner.matchId===s.id&&poolSelWinner.teamId===id;
+ return "<button type='button' class='pm-team"+(choisie?" choisie":"")+
+  "' data-pm-action='winner' data-match='"+s.id+"' data-team='"+id+
+  "' aria-pressed='"+!!choisie+"' aria-label='M"+s.num+" : cliquez si "+
+  teamPlain(id)+" a gagné'>"+
+  badge+noms+(choisie?"<span class='pm-check'>✓</span>":"")+"</button>";}
+function poolMatchHTML(letter,s,slots){
+ var idx=slots.indexOf(s);
+ var suivant=slots.filter(function(x){return x.etat==="pret";})[0];
+ var suivantId=suivant?suivant.id:null;
+ /* M1 à M6 seuls : aucun libellé en plus. Le numéro d'équipe est
+    déjà à côté de chaque nom ; pour M3 et M4, les équipes en
+    attente s'appellent « Vainqueur M1 », « Perdant M2 », etc.
+    Petit bouton Changer sous M1 : choisir le premier match
+    avant lancement, ensuite tout s'ajuste tout seul. */
+ var aucunLance=!slots.some(function(x){
+  return x.etat==="encours"||x.etat==="termine";});
+ var changer=(s.num===1&&s.kind==="ouverture"&&aucunLance)
+  ?"<button type='button' class='pm-changer'"+
+   " data-pm-action='changer' aria-expanded='"+
+   (poolChangerOpen===letter)+"' title='Choisir le premier match'>"+
+   "Changer</button>":"";
+ /* Colonne score / chrono. Score rentré : plus de bouton Score,
+    le score affiché est lui-même le bouton — un clic dessus
+    rouvre la modification (sauf verrouillé si la suite de la
+    poule est déjà lancée). */
+ var etatTop="",meta="",rowScores=["",""];
+ var fmt=matchFormatEffectif(s.format,null);
+ var scoreOuvert=poolScoreOpen===letter+"-"+s.id;
+ var peutCorriger=!slots.some(function(x){
+  return poolPhase(x.kind)>poolPhase(s.kind)&&
+   (x.etat==="encours"||x.etat==="termine");});
+ if(s.etat==="termine"){
+  var scoreAttrs=" data-pm-action='score-open' data-match='"+s.id+
+   "' aria-expanded='"+scoreOuvert+"'"+
+   (peutCorriger?" title='Touchez le score pour le modifier'":
+    " disabled title='Score verrouillé : la suite de la poule "+
+    "est déjà lancée'");
+  /* Score de chaque équipe en face de sa ligne, une case par
+     set, colonnes alignées : équipe du haut 4 3 10, équipe du
+     bas 1 4 0. WO et Abandon : le score compté / au moment de
+     l'arrêt, réparti de la même façon entre les deux lignes. */
+  var scoreVainqueur=s.wo?poolWoScoreGagnant(fmt)
+   :s.winner===s.a?s.score
+   :parseScore(s.score).map(function(x){
+     return x[1]+"-"+x[0];}).join(" ");
+  var setsAB=(s.wo||s.abandon)
+   ?parseScore(scoreVainqueur).map(function(x){
+     return s.winner===s.a?x:[x[1],x[0]];})
+   :parseScore(s.score);
+  var scoreAria=s.wo
+   ?"WO, forfait, compté "+scoreVainqueur+" au classement"
+   :s.abandon
+   ?"Abandon, score "+scoreVainqueur+" dans le sens du vainqueur"
+   :"Score : "+s.score+(scoreTB(s.score,fmt)?", jeu décisif":"");
+  rowScores=[0,1].map(function(cote){
+   return "<button type='button' class='pm-rowscore'"+scoreAttrs+
+    " aria-label='"+scoreAria+
+    (peutCorriger?", touchez pour modifier":"")+"'>"+
+    setsAB.map(function(x){
+     return "<span class='pm-digit"+
+      (x[cote]>x[1-cote]?" setwin":"")+"' aria-hidden='true'>"+
+      x[cote]+"</span>";}).join("")+"</button>";});
+  meta=s.wo?"WO — forfait, compté "+scoreVainqueur+" au classement"
+   :s.abandon?"Abandon — score au moment de l'arrêt, classement selon ce score"
+   :(scoreTB(s.score,fmt)?"Jeu décisif (TB) · ":"")+
+    (s.duree!=null?"durée "+fmtChrono(s.duree):"terminé");}
+ else if(s.etat==="encours"){
+  var t=poolTimerState(s.lanceA||Date.now());
+  etatTop="<span class='pm-timer "+t.phase+"' data-pm-timer='"+s.lanceA+"'>"+
+   "<span class='pm-tdot'></span><span class='pm-tlab' data-pm-tlab>"+
+   t.lab+"</span><span class='pm-tval' data-pm-tval>"+t.val+"</span></span>";}
+ else if(s.etat==="pret"&&suivantId===s.id)
+  etatTop="<span class='pm-badge pm-badge-suivant'>Suivant</span>";
+ else if(s.etat==="pret")
+  etatTop="<span class='pm-etatlab'>À lancer</span>";
+ else etatTop="<span class='pm-etatlab'>En attente</span>";
+ /* Colonne action : Lancer déplie les pistes ; match en cours,
+    un bouton Score déplie la saisie. Match terminé : aucun
+    bouton, le score affiché rouvre la modification au clic. */
+ var action="";
+ if(s.etat==="termine")action="";
+ else if(s.etat==="encours")
+  action="<button type='button' class='pm-scorebtn'"+
+   " data-pm-action='score-open' data-match='"+s.id+
+   "' aria-expanded='"+scoreOuvert+
+   "' aria-label='Entrer le score du match M"+s.num+
+   "'>✎ Score</button>"+
+   "<button type='button' class='match-reset'"+
+   " data-pm-action='reset-match' data-match='"+s.id+
+   "' aria-label='Réinitialiser le match M"+s.num+" de la poule "+
+   letter+" : arrêter le match et le remettre à lancer'>"+
+   "Réinitialiser</button>";
+ else if(s.etat==="pret")
+  action="<button type='button' class='pm-lancer'"+
+   " data-pm-action='lancer' data-match='"+s.id+
+   "' aria-expanded='"+(poolLancerOpen===letter+"-"+s.id)+
+   "' aria-label='Lancer le match M"+s.num+
+   ", choisir le format du match et une piste libre'>Lancer</button>";
+ else action="";
+ /* Balles neuves : mini-pastille discrète à droite de la ligne.
+    Contour gris vide = pas encore données, turquoise pleine avec
+    petit point = données. Le libellé fin n'apparaît qu'au survol. */
+ var balles="<button type='button' class='pm-balles"+
+  (s.balles?" donnees":"")+"' data-pm-action='balles' data-match='"+
+  s.id+"' aria-pressed='"+s.balles+"' aria-label='M"+s.num+
+  " : balles neuves "+(s.balles?"données":"à donner")+
+  "' title='Balles neuves : "+
+  (s.balles?"données":"à donner")+
+  " — touchez pour changer'><span class='balldot' aria-hidden='true'>"+
+  "<svg viewBox='0 0 24 24' focusable='false'>"+
+  "<circle class='ballbody' cx='12' cy='12' r='10'></circle>"+
+  "<g clip-path='url(#ballClip)'>"+
+  "<circle class='ballfelt' cx='12' cy='12' r='10'></circle>"+
+  "<path class='ballseamshadow' d='M5 4.8 C9 7.7 9 16.3 5 19.2'></path>"+
+  "<path class='ballseamshadow' d='M19 4.8 C15 7.7 15 16.3 19 19.2'></path>"+
+  "<path class='ballseam' d='M4.8 4.6 C8.8 7.5 8.8 16.5 4.8 19.4'></path>"+
+  "<path class='ballseam' d='M19.2 4.6 C15.2 7.5 15.2 16.5 19.2 19.4'></path>"+
+  "<ellipse class='ballhi' cx='8.6' cy='7.4' rx='5.2' ry='3.6'"+
+  " transform='rotate(-24 8.6 7.4)'></ellipse></g>"+
+  "</svg></span></button>";
+ /* Ligne dépliée sous le match : saisie du score et pistes.
+    Bouton Score (en cours ou terminé) ou clic sur une équipe :
+    1. qui a gagné, 2. le score dans le sens du vainqueur, en
+    grandes cases selon le format du match (défaut D2), ou WO,
+    ou Abandon avec le score au moment de l'arrêt, ou autre
+    score en saisie libre. Terminé : correction sans rien
+    effacer avant le nouveau score. */
+ var sel=poolSelWinner&&poolSelWinner.letter===letter&&
+  poolSelWinner.matchId===s.id;
+ var deplie="";
+ if((poolScoreOpen===letter+"-"+s.id||sel)&&s.a&&s.b&&
+    (s.etat==="pret"||s.etat==="encours"||s.etat==="termine")){
+  var titreScore=s.etat==="termine"?"Corriger le score":"Entrer le score";
+  var fmtSaisie=poolFormatSaisie(letter,s.id,fmt);
+  var formatBar="";
+  if(s.etat==="termine"){
+   formatBar="<div class='pm-formatbar'>"+
+    "<span class='pm-formatlab'>Format du match : <b>"+fmtSaisie+"</b></span>"+
+    (fmtSaisie!==fmt?"<span class='pm-formatnote'>Nouveau format — "+
+     "entrez le score ci-dessous, le classement se recalculera.</span>":"")+
+    "<button type='button' class='pm-formatchange'"+
+    " data-pm-action='format-open' data-match='"+s.id+"'"+
+    " aria-expanded='"+(poolFormatOpen===letter+"-"+s.id)+"'>"+
+    "Changer le format</button></div>"+
+    (poolFormatOpen===letter+"-"+s.id
+     ?"<div class='pm-formatchoix'><p class='pm-step'>"+
+      "<b>Choisissez le format du match :</b></p>"+
+      "<div class='pm-formatgrid'>"+OPT_MATCH.map(function(o){
+       return "<button type='button' class='pm-formatbtn"+
+        (o[0]===fmtSaisie?" on":"")+"' data-pm-action='format-choix'"+
+        " data-match='"+s.id+"' data-format='"+o[0]+"'"+
+        " aria-pressed='"+(o[0]===fmtSaisie)+"'"+
+        " aria-label='Format "+o[1]+"'>"+o[0]+"</button>";}).join("")+
+      "</div><p class='pm-formatdesc'>"+matchFormatLabel(fmtSaisie)+
+      "</p></div>":"");}
+  var multi=saisieMultiSets(fmtSaisie);
+  var ps=multi?poolSaisiePour(letter,s.id):null;
+  if(multi&&!ps.special){
+   /* Formats A, B, C : saisie set par set. Qui a gagné le set 1,
+      clic sur l'équipe, clic sur le score ; set 2 pareil ; 2-0
+      terminé, 1-1 super tie-break (3e set en format A). */
+   deplie="<div class='pm-scorezone'>"+formatBar+"<p class='pm-step'>"+
+    titreScore+" — format "+fmtSaisie+" ("+poolFormatShort(fmtSaisie)+
+    "), set par set</p>"+
+    saisieSetsHTML({fmt:fmtSaisie,sa:ps.sa,prefix:"pm",
+     noms:[teamName(s.a),teamName(s.b)],
+     plains:[teamPlain(s.a),teamPlain(s.b)],badges:null,
+     teamAttr:function(cote){
+      return"data-pm-action='set-team' data-match='"+s.id+
+       "' data-cote='"+cote+"'";},
+     scoreAttr:function(sc){
+      return"data-pm-action='set-score' data-match='"+s.id+
+       "' data-score='"+sc+"'";},
+     resetAttr:"data-pm-action='set-reset' data-match='"+s.id+"'"})+
+    "<div class='pm-special'>"+
+    "<button type='button' class='pm-wobtn'"+
+    " data-pm-action='saisie-special' data-special='wo'"+
+    " data-match='"+s.id+"' aria-label='WO — forfait, compté "+
+    poolWoScoreGagnant(fmtSaisie)+" au classement'>WO — forfait, compté "+
+    poolWoScoreGagnant(fmtSaisie)+"</button>"+
+    "<button type='button' class='pm-abandonbtn'"+
+    " data-pm-action='saisie-special' data-special='abandon'"+
+    " data-match='"+s.id+
+    "' aria-label='Abandon — l&rsquo;équipe adverse abandonne en cours de match'>"+
+    "Abandon</button>"+
+    "<button type='button' class='pm-scorechip autre'"+
+    " data-pm-action='saisie-special' data-special='autre'"+
+    " data-match='"+s.id+"'>Autre score…</button></div></div>";
+  }else{
+  deplie="<div class='pm-scorezone'>"+formatBar+"<p class='pm-step'>"+titreScore+
+   " — <b>1. qui a gagné"+(multi?" le match":"")+" ?</b>"+
+   (multi?" <button type='button' class='pm-setreset'"+
+    " data-pm-action='saisie-retour' data-match='"+s.id+
+    "'>Retour à la saisie set par set</button>":"")+
+   "</p><div class='pm-winnerchoix'>"+
+   [s.a,s.b].map(function(tid){
+    var choisie=sel&&poolSelWinner.teamId===tid;
+    return "<button type='button' class='pm-winnerbtn"+
+     (choisie?" choisie":"")+"' data-pm-action='winner' data-match='"+
+     s.id+"' data-team='"+tid+"' aria-pressed='"+!!choisie+
+     "' aria-label='M"+s.num+" : "+teamPlain(tid)+" a gagné'>"+
+     "<span>"+teamName(tid)+"</span>"+
+     (choisie?"<span class='pm-check'>✓</span>":"")+"</button>";}).join("")+
+   "</div>";
+  if(sel){
+   /* Format multi-sets en mode WO / Abandon / Autre : pas de
+      scores de match entier, seulement l'action choisie. */
+   deplie+=(multi
+    ?"<p class='pm-step'><b>"+teamPlain(poolSelWinner.teamId)+
+     "</b> a gagné le match ✓</p>"
+    :"<p class='pm-step'><b>"+teamPlain(poolSelWinner.teamId)+
+     "</b> a gagné ✓ — <b>2. touchez le score</b>, toujours dans "+
+     "le sens du vainqueur (format "+fmtSaisie+" — "+
+     poolFormatShort(fmtSaisie)+") :</p><div class='pm-scores'>"+
+     poolScoreProposals(fmtSaisie).map(function(sc){
+      return "<button type='button' class='pm-scorechip sets-"+
+       parseScore(sc).length+"' data-pm-action='score' data-match='"+
+       s.id+"' data-score='"+sc+"' aria-label='Score "+sc+
+       (scoreTB(sc,fmtSaisie)?", jeu décisif":"")+"'>"+
+       scoreBoxesHTML(sc,null,fmtSaisie)+"</button>";}).join("")+"</div>")+
+    "<div class='pm-special'>"+
+    "<button type='button' class='pm-wobtn' data-pm-action='wo'"+
+    " data-match='"+s.id+"' aria-label='WO — forfait de l&rsquo;équipe adverse, "+
+    "compté "+poolWoScoreGagnant(fmtSaisie)+" au classement'>WO — forfait, compté "+
+    poolWoScoreGagnant(fmtSaisie)+"</button>"+
+    "<button type='button' class='pm-abandonbtn'"+
+    " data-pm-action='abandon' data-match='"+s.id+
+    "' aria-expanded='"+(poolAbandonOpen===letter+"-"+s.id)+
+    "' aria-label='Abandon — l&rsquo;équipe adverse abandonne en cours de match'>"+
+    "Abandon</button>"+
+    "<button type='button' class='pm-scorechip autre'"+
+    " data-pm-action='autre' data-match='"+s.id+
+    "' aria-expanded='"+(poolAutreOpen===letter+"-"+s.id)+
+    "'>Autre score…</button></div>";
+   if(poolAbandonOpen===letter+"-"+s.id){
+    var abPret=poolAbandonSel&&poolAbandonSel.w!=null&&
+     poolAbandonSel.l!=null;
+    deplie+="<div class='pm-autre pm-abandonzone'>"+
+     "<p class='pm-step'>Score au moment de l'abandon — "+
+     "<b>touchez les chiffres</b>, vainqueur à gauche :</p>"+
+     abandonChoixHTML(poolAbandonSel,
+      "data-pm-action='abandon-num' data-match='"+s.id+"'",fmtSaisie)+
+     "<button type='button' class='pm-valider'"+
+     " data-pm-action='valider-abandon' data-match='"+s.id+"'"+
+     (abPret?"":" disabled")+">Valider l'abandon</button>"+
+     "<span class='pm-hint'>Classement selon le score réel : "+
+     "3 points et le set pour le vainqueur, jeux réels comptés.</span></div>";}
+   if(poolAutreOpen===letter+"-"+s.id){
+    var nbSets=["D1","D2","E","F"].indexOf(fmtSaisie)>=0?1:3;
+    var champs="";
+    for(var i=1;i<=nbSets;i++)
+     champs+="<label>Set "+i+" <input type='number' min='0' max='30'"+
+      " id='pm-autre-w"+i+"' aria-label='Set "+i+
+      ", jeux du gagnant'> – <input type='number' min='0' max='30'"+
+      " id='pm-autre-l"+i+"' aria-label='Set "+i+
+      ", jeux du perdant'></label>";
+    deplie+="<div class='pm-autre'>"+champs+
+     "<button type='button' class='pm-valider'"+
+     " data-pm-action='valider-autre' data-match='"+s.id+
+     "'>Valider ce score</button>"+
+     "<span class='pm-hint'>Gagnant à gauche, perdant à droite"+
+     (nbSets===3?", 3e set seulement s'il a été joué":"")+".</span></div>";}}
+  deplie+="</div>";}}
+ /* Lancement : le format du match s'affiche pré-sélectionné
+    par défaut (D2 en poule), modifiable avant le lancement,
+    puis les pistes : libres cliquables, occupées grisées et
+    non choisissables. Le clic sur une piste libre lance le
+    match dessus, avec le format choisi. */
+ if(poolLancerOpen===letter+"-"+s.id&&s.etat==="pret"){
+  var occL=poolPistesOccupees(),nbPL=poolNbPistes(),boutonsL="",libres=0;
+  for(var pl=1;pl<=nbPL;pl++){
+   var occupeeL=occL[pl];
+   if(!occupeeL)libres++;
+   boutonsL+="<button type='button' class='"+
+    (occupeeL?"occupee":pl===s.piste?"prevue":"libre")+
+    "' data-pm-action='lancer-piste'"+
+    " data-match='"+s.id+"' data-piste='"+pl+"'"+
+    (occupeeL?" disabled":"")+
+    " aria-label='Lancer M"+s.num+" sur la piste "+pl+
+    (occupeeL?", occupée par "+occupeeL.label:
+     pl===s.piste?", prévue au planning, libre":", libre")+"'>"+
+    lxPisteInner(pl,
+     occupeeL?"Occupée":pl===s.piste?"Prévue au planning":"Libre",
+     occupeeL?occupeeL.label:"")+"</button>";}
+  deplie+="<div class='pm-changezone'><p class='pm-step'>"+
+   "Lancer M"+s.num+"</p>"+
+   matchFormatSelectHTML(poolLancerFormat||matchFormatDefaut(null),
+    "data-pm-format data-match='"+s.id+"'")+
+   lxPisteSection(nbPL,boutonsL)+
+   (libres?"":"<p class='lx-hint'>"+
+    "Aucune piste libre : impossible de lancer pour le moment, "+
+    "attendez la fin d'un match en cours.</p>")+"</div>";}
+ /* Changement manuel de piste : piste libre = on s'y met ;
+    piste occupée par un match en cours = échange de pistes
+    avec le match occupant. Match terminé : pas d'échange. */
+ if(poolPisteOpen===letter+"-"+s.id){
+  var occP=poolPistesOccupees(),nbP=poolNbPistes(),choixP="";
+  for(var pi=1;pi<=nbP;pi++){
+   var occupant=occP[pi];
+   var memeMatch=occupant&&occupant.letter===letter&&
+    occupant.slot.id===s.id;
+   var echange=occupant&&!memeMatch&&s.etat!=="termine"&&
+    occupant.letter!=="Tableau";
+   choixP+="<button type='button' class='"+
+    (s.piste===pi?"on":occupant&&!memeMatch?"occupee":"libre")+
+    "' data-pm-action='choix-piste' data-match='"+s.id+
+    "' data-piste='"+pi+"' aria-pressed='"+(s.piste===pi)+"'"+
+    (occupant&&!memeMatch&&(s.etat==="termine"||
+     occupant.letter==="Tableau")?" disabled":"")+
+    " aria-label='Piste "+pi+
+    (s.piste===pi?", piste actuelle":
+     occupant?", occupée par "+occupant.label:", libre")+"'>"+
+    lxPisteInner(pi,
+     s.piste===pi?"Piste actuelle ✓":
+      occupant?(echange?"Occupée · échanger":"Occupée"):"Libre",
+     memeMatch?"Votre match en cours ici":
+      occupant?occupant.label:"")+"</button>";}
+  deplie+="<div class='pm-changezone'>"+
+   lxPisteSection(nbP,choixP,
+    "Occupée : échange possible")+
+   (s.pisteManuelle
+    ?"<p class='lx-hint'><button type='button' class='pm-reset'"+
+     " data-pm-action='choix-piste' data-match='"+s.id+
+     "' data-piste='0'>Revenir à la piste automatique</button></p>"
+    :"")+"</div>";}
+ if(s.num===1&&s.kind==="ouverture"&&aucunLance&&
+    poolChangerOpen===letter){
+  var commence=false;
+  var pairesActuelles=poolPairesOk(POOL_STATE[letter].paires)
+   ?POOL_STATE[letter].paires:POOL_PAIRES[0];
+  deplie+="<div class='pm-changezone'><p class='pm-hint'>"+
+   (commence
+    ?"Des matchs sont déjà lancés. Recommencer la poule avec :"
+    :"<b>Premier match :</b> touchez votre choix, M2 et la suite "+
+     "s'ajustent tout seuls.")+"</p><div class='pm-choix'>"+
+   POOL_PAIRES.map(function(p,i){
+    var on=JSON.stringify(p)===JSON.stringify(pairesActuelles);
+    return "<button type='button' class='"+(on?"on":"")+
+     "' data-pm-action='choix-paires' data-choix='"+i+
+     "' aria-pressed='"+on+"'>"+(p[0][0]+1)+" – "+(p[0][1]+1)+
+     " &nbsp;·&nbsp; "+(p[1][0]+1)+" – "+(p[1][1]+1)+
+     (on?" ✓":"")+"</button>";}).join("")+
+   "</div></div>";}
+ var teams=[s.a,s.b].filter(Boolean).join(" ");
+ function pmRow(side,cote){
+  var id=side==="a"?s.a:s.b;
+  var cls=s.etat==="termine"&&id
+   ?(s.winner===id?" gagnante":" perdante"):"";
+  return "<div class='pm-row"+cls+"'>"+
+   poolTeamCell(letter,s,side)+rowScores[cote]+"</div>";}
+ return "<article class='pmatch "+s.etat+
+  (suivantId===s.id?" suivant":"")+"' data-pm-id='"+s.id+
+  "' data-match-teams='"+teams+
+  "' aria-label='Match M"+s.num+"'>"+
+  "<div class='pm-top'>"+
+  "<span class='pm-id'><span class='pm-num'>M"+s.num+"</span>"+
+  "<button type='button' class='pm-piste"+
+  (s.pisteManuelle?" manuelle":"")+
+  "' data-pm-action='piste' data-match='"+s.id+
+  "' aria-expanded='"+(poolPisteOpen===letter+"-"+s.id)+
+  "' aria-label='M"+s.num+" : piste "+s.piste+
+  ", touchez pour changer de piste' title='Changer de piste'>"+
+  "Piste "+s.piste+"</button>"+
+  matchFormatBadgeHTML(s.format,null)+changer+"</span>"+
+  "<span class='pm-topright'>"+etatTop+balles+"</span></div>"+
+  "<div class='pm-rows'>"+pmRow("a",0)+pmRow("b",1)+"</div>"+
+  ((meta||action)
+   ?"<div class='pm-foot'>"+
+    (meta?"<span class='pm-meta'>"+meta+"</span>":"")+
+    (action?"<span class='pm-action'>"+action+"</span>":"")+
+    "</div>":"")+
+  deplie+"</article>";}
+/* Sous-onglet TS, à côté de Poule A à D : TS1, TS2, TS3,
+   TS4 les unes sous les autres, chacune avec sa couleur,
+   Prénom NOM en entier, classement de chaque joueur aligné,
+   classement de l'équipe en grand à droite. Clic sur un nom :
+   sa fiche s'ouvre, comme dans Équipes. */
+var TS_COULEURS=[["#0aa887","#00705c","#e6f8f3"],
+ ["#1b6fd1","#14549e","#e8f1fd"],
+ ["#6d4fc2","#52379e","#f0eafd"],
+ ["#c2185b","#9c1450","#fdeaf2"],
+ ["#d96a00","#a34e00","#fdf0e0"],
+ ["#0e7a3d","#0a5c2e","#e6f4ec"]];
+function poolTSHTML(){
+ return ORG_TS.map(function(id,i){
+  var t=T(id),c=TS_COULEURS[i%TS_COULEURS.length];
+  return "<article class='tscard' style='--ts:"+c[0]+
+   ";--ts-dark:"+c[1]+";--ts-bg:"+c[2]+"'"+
+   " aria-label='Tête de série "+
+   (i+1)+" : "+teamPlain(id)+", classement de l'équipe "+
+   t.poids+"'>"+
+   "<span class='tsbadge'>TS"+(i+1)+"</span>"+
+   "<div class='tsplayers'>"+
+   [0,1].map(function(idx){
+    var nom=idx?t.p2:t.p1,rank=idx?t.r2:t.r1;
+    return "<span class='tsplayer'>"+
+     "<button type='button' class='tsnamebtn'"+
+     " data-player='"+id+"-"+idx+
+     "' aria-label='Ouvrir la fiche de "+fmtNom(nom)+
+     ", classement "+rank+"'><span class='tsname'>"+
+     (typeof convPointPresentHTML==="function"
+      ?convPointPresentHTML(id+"-"+idx):"")+
+     fmtNom(nom)+"</span><span class='tsrank'>"+rank+
+     "</span></button></span>";}).join("")+"</div>"+
+   "<div class='tspoids'><span>Équipe</span><b>"+t.poids+
+   "</b></div></article>";}).join("");}
+function poolTSViewHTML(){
+ return "<section class='tsview' aria-label='Têtes de série'>"+
+  "<h3 class='tsview-title'>Têtes de série</h3>"+
+  "<div class='tsview-grid'>"+poolTSHTML()+"</div></section>";}
+function poolMatchesHTML(letter,slots){
+ return "<div class='poolresults poolmatches'>"+
+  "<div class='pm-head'><h4>Matchs de la poule "+
+  "<span class='pm-poolletter'>"+letter+"</span></h4>"+
+  "<button type='button' class='pm-reset' data-pm-action='reset'"+
+  " aria-label='Recommencer la poule à zéro'>Recommencer</button></div>"+
+  "<div class='pm-list'>"+slots.map(function(s){
+   return poolMatchHTML(letter,s,slots);}).join("")+"</div></div>";}
+/* Qualifiés par poule : le choix de la formule, dans Nouveau
+   tournoi (« 1er seulement » ou « 1er et 2e »). Le repère du
+   classement suit ce choix : 1er en couleur pleine, 2e en même
+   couleur plus claire seulement s'il est qualifié. */
+
+/* Note d'équipe, à la place de l'ancien badge de position :
+   cliquable dans le classement de la poule, choix rapides
+   « Joue en 2e rotation » / « Arrivée en retard » ou texte
+   libre, visible en orange discret dans le classement et dans
+   la fiche des deux joueurs, sauvegardée à l'instant. */
+var TEAM_NOTES={};
+function teamNote(id){
+ var n=TEAM_NOTES&&TEAM_NOTES[id];
+ return typeof n==="string"?n.trim():"";}
+function teamNoteBtnHTML(id){
+ var note=teamNote(id);
+ return "<button type='button' class='poolnote"+(note?"":" vide")+
+  "' data-team-note='"+id+"' aria-label='"+
+  (note?"Note de l&#39;équipe : "+pfEsc(note)+". Touchez pour modifier"
+       :"Ajouter une note à l&#39;équipe "+pfEsc(teamPlain(id)))+"'>"+
+  "<span class='poolnote-pen' aria-hidden='true'>✎</span>"+
+  (note?pfEsc(note):"Note")+"</button>";}
+function teamNoteFicheHTML(id){
+ var note=teamNote(id);
+ return "<div class='pf-row'><span class='pf-rlab'>Note équipe</span>"+
+  teamNoteBtnHTML(id)+
+  (note?"":"<span>Visible dans le classement de la poule.</span>")+
+  "</div>";}
+var teamNoteEditId=null;
+function ouvrirNoteEquipe(id){
+ teamNoteEditId=id;
+ var ov=document.getElementById("noteOverlay");
+ if(!ov){
+  ov=document.createElement("div");
+  ov.className="reset-overlay note-overlay";ov.id="noteOverlay";
+  ov.hidden=true;
+  ov.innerHTML="<section class='reset-panel note-panel' "+
+   "role='dialog' aria-modal='true' aria-labelledby='noteTitle'>"+
+   "<h3 id='noteTitle'>Note de l'équipe</h3>"+
+   "<p id='noteEquipe'></p>"+
+   "<div class='note-quick'>"+
+   "<button type='button' data-note-rapide='Joue en 2e rotation'>"+
+   "Joue en 2e rotation</button>"+
+   "<button type='button' data-note-rapide='Arrivée en retard'>"+
+   "Arrivée en retard</button></div>"+
+   "<label for='noteTexte' style='display:block;font-weight:700;"+
+   "margin-bottom:7px'>Ou votre texte</label>"+
+   "<textarea id='noteTexte' maxlength='120' "+
+   "placeholder='Ex. : arrive à 9 h 30, joue après les autres…'>"+
+   "</textarea>"+
+   "<div class='reset-btns'>"+
+   "<button type='button' class='reset-garder' id='noteAnnuler'>"+
+   "Annuler</button>"+
+   "<button type='button' class='note-effacer' id='noteEffacer'>"+
+   "Effacer la note</button>"+
+   "<button type='button' class='note-save' id='noteSave'>"+
+   "Enregistrer</button></div></section>";
+  document.body.appendChild(ov);
+  function fermer(){ov.hidden=true;teamNoteEditId=null;}
+  ov.addEventListener("click",function(e){
+   if(e.target===ov)fermer();
+   var rapide=e.target.closest("[data-note-rapide]");
+   if(rapide){
+    enregistrerNoteEquipe(teamNoteEditId,
+     rapide.getAttribute("data-note-rapide"));fermer();}});
+  ov.addEventListener("keydown",function(e){
+   if(e.key==="Escape")fermer();});
+  document.getElementById("noteAnnuler")
+   .addEventListener("click",fermer);
+  document.getElementById("noteEffacer")
+   .addEventListener("click",function(){
+    enregistrerNoteEquipe(teamNoteEditId,"");fermer();});
+  document.getElementById("noteSave")
+   .addEventListener("click",function(){
+    enregistrerNoteEquipe(teamNoteEditId,
+     document.getElementById("noteTexte").value);fermer();});}
+ document.getElementById("noteEquipe").textContent=teamPlain(id);
+ document.getElementById("noteTexte").value=teamNote(id);
+ document.getElementById("noteEffacer").hidden=!teamNote(id);
+ ov.hidden=false;
+ document.getElementById("noteTexte").focus();}
+function enregistrerNoteEquipe(id,texte){
+ if(id==null)return;
+ texte=String(texte||"").trim().slice(0,120);
+ if(texte)TEAM_NOTES[id]=texte;else delete TEAM_NOTES[id];
+ if(typeof refreshPool==="function")refreshPool();
+ var zone=document.getElementById("pfTeamNoteZone");
+ if(zone&&typeof pfCurrent!=="undefined"&&pfCurrent)
+  zone.innerHTML=teamNoteFicheHTML(pfCurrent.teamId);
+ var head=document.getElementById("pfTeamNoteHead");
+ if(head&&typeof pfCurrent!=="undefined"&&pfCurrent)
+  head.innerHTML=teamNote(pfCurrent.teamId)
+   ?teamNoteBtnHTML(pfCurrent.teamId):"";
+ saveState();
+ toast(texte
+  ?"Note enregistrée pour "+teamPlain(id)+" : « "+texte+
+   " ». Sauvegardée à l'instant."
+  :"Note effacée pour "+teamPlain(id)+". Sauvegardé à l'instant.",
+  5200);}
+document.addEventListener("click",function(e){
+ var b=e.target.closest("[data-team-note]");
+ if(!b)return;
+ e.preventDefault();e.stopPropagation();
+ ouvrirNoteEquipe(+b.getAttribute("data-team-note"));});
+function poolNbQualifies(){
+ var n=+segValue("segQualifies");
+ return n===1?1:2;}
+function poolCard(letter){
+ var standings=poolStandings(letter);
+ var slots=resolvePool(letter);
+ var joues=slots.filter(function(s){return s.etat==="termine";}).length;
+ var terminee=joues>=6;
+ var premier=standings[0];
+ var nbQ=poolNbQualifies();
+ var deuxieme=standings[1];
+ var bandeau="<div class='poolbanner'>"+
+  "<span class='pb-letter' aria-hidden='true'>"+letter+"</span>"+
+  "<div class='pb-main'>"+
+  "<p class='pb-etat'>"+(terminee?"<span class='pb-check'>✓</span>":"")+
+  "<span class='pb-title'>Poule "+letter+"</span>"+(terminee?" terminée":" en cours")+"</p>"+
+  "<p class='pb-sub'>"+(terminee
+   ?(nbQ>=2
+     ?"1. <b>"+teamPlain(premier.id)+"</b> et 2. <b>"+
+      teamPlain(deuxieme.id)+"</b> sont qualifiés pour les quarts de finale."
+     :"1. <b>"+teamPlain(premier.id)+"</b> est qualifié pour les quarts de finale.")
+   :joues===0?"Aucun match joué pour le moment."
+   :joues+" match"+(joues>1?"s":"")+" joué"+(joues>1?"s":"")+
+    " sur 6.")+"</p></div>"+
+  (terminee&&["A","B","C","D"].every(function(l){
+    return resolvePool(l).filter(function(x){
+     return x.etat==="termine";}).length>=6;})
+   ?"<button type='button' class='pb-drawbtn' data-tirage-launch "+
+    "aria-label='Lancer le tirage au sort des quarts de finale'>"+
+    "Lancer le tirage au sort</button>":"")+
+  "<button type='button' class='pb-btn' data-go='tirage'>Voir le tableau →</button></div>";
+ var seuil=standings[Math.min(nbQ,standings.length)-1].pts;
+ var lignes=standings.map(function(st,i){
+  var t=T(st.id);
+  /* Repère qualifié : les places qualificatives de la formule
+     (1er, et 2e si les deux premiers sont qualifiés), dès qu'un
+     match est joué. 1er en couleur pleine de la poule, 2e en
+     même couleur plus claire. Possible : encore en course tant
+     que la poule n'est pas terminée, sans trait coloré. Éliminé
+     du tableau final ensuite : matchs de classement. */
+  var qualifie=joues>0&&i<nbQ;
+  var etat=qualifie?"qualifie qualifie-"+(i+1):
+   (!terminee&&st.pts+3*(3-st.j)>=seuil)?"possible":"elimine";
+  /* « ✓ Qualifié » seulement
+     quand c'est certain : poule terminée, ou plus assez de
+     points en jeu pour que les équipes derrière puissent
+     rattraper (à égalité de points, le départage pourrait
+     encore passer devant, donc égalité possible = pas certain). */
+  var rivauxPeuventRattraper=standings.filter(function(x){
+   return x.id!==st.id&&x.pts+3*(3-x.j)>=st.pts;}).length;
+  var qualifieCertain=joues>0&&
+   (terminee?i<nbQ:rivauxPeuventRattraper<nbQ);
+  var badge=qualifieCertain
+   ?"<span class='poolbadge poolbadge-"+(i+1)+"'>"+
+    "✓ Qualifié</span>":"";
+  return "<tr class='"+etat+"' data-pool-team='"+st.id+"' tabindex='0'"+
+   " role='button' aria-pressed='false'"+
+   " aria-label='Mettre en valeur les matchs de "+teamPlain(st.id)+
+   (qualifieCertain?", qualifié":"")+"'>"+
+   "<td><span class='poolnum'>"+(i+1)+"</span></td>"+
+   "<td class='left'><div class='poolteam'><div class='poolnames'>"+
+    "<p class='poolplayer'>"+
+    (typeof convPointPresentHTML==="function"
+     ?convPointPresentHTML(t.id+"-0"):"")+fmtNom(t.p1)+
+    "<span class='pclt'>("+t.r1+")</span></p>"+
+    "<p class='poolplayer'>"+
+    (typeof convPointPresentHTML==="function"
+     ?convPointPresentHTML(t.id+"-1"):"")+fmtNom(t.p2)+
+    "<span class='pclt'>("+t.r2+")</span></p>"+
+    teamNoteBtnHTML(st.id)+"</div>"+badge+
+    "</div></td>"+
+   "<td class='poolrang hide-sm'>"+(t.id===1?"1er":t.id+"e")+"</td>"+
+   "<td class='poolclt hide-sm'>"+t.poids+"</td>"+
+   "<td>"+st.j+"</td><td class='poolv'>"+st.v+"</td>"+
+   "<td class='poold'>"+st.d+"</td>"+
+   "<td>"+poolDiff(st.sets)+"</td>"+
+   "<td class='hide-sm'>"+st.jeuxPlus+"</td>"+
+   "<td class='hide-sm'>"+st.jeuxMoins+"</td>"+
+   "<td>"+poolDiff(st.jeux)+"</td>"+
+   "<td><span class='poolpts'>"+st.pts+"</span></td></tr>";}).join("");
+ var tableau="<div class='pooltablewrap'><table class='pooltable' "+
+  "aria-label='Classement de la poule "+letter+"'>"+
+  "<thead><tr><th rowspan='2'>#</th><th rowspan='2' class='left'>Équipe</th>"+
+  "<th rowspan='2' class='hide-sm'>Rang</th>"+
+  "<th rowspan='2' class='hide-sm'>Clt<br>équipe</th>"+
+  "<th colspan='3' class='grp'>Matchs</th>"+
+  "<th class='grp'>Sets</th>"+
+  "<th colspan='3' class='grp'>Jeux</th>"+
+  "<th rowspan='2'>Pts</th></tr>"+
+  "<tr><th class='sub'>J</th><th class='sub'>V</th><th class='sub'>D</th>"+
+  "<th class='sub'>Δ</th>"+
+  "<th class='sub hide-sm'>+</th><th class='sub hide-sm'>−</th>"+
+  "<th class='sub'>Δ</th></tr></thead>"+
+  "<tbody>"+lignes+"</tbody></table></div>";
+ /* Pas de légende : les points verts à côté des noms disent
+    déjà tout, et « ✓ Qualifié » n'apparaît que si c'est certain. */
+ return "<section class='poolview pv-"+letter.toLowerCase()+"' "+
+  "aria-label='Poule "+letter+"'>"+bandeau+tableau+
+  poolMatchesHTML(letter,slots)+"</section>";
+}
+/* Une seule poule à la fois, choisie par les onglets A à D, avec
+   ses matchs dessous. Pas de vue des 4 poules ensemble : un ancien
+   choix sauvegardé « Toutes » retombe sur la poule A. */
+var poolSelTeam=null;
+function applyPoolHighlight(id){
+ document.querySelectorAll("#poolZone tr[data-pool-team]")
+  .forEach(function(row){
+   var sel=row.getAttribute("data-pool-team")===String(poolSelTeam);
+   row.classList.toggle("sel",sel);
+   row.setAttribute("aria-pressed",sel?"true":"false");});
+ document.querySelectorAll("#poolZone [data-match-teams]")
+  .forEach(function(item){
+   var teams=item.getAttribute("data-match-teams").split(" ");
+   var hl=id!=null&&teams.indexOf(String(id))>=0;
+   item.classList.toggle("hl",hl);
+   item.classList.toggle("dim",id!=null&&!hl);});
+}
+function renderPools(sel,keep){
+ if(["TS","A","B","C","D"].indexOf(sel)<0)sel="A";
+ currentPool=sel;
+ if(!keep){poolSelTeam=null;poolSelWinner=null;poolAutreOpen=null;
+  poolChangerOpen=null;poolPisteOpen=null;poolScoreOpen=null;
+  poolAbandonOpen=null;poolLancerOpen=null;}
+ var screen=document.getElementById("screen-poules");
+ if(screen)screen.setAttribute("data-pool",sel);
+
+ document.getElementById("poolZone").innerHTML=
+  sel==="TS"?poolTSViewHTML():poolCard(sel);
+ document.querySelectorAll("#poolTabs button").forEach(function(x){
+  var on=x.getAttribute("data-v")===sel;
+  x.classList.toggle("on",on);
+  x.setAttribute("aria-pressed",on?"true":"false");});
+ if(keep)applyPoolHighlight(poolSelTeam);
+}
+/* Réordonnancement visible : quand un lancement (ou un score entré
+   hors de l'ordre par défaut) fait changer les matchs de place, les
+   cartes glissent en ~500 ms vers leur nouvelle place au lieu de
+   sauter d'un coup. Yann voit l'ordre se réajuster tout seul.
+   Technique FLIP : positions avant, rendu, écart appliqué en
+   transform, puis transition vers zéro. */
+function refreshPoolFlip(){
+ var zone=document.getElementById("poolZone");
+ var avant={},cartes=zone?zone.querySelectorAll(".pmatch[data-pm-id]"):[];
+ var reduit=window.matchMedia&&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+ if(reduit||!cartes.length){refreshPool();return;}
+ cartes.forEach(function(c){
+  avant[c.getAttribute("data-pm-id")]=c.getBoundingClientRect().top;});
+ refreshPool();
+ var bougees=[];
+ zone.querySelectorAll(".pmatch[data-pm-id]").forEach(function(c){
+  var id=c.getAttribute("data-pm-id");
+  if(avant[id]==null)return;
+  var dy=avant[id]-c.getBoundingClientRect().top;
+  if(Math.abs(dy)<3)return;
+  c.style.transition="none";
+  c.style.transform="translateY("+dy+"px)";
+  c.classList.add("flip");
+  bougees.push(c);});
+ if(!bougees.length)return;
+ /* Forcer le navigateur à prendre l'écart en compte, puis glisser */
+ void zone.offsetHeight;
+ requestAnimationFrame(function(){
+  bougees.forEach(function(c){
+   c.style.transition="transform .5s cubic-bezier(.22,.9,.28,1)";
+   c.style.transform="";});
+  setTimeout(function(){
+   bougees.forEach(function(c){
+    c.style.transition="";c.classList.remove("flip");});},560);});
+}
+function refreshPool(){
+ renderPools(currentPool,true);
+ /* Le Planning suit l'état réel des poules, à l'instant */
+ if(typeof renderPlanning==="function")renderPlanning();
+ /* Le Classement final se remplit au fur et à mesure */
+ if(typeof renderClassementFinal==="function")
+  renderClassementFinal();
+ /* La Vue TV suit le classement de la poule, à l'instant */
+ if(typeof tvPoolSlide==="function")
+  document.querySelectorAll("[data-tvpool]").forEach(function(el){
+   var l=el.getAttribute("data-tvpool");
+   el.outerHTML=tvPoolSlide(l,!el.hidden);});
+}
+renderPools("A");
+/* Changer « Qualifiés par poule » dans Nouveau tournoi met le
+   repère du classement à jour tout de suite : 2e en couleur
+   claire seulement si les deux premiers sont qualifiés. */
+document.getElementById("segQualifies").addEventListener("click",
+ function(){refreshPool();});
+/* Changer le nombre de pistes du tournoi recalcule tout de suite
+   les pistes automatiques des matchs de poule ; les pistes
+   choisies à la main restent. */
+document.getElementById("segTerrains").addEventListener("click",
+ function(){refreshPool();});
+document.getElementById("poolZone").addEventListener("click",function(e){
+ var b=e.target.closest("[data-player]");if(!b)return;
+ var parts=b.getAttribute("data-player").split("-");
+ openPlayerModal(T(+parts[0]),+parts[1],b);});
+document.getElementById("poolTabs").addEventListener("click",function(e){
+ var b=e.target.closest("button");if(!b)return;
+ this.querySelectorAll("button").forEach(function(x){
+  x.classList.remove("on");x.setAttribute("aria-pressed","false");});
+ b.classList.add("on");b.setAttribute("aria-pressed","true");
+ renderPools(b.getAttribute("data-v"));});
+/* Survol d'une équipe du classement : aperçu de ses matchs en
+   valeur. Clic : sélection gardée, les autres matchs atténués.
+   Nouveau clic sur la même équipe : désélection. */
+(function(){
+ var zone=document.getElementById("poolZone");
+ function rowOf(e){return e.target.closest("tr[data-pool-team]");}
+ var hoverSuppress=null;
+ zone.addEventListener("mouseover",function(e){
+  if(!window.matchMedia("(hover:hover)").matches)return;
+  var row=rowOf(e);if(!row)return;
+  var id=row.getAttribute("data-pool-team");
+  if(id===hoverSuppress)return;
+  applyPoolHighlight(id);});
+ zone.addEventListener("mouseout",function(e){
+  var row=rowOf(e);if(!row)return;
+  var next=e.relatedTarget&&e.relatedTarget.closest
+   ?e.relatedTarget.closest("tr[data-pool-team]"):null;
+  if(next===row)return;
+  hoverSuppress=null;
+  if(next)return;
+  applyPoolHighlight(poolSelTeam);});
+ zone.addEventListener("click",function(e){
+  var row=rowOf(e);if(!row)return;
+  var id=row.getAttribute("data-pool-team");
+  poolSelTeam=poolSelTeam===id?null:id;
+  /* Après désélection, le survol ne rallume pas la mise en valeur
+     tant que la souris reste sur la ligne. */
+  hoverSuppress=poolSelTeam?null:id;
+  applyPoolHighlight(poolSelTeam);});
+ zone.addEventListener("keydown",function(e){
+  if(e.target.closest("[data-team-note]"))return;
+  if(e.key!=="Enter"&&e.key!==" ")return;
+  var row=rowOf(e);if(!row)return;
+  e.preventDefault();
+  var id=row.getAttribute("data-pool-team");
+  poolSelTeam=poolSelTeam===id?null:id;
+  applyPoolHighlight(poolSelTeam);});
+})();
+
+/* Actions sur les matchs de la poule : ordre, lancement, balles,
+   score en 2 clics. Chaque action sauvegarde à l'instant et peut
+   être annulée avec le bouton Annuler en haut de la page. */
+(function(){
+ var zone=document.getElementById("poolZone");
+ function slotOf(letter,id){
+  return resolvePool(letter).filter(function(s){
+   return s.id===id;})[0];}
+ /* Lancement ou score entré hors de l'ordre par défaut : le
+    match glisse à la place du prochain match à lancer et se
+    renumérote, son match complémentaire (l'autre match de la
+    même rotation, équipes disjointes) passe juste après lui,
+    les autres décalent en gardant leur ordre. Ex. lancer M6
+    en premier : il devient M1 et l'ancien M5 devient M2.
+    Lancer M2 en premier : il devient M1, l'ancien M1 devient
+    M2. L'effet visuel est le glissement FLIP de refreshPoolFlip. */
+ function reordonnerApresChoix(letter,id){
+  var st=POOL_STATE[letter],etats={};
+  resolvePool(letter).forEach(function(x){etats[x.id]=x.etat;});
+  var cible=st.ordre.findIndex(function(x){
+   return etats[x]!=="termine"&&etats[x]!=="encours";});
+  if(cible<0)return;
+  var from=st.ordre.indexOf(id);
+  if(from>cible){
+   st.ordre.splice(from,1);st.ordre.splice(cible,0,id);}
+  var comp={o1:"o2",o2:"o1",c1:"c2",c2:"c1",q:"r",r:"q"}[id];
+  if(comp&&etats[comp]!=="termine"&&etats[comp]!=="encours"){
+   var fromComp=st.ordre.indexOf(comp),place=cible+1;
+   if(fromComp!==place){
+    st.ordre.splice(fromComp,1);
+    st.ordre.splice(place,0,comp);}}}
+ function appliquerScore(letter,s,winnerId,scoreGagnant,wo,abandon){
+  var m=POOL_STATE[letter].m[s.id];
+  /* Score entré : les équipes écrites sont figées telles quelles */
+  m.a=s.a;m.b=s.b;
+  if(s.etat==="pret")reordonnerApresChoix(letter,s.id);
+  var correction=s.etat==="termine";
+  m.etat="termine";m.winner=winnerId;m.wo=!!wo;m.abandon=!!abandon;
+  if(!correction)m.finiA=Date.now();
+  var ancienFormat=m.format;
+  if(poolFormatChoix&&poolFormatChoix.letter===letter&&
+     poolFormatChoix.matchId===s.id&&
+     matchFormatValide(poolFormatChoix.code))
+   m.format=poolFormatChoix.code;
+  if(!matchFormatValide(m.format))
+   m.format=matchFormatDefaut(null);
+  var formatChange=ancienFormat!==m.format?m.format:null;
+  poolFormatChoix=null;poolFormatOpen=null;
+  m.score=wo?"WO":(winnerId===s.a?scoreGagnant
+   :parseScore(scoreGagnant).map(function(x){
+     return x[1]+"-"+x[0];}).join(" "));
+  if(m.lanceA&&!correction){
+   var ecoule=(Date.now()-m.lanceA)/1000;
+   m.duree=Math.round(ecoule>300?ecoule-300:ecoule);}
+  poolSelWinner=null;poolAutreOpen=null;poolAbandonOpen=null;
+  poolScoreOpen=null;poolLancerOpen=null;poolSaisie=null;
+  refreshPoolFlip();saveState();
+  var slots=resolvePool(letter);
+  var prets=slots.filter(function(x){return x.etat==="pret";});
+  var prochain=prets[0];
+  toast("Score enregistré et sauvegardé à l'instant : "+
+   teamPlain(winnerId)+" gagne "+
+   (wo?"par WO, compté "+poolWoScoreGagnant(m.format)+
+    " au classement"
+    :abandon?"par abandon, score "+scoreGagnant+" au moment de l'arrêt"
+    :scoreGagnant)+
+   (formatChange?". Format changé en "+formatChange:"")+
+   ". Classement recalculé"+
+   (prochain?", prochain match à lancer : M"+prochain.num:"")+
+   ".",5200);}
+ zone.addEventListener("click",function(e){
+  var btn=e.target.closest("[data-pm-action]");
+  if(!btn||btn.disabled)return;
+  var letter=currentPool,action=btn.getAttribute("data-pm-action");
+  var st=POOL_STATE[letter];
+  if(action==="reset"){
+   var vide={ordre:["o1","o2","c1","c2","q","r"],
+    paires:poolPairesCopie(POOL_PAIRES[0]),m:{}};
+   POOL_SLOTS.forEach(function(s){
+    vide.m[s.id]={etat:"attente",score:null,wo:false,abandon:false,winner:null,
+     balles:false,lanceA:null,duree:null,piste:null,a:null,b:null,
+     format:null,finiA:null};});
+   POOL_STATE[letter]=vide;
+   poolSelWinner=null;poolAutreOpen=null;poolChangerOpen=null;poolPisteOpen=null;poolScoreOpen=null;poolAbandonOpen=null;poolLancerOpen=null;
+   poolScoreOpen=null;poolAbandonOpen=null;poolLancerOpen=null;
+   refreshPool();saveState();
+   toast("Poule "+letter+" recommencée à zéro : M1 à M6 dans "+
+    "l'ordre, prêts à lancer. Annuler, en haut, revient en "+
+    "arrière.",5200);
+   return;}
+  if(action==="changer"){
+   poolChangerOpen=poolChangerOpen===letter?null:letter;
+   poolPisteOpen=null;
+   refreshPool();return;}
+  if(action==="choix-paires"){
+   var choix=POOL_PAIRES[+btn.getAttribute("data-choix")];
+   if(!choix)return;
+   var commence=Object.keys(st.m).some(function(k){
+    return st.m[k].etat==="encours"||st.m[k].etat==="termine";});
+   if(commence){
+    var vide2={ordre:["o1","o2","c1","c2","q","r"],
+     paires:poolPairesCopie(choix),m:{}};
+    POOL_SLOTS.forEach(function(x){
+     vide2.m[x.id]={etat:"attente",score:null,wo:false,abandon:false,
+      winner:null,balles:false,lanceA:null,duree:null,piste:null,
+      a:null,b:null,format:null};});
+    POOL_STATE[letter]=vide2;}
+   else{
+    st.paires=poolPairesCopie(choix);
+    st.ordre=["o1","o2","c1","c2","q","r"];}
+   poolSelWinner=null;poolAutreOpen=null;poolChangerOpen=null;poolPisteOpen=null;poolScoreOpen=null;poolAbandonOpen=null;poolLancerOpen=null;
+   poolScoreOpen=null;poolAbandonOpen=null;poolLancerOpen=null;
+   refreshPool();saveState();
+   toast("M1 : équipes "+(choix[0][0]+1)+" et "+(choix[0][1]+1)+
+    ", M2 : équipes "+(choix[1][0]+1)+" et "+(choix[1][1]+1)+
+    ". M3, M4, M5 et M6 suivent tout seuls. Sauvegardé à "+
+    "l'instant.",5200);
+   return;}
+  var id=btn.getAttribute("data-match");
+  var s=slotOf(letter,id);if(!s)return;
+  if(action==="piste"){
+   poolPisteOpen=poolPisteOpen===letter+"-"+id?null:letter+"-"+id;
+   poolChangerOpen=null;
+   refreshPool();return;}
+  if(action==="choix-piste"){
+   var np=+btn.getAttribute("data-piste");
+   if(np>=1&&np!==s.piste){
+    var occupant=poolPistesOccupees()[np];
+    var memeMatch=occupant&&occupant.letter===letter&&
+     occupant.slot.id===id;
+    if(occupant&&!memeMatch){
+     /* Échange : le match occupant prend l'ancienne piste.
+        Impossible si cette ancienne piste est déjà occupée
+        par un troisième match en cours, ou match terminé. */
+     var ancienne=s.piste;
+     var tiers=poolPistesOccupees()[ancienne];
+     if(s.etat==="termine"||(tiers&&
+        !(tiers.letter===letter&&tiers.slot.id===id))){
+      toast("Échange impossible : la piste "+ancienne+
+       " est déjà occupée par un match en cours. "+
+       "Choisissez une piste libre.");return;}
+     POOL_STATE[occupant.letter].m[occupant.slot.id].piste=ancienne;
+     st.m[id].piste=np;
+     poolPisteOpen=null;
+     refreshPool();saveState();
+     toast("Pistes échangées : M"+s.num+" poule "+letter+
+      " passe piste "+np+", M"+occupant.slot.num+" poule "+
+      occupant.letter+" passe piste "+ancienne+
+      ". Sauvegardé à l'instant.",5200);
+     return;}}
+   st.m[id].piste=np>=1?np:null;
+   poolPisteOpen=null;
+   var apres=slotOf(letter,id);
+   refreshPool();saveState();
+   toast("M"+apres.num+" : piste "+apres.piste+
+    (np>=1?" choisie à la main, elle restera même si l'ordre "+
+     "des matchs s'ajuste":" automatique")+
+    ". Sauvegardé à l'instant.");
+   return;}
+  if(action==="reset-match"){
+   if(s.etat!=="encours")return;
+   demanderResetMatch("Poule "+letter+" · M"+s.num,function(){
+    reinitialiserMatchPoule(letter,id);});
+   return;}
+  if(action==="format-open"){
+   poolFormatOpen=poolFormatOpen===letter+"-"+id?null:letter+"-"+id;
+   poolScoreOpen=letter+"-"+id;
+   refreshPool();return;}
+  if(action==="format-choix"){
+   var codeChoisi=btn.getAttribute("data-format");
+   if(!matchFormatValide(codeChoisi))return;
+   poolFormatChoix={letter:letter,matchId:id,code:codeChoisi};
+   poolFormatOpen=null;poolSaisie=null;
+   poolAutreOpen=null;poolAbandonOpen=null;poolAbandonSel=null;
+   /* Saisie dans le nouveau format : set par set pour A/B/C,
+      vainqueur puis score pour D/E/F (vainqueur actuel gardé). */
+   poolSelWinner=!saisieMultiSets(codeChoisi)&&s.winner
+    ?{letter:letter,matchId:id,teamId:s.winner}:null;
+   poolScoreOpen=letter+"-"+id;
+   refreshPool();return;}
+  if(action==="score-open"){
+   if(poolScoreOpen===letter+"-"+id){
+    poolScoreOpen=null;poolSelWinner=null;poolSaisie=null;
+    poolFormatChoix=null;poolFormatOpen=null;
+    poolAutreOpen=null;poolAbandonOpen=null;}
+   else{
+    poolScoreOpen=letter+"-"+id;poolLancerOpen=null;poolPisteOpen=null;
+    poolSaisie=null;
+    if(s.etat==="termine"&&s.winner)
+     poolSelWinner={letter:letter,matchId:id,teamId:s.winner};}
+   refreshPool();return;}
+  if(action==="winner"){
+   var teamId=+btn.getAttribute("data-team");
+   /* Clic sur une équipe du match, format multi-sets : c'est
+      l'équipe qui a gagné le set 1, la saisie set par set
+      s'ouvre directement sur le score du set. En mode WO /
+      Abandon / Autre, le clic choisit le vainqueur du match. */
+   if(saisieMultiSets(poolFormatSaisie(letter,id,matchFormatEffectif(s.format,null)))&&
+      !(poolSaisie&&poolSaisie.letter===letter&&
+        poolSaisie.matchId===id&&poolSaisie.special)){
+    poolSaisie={letter:letter,matchId:id,sa:saisieNeuve(),
+     special:null};
+    poolSaisie.sa.choix=teamId===s.a?0:1;
+    poolSelWinner=null;
+    poolScoreOpen=letter+"-"+id;poolLancerOpen=null;
+    poolAutreOpen=null;poolAbandonOpen=null;
+    refreshPool();return;}
+   poolSelWinner=(poolSelWinner&&poolSelWinner.letter===letter&&
+    poolSelWinner.matchId===id&&poolSelWinner.teamId===teamId)
+    ?null:{letter:letter,matchId:id,teamId:teamId};
+   poolScoreOpen=letter+"-"+id;poolLancerOpen=null;
+   poolAutreOpen=poolSaisie&&poolSaisie.special==="autre"
+    ?letter+"-"+id:null;
+   poolAbandonOpen=poolSaisie&&poolSaisie.special==="abandon"
+    ?letter+"-"+id:null;
+   poolAbandonSel=null;
+   refreshPool();return;}
+  if(action==="set-team"||action==="set-score"||
+     action==="set-reset"||action==="saisie-special"||
+     action==="saisie-retour"){
+   var ps=poolSaisiePour(letter,id);
+   if(action==="set-team"){
+    var cote=+btn.getAttribute("data-cote");
+    ps.sa.choix=ps.sa.choix===cote?null:cote;}
+   else if(action==="set-score"){
+    if(ps.sa.choix==null)return;
+    ps.sa.sets.push({cote:ps.sa.choix,
+     score:btn.getAttribute("data-score")});
+    ps.sa.choix=null;
+    if(saisieTerminee(ps.sa)){
+     var res=saisieResultat(ps.sa);
+     appliquerScore(letter,s,res.cote?s.b:s.a,res.score,false);
+     return;}}
+   else if(action==="set-reset")ps.sa=saisieNeuve();
+   else if(action==="saisie-special"){
+    ps.special=btn.getAttribute("data-special");
+    poolSelWinner=null;poolAbandonSel=null;
+    poolAbandonOpen=ps.special==="abandon"?letter+"-"+id:null;
+    poolAutreOpen=ps.special==="autre"?letter+"-"+id:null;}
+   else{
+    ps.special=null;poolSelWinner=null;
+    poolAutreOpen=null;poolAbandonOpen=null;}
+   poolScoreOpen=letter+"-"+id;
+   refreshPool();return;}
+  if(action==="autre"){
+   poolAutreOpen=poolAutreOpen===letter+"-"+id?null:letter+"-"+id;
+   poolAbandonOpen=null;
+   refreshPool();return;}
+  if(action==="abandon"){
+   poolAbandonOpen=poolAbandonOpen===letter+"-"+id?null:letter+"-"+id;
+   poolAutreOpen=null;poolAbandonSel=null;
+   refreshPool();return;}
+  if(action==="abandon-num"){
+   if(!poolAbandonSel)poolAbandonSel={w:null,l:null};
+   poolAbandonSel[btn.getAttribute("data-cote")]=
+    +btn.getAttribute("data-val");
+   refreshPool();return;}
+  if(action==="valider-abandon"){
+   if(!poolSelWinner||poolSelWinner.matchId!==id)return;
+   if(!poolAbandonSel||poolAbandonSel.w==null||
+      poolAbandonSel.l==null){
+    toast("Touchez le score au moment de l'abandon, "+
+     "vainqueur à gauche.");return;}
+   appliquerScore(letter,s,poolSelWinner.teamId,
+    poolAbandonSel.w+"-"+poolAbandonSel.l,false,true);
+   poolAbandonSel=null;
+   return;}
+  if(action==="score"||action==="wo"){
+   if(!poolSelWinner||poolSelWinner.matchId!==id)return;
+   appliquerScore(letter,s,poolSelWinner.teamId,
+    btn.getAttribute("data-score"),action==="wo");
+   return;}
+  if(action==="valider-autre"){
+   if(!poolSelWinner||poolSelWinner.matchId!==id)return;
+   var sets=[],gw=0,gl=0;
+   for(var i=1;i<=3;i++){
+    var iw=document.getElementById("pm-autre-w"+i),
+        il=document.getElementById("pm-autre-l"+i);
+    if(!iw||!il||iw.value===""||il.value==="")continue;
+    var w=+iw.value,l=+il.value;
+    if(isNaN(w)||isNaN(l)||w===l){
+     toast("Score incomplet : chaque set joué doit avoir un "+
+      "gagnant. Vérifiez les jeux entrés.");return;}
+    sets.push(w+"-"+l);if(w>l)gw++;else gl++;}
+   var requis=["D1","D2","E","F"].indexOf(
+    poolFormatSaisie(letter,id,matchFormatEffectif(s.format,null)))>=0?1:2;
+   if(!sets.length||gw<requis||gl>=gw){
+    toast("Ce score ne donne pas la victoire à "+
+     teamPlain(poolSelWinner.teamId)+
+     ". Touchez d'abord la bonne équipe gagnante, ou corrigez "+
+     "les jeux.");return;}
+   appliquerScore(letter,s,poolSelWinner.teamId,sets.join(" "),false);
+   return;}
+  if(action==="balles"){
+   st.m[id].balles=!st.m[id].balles;
+   refreshPool();
+   if(typeof renderIndemnites==="function")renderIndemnites();
+   saveState();
+   toast("M"+s.num+" : balles neuves "+
+    (st.m[id].balles?"données ✓":"remises à donner")+
+    ". Sauvegardé à l'instant.");
+   return;}
+  if(action==="lancer"){
+   if(s.etat!=="pret")return;
+   poolLancerOpen=poolLancerOpen===letter+"-"+id?null:letter+"-"+id;
+   poolLancerFormat=matchFormatDefaut(null);
+   poolScoreOpen=null;poolPisteOpen=null;
+   refreshPool();return;}
+  if(action==="lancer-piste"){
+   if(s.etat!=="pret")return;
+   var pisteChoisie=+btn.getAttribute("data-piste");
+   var dejaL=typeof planJoueDeja==="function"
+    ?planJoueDeja(["t"+s.a,"t"+s.b],
+      "poule-"+letter+"-"+id):null;
+   if(dejaL){
+    toast("Impossible de lancer : "+dejaL.equipe.plain+
+     " joue déjà « "+dejaL.match.label+" ». Attendez la fin "+
+     "de ce match.",5200);
+    refreshPool();return;}
+   var occupantL=poolPistesOccupees()[pisteChoisie];
+   if(occupantL){
+    toast("Impossible de lancer sur la piste "+pisteChoisie+
+     " : elle est occupée par M"+occupantL.slot.num+" poule "+
+     occupantL.letter+". Choisissez une piste libre.",5200);
+    refreshPool();return;}
+   demanderPresenceAvantLancement([s.a,s.b],
+    "M"+s.num+" poule "+letter,function(){
+   st.m[id].piste=pisteChoisie;
+   st.m[id].format=matchFormatValide(poolLancerFormat)
+    ?poolLancerFormat:matchFormatDefaut(null);
+   /* Équipes figées telles qu'écrites, puis glissement visuel
+      à la place du prochain match à lancer, complémentaire
+      juste après, tout se renumérote. */
+   st.m[id].a=s.a;st.m[id].b=s.b;
+   reordonnerApresChoix(letter,id);
+   st.m[id].etat="encours";st.m[id].lanceA=Date.now();
+   st.m[id].finiA=null;
+   poolLancerOpen=null;
+   var lance=slotOf(letter,id);
+   var suivantL=resolvePool(letter).filter(function(x){
+    return x.etat==="pret";})[0];
+   refreshPoolFlip();saveState();
+   toast("M"+lance.num+" lancé sur la piste "+lance.piste+
+    ", format "+st.m[id].format+
+    " : échauffement 5 minutes en décompte, puis le "+
+    "chronomètre du match monte tout seul."+
+    (suivantL?" Prochain match à lancer : M"+suivantL.num+
+     ", "+teamPlain(suivantL.a)+" contre "+
+     teamPlain(suivantL.b)+".":"")+
+    " Sauvegardé à l'instant.",5200);
    });
- }
- modal.onclick=e=>{if(e.target===modal)close()};
- draw();
-}
+   return;}
+  if(action==="corriger"){
+   poolScoreOpen=letter+"-"+id;poolSaisie=null;
+   if(s.winner)
+    poolSelWinner={letter:letter,matchId:id,teamId:s.winner};
+   poolAutreOpen=null;poolAbandonOpen=null;
+   refreshPool();
+   toast("Score de M"+s.num+" rouvert : touchez la bonne équipe "+
+    "gagnante, puis le bon score. Rien n'est effacé avant.",5200);
+   return;}
+ });
+ zone.addEventListener("change",function(e){
+  var sel=e.target.closest("[data-pm-format]");
+  if(sel)poolLancerFormat=sel.value;});
+ /* Chronomètres : échauffement en décompte, puis match qui monte */
+ setInterval(function(){
+  document.querySelectorAll("[data-pm-timer]").forEach(function(el){
+   var t=poolTimerState(+el.getAttribute("data-pm-timer"));
+   el.className="pm-timer "+t.phase;
+   var lab=el.querySelector("[data-pm-tlab]"),
+       val=el.querySelector("[data-pm-tval]");
+   if(lab)lab.textContent=t.lab;
+   if(val)val.textContent=t.val;});
+ },1000);
+})();
 
 
-/* ===== Maquette complète : tous les écrans, vraies données ===== */
-function extras(){
- state.ui=state.ui||{open:{tournois:true,plus:false,params:false},tab:'avenir'};
- state.settings=state.settings||{theme:'clair',tvRotate:15,joueur:true,whatsapp:'',nom:'Yann Hervé',email:'',tel:''};
- state.payments=state.payments||[]; /* versements partiels indemnités */
- state.indem=state.indem||{}; /* statut par tournoi */
- state.comm=state.comm||{sujet:'',message:''};
- state.calMonth=state.calMonth||new Date().toISOString().slice(0,7);
- for(const t of state.tournaments){t.conv=t.conv||{};t.notes=t.notes||{};t.poolClassement=t.poolClassement||'non';
-  for(const tm of t.teams)for(const k of['p1','p2']){const p=tm[k];p.phone=p.phone||'';p.email=p.email||'';p.age=p.age||'';p.licence=p.licence||'';p.amount=p.amount??25;p.method=p.method||'';p.convoque=!!p.convoque;p.confirme=p.confirme||''}}
+/* ================= Tableau final en arbre =================
+   Tableau principal et Matchs de classement, en arbre :
+   différentiel de colonnes très léger, barres de titre des
+   cartes à peine plus foncées, traits d'arbre nets alignés
+   sur le centre des cartes, 1/4 n°1 à n°4, 1/2, Finale, TS
+   en badge bleu nuit bien apparent, Prénom NOM en entier.
+   Aucun choix de taille : le tableau est construit tout seul
+   automatiquement selon le format du tournoi mis en place
+   dans Nouveau tournoi (équipes, têtes de série, poules,
+   qualifiés par poule, meilleurs seconds, tableau direct).
+   Lancer sur une piste libre seulement (piste occupée
+   grisée, impossible à choisir), format du match
+   pré-sélectionné par défaut et modifiable avant le
+   lancement, score en 2 clics dans le sens du vainqueur, WO
+   en très gros avec le score compté en tout petit dessous,
+   abandon en chiffres cliquables. Le vainqueur avance tout
+   seul, le perdant part en matchs de classement.
+   Sauvegardé à l'instant, annulable avec Annuler, comme
+   les poules. */
+/* Format du tournoi sélectionné, d'où le tableau est construit.
+   Démonstration : 20 équipes, 4 têtes de série directement en
+   quarts, 4 poules de 4, le 1er de chaque poule qualifié,
+   donc un tableau de 8. */
+var BRACKET_FORMAT_DEMO={cat:"P250",equipes:20,tetes:4,
+ poules:"4x4",qualifies:1,meilleurs:0,direct:false,
+ classementPoules:false};
+function bracketFormatNormalise(f){
+ f=f||{};
+ var equipes=+f.equipes||BRACKET_FORMAT_DEMO.equipes;
+ var tetes=+f.tetes;
+ if(!(tetes>=0))tetes=BRACKET_FORMAT_DEMO.tetes;
+ return{cat:OPT_CAT.indexOf(f.cat)>=0?f.cat:"P250",
+  equipes:equipes,tetes:Math.min(tetes,equipes),
+  poules:typeof f.poules==="string"&&f.poules?f.poules:"4x4",
+  qualifies:+f.qualifies===2?2:1,
+  meilleurs:[0,1,2,4].indexOf(+f.meilleurs)>=0?+f.meilleurs:0,
+  direct:!!f.direct,
+  /* Classement des poules : Non par défaut, Oui seulement
+     si Yann l'a choisi dans Nouveau tournoi. */
+  classementPoules:f.classementPoules===true};}
+/* Taille du tableau, calculée, jamais choisie : tableau
+   direct = toutes les équipes ; poules = les têtes de série,
+   qui entrent directement dans le tableau, plus les qualifiés
+   des poules et les meilleurs seconds. */
+function bracketTailleDepuisFormat(f){
+ f=bracketFormatNormalise(f);
+ if(f.direct)return f.equipes;
+ return f.tetes+nbPoules(f.poules)*f.qualifies+f.meilleurs;}
+function bracketFormatCreation(){
+ return bracketFormatNormalise({
+  cat:segValue("segCat"),equipes:+segValue("segEquipes"),
+  tetes:+segValue("segTetes"),poules:segValue("segPoules"),
+  qualifies:+segValue("segQualifies"),
+  meilleurs:+segValue("segMeilleurs"),
+  direct:segValue("segPoules")==="direct",
+  classementPoules:segValue("segClassement")==="oui"});}
+function bracketFormatTournoi(t){
+ if(t&&!t.equipes){
+  var demo=bracketFormatNormalise(BRACKET_FORMAT_DEMO);
+  if(OPT_CAT.indexOf(t.cat)>=0)demo.cat=t.cat;
+  if(t.qualifies)demo.qualifies=+t.qualifies===2?2:1;
+  demo.classementPoules=t.matchsClassement==="oui";
+  return demo;}
+ if(t&&t.equipes)return bracketFormatNormalise({
+  cat:t.cat,equipes:+t.equipes,tetes:+t.tetes,
+  poules:t.poules,qualifies:+t.qualifies,
+  meilleurs:+t.meilleursSeconds,
+  direct:t.format==="Tableau direct"||!t.poules,
+  classementPoules:t.matchsClassement==="oui"});
+ return bracketFormatNormalise(BRACKET_FORMAT_DEMO);}
+function bracketSyncFormat(f){
+ BRACKET_STATE.format=bracketFormatNormalise(f);
+ BRACKET_STATE.taille=
+  bracketTailleDepuisFormat(BRACKET_STATE.format);
+ if(typeof bmClose==="function")bmClose();
+ renderBracket();}
+function bracketSyncDepuisCreation(){
+ bracketSyncFormat(bracketFormatCreation());}
+function bracketFormatDemo(){
+ var f=BRACKET_STATE.format||BRACKET_FORMAT_DEMO;
+ return !f.direct&&f.equipes===20&&f.tetes===4&&
+  f.poules==="4x4"&&f.qualifies===1&&!f.meilleurs;}
+function bracketDefaultState(){
+ return{taille:8,vue:"principal",tirageAnimation:"vase",
+  format:bracketFormatNormalise(BRACKET_FORMAT_DEMO),
+  placements:{},
+  parTaille:{8:{
+  /* Démonstration : 1/4 n°1 et n°2 terminés, 1/4 n°3 et n°4
+     à lancer, demi-finale n°1 prête. */
+  q1:{etat:"termine",score:"9-4",winner:"t2",wo:false,
+   abandon:false,piste:1,balles:true,lanceA:null,duree:2820,
+   format:"D2",finiA:null},
+  q2:{etat:"termine",score:"6-9",winner:"t6",wo:false,
+   abandon:false,piste:2,balles:true,lanceA:null,duree:3180,
+   format:"D2",finiA:null}}}};}
+var BRACKET_STATE=bracketDefaultState();
+var BRACKET_DEFAULT_JSON=JSON.stringify(BRACKET_STATE);
+var bmOpen=null;
+/* Ordre des têtes de série dans l'arbre : TS2 en haut,
+   TS1 en bas, TS3 et TS4 dans les moitiés opposées. */
+function bracketFavoris(n){
+ if(n<=2)return[2,1].slice(0,n);
+ var prev=bracketFavoris(n/2),out=[];
+ prev.forEach(function(x){
+  if(x===1)out.push(n,1);
+  else out.push(x,n+1-x);});
+ return out;}
+function bracketEntrant(B,seed){
+ var f=BRACKET_STATE.format||BRACKET_FORMAT_DEMO;
+ var nbTS=Math.min(f.tetes||0,B);
+ if(B===8&&bracketFormatDemo()&&seed>=1&&seed<=20){
+  var t=T(seed);
+  var badge=seed<=4?"TS"+seed
+   :seed<=8?"1er "+"ABCD"[seed-5]
+   :"Poule "+(Object.keys(POOLS).filter(function(l){
+      return POOLS[l].indexOf(seed)>=0;})[0]||"");
+  return{key:"t"+seed,teamId:seed,seed:seed,ts:seed<=4,
+   badge:badge,lignes:[fmtNom(t.p1),fmtNom(t.p2)],
+   plain:teamPlain(seed)};}
+ var ts=seed<=nbTS;
+ return{key:"e"+B+"-"+seed,teamId:null,seed:seed,ts:ts,
+  badge:ts?"TS"+seed:(f.direct?"n°"+seed:"Q"+seed),
+  lignes:["Équipe n°"+seed,
+   ts?"Tête de série":f.direct?"":"Qualifiée"],
+  plain:"Équipe n°"+seed+(ts?" (TS"+seed+")":"")};}
+var BRACKET_ROUNDS={
+ sz:{col:"Seizièmes de finale",sing:"Seizième de finale",short:"1/16"},
+ h:{col:"Huitièmes de finale",sing:"Huitième de finale",short:"1/8"},
+ q:{col:"Quarts de finale",sing:"Quart de finale",short:"1/4"},
+ d:{col:"Demi-finales",sing:"Demi-finale",short:"1/2"},
+ f:{col:"Finale",sing:"Finale",short:"Finale"},
+ pre:{col:"Tour préliminaire",sing:"Tour préliminaire",short:"Prélim."}};
+function bracketDefs(B){
+ var defs=[],principal=[],classement=[],grille=[];
+ function srcEntrant(seed){return{type:"entrant",seed:seed,
+  label:bracketEntrant(B,seed).plain};}
+ function srcMatch(type,def){return{type:type,match:def.id,
+  label:(type==="winner"?"Vainqueur ":"Perdant ")+
+   (def.shortLabel||def.label)};}
+ /* --- Tableau principal, construit selon la taille calculée.
+    Taille en puissance de 2 : premier tour complet. Sinon,
+    tour préliminaire pour les moins bien classés, les mieux
+    classés entrent au tour suivant, puis quarts, demies,
+    finale selon le nombre de matchs. --- */
+ var S=1;while(S<B)S*=2;
+ var preliminaire=B<S&&B!==24;
+ var pairesToutes=null,prelimParPaire={};
+ if(preliminaire)
+  pairesToutes=bracketFavoris(S/2).map(function(fav){
+   return[fav,S+1-fav];});
+ var rounds=[];
+ if(B===24)rounds=[["pre",8],["h",8],["q",4],["d",2],["f",1]];
+ else{
+  if(preliminaire)rounds.push(["pre",B-S/2]);
+  var compte=preliminaire?S/4:S/2;
+  var cleParCompte={16:"sz",8:"h",4:"q",2:"d",1:"f"};
+  while(compte>=1){
+   rounds.push([cleParCompte[compte],compte]);compte/=2;}}
+ var prevRound=null;
+ rounds.forEach(function(rd,col){
+  var key=rd[0],count=rd[1],meta=BRACKET_ROUNDS[key],roundDefs=[];
+  for(var i=1;i<=count;i++){
+   var def={id:key+i,vue:"principal",round:key,col:col,order:i,
+    label:count>1?meta.sing+" n°"+i:meta.sing,
+    shortLabel:count>1?meta.short+" n°"+i:meta.short,
+    colTitle:meta.col,finale:key==="f"};
+   if(B===8&&bracketFormatDemo()&&key==="q"){
+    /* Tournoi sélectionné : TS2 en haut, TS1 en bas,
+       premiers de poule en face des têtes de série. */
+    var paires=(tiragePairesValides(BRACKET_STATE.tirage)
+     ||[[2,8],[4,6],[3,7],[1,5]])[i-1];
+    def.a=srcEntrant(paires[0]);def.b=srcEntrant(paires[1]);}
+   else if(B===24&&key==="pre"){
+    var favPre=bracketFavoris(8)[i-1],pos=17-favPre;
+    def.a=srcEntrant(pos);def.b=srcEntrant(33-pos);}
+   else if(B===24&&key==="h"){
+    var favH=bracketFavoris(8)[i-1];
+    def.a=srcEntrant(favH);
+    def.b=srcMatch("winner",prevRound[i-1]);}
+   else if(preliminaire&&col===0){
+    var pairesPre=pairesToutes.filter(function(pr){
+     return pr[0]<=B&&pr[1]<=B;});
+    var pairePre=pairesPre[i-1];
+    def.a=srcEntrant(pairePre[0]);def.b=srcEntrant(pairePre[1]);
+    prelimParPaire[pairesToutes.indexOf(pairePre)]=def;}
+   else if(preliminaire&&col===1){
+    /* Chaque match reçoit les deux paires du tour préliminaire
+       qui le nourrissent : vainqueur du préliminaire, ou équipe
+       exemptée qui entre directement à ce tour. */
+    var sources=[pairesToutes[2*i-2],pairesToutes[2*i-1]]
+     .map(function(pr,idx){
+      var prelim=prelimParPaire[2*i-2+idx];
+      if(prelim)return srcMatch("winner",prelim);
+      return srcEntrant(pr[0]<=B?pr[0]:pr[1]);});
+    def.a=sources[0];def.b=sources[1];}
+   else if(col===0){
+    var fav=bracketFavoris(count)[i-1];
+    def.a=srcEntrant(fav);def.b=srcEntrant(B+1-fav);}
+   else{
+    def.a=srcMatch("winner",prevRound[2*i-2]);
+    def.b=srcMatch("winner",prevRound[2*i-1]);}
+   roundDefs.push(def);principal.push(def);}
+  prevRound=roundDefs;});
+ /* --- Matchs de classement en arbre : les perdants du
+    premier tour du tableau principal jouent leur classement
+    en arbre, jusqu'à la dernière place. Nombre impair de
+    perdants : la dernière équipe est exemptée du premier
+    tour de classement et rejoint les vainqueurs. --- */
+ var premierTour=principal.filter(function(d){return d.col===0;});
+ var placeDepart=B-premierTour.length+1;
+ var compteurC=0;
+ function genClassement(sources,place,col){
+  var n=sources.length;
+  if(n<2)return;
+  if(n===2){
+   compteurC++;
+   classement.push({id:"c"+compteurC,vue:"classement",round:null,
+    col:col,order:compteurC,
+    label:"Places "+place+" et "+(place+1),
+    shortLabel:"Places "+place+"-"+(place+1),
+    a:sources[0],b:sources[1]});return;}
+  var vainqueurs=[],perdants=[];
+  for(var i=0;i+1<n;i+=2){
+   compteurC++;
+   var tour=n===4?"Demi-finale classement"
+    :n===8?"Quart de finale classement"
+    :n>8?"Huitième classement":"Match de classement";
+   var tourCourt=n===4?"1/2 classement"
+    :n===8?"1/4 classement"
+    :n>8?"1/8 classement":"Classement";
+   var def={id:"c"+compteurC,vue:"classement",round:null,col:col,
+    order:compteurC,
+    label:tour+" n°"+(i/2+1),
+    shortLabel:tourCourt+" n°"+(i/2+1),
+    placesRange:[place,place+n-1],
+    a:sources[i],b:sources[i+1]};
+   classement.push(def);
+   vainqueurs.push(srcMatch("winner",def));
+   perdants.push(srcMatch("loser",def));}
+  if(n%2)vainqueurs.push(sources[n-1]);
+  genClassement(vainqueurs,place,col+1);
+  genClassement(perdants,place+Math.ceil(n/2),col+1);}
+ genClassement(premierTour.map(function(d){
+  return srcMatch("loser",d);}),placeDepart,0);
+ if(B===8&&bracketFormatDemo()){
+  /* Places 3 et 4, dans la dernière colonne de l'arbre */
+  var demis=principal.filter(function(d){return d.col===1;});
+  var maxCol=Math.max.apply(null,classement.map(function(d){
+   return d.col;}));
+  classement.push({id:"c34",vue:"classement",round:null,
+   col:maxCol,order:0,
+   label:"Places 3 et 4",shortLabel:"Places 3-4",
+   a:srcMatch("loser",demis[0]),b:srcMatch("loser",demis[1])});}
+ /* --- Autres places, en grille sous l'arbre --- */
+ /* Places 9 à 20 : ce sont les équipes de poule. Elles ne
+    jouent un classement que si « Matchs de classement des
+    poules » vaut Oui ; par défaut, Non, rien n'est généré,
+    ni au tableau ni au Planning. Le classement des perdants
+    du tableau final, lui, reste toujours. */
+ if(B===8&&bracketFormatDemo()){
+  /* Démonstration : places 5 à 8 et 3-4 sont déjà dans
+     l'arbre de classement ci-dessus, une seule fois. La
+     grille ne porte que les places 9 à 20 des poules, et
+     seulement si le classement des poules vaut Oui. */
+  if((BRACKET_STATE.format||{}).classementPoules)
+   for(var pl=9;pl<=19;pl+=2)
+    grille.push({id:"p"+pl,vue:"grille",round:null,col:0,order:pl,
+     label:"Places "+pl+" et "+(pl+1),
+     shortLabel:"Places "+pl+"-"+(pl+1),
+     a:srcEntrant(pl),b:srcEntrant(pl+1)});}
+ else{
+  rounds.forEach(function(rd,col){
+   if(col===0||rd[0]==="f")return;
+   var count=rd[1],tour=principal.filter(function(d){
+    return d.col===col;});
+   for(var i=0;i<count;i+=2){
+    var place=count+1+i;
+    grille.push({id:"g"+place,vue:"grille",round:null,col:0,
+     order:place,
+     label:"Places "+place+" et "+(place+1),
+     shortLabel:"Places "+place+"-"+(place+1),
+     a:srcMatch("loser",tour[i]),b:srcMatch("loser",tour[i+1])});}});}
+ /* Placement manuel des équipes, choisi par Yann dans le
+    tableau : la liste des équipes qualifiées dans l'ordre des
+    emplacements du premier tour. Appliqué seulement si c'est
+    exactement le même ensemble d'équipes, juste échangées de
+    place — jamais une équipe en plus ou en moins. */
+ var placementsManuels=typeof BRACKET_STATE!=="undefined"&&
+  BRACKET_STATE&&BRACKET_STATE.placements
+  ?BRACKET_STATE.placements[B]:null;
+ if(Array.isArray(placementsManuels)){
+  var emplacementsDefs=[];
+  principal.forEach(function(d){
+   ["a","b"].forEach(function(cote){
+    if(d[cote]&&d[cote].type==="entrant")
+     emplacementsDefs.push([d,cote]);});});
+  var grainesOrigine=emplacementsDefs.map(function(p){
+   return p[0][p[1]].seed;});
+  var memeEnsemble=placementsManuels.length===
+   emplacementsDefs.length&&
+   placementsManuels.slice().sort(function(x,y){return x-y;})
+    .join(",")===grainesOrigine.slice()
+    .sort(function(x,y){return x-y;}).join(",");
+  if(memeEnsemble)
+   emplacementsDefs.forEach(function(p,i){
+    p[0][p[1]].seed=placementsManuels[i];
+    p[0][p[1]].label=
+     bracketEntrant(B,placementsManuels[i]).plain;});}
+ defs=principal.concat(classement).concat(grille);
+ return{principal:principal,classement:classement,grille:grille,
+  tous:defs};}
+function bracketStateMatch(B,id){
+ var par=BRACKET_STATE.parTaille[B]||{};
+ return par[id]||{};}
+function bracketResolve(B){
+ var defs=bracketDefs(B),parId={},resolu={};
+ defs.tous.forEach(function(d){parId[d.id]=d;});
+ function identite(src){
+  if(!src)return null;
+  if(src.type==="entrant")return bracketEntrant(B,src.seed);
+  var r=resoudre(parId[src.match]);
+  if(!r||r.etat!=="termine")return null;
+  return src.type==="winner"?r.winner:r.loser;}
+ function resoudre(def){
+  if(resolu[def.id])return resolu[def.id];
+  var st=bracketStateMatch(B,def.id);
+  var r={def:def,st:st,a:identite(def.a),b:identite(def.b),
+   etat:"attente",winner:null,loser:null};
+  resolu[def.id]=r;
+  if(st.etat==="termine"&&r.a&&r.b&&st.winner){
+   r.winner=st.winner===r.a.key?r.a
+    :st.winner===r.b.key?r.b:null;
+   if(r.winner){
+    r.etat="termine";
+    r.loser=r.winner===r.a?r.b:r.a;}}
+  if(r.etat!=="termine"){
+   if(st.etat==="encours"&&r.a&&r.b)r.etat="encours";
+   else r.etat=r.a&&r.b?"pret":"attente";}
+  r.verrouille=defs.tous.some(function(d){
+   return [d.a,d.b].some(function(src){
+    return src&&src.type!=="entrant"&&src.match===def.id&&
+     ["encours","termine"].indexOf(
+      bracketStateMatch(B,d.id).etat)>=0;});});
+  return r;}
+ defs.tous.forEach(resoudre);
+ return{defs:defs,resolu:resolu};}
+function bracketPistesOccupees(){
+ var occ={},B=BRACKET_STATE.taille;
+ bracketDefs(B).tous.forEach(function(d){
+  var st=bracketStateMatch(B,d.id);
+  if(st.etat==="encours"&&st.piste)
+   occ[st.piste]={letter:"Tableau",slot:{id:d.id,num:d.shortLabel},
+    label:d.label};});
+ return occ;}
+function bracketBallHTML(r){
+ var donnees=!!r.st.balles;
+ return "<button type='button' class='bm-balles pm-balles"+
+  (donnees?" donnees":"")+"' data-bm-action='balles' data-match='"+
+  r.def.id+"' aria-pressed='"+donnees+"' aria-label='"+
+  r.def.label+" : balles neuves "+(donnees?"données":"à donner")+
+  "' title='Balles neuves : "+(donnees?"données":"à donner")+
+  " — touchez pour changer'><span class='balldot' aria-hidden='true'>"+
+  "<svg viewBox='0 0 24 24' focusable='false'>"+
+  "<circle class='ballbody' cx='12' cy='12' r='10'></circle>"+
+  "<g clip-path='url(#ballClip)'>"+
+  "<circle class='ballfelt' cx='12' cy='12' r='10'></circle>"+
+  "<path class='ballseamshadow' d='M5 4.8 C9 7.7 9 16.3 5 19.2'></path>"+
+  "<path class='ballseamshadow' d='M19 4.8 C15 7.7 15 16.3 19 19.2'></path>"+
+  "<path class='ballseam' d='M4.8 4.6 C8.8 7.5 8.8 16.5 4.8 19.4'></path>"+
+  "<path class='ballseam' d='M19.2 4.6 C15.2 7.5 15.2 16.5 19.2 19.4'></path>"+
+  "<ellipse class='ballhi' cx='8.6' cy='7.4' rx='5.2' ry='3.6'"+
+  " transform='rotate(-24 8.6 7.4)'></ellipse></g>"+
+  "</svg></span></button>";}
+function bracketRowHTML(r,cote){
+ var eq=cote==="a"?r.a:r.b,src=cote==="a"?r.def.a:r.def.b;
+ if(!eq)
+  return "<div class='bm-row attente'><span class='bm-team'>"+
+   "<span class='bm-badge attente'>?</span>"+
+   "<span class='bm-names'><span>"+src.label+"</span></span>"+
+   "</span></div>";
+ var gagne=r.etat==="termine"&&r.winner&&r.winner.key===eq.key;
+ var perdu=r.etat==="termine"&&!gagne;
+ var noms="<span class='bm-badge"+(eq.ts?" ts":"")+"'>"+eq.badge+
+  "</span><span class='bm-names'>"+
+  eq.lignes.map(function(l,i){
+   return "<span"+(i===1&&!eq.teamId?" class='bm-prov'":"")+">"+
+    l+"</span>";}).join("")+"</span>";
+ /* Clic sur une équipe : au premier tour, match pas encore
+    lancé, la fenêtre d'échange avec une autre équipe
+    qualifiée. Match en cours, ou équipe venue d'un match
+    précédent : la saisie du score, comme avant. Match
+    terminé : équipe figée, le clic l'explique. */
+ var emplacementLibre=r.etat==="pret"&&
+  r.def.vue==="principal"&&src&&src.type==="entrant";
+ var team=emplacementLibre
+  ?"<button type='button' class='bm-team' data-bm-action='team'"+
+   " data-match='"+r.def.id+"' data-team='"+eq.key+
+   "' data-cote='"+cote+"' aria-label='"+r.def.label+" : "+
+   eq.plain+". Touchez pour échanger cette équipe avec une "+
+   "autre équipe qualifiée'>"+noms+"</button>"
+  :(r.etat==="pret"||r.etat==="encours")
+  ?"<button type='button' class='bm-team' data-bm-action='team'"+
+   " data-match='"+r.def.id+"' data-team='"+eq.key+
+   "' data-cote='"+cote+"' aria-label='"+r.def.label+
+   " : cliquez si "+eq.plain+
+   " a gagné'>"+noms+"</button>"
+  :r.etat==="termine"
+  ?"<button type='button' class='bm-team'"+
+   " data-bm-action='team-figee' data-match='"+r.def.id+
+   "' data-cote='"+cote+"' aria-label='"+r.def.label+" : "+
+   eq.plain+", match terminé, équipe figée'>"+noms+"</button>"
+  :"<span class='bm-team'>"+noms+"</span>";
+ var score="";
+ if(r.etat==="termine"){
+  var attrs=" data-bm-action='score-open' data-match='"+r.def.id+"'"+
+   (r.verrouille
+    ?" disabled title='Score verrouillé : la suite du tableau "+
+     "est déjà lancée'"
+    :" title='Touchez le score pour le modifier'");
+  if(r.st.wo){
+   var woScore=poolWoScoreGagnant(
+    matchFormatEffectif(r.st.format,r.def));
+   score=gagne
+    ?"<button type='button' class='bm-score'"+attrs+
+     " aria-label='WO, forfait, compté "+woScore+
+     " au classement"+(r.verrouille?"":", touchez pour modifier")+
+     "'><span class='bm-wo'><span class='bm-wo-gros'>WO</span>"+
+     "<span class='bm-wo-petit'>"+woScore+
+     "</span></span></button>"
+    :"<span class='bm-score' aria-hidden='true'>"+
+     "<span class='bm-tiret'>—</span></span>";}
+  else{
+   var idx=cote==="a"?0:1;
+   var boxes=parseScore(r.st.score).map(function(x){
+    return "<span class='bm-box"+(gagne?" win":"")+"'>"+x[idx]+
+     "</span>";}).join("");
+   score="<button type='button' class='bm-score'"+attrs+
+    " aria-label='Score : "+r.st.score+
+    (r.st.abandon?", abandon":"")+
+    (r.verrouille?"":", touchez pour modifier")+"'>"+boxes+
+    "</button>";}}
+ return "<div class='bm-row"+(gagne?" gagnante":perdu?" perdante":"")+
+  "'>"+team+score+"</div>";}
+function bracketCardHTML(r){
+ /* Tout tient dans la bande du haut, à peine plus foncée :
+    n° du match, format en petit, état, piste, durée (ou
+    chrono), balle, Lancer / Score. Aucun bloc en bas de
+    carte : les joueurs et le score sont la carte. */
+ var etatTxt=r.etat==="termine"?"Terminé"
+  :r.etat==="encours"?"En cours"
+  :r.etat==="pret"?"À lancer":"En attente";
+ /* « À lancer » ne se répète pas : le bouton Lancer le dit. */
+ var etat=r.etat==="pret"?""
+  :"<span class='bm-etat "+r.etat+
+   (r.etat==="attente"?" bm-push":"")+"'>"+etatTxt+"</span>";
+ var meta="";
+ if(r.etat!=="attente"){
+  var piste=r.st.piste;
+  var pisteBtn="<button type='button' class='bm-piste"+
+   (r.etat==="encours"?"":" bm-push")+"'"+
+   " data-bm-action='piste' data-match='"+r.def.id+"'"+
+   (r.etat==="termine"?" disabled":"")+
+   " aria-label='"+r.def.label+" : "+
+   (piste?"piste "+piste+", touchez pour changer":"choisir la piste")+
+   "'>"+(piste?"Piste "+piste:"Piste ?")+"</button>";
+  if(r.etat==="encours"){
+   var t=poolTimerState(r.st.lanceA||Date.now());
+   /* Bande sur deux lignes : état et balle en haut, piste,
+      chrono et Score juste en dessous, toujours dans la bande. */
+   meta="<span class='bm-push'>"+bracketBallHTML(r)+"</span>"+
+    "<span class='bm-break'></span>"+pisteBtn+
+    "<span class='pm-timer bm-timer "+t.phase+
+    "' data-pm-timer='"+r.st.lanceA+"'><span class='pm-tdot'>"+
+    "</span><span class='pm-tlab' data-pm-tlab>"+t.lab+
+    "</span><span class='pm-tval' data-pm-tval>"+t.val+
+    "</span></span>"+
+    "<button type='button' class='bm-scorebtn bm-push'"+
+    " data-bm-action='score-open' data-match='"+r.def.id+
+    "' aria-label='Entrer le score : "+r.def.label+
+    "'>Score</button>"+
+    "<button type='button' class='match-reset'"+
+    " data-bm-action='reset-match' data-match='"+r.def.id+
+    "' aria-label='Réinitialiser "+r.def.label+
+    " : arrêter le match et le remettre à lancer'>Réinitialiser</button>";}
+  else if(r.etat==="pret")
+   meta=pisteBtn+bracketBallHTML(r)+
+    "<button type='button' class='bm-lancer'"+
+    " data-bm-action='lancer' data-match='"+r.def.id+
+    "' aria-label='Lancer : "+r.def.label+
+    ", choisir le format du match et une piste libre'>Lancer</button>";
+  else
+   meta=pisteBtn+"<span class='bm-duree'>"+(r.st.wo?"Forfait"
+    :r.st.abandon?"Abandon"
+    :r.st.duree!=null?"Durée "+fmtChrono(r.st.duree)
+    :"")+"</span>"+bracketBallHTML(r);}
+ return "<article class='bm-card "+r.etat+
+  (r.def.finale?" finale":"")+"' data-bm-id='"+r.def.id+
+  "' aria-label='"+r.def.label+"'>"+
+  "<div class='bm-head'><span class='bm-label' title='"+
+  r.def.label+"'>"+(r.def.shortLabel||r.def.label)+
+  "</span>"+matchFormatBadgeHTML(r.st.format,r.def)+
+  etat+meta+"</div>"+
+  bracketRowHTML(r,"a")+bracketRowHTML(r,"b")+"</article>";}
+function bracketColColor(i,total){
+ /* Différentiel très léger : à peine plus foncé d'une colonne
+    à l'autre, finale comprise. */
+ var shades=["#f8fbfc","#f4f8fa","#f0f5f8","#ecf2f6","#e8eff4"];
+ if(total<=1)return shades[1];
+ return shades[Math.round(i*(shades.length-1)/(total-1))];}
+function bracketTreeHTML(defs,resolu){
+ var cols={};
+ defs.forEach(function(d){
+  if(!cols[d.col])cols[d.col]=[];
+  cols[d.col].push(d);});
+ var colNums=Object.keys(cols).map(Number).sort(function(a,b){
+  return a-b;});
+ var total=colNums.length;
+ var html="<div class='bm-scroll'><div class='bm-tree'"+
+  " style='grid-template-columns:repeat("+total+",312px);"+
+  "min-width:"+(total*312+(total-1)*36)+"px'>"+
+  "<svg class='bm-links' aria-hidden='true'></svg>";
+ colNums.forEach(function(c,i){
+  var liste=cols[c].slice().sort(function(a,b){
+   return a.order-b.order;});
+  var titre=liste[0].colTitle;
+  if(!titre){
+   var places=liste.map(function(d){
+    if(d.placesRange)return d.placesRange;
+    var m=d.label.match(/Places (\d+) et (\d+)/);
+    return m?[+m[1],+m[2]]:null;}).filter(Boolean);
+   if(places.length){
+    var min=Math.min.apply(null,places.map(function(x){return x[0];})),
+        max=Math.max.apply(null,places.map(function(x){return x[1];}));
+    titre=(i===total-1?"Places ":"Classement ")+min+" à "+max;}
+   else titre="Classement";}
+  html+="<section class='bm-col"+(i===total-1&&total>1?" fonce":"")+
+   "' style='background:"+bracketColColor(i,total)+
+   "' aria-label='"+titre+"'>"+
+   "<h4 class='bm-col-title'>"+titre+"</h4>"+
+   "<div class='bm-col-cards'>"+
+   liste.map(function(d){return bracketCardHTML(resolu[d.id]);})
+    .join("")+"</div></section>";});
+ return html+"</div></div>";}
+/* Choix de l'animation du tirage : caché plié, on déplie
+   seulement si Yann veut changer. */
+var bmAnimOuvert=false;
+function renderBracket(){
+ var zone=document.getElementById("bracketZone");
+ if(!zone)return;
+ /* Taille recalculée du format à chaque affichage : aucun
+    choix de taille n'existe dans le tableau. */
+ BRACKET_STATE.taille=
+  bracketTailleDepuisFormat(BRACKET_STATE.format);
+ var B=BRACKET_STATE.taille,vue=BRACKET_STATE.vue;
+ var data=bracketResolve(B);
+ var finale=data.resolu.f1;
+ var champion=finale&&finale.etat==="termine"&&finale.winner
+  ?finale.winner:null;
+ /* Tirage au sort : avant validation, une petite ligne
+    pliable en haut du tableau — titre, bouton Lancer de
+    taille classique, choix de l'animation caché plié
+    (Le vase par défaut). Après validation, le cadre
+    disparaît entièrement : le tableau seul. */
+ var tirageValide=(B===8&&bracketFormatDemo())
+  ?tiragePairesValides(BRACKET_STATE.tirage):null;
+ var html="";
+ if(B===8&&bracketFormatDemo()&&!tirageValide){
+  var parT=BRACKET_STATE.parTaille[8]||{};
+  var matchsCommences=Object.keys(parT).some(function(id){
+   return parT[id]&&(parT[id].etat==="encours"||
+    parT[id].etat==="termine");});
+  var animChoisie=tirageAnimationChoisie();
+  html+="<div class='bm-drawbar bm-drawbar-slim'>"+
+   "<div class='bm-drawbar-txt'>"+
+   "<b>Tirage au sort des quarts de finale</b>"+
+   "<span>"+(matchsCommences
+    ?"Pas encore validé : les quarts ci-dessous sont "+
+     "l'exemple en cours."
+    :"Pas encore fait.")+"</span></div>"+
+   "<button type='button' class='bm-animpli'"+
+   " data-bm-action='tirage-animation-pli' aria-expanded='"+
+   bmAnimOuvert+"' aria-label='Choisir l’animation du "+
+   "tirage, actuellement "+
+   (animChoisie==="sphere"?"La sphère":"Le vase")+"'>"+
+   "Animation : "+(animChoisie==="sphere"?"La sphère":"Le vase")+
+   " <span aria-hidden='true'>"+(bmAnimOuvert?"▴":"▾")+
+   "</span></button>"+
+   "<button type='button' class='bm-drawbtn'"+
+   " data-bm-action='tirage' aria-label='Lancer le tirage au "+
+   "sort des quarts de finale'>▶ Lancer le tirage au sort</button>"+
+   (bmAnimOuvert
+    ?"<div class='bm-animchoix' role='group' "+
+     "aria-label='Choisir l’animation du tirage au sort'>"+
+     [["vase","Animation 1 · Le vase"],
+      ["sphere","Animation 2 · La sphère"]].map(function(a){
+      var on=animChoisie===a[0];
+      return "<button type='button' class='bm-animbtn"+
+       (on?" on":"")+"' data-bm-action='tirage-animation' "+
+       "data-animation='"+a[0]+"' aria-pressed='"+on+"'>"+
+       a[1]+"</button>";}).join("")+
+     "</div>"
+    :"")+
+   "</div>";}
+ html+="<div class='bm-toolbar'>"+
+  "<div class='bm-tabs' role='group' aria-label='Tableau principal ou classement du tableau final'>"+
+  [["principal","Tableau principal"],
+   ["classement","Classement du tableau final"]].map(function(t){
+   return "<button type='button' class='bm-tab"+
+    (vue===t[0]?" on":"")+"' data-bm-action='vue' data-vue='"+t[0]+
+    "' aria-pressed='"+(vue===t[0])+"'>"+t[1]+"</button>";}).join("")+
+  "</div>"+
+  "<button type='button' class='bm-reset'"+
+  " data-bm-action='reset' aria-label='Recommencer le tableau "+
+  "à zéro'>Recommencer</button></div>";
+ /* Placement manuel : signalé tant qu'il diffère du tirage,
+    règles cassées en toutes lettres, sans rien bloquer. */
+ if(bracketPlacementManuel(B)){
+  var alertesManuelles=bracketReglesTirage(B,
+   bracketEmplacements(B).map(function(s){return s.seed;}));
+  html+="<p class='bm-manuel-note'>Placement manuel des "+
+   "équipes dans le tableau."+
+   (alertesManuelles.length
+    ?" <span class='alerte'>⚠ "+alertesManuelles.join(" ")+
+     "</span>"
+    :" Règles du tirage respectées.")+"</p>";}
+ if(champion)
+  html+="<p class='bm-champion'><span>Vainqueur du tournoi :</span>"+
+   "<b>"+champion.plain+"</b></p>";
+ if(vue==="principal")
+  html+=bracketTreeHTML(data.defs.principal,data.resolu);
+ else{
+  if(data.defs.classement.length)
+   html+=bracketTreeHTML(data.defs.classement,data.resolu);
+  if(data.defs.grille.length){
+   var places=data.defs.grille.map(function(d){
+    var m=d.label.match(/Places (\d+) et (\d+)/);
+    return m?[+m[1],+m[2]]:null;}).filter(Boolean);
+   var minP=Math.min.apply(null,places.map(function(x){return x[0];})),
+       maxP=Math.max.apply(null,places.map(function(x){return x[1];}));
+   html+="<h3 class='bm-grid-title'>Places "+minP+" à "+maxP+
+    (bracketFormatDemo()?" · équipes de poule":"")+"</h3>"+
+    "<div class='bm-grid'>"+
+    data.defs.grille.slice().sort(function(a,b){
+     return a.order-b.order;}).map(function(d){
+     return bracketCardHTML(data.resolu[d.id]);}).join("")+"</div>";}}
+ zone.innerHTML=html;
+ if(typeof renderClassementFinal==="function")renderClassementFinal();
+ requestAnimationFrame(drawBracketConnectors);
+ setTimeout(drawBracketConnectors,60);
+ /* Le Planning suit l'état réel du tableau, à l'instant */
+ if(typeof renderPlanning==="function")renderPlanning();}
+/* Traits de l'arbre : du centre droit de la carte de départ
+   au centre gauche de la carte d'arrivée, en coude net.
+   Vainqueur : trait plein bleu nuit. Perdant vers le
+   classement : trait pointillé turquoise. */
+function drawBracketConnectors(){
+ var tree=document.querySelector("#bracketZone .bm-tree");
+ if(!tree)return;
+ var svg=tree.querySelector(".bm-links");
+ var B=BRACKET_STATE.taille,vue=BRACKET_STATE.vue;
+ var data=bracketResolve(B);
+ var defs=vue==="principal"?data.defs.principal
+  :data.defs.classement;
+ var parId={};defs.forEach(function(d){parId[d.id]=d;});
+ var treeRect=tree.getBoundingClientRect();
+ var w=tree.scrollWidth,h=tree.scrollHeight;
+ svg.setAttribute("width",w);svg.setAttribute("height",h);
+ svg.setAttribute("viewBox","0 0 "+w+" "+h);
+ var paths="";
+ defs.forEach(function(d){
+  [d.a,d.b].forEach(function(src){
+   if(!src||src.type==="entrant")return;
+   var source=parId[src.match];
+   if(!source||source.col!==d.col-1)return;
+   var from=tree.querySelector("[data-bm-id='"+src.match+"']"),
+       to=tree.querySelector("[data-bm-id='"+d.id+"']");
+   if(!from||!to)return;
+   var fr=from.getBoundingClientRect(),tr=to.getBoundingClientRect();
+   var x1=fr.right-treeRect.left,y1=fr.top+fr.height/2-treeRect.top;
+   var x2=tr.left-treeRect.left,y2=tr.top+tr.height/2-treeRect.top;
+   var xm=(x1+x2)/2;
+   paths+="<path d='M"+x1+" "+y1+" H"+xm+" V"+y2+" H"+x2+
+    "' fill='none' stroke='"+(src.type==="winner"?"#14549e":"#0aa887")+
+    "' stroke-width='2.5'"+
+    (src.type==="loser"?" stroke-dasharray='6 5'":"")+
+    " stroke-linejoin='round'/>"+
+    "<circle cx='"+x1+"' cy='"+y1+"' r='3.5' fill='"+
+    (src.type==="winner"?"#14549e":"#0aa887")+"'/>"+
+    "<circle cx='"+x2+"' cy='"+y2+"' r='3.5' fill='"+
+    (src.type==="winner"?"#14549e":"#0aa887")+"'/>";});});
+ svg.innerHTML=paths;}
+window.addEventListener("resize",drawBracketConnectors);
+/* Fenêtre score / piste */
+function bmResolved(id){
+ var data=bracketResolve(BRACKET_STATE.taille);
+ return{data:data,r:data.resolu[id]};}
+function bmClose(){
+ bmOpen=null;
+ var ov=document.getElementById("bmOverlay");
+ if(ov)ov.hidden=true;}
+/* Changement manuel d'équipe dans le tableau final : les
+   emplacements du premier tour, dans l'ordre du tableau.
+   Clic sur une équipe, choix d'une autre équipe qualifiée,
+   confirmation, les deux équipes échangent leur place.
+   Possible seulement avant le lancement des deux matchs.
+   Règles du tirage cassées : signalées en toutes lettres,
+   jamais bloquantes — Yann décide. Recalcul du tableau, du
+   Planning et du classement final à l'instant, sauvegarde
+   immédiate, Annuler peut défaire. */
+function bracketEmplacements(B){
+ var data=bracketResolve(B),slots=[];
+ data.defs.principal.forEach(function(d){
+  ["a","b"].forEach(function(cote){
+   var src=d[cote];
+   if(src&&src.type==="entrant"){
+    var r=data.resolu[d.id];
+    slots.push({index:slots.length,defId:d.id,cote:cote,
+     seed:src.seed,eq:cote==="a"?r.a:r.b,
+     matchLabel:d.label,
+     matchCourt:d.shortLabel||d.label,etat:r.etat});}});});
+ return slots;}
+function bracketEmplacementsOriginaux(B){
+ var placements=BRACKET_STATE.placements;
+ if(placements&&Array.isArray(placements[B])){
+  var copie=placements[B];
+  delete placements[B];
+  var graines=bracketEmplacements(B).map(function(s){
+   return s.seed;});
+  placements[B]=copie;
+  return graines;}
+ return bracketEmplacements(B).map(function(s){
+  return s.seed;});}
+function bracketPlacementManuel(B){
+ var placements=BRACKET_STATE.placements&&
+  BRACKET_STATE.placements[B];
+ if(!Array.isArray(placements))return false;
+ return placements.join(",")!==
+  bracketEmplacementsOriginaux(B).join(",");}
+/* Règles du tirage, vérifiées sur un placement donné :
+   TS2 en haut et TS1 en bas dans le tournoi exemple,
+   TS1/TS2, TS3/TS4 et TS5/TS6 dans des moitiés opposées,
+   jamais deux têtes de série face à face au premier tour,
+   et dans l'exemple un 1er de poule en face de chaque tête
+   de série. Renvoie les règles cassées, en toutes lettres. */
+function bracketReglesTirage(B,graines){
+ var alertes=[],slots=bracketEmplacements(B);
+ var f=BRACKET_STATE.format||BRACKET_FORMAT_DEMO;
+ var nbTS=Math.min(f.tetes||0,B);
+ var parMatch={},ordreMatchs=[];
+ slots.forEach(function(s,i){
+  if(!parMatch[s.defId]){
+   parMatch[s.defId]=[];ordreMatchs.push(s.defId);}
+  parMatch[s.defId].push(graines[i]);});
+ ordreMatchs.forEach(function(defId){
+  var paire=parMatch[defId];
+  if(paire.length!==2)return;
+  var slot=slots.filter(function(s){
+   return s.defId===defId;})[0];
+  var nbTetes=paire.filter(function(g){
+   return g<=nbTS;}).length;
+  if(nbTetes===2)
+   alertes.push("Deux têtes de série se rencontrent dès "+
+    "le premier tour, "+slot.matchLabel.toLowerCase()+
+    " : TS"+paire[0]+" contre TS"+paire[1]+".");
+  else if(nbTetes===0&&nbTS*2===B)
+   alertes.push("Aucune tête de série dans "+
+    slot.matchLabel.toLowerCase()+
+    " : deux équipes qualifiées se rencontrent dès le "+
+    "premier tour.");});
+ /* Moitiés du tableau : seulement quand le premier tour est
+    complet, deux équipes qualifiées par match. */
+ var premierTourComplet=ordreMatchs.length*2===B&&
+  ordreMatchs.every(function(defId){
+   return parMatch[defId].length===2;});
+ if(premierTourComplet){
+  function moitie(graine){
+   var idx=graines.indexOf(graine);
+   if(idx<0)return null;
+   var defId=slots[idx].defId;
+   return ordreMatchs.indexOf(defId)<ordreMatchs.length/2
+    ?0:1;}
+  [[1,2],[3,4],[5,6]].forEach(function(paire){
+   if(paire[1]>nbTS)return;
+   var m1=moitie(paire[0]),m2=moitie(paire[1]);
+   if(m1!=null&&m1===m2)
+    alertes.push("TS"+paire[0]+" et TS"+paire[1]+
+     " sont dans la même moitié du tableau.");});
+  if(B===8&&bracketFormatDemo()){
+   if(graines.indexOf(2)>1)
+    alertes.push("TS2 n'est plus en haut du tableau "+
+     "(quart de finale n°1).");
+   if(graines.indexOf(1)<6)
+    alertes.push("TS1 n'est plus en bas du tableau "+
+     "(quart de finale n°4).");}}
+ return alertes.filter(function(a,i){
+  return alertes.indexOf(a)===i;});}
+function bmRender(){
+ var ov=document.getElementById("bmOverlay"),
+     body=document.getElementById("bmBody");
+ if(!ov||!body||!bmOpen){if(ov)ov.hidden=true;return;}
+ var r=bmResolved(bmOpen.id).r;
+ if(!r){bmClose();return;}
+ var html="";
+ if(bmOpen.mode==="equipe"){
+  var B=BRACKET_STATE.taille;
+  var slots=bracketEmplacements(B);
+  var courant=slots.filter(function(s){
+   return s.defId===bmOpen.id&&s.cote===bmOpen.cote;})[0];
+  if(!courant||courant.etat!=="pret"){bmClose();return;}
+  if(bmOpen.echangeCible==null){
+   html="<h3 id='bmTitle'>Changer d'équipe — "+
+    courant.matchLabel+"</h3>"+
+    "<p class='bm-sub'>"+courant.eq.plain+"</p>"+
+    "<p class='bm-step'><b>Choisissez l'équipe à échanger "+
+    "avec elle :</b> les deux équipes échangent leur place "+
+    "dans le tableau.</p>"+
+    "<div class='bm-equipechoix'>"+slots.filter(function(s){
+      return s.index!==courant.index;}).map(function(s){
+      var bloque=s.etat!=="pret";
+      return "<button type='button' class='bm-equipebtn'"+
+       " data-bm-action='equipe-choix' data-match='"+courant.defId+"' data-slot='"+s.index+"'"+
+       (bloque?" disabled":"")+
+       " aria-label='Échanger avec "+s.eq.plain+", "+
+       s.matchLabel+(bloque
+        ?", impossible, match "+
+         (s.etat==="termine"?"terminé":"en cours")
+        :"")+"'>"+
+       "<span class='bm-badge"+(s.eq.ts?" ts":"")+"'>"+
+       s.eq.badge+"</span><span>"+s.eq.plain+"</span>"+
+       "<span class='bm-slot'>"+s.matchCourt+
+       (bloque?"<br>Match "+
+        (s.etat==="termine"?"terminé":"en cours"):"")+
+       "</span></button>";}).join("")+"</div>"+
+    "<button type='button' class='bm-score-lien'"+
+    " data-bm-action='equipe-score' data-match='"+r.def.id+
+    "' data-team='"+courant.eq.key+
+    "'>Entrer le score de ce match</button>";
+  }else{
+   var cible=slots[bmOpen.echangeCible];
+   if(!cible||cible.etat!=="pret"){bmClose();return;}
+   var graines=slots.map(function(s){return s.seed;});
+   graines[courant.index]=cible.seed;
+   graines[cible.index]=courant.seed;
+   var alertes=bracketReglesTirage(B,graines);
+   function paireApres(defId){
+    return slots.filter(function(s){
+     return s.defId===defId;}).map(function(s){
+      return bracketEntrant(B,graines[s.index]).plain;
+     }).join(" contre ");}
+   var matchsApres=[courant.defId,cible.defId]
+    .filter(function(id,i,liste){
+     return liste.indexOf(id)===i;});
+   html="<h3 id='bmTitle'>Confirmer l'échange</h3>"+
+    "<p class='bm-sub'>"+courant.eq.plain+" ↔ "+
+    cible.eq.plain+"</p>"+
+    "<div class='bm-echange-recap'>"+
+    "<p><b>"+courant.eq.plain+"</b> prend la place de "+
+    cible.eq.plain+" dans "+cible.matchLabel.toLowerCase()+
+    ".</p>"+
+    "<p><b>"+cible.eq.plain+"</b> prend la place de "+
+    courant.eq.plain+" dans "+
+    courant.matchLabel.toLowerCase()+".</p>"+
+    matchsApres.map(function(defId){
+     var slot=slots.filter(function(s){
+      return s.defId===defId;})[0];
+     return "<p>"+slot.matchLabel+" : "+
+      paireApres(defId)+".</p>";}).join("")+"</div>"+
+    (alertes.length
+     ?"<p class='bm-regle-alerte'>⚠ Règle"+
+      (alertes.length>1?"s":"")+" du tirage cassée"+
+      (alertes.length>1?"s":"")+" :<br>"+
+      alertes.join("<br>")+
+      "<br>Vous pouvez valider quand même.</p>"
+     :"<p class='bm-regle-ok'>Règles du tirage respectées.</p>")+
+    "<div class='bm-echange-actions'>"+
+    "<button type='button' class='bm-retourchoix'"+
+    " data-bm-action='equipe-retour' data-match='"+courant.defId+"'>"+
+    "Choisir une autre équipe</button>"+
+    "<button type='button' class='bm-valider'"+
+    " data-bm-action='equipe-valider' data-match='"+courant.defId+"'>"+
+    (alertes.length?"Valider quand même":"Valider l'échange")+
+    "</button></div>";}}
+ else if(bmOpen.mode==="piste"){
+  var occ=poolPistesOccupees(),nb=poolNbPistes(),boutons="",libres=0;
+  for(var pl=1;pl<=nb;pl++){
+   var occupant=occ[pl];
+   var meme=occupant&&occupant.letter==="Tableau"&&
+    occupant.slot.id===r.def.id&&
+    BRACKET_STATE.taille===BRACKET_STATE.taille&&
+    r.st.piste===pl;
+   if(!occupant)libres++;
+   var prevueB=!occupant&&r.etat==="pret"&&r.st.piste===pl;
+   boutons+="<button type='button' class='"+
+    (meme?"on":occupant?"occupee":prevueB?"prevue":"libre")+
+    "' data-bm-action='lancer-piste' data-match='"+r.def.id+
+    "' data-piste='"+pl+"'"+(occupant&&!meme?" disabled":"")+
+    " aria-label='Piste "+pl+
+    (meme?", piste actuelle du match"
+     :occupant?", occupée par "+occupant.label:
+      prevueB?", prévue au planning, libre":", libre")+"'>"+
+    lxPisteInner(pl,
+     meme?"Piste actuelle ✓":occupant?"Occupée":
+      prevueB?"Prévue au planning":"Libre",
+     meme?"Votre match ici":occupant?occupant.label:"")+
+    "</button>";}
+  html="<h3 id='bmTitle'>"+(r.etat==="pret"?"Lancer":"Changer de piste")+
+   " — "+r.def.label+"</h3>"+
+   "<p class='bm-sub'>"+r.a.plain+" contre "+r.b.plain+"</p>"+
+   (r.etat==="pret"
+    ?matchFormatSelectHTML(
+      bmOpen.format||matchFormatDefaut(r.def),
+      "data-bm-format data-match='"+r.def.id+"'")
+    :"<div class='lx-sec'>"+lxHead(1,"Format du match","")+
+     "<p class='lx-format-val'><b>"+
+     matchFormatEffectif(r.st.format,r.def)+"</b>"+
+     poolFormatShort(matchFormatEffectif(r.st.format,r.def))+
+     "</p></div>")+
+   lxPisteSection(nb,boutons,
+    r.etat==="pret"?"Touchez une piste libre pour lancer":
+     "Touchez une piste libre pour changer")+
+   (libres?"":"<p class='lx-hint'>"+
+    "Aucune piste libre : impossible de lancer pour le moment, "+
+    "attendez la fin d'un match en cours.</p>");}
+ else{
+  var titre=r.etat==="termine"?"Corriger le score":"Entrer le score";
+  var fmtB=matchFormatEffectif(r.st.format,r.def);
+  var multiB=saisieMultiSets(fmtB);
+  if(multiB&&!bmOpen.special){
+   /* Formats A, B, C : saisie set par set, comme dans les Poules. */
+   if(!bmOpen.saisie)bmOpen.saisie=saisieNeuve();
+   html="<h3 id='bmTitle'>"+titre+" — "+r.def.label+"</h3>"+
+    "<p class='bm-sub'>"+r.a.plain+" contre "+r.b.plain+
+    " — format "+fmtB+" ("+poolFormatShort(fmtB)+
+    "), set par set</p>"+
+    saisieSetsHTML({fmt:fmtB,sa:bmOpen.saisie,prefix:"bm",
+     noms:[r.a.plain,r.b.plain],plains:[r.a.plain,r.b.plain],
+     badges:[r.a,r.b].map(function(eq){
+      return"<span class='bm-badge"+(eq.ts?" ts":"")+"'>"+
+       eq.badge+"</span>";}),
+     teamAttr:function(cote){
+      return"data-bm-action='set-team' data-match='"+r.def.id+
+       "' data-cote='"+cote+"'";},
+     scoreAttr:function(sc){
+      return"data-bm-action='set-score' data-match='"+r.def.id+
+       "' data-score='"+sc+"'";},
+     resetAttr:"data-bm-action='set-reset' data-match='"+
+      r.def.id+"'"})+
+    "<div class='bm-special'>"+
+    "<button type='button' class='bm-wobtn'"+
+    " data-bm-action='saisie-special' data-special='wo'"+
+    " data-match='"+r.def.id+"' aria-label='WO, forfait, compté "+
+    poolWoScoreGagnant(fmtB)+" au classement'>WO — forfait, compté "+
+    poolWoScoreGagnant(fmtB)+"</button>"+
+    "<button type='button' class='bm-abandonbtn'"+
+    " data-bm-action='saisie-special' data-special='abandon'"+
+    " data-match='"+r.def.id+"'>Abandon</button>"+
+    "<button type='button' class='bm-autrebtn'"+
+    " data-bm-action='saisie-special' data-special='autre'"+
+    " data-match='"+r.def.id+"'>Autre score…</button></div>";
+  }else{
+  html="<h3 id='bmTitle'>"+titre+" — "+r.def.label+"</h3>"+
+   "<p class='bm-sub'>"+r.a.plain+" contre "+r.b.plain+"</p>"+
+   "<p class='bm-step'><b>1. Qui a gagné"+(multiB?" le match":"")+
+   " ?</b>"+
+   (multiB?" <button type='button' class='bm-setreset'"+
+    " data-bm-action='saisie-retour' data-match='"+r.def.id+
+    "'>Retour à la saisie set par set</button>":"")+"</p>"+
+   "<div class='bm-winnerchoix'>"+[r.a,r.b].map(function(eq){
+    var choisie=bmOpen.winnerKey===eq.key;
+    return "<button type='button' class='bm-winnerbtn"+
+     (choisie?" choisie":"")+"' data-bm-action='winner'"+
+     " data-match='"+r.def.id+"' data-team='"+eq.key+
+     "' aria-pressed='"+choisie+"' aria-label='"+eq.plain+
+     " a gagné'><span class='bm-badge"+(eq.ts?" ts":"")+"'>"+
+     eq.badge+"</span><span>"+eq.plain+"</span>"+
+     (choisie?"<span class='bm-check'>✓</span>":"")+
+     "</button>";}).join("")+"</div>";
+  if(bmOpen.winnerKey){
+   var vainqueur=bmOpen.winnerKey===r.a.key?r.a:r.b;
+   var fmt=matchFormatEffectif(r.st.format,r.def);
+   html+=(multiB
+    ?"<p class='bm-step'><b>"+vainqueur.plain+
+     "</b> a gagné le match ✓</p>"
+    :"<p class='bm-step'><b>"+vainqueur.plain+"</b> a gagné ✓ — "+
+     "<b>2. Touchez le score</b>, toujours dans le sens du "+
+     "vainqueur (format "+fmt+" — "+poolFormatShort(fmt)+
+     ") :</p><div class='bm-scores'>"+
+     poolScoreProposals(fmt).map(function(sc){
+      return "<button type='button' class='bm-scorechip'"+
+       " data-bm-action='score' data-match='"+r.def.id+
+       "' data-score='"+sc+"' aria-label='Score "+sc+
+       (scoreTB(sc,fmt)?", jeu décisif":"")+"'>"+
+       scoreBoxesHTML(sc,null,fmt)+"</button>";}).join("")+"</div>")+
+    "<div class='bm-special'>"+
+    "<button type='button' class='bm-wobtn' data-bm-action='wo'"+
+    " data-match='"+r.def.id+"' aria-label='WO, forfait, compté "+
+    poolWoScoreGagnant(fmt)+" au classement'>WO — forfait, compté "+
+    poolWoScoreGagnant(fmt)+"</button>"+
+    "<button type='button' class='bm-abandonbtn'"+
+    " data-bm-action='abandon' data-match='"+r.def.id+
+    "' aria-expanded='"+!!bmOpen.abandon+"'>Abandon</button>"+
+    "<button type='button' class='bm-autrebtn'"+
+    " data-bm-action='autre' data-match='"+r.def.id+
+    "' aria-expanded='"+!!bmOpen.autre+"'>Autre score…</button>"+
+    "</div>";
+   if(bmOpen.abandon){
+    var pret=bmOpen.abandonSel&&bmOpen.abandonSel.w!=null&&
+     bmOpen.abandonSel.l!=null;
+    html+="<div class='bm-zone'><p class='bm-step'>"+
+     "Score au moment de l'abandon — <b>touchez les chiffres</b>, "+
+     "vainqueur à gauche :</p>"+
+     abandonChoixHTML(bmOpen.abandonSel,
+      "data-bm-action='abandon-num' data-match='"+r.def.id+"'",fmt)+
+     "<button type='button' class='bm-valider'"+
+     " data-bm-action='valider-abandon' data-match='"+r.def.id+"'"+
+     (pret?"":" disabled")+">Valider l'abandon</button></div>";}
+   if(bmOpen.autre){
+    var nbSets=["D1","D2","E","F"].indexOf(fmt)>=0?1:3;
+    var champs="";
+    for(var i=1;i<=nbSets;i++)
+     champs+="<label>Set "+i+" <input type='number' min='0' max='30'"+
+      " id='bm-autre-w"+i+"' aria-label='Set "+i+
+      ", jeux du gagnant'> – <input type='number' min='0' max='30'"+
+      " id='bm-autre-l"+i+"' aria-label='Set "+i+
+      ", jeux du perdant'></label>";
+    html+="<div class='bm-zone'><div class='bm-autre'>"+champs+
+     "</div><button type='button' class='bm-valider'"+
+     " data-bm-action='valider-autre' data-match='"+r.def.id+
+     "'>Valider ce score</button>"+
+     "<p class='bm-hint'>Gagnant à gauche, perdant à droite"+
+     (nbSets===3?", 3e set seulement s'il a été joué":"")+".</p></div>";}}}}
+ body.innerHTML=html;
+ ov.hidden=false;}
+function bmOpenModal(id,mode,winnerKey){
+ var r0=bmResolved(id).r;
+ bmOpen={id:id,mode:mode,winnerKey:winnerKey||null,
+  abandon:false,autre:false,abandonSel:null,
+  saisie:saisieNeuve(),special:null,
+  format:r0?matchFormatEffectif(r0.st.format,r0.def):"D2"};
+ /* Clic sur une équipe, format multi-sets : c'est l'équipe qui
+    a gagné le set 1, on ouvre directement sur le score du set.
+    Match terminé (correction) : saisie set par set à refaire. */
+ if(mode==="score"&&winnerKey&&r0&&r0.etat!=="termine"&&
+    saisieMultiSets(bmOpen.format))
+  bmOpen.saisie.choix=winnerKey===r0.a.key?0:1;
+ bmRender();
+ var close=document.querySelector("#bmOverlay .bm-close");
+ if(close)close.focus();}
+function bmOpenEquipe(id,cote){
+ bmOpen={id:id,mode:"equipe",cote:cote,echangeCible:null,
+  winnerKey:null,abandon:false,autre:false,abandonSel:null,
+  format:"D2"};
+ bmRender();
+ var close=document.querySelector("#bmOverlay .bm-close");
+ if(close)close.focus();}
+/* Échange confirmé : les deux équipes échangent leur place,
+   tableau, Planning et classement final recalculés à
+   l'instant, sauvegarde immédiate, Annuler peut défaire.
+   Retour au placement du tirage : la mention manuelle
+   disparaît toute seule. */
+function bracketAppliquerEchange(){
+ var B=BRACKET_STATE.taille;
+ var slots=bracketEmplacements(B);
+ var courant=slots.filter(function(s){
+  return s.defId===bmOpen.id&&s.cote===bmOpen.cote;})[0];
+ var cible=slots[bmOpen.echangeCible];
+ if(!courant||!cible||courant.etat!=="pret"||
+    cible.etat!=="pret"){bmClose();return;}
+ var graines=slots.map(function(s){return s.seed;});
+ graines[courant.index]=cible.seed;
+ graines[cible.index]=courant.seed;
+ var alertes=bracketReglesTirage(B,graines);
+ if(!BRACKET_STATE.placements)BRACKET_STATE.placements={};
+ if(graines.join(",")===
+    bracketEmplacementsOriginaux(B).join(","))
+  delete BRACKET_STATE.placements[B];
+ else BRACKET_STATE.placements[B]=graines;
+ var nomCourant=courant.eq.plain,nomCible=cible.eq.plain;
+ bmClose();
+ renderBracket();
+ if(typeof renderPlanning==="function")renderPlanning();
+ saveState();
+ toast("Échange fait et sauvegardé à l'instant : "+
+  nomCourant+" ↔ "+nomCible+
+  ". Tableau, planning et classement recalculés."+
+  (alertes.length?" Attention : "+alertes[0]:"")+
+  " Annuler, en haut, peut défaire.",6200);}
+function bracketSetMatch(id,patch){
+ var B=BRACKET_STATE.taille;
+ if(!BRACKET_STATE.parTaille[B])BRACKET_STATE.parTaille[B]={};
+ var st=BRACKET_STATE.parTaille[B][id]||{};
+ Object.keys(patch).forEach(function(k){st[k]=patch[k];});
+ BRACKET_STATE.parTaille[B][id]=st;
+ return st;}
+function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon){
+ var vainqueur=winnerKey===r.a.key?r.a:r.b;
+ var correction=r.etat==="termine";
+ var patch={etat:"termine",winner:winnerKey,wo:!!wo,
+  abandon:!!abandon,finiA:correction?r.st.finiA||null:Date.now(),
+  format:matchFormatEffectif(r.st.format,r.def),
+  score:wo?"WO":(winnerKey===r.a.key?scoreGagnant
+   :parseScore(scoreGagnant).map(function(x){
+     return x[1]+"-"+x[0];}).join(" "))};
+ if(r.st.lanceA&&!correction){
+  var ecoule=(Date.now()-r.st.lanceA)/1000;
+  patch.duree=Math.round(ecoule>300?ecoule-300:ecoule);}
+ bracketSetMatch(r.def.id,patch);
+ bmClose();
+ renderBracket();
+ if(typeof refreshPool==="function")refreshPool();
+ saveState();
+ var data=bracketResolve(BRACKET_STATE.taille);
+ var suivant=data.defs.tous.filter(function(d){
+  return [d.a,d.b].some(function(src){
+   return src&&src.type==="winner"&&src.match===r.def.id;});})[0];
+ toast("Score enregistré et sauvegardé à l'instant : "+
+  vainqueur.plain+" gagne "+
+  (wo?"par WO, compté "+
+   poolWoScoreGagnant(patch.format)+" au classement"
+   :abandon?"par abandon, score "+scoreGagnant+
+    " au moment de l'arrêt":scoreGagnant)+"."+
+  (r.def.finale?" Vainqueur du tournoi !"
+   :suivant?" Il avance en "+suivant.label.toLowerCase()+".":"")+
+  " Le perdant part en matchs de classement.",5200);}
+document.getElementById("screen-tirage").addEventListener("click",
+ function(e){
+  if(e.target.closest("[data-bm-close]")){bmClose();return;}
+  var btn=e.target.closest("[data-bm-action]");
+  if(!btn||btn.disabled)return;
+  var action=btn.getAttribute("data-bm-action");
+  if(action==="vue"){
+   BRACKET_STATE.vue=btn.getAttribute("data-vue");
+   renderBracket();saveState();return;}
+  if(action==="tirage"){lancerTirageFilm();return;}
+  if(action==="tirage-revoir"){revoirTirageFilm();return;}
+  if(action==="tirage-animation-pli"){
+   bmAnimOuvert=!bmAnimOuvert;renderBracket();return;}
+  if(action==="tirage-animation"){
+   BRACKET_STATE.tirageAnimation=
+    btn.getAttribute("data-animation")==="sphere"
+     ?"sphere":"vase";
+   bmAnimOuvert=false;
+   renderBracket();saveState();
+   toast("Animation du tirage : "+
+    (BRACKET_STATE.tirageAnimation==="sphere"
+     ?"Animation 2, La sphère.":"Animation 1, Le vase.")+
+    " Choix sauvegardé à l'instant.");return;}
+  if(action==="reset-match"){
+   var idR=btn.getAttribute("data-match");
+   var rR=bmResolved(idR).r;
+   if(!rR||rR.etat!=="encours")return;
+   demanderResetMatch(rR.def.label,function(){
+    reinitialiserMatchTableau(idR);});
+   return;}
+  if(action==="reset"){
+   BRACKET_STATE.parTaille[BRACKET_STATE.taille]={};
+   if(BRACKET_STATE.placements)
+    delete BRACKET_STATE.placements[BRACKET_STATE.taille];
+   bmClose();renderBracket();
+   if(typeof refreshPool==="function")refreshPool();
+   saveState();
+   toast("Tableau recommencé à zéro. Annuler, en haut, revient "+
+    "en arrière.",5200);return;}
+  var id=btn.getAttribute("data-match");
+  var r=bmResolved(id).r;
+  if(!r)return;
+  if(action==="balles"){
+   bracketSetMatch(id,{balles:!r.st.balles});
+   renderBracket();
+   if(typeof renderIndemnites==="function")renderIndemnites();
+   saveState();
+   toast(r.def.label+" : balles neuves "+
+    (bracketStateMatch(BRACKET_STATE.taille,id).balles
+     ?"données ✓":"remises à donner")+
+    ". Sauvegardé à l'instant.");return;}
+  if(action==="lancer"||action==="piste"){
+   if(r.etat!=="pret"&&r.etat!=="encours")return;
+   bmOpenModal(id,"piste");return;}
+  if(action==="lancer-piste"){
+   var piste=+btn.getAttribute("data-piste");
+   var occupant=poolPistesOccupees()[piste];
+   var meme=occupant&&occupant.letter==="Tableau"&&
+    occupant.slot.id===id&&r.st.piste===piste;
+   if(occupant&&!meme){
+    toast("Impossible de lancer sur la piste "+piste+
+     " : elle est occupée par "+occupant.label+
+     ". Choisissez une piste libre.",5200);
+    bmRender();return;}
+   if(meme){bmClose();return;}
+   if(r.etat==="pret"&&typeof planJoueDeja==="function"){
+    var dejaB=planJoueDeja(
+     [r.a,r.b].filter(Boolean).map(function(eq){
+      return eq.teamId?"t"+eq.teamId:eq.key;}),"tab-"+id);
+    if(dejaB){
+     toast("Impossible de lancer : "+dejaB.equipe.plain+
+      " joue déjà « "+dejaB.match.label+" ». Attendez la fin "+
+      "de ce match.",5200);
+     bmRender();return;}}
+   var lancerTableau=function(){
+   if(r.etat==="pret")
+    bracketSetMatch(id,{etat:"encours",piste:piste,
+     lanceA:Date.now(),finiA:null,
+     format:bmOpen&&matchFormatValide(bmOpen.format)
+      ?bmOpen.format:matchFormatDefaut(r.def)});
+   else bracketSetMatch(id,{piste:piste});
+   bmClose();renderBracket();
+   if(typeof refreshPool==="function")refreshPool();
+   saveState();
+   toast(r.etat==="pret"
+    ?r.def.label+" lancé sur la piste "+piste+", format "+
+     bracketStateMatch(BRACKET_STATE.taille,id).format+
+     " : échauffement 5 minutes en décompte, puis le "+
+     "chronomètre du match monte tout seul. Sauvegardé à l'instant."
+    :r.def.label+" : piste "+piste+". Sauvegardé à l'instant.",
+    5200);};
+   if(r.etat==="pret")
+    demanderPresenceAvantLancement(
+     [r.a&&r.a.teamId,r.b&&r.b.teamId],r.def.label,lancerTableau);
+   else lancerTableau();
+   return;}
+  if(action==="team-figee"){
+   toast("Équipe figée : « "+r.def.label+" » est terminé. "+
+    "Pour corriger une erreur de score, touchez le score.",5200);
+   return;}
+  if(action==="team"){
+   var srcTeam=btn.getAttribute("data-cote")==="b"
+    ?r.def.b:r.def.a;
+   if(r.etat==="pret"&&r.def.vue==="principal"&&srcTeam&&
+      srcTeam.type==="entrant"){
+    bmOpenEquipe(id,btn.getAttribute("data-cote"));return;}
+   if(r.etat!=="pret"&&r.etat!=="encours")return;
+   bmOpenModal(id,"score",btn.getAttribute("data-team"));return;}
+  if(action==="equipe-choix"){
+   if(!bmOpen||bmOpen.mode!=="equipe")return;
+   bmOpen.echangeCible=+btn.getAttribute("data-slot");
+   bmRender();return;}
+  if(action==="equipe-retour"){
+   if(!bmOpen||bmOpen.mode!=="equipe")return;
+   bmOpen.echangeCible=null;bmRender();return;}
+  if(action==="equipe-valider"){
+   if(!bmOpen||bmOpen.mode!=="equipe"||
+      bmOpen.echangeCible==null)return;
+   bracketAppliquerEchange();return;}
+  if(action==="equipe-score"){
+   bmOpenModal(id,"score",btn.getAttribute("data-team"));
+   return;}
+  if(action==="score-open"){
+   if(r.verrouille)return;
+   bmOpenModal(id,"score",
+    r.etat==="termine"?r.winner.key:null);return;}
+  if(!bmOpen||bmOpen.id!==id)return;
+  if(action==="set-team"||action==="set-score"||
+     action==="set-reset"||action==="saisie-special"||
+     action==="saisie-retour"){
+   if(!bmOpen.saisie)bmOpen.saisie=saisieNeuve();
+   if(action==="set-team"){
+    var coteB=+btn.getAttribute("data-cote");
+    bmOpen.saisie.choix=bmOpen.saisie.choix===coteB?null:coteB;}
+   else if(action==="set-score"){
+    if(bmOpen.saisie.choix==null)return;
+    bmOpen.saisie.sets.push({cote:bmOpen.saisie.choix,
+     score:btn.getAttribute("data-score")});
+    bmOpen.saisie.choix=null;
+    if(saisieTerminee(bmOpen.saisie)){
+     var resB=saisieResultat(bmOpen.saisie);
+     bracketApplyScore(r,resB.cote?r.b.key:r.a.key,
+      resB.score,false,false);
+     return;}}
+   else if(action==="set-reset")bmOpen.saisie=saisieNeuve();
+   else if(action==="saisie-special"){
+    bmOpen.special=btn.getAttribute("data-special");
+    bmOpen.winnerKey=null;bmOpen.abandonSel=null;
+    bmOpen.abandon=bmOpen.special==="abandon";
+    bmOpen.autre=bmOpen.special==="autre";}
+   else{
+    bmOpen.special=null;bmOpen.winnerKey=null;
+    bmOpen.abandon=false;bmOpen.autre=false;}
+   bmRender();return;}
+  if(action==="winner"){
+   var team=btn.getAttribute("data-team");
+   bmOpen.winnerKey=bmOpen.winnerKey===team?null:team;
+   bmOpen.abandon=bmOpen.special==="abandon";
+   bmOpen.autre=bmOpen.special==="autre";
+   bmOpen.abandonSel=null;
+   bmRender();return;}
+  if(action==="abandon"){
+   bmOpen.abandon=!bmOpen.abandon;bmOpen.autre=false;
+   bmOpen.abandonSel=null;bmRender();return;}
+  if(action==="abandon-num"){
+   if(!bmOpen.abandonSel)bmOpen.abandonSel={w:null,l:null};
+   bmOpen.abandonSel[btn.getAttribute("data-cote")]=
+    +btn.getAttribute("data-val");
+   bmRender();return;}
+  if(action==="autre"){
+   bmOpen.autre=!bmOpen.autre;bmOpen.abandon=false;
+   bmRender();return;}
+  if(!bmOpen.winnerKey)return;
+  if(action==="score"||action==="wo"){
+   bracketApplyScore(r,bmOpen.winnerKey,
+    btn.getAttribute("data-score"),action==="wo",false);return;}
+  if(action==="valider-abandon"){
+   if(!bmOpen.abandonSel||bmOpen.abandonSel.w==null||
+      bmOpen.abandonSel.l==null){
+    toast("Touchez le score au moment de l'abandon, "+
+     "vainqueur à gauche.");return;}
+   bracketApplyScore(r,bmOpen.winnerKey,
+    bmOpen.abandonSel.w+"-"+bmOpen.abandonSel.l,false,true);
+   return;}
+  if(action==="valider-autre"){
+   var sets=[],gw=0,gl=0;
+   for(var i=1;i<=3;i++){
+    var iw=document.getElementById("bm-autre-w"+i),
+        il=document.getElementById("bm-autre-l"+i);
+    if(!iw||!il||iw.value===""||il.value==="")continue;
+    var w=+iw.value,l=+il.value;
+    if(isNaN(w)||isNaN(l)||w===l){
+     toast("Score incomplet : chaque set joué doit avoir un "+
+      "gagnant. Vérifiez les jeux entrés.");return;}
+    sets.push(w+"-"+l);if(w>l)gw++;else gl++;}
+   var requis=["D1","D2","E","F"].indexOf(
+    matchFormatEffectif(r.st.format,r.def))>=0?1:2;
+   if(!sets.length||gw<requis||gl>=gw){
+    toast("Ce score ne donne pas la victoire à l'équipe "+
+     "choisie. Touchez d'abord la bonne équipe gagnante, ou "+
+     "corrigez les jeux.");return;}
+   bracketApplyScore(r,bmOpen.winnerKey,sets.join(" "),false,false);
+   return;}});
+document.getElementById("screen-tirage")
+ .addEventListener("change",function(e){
+  var sel=e.target.closest("[data-bm-format]");
+  if(sel&&bmOpen)bmOpen.format=sel.value;});
+document.addEventListener("keydown",function(e){
+ var ov=document.getElementById("bmOverlay");
+ if(e.key==="Escape"&&ov&&!ov.hidden)bmClose();});
+renderBracket();
+
+
+/* ================= Tirage au sort, façon film =================
+   Exemple de Yann : poules terminées, 1er de chaque poule
+   qualifié, 4 têtes de série, quarts de finale.
+   Règles appliquées automatiquement :
+   TS2 en haut du tableau (quart n°1), TS1 en bas (quart n°4),
+   TS3 et TS4 tirées au sort dans les moitiés opposées
+   (quarts n°2 et n°3), les 1ers de poule A à D tirés au sort
+   en face des têtes de série. Une seule équipe par poule
+   entre dans le tableau : deux équipes d'une même poule ne
+   peuvent donc pas se rencontrer avant la finale.
+   TS5/TS6, quand il y en a, ne sont jamais dans la même
+   moitié : même principe, moitiés opposées.
+   Le tirage n'est figé qu'après « Valider le tirage » :
+   sauvegarde immédiate, Annuler en haut peut le défaire. */
+function tirageMelange(liste,rng){
+ var a=liste.slice();
+ for(var i=a.length-1;i>0;i--){
+  var j=Math.floor(rng()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}
+ return a;}
+function tirageCalculer(rng){
+ rng=rng||Math.random;
+ var ts34=tirageMelange([3,4],rng);
+ var premiers=tirageMelange([5,6,7,8],rng);
+ return [[2,premiers[0]],[ts34[0],premiers[1]],
+  [ts34[1],premiers[2]],[1,premiers[3]]];}
+function tiragePairesValides(t){
+ if(!t||!Array.isArray(t.paires)||t.paires.length!==4)return null;
+ var p=t.paires;
+ for(var i=0;i<4;i++)
+  if(!Array.isArray(p[i])||p[i].length!==2||
+     p[i].some(function(x){return typeof x!=="number";}))
+   return null;
+ if(p[0][0]!==2||p[3][0]!==1)return null;
+ var ts34=[p[1][0],p[2][0]].sort().join(",");
+ if(ts34!=="3,4")return null;
+ var premiers=p.map(function(x){return x[1];})
+  .sort(function(a,b){return a-b;}).join(",");
+ if(premiers!=="5,6,7,8")return null;
+ return p;}
+function tirageOrigine(seed){
+ return seed<=4?"Tête de série n°"+seed
+  :"1er de la poule "+"ABCD"[seed-5];}
+var dfState=null;
+function dfEl(id){return document.getElementById(id);}
+/* Animation choisie par Yann, sauvegardée avec le tableau :
+   « vase » ou « sphere ». Sans choix enregistré, Le vase,
+   par défaut. */
+function tirageAnimationChoisie(){
+ return typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
+  BRACKET_STATE.tirageAnimation==="sphere"?"sphere":"vase";}
+/* Boules soufflées dans la sphère : position dans la sphère
+   en %, taille en % du diamètre, sens et rythme du tourbillon. */
+var DF_MINIS=[
+ [20,32,17,0,3.1],[40,20,16,1,3.8],[63,24,18,0,3.4],
+ [79,42,16,1,2.9],[67,60,18,0,3.6],[43,50,17,1,3.2],
+ [25,60,16,0,3.9],[53,76,18,1,3.3],[77,76,15,0,3.7],
+ [35,82,16,1,3.0],[58,38,15,0,2.8],[85,63,14,1,3.5]];
+function dfMinisHTML(){
+ var html="";
+ DF_MINIS.forEach(function(m,i){
+  html+="<span class='df-mini' data-df-mini='"+i+"' style='"+
+   "left:"+m[0]+"%;top:"+m[1]+"%;width:"+m[2]+"%;"+
+   "height:"+m[2]+"%;animation-duration:"+m[3+1]+"s;"+
+   "animation-delay:-"+(i*0.37).toFixed(2)+"s"+
+   (m[3]?" ;animation-direction:reverse":"")+"'></span>";});
+ return html;}
+function dfBuild(){
+ if(dfEl("drawFilm"))return;
+ var d=document.createElement("div");
+ d.className="drawfilm anim-sphere";d.id="drawFilm";d.hidden=true;
+ d.setAttribute("role","dialog");
+ d.setAttribute("aria-modal","true");
+ d.setAttribute("aria-label","Tirage au sort des quarts de finale");
+ d.innerHTML=
+  "<img class='df-bg df-bg-vase' src='"+IMG_12+"' alt=''>"+
+  "<img class='df-bg df-bg-sphere' src='"+IMG_13+"' alt=''>"+
+  "<div class='df-veil'></div>"+
+  "<div class='df-sphere' id='dfSphere' aria-hidden='true'>"+
+  [38,44,50,56,62].map(function(x,i){
+   return "<span class='df-jet' style='left:"+x+"%;--jr:"+
+    ((x-50)*1.1)+"deg;animation-delay:-"+(i*0.17)+"s'></span>";})
+   .join("")+
+  dfMinisHTML()+"<span class='df-shine'></span></div>"+
+  "<div class='df-tube' id='dfTube' aria-hidden='true'>"+
+  "<i></i><i></i><i></i></div>"+
+  "<svg class='df-ramp' id='dfRamp' aria-hidden='true'>"+
+  "<path id='dfRampGlass' fill='none' stroke='rgba(220,255,246,.34)' "+
+  "stroke-width='11' stroke-linecap='round'/>"+
+  "<path id='dfRampLine' fill='none' stroke='rgba(20,216,180,.75)' "+
+  "stroke-width='2.5' stroke-linecap='round'/></svg>"+
+  "<div class='df-head'><div>"+
+  "<p class='df-kicker'>Padel+ · Tableau final</p>"+
+  "<h2 class='df-title'>Tirage au sort</h2>"+
+  "<p class='df-sub'>Quarts de finale — 4 têtes de série, "+
+  "1er de chaque poule</p></div>"+
+  "<p class='df-step' id='dfStep'>Le tirage commence</p></div>"+
+  "<div class='df-tree' id='dfTree' aria-live='polite'></div>"+
+  "<div class='df-stage' id='dfStage'>"+
+  "<div class='df-actor' id='dfActor' style='position:absolute;"+
+  "left:-59px;top:-241px;width:118px;height:300px;opacity:0'>"+
+  "<svg class='df-pince' viewBox='0 0 118 230' aria-hidden='true'>"+
+  "<defs><linearGradient id='dfSteel' x1='0' y1='0' x2='1' y2='0'>"+
+  "<stop offset='0' stop-color='#5d7d95'/><stop offset='.45' "+
+  "stop-color='#e8f1f7'/><stop offset='1' stop-color='#44637c'/>"+
+  "</linearGradient></defs>"+
+  "<rect x='53' y='0' width='12' height='126' rx='6' fill='url(#dfSteel)'/>"+
+  "<circle cx='59' cy='134' r='15' fill='url(#dfSteel)'/>"+
+  "<circle cx='59' cy='134' r='6' fill='#0a2540'/>"+
+  "<path d='M52 140 C26 162 18 196 32 224' fill='none' "+
+  "stroke='url(#dfSteel)' stroke-width='10' stroke-linecap='round'/>"+
+  "<path d='M66 140 C92 162 100 196 86 224' fill='none' "+
+  "stroke='url(#dfSteel)' stroke-width='10' stroke-linecap='round'/>"+
+  "</svg>"+
+  "<div class='df-ball' id='dfBall' style='left:50%;top:auto;"+
+  "bottom:0;transform:translateX(-50%)'>"+
+  "<div class='df-glow' id='dfGlow'></div>"+
+  "<div class='df-paper' id='dfPaper' aria-live='polite'></div>"+
+  "<div class='df-half haut' id='dfHalfHaut'></div>"+
+  "<div class='df-half bas' id='dfHalfBas'></div>"+
+  "<div class='df-seam' id='dfSeam'></div></div></div>"+
+  "<div class='df-ball' id='dfFly' style='opacity:0'></div></div>"+
+  "<div class='df-opening' id='dfOpening' hidden><p>"+
+  "Le tirage commence<small>Quarts de finale</small></p></div>"+
+  "<div class='df-foot'>"+
+  "<p class='df-warn' id='dfWarn' hidden></p>"+
+  "<p class='df-rules' id='dfRules'><b>TS2 en haut, TS1 en bas</b> "+
+  "— placées d'office. <b>TS3 et TS4</b> tirées au sort dans les "+
+  "moitiés opposées, puis les <b>1ers de poule</b> en face des "+
+  "têtes de série.</p>"+
+  "<button type='button' class='df-btn' id='dfPasser'>"+
+  "Passer l'animation</button>"+
+  "<button type='button' class='df-btn' id='dfRevoir' hidden>"+
+  "Revoir</button>"+
+  "<button type='button' class='df-btn' id='dfFermer' hidden>"+
+  "Fermer sans valider</button>"+
+  "<button type='button' class='df-btn primaire' id='dfValider' hidden>"+
+  "Valider le tirage</button></div>";
+ document.body.appendChild(d);
+ dfEl("dfPasser").addEventListener("click",function(){
+  if(dfState)dfFin(dfState.token);});
+ dfEl("dfRevoir").addEventListener("click",function(){
+  if(dfState)dfJouer(dfState.paires);});
+ dfEl("dfFermer").addEventListener("click",dfFermer);
+ dfEl("dfValider").addEventListener("click",dfValider);}
+function dfSlotHTML(seed,office){
+ var e=bracketEntrant(8,seed);
+ return "<div class='df-slot plein' data-df-seed='"+seed+"'>"+
+  "<span class='df-badge"+(seed>4?" poule":"")+"'>"+e.badge+"</span>"+
+  "<span class='df-names'>"+e.lignes.map(function(l){
+   return "<span>"+l+"</span>";}).join("")+"</span>"+
+  (office?"<span class='df-office'>Placée d'office</span>":"")+
+  "</div>";}
+function dfTreeHTML(paires,remplis){
+ var html="<h3>Quarts de finale</h3>";
+ paires.forEach(function(paire,i){
+  html+="<section class='df-quart' data-df-quart='"+i+"'>"+
+   "<div class='df-qlab'><span>Quart de finale n°"+(i+1)+"</span>"+
+   "<span class='df-demi'>→ Demi-finale n°"+(i<2?1:2)+"</span></div>";
+  paire.forEach(function(seed,cote){
+   var office=seed===1||seed===2;
+   html+=(office||remplis[seed])
+    ?dfSlotHTML(seed,office)
+    :"<div class='df-slot vide' data-df-vide='"+seed+"'>"+
+     "<span class='df-badge' style='background:transparent;"+
+     "border:1.5px dashed rgba(159,192,214,.6);color:#8fb0c7'>?</span>"+
+     "<span>En attente du tirage</span></div>";});
+  html+="</section>";});
+ return html;}
+function dfWait(ms,token){
+ return new Promise(function(resolve){
+  var debut=Date.now();
+  (function boucle(){
+   if(!dfState||dfState.token!==token||Date.now()-debut>=ms)
+    resolve();
+   else setTimeout(boucle,40);})();});}
+function dfAnim(el,frames,ms,easing){
+ var a=el.animate(frames,{duration:ms,
+  easing:easing||"cubic-bezier(.3,.7,.3,1)",fill:"forwards"});
+ if(dfState)dfState.anims.push(a);
+ /* Sécurité : même si le navigateur met l'animation en pause,
+    le film continue, aucune étape ne reste bloquée. */
+ return Promise.race([a.finished.catch(function(){}),
+  new Promise(function(r){setTimeout(r,ms+300);})]);}
+function dfMouth(){
+ var W=window.innerWidth,H=window.innerHeight;
+ var s=Math.max(W/1920,H/1280);
+ var ox=W<=820?(W-1920*s)*0.18:0;
+ var oy=(H-1280*s)/2;
+ return{x:ox+470*s,y:oy+128*s,scale:Math.min(1.12,Math.max(.55,190*s/118))};}
+function dfCentre(){
+ var W=window.innerWidth,H=window.innerHeight;
+ return W<=820?{x:W/2,y:H*0.30}:{x:Math.min(W*0.30,520),y:H*0.44};}
+/* Géométrie de la sphère dans sa photo 1920×1280 : centre
+   (472,590), rayon 355, tube centré sur 472, bouche du tube
+   en haut de la sphère vers y=235. Même calcul de recadrage
+   que le vase, pour que les boules animées soient exactement
+   dans la sphère de la photo, sur iPad comme sur téléphone. */
+function dfSphereGeom(){
+ var W=window.innerWidth,H=window.innerHeight;
+ var s=Math.max(W/1920,H/1280);
+ var ox=W<=820?(W-1920*s)*0.13:0;
+ var oy=(H-1280*s)/2;
+ var cx=ox+472*s,cy=oy+590*s,r=355*s;
+ var sc=Math.min(1.15,Math.max(.55,(r*0.40)/118));
+ var centre=W<=820?{x:W/2,y:H*0.30}
+  :{x:cx+r*0.62,y:Math.min(H*0.47,cy)};
+ return{cx:cx,cy:cy,r:r,sc:sc,centre:centre,
+  tubeX:cx,tubeTop:oy+26*s,tubeBase:oy+250*s,tubeW:96*s,s:s};}
+function dfSpherePlace(){
+ var g=dfSphereGeom(),scene=dfEl("dfSphere"),
+  tube=dfEl("dfTube"),ramp=dfEl("dfRamp");
+ if(!scene)return g;
+ scene.style.left=(g.cx-g.r)+"px";
+ scene.style.top=(g.cy-g.r)+"px";
+ scene.style.width=(g.r*2)+"px";
+ scene.style.height=(g.r*2)+"px";
+ tube.style.left=(g.tubeX-g.tubeW/2)+"px";
+ tube.style.top=Math.max(0,g.tubeTop-40*g.s)+"px";
+ tube.style.width=g.tubeW+"px";
+ tube.style.height=Math.max(60,g.tubeBase-g.tubeTop+40*g.s)+"px";
+ var W=window.innerWidth,H=window.innerHeight;
+ ramp.setAttribute("width",W);ramp.setAttribute("height",H);
+ ramp.setAttribute("viewBox","0 0 "+W+" "+H);
+ var departY=g.tubeTop+64*g.sc;
+ var arriveeY=g.centre.y+74*g.sc;
+ var d="M "+g.tubeX+" "+departY+
+  " C "+(g.tubeX+190*g.s)+" "+(departY+26)+
+  ", "+(g.centre.x-190*g.s)+" "+(arriveeY-84)+
+  ", "+g.centre.x+" "+arriveeY;
+ dfEl("dfRampGlass").setAttribute("d",d);
+ dfEl("dfRampLine").setAttribute("d",d);
+ return g;}
+function dfResetActeur(garderMinis){
+ var actor=dfEl("dfActor");
+ dfState.anims.forEach(function(a){try{a.cancel();}catch(e){}});
+ dfState.anims=[];
+ actor.style.opacity="0";
+ var scene=dfEl("dfSphere");
+ if(scene){
+  scene.classList.remove("souffle");
+  if(!garderMinis)scene.querySelectorAll(".df-mini")
+   .forEach(function(m){m.style.visibility="visible";});}
+ var ramp=dfEl("dfRamp");
+ if(ramp&&!garderMinis)ramp.classList.remove("on");
+ ["dfHalfHaut","dfHalfBas"].forEach(function(id){
+  var h=dfEl(id);h.style.transform="";h.style.opacity="1";});
+ dfEl("dfFly").style.opacity="0";
+ ["dfPaper","dfGlow","dfSeam"].forEach(function(id){
+  var x=dfEl(id);if(x){x.style.transform="";x.style.opacity="0";}});
+ var opening=dfEl("dfOpening");
+ if(opening)opening.hidden=true;}
+async function dfJouer(paires){
+ var token=++dfState.token;
+ dfState.paires=paires;dfState.remplis={};
+ dfResetActeur();
+ if(dfState.animation==="sphere")dfSpherePlace();
+ dfEl("dfTree").innerHTML=dfTreeHTML(paires,{});
+ dfEl("dfPasser").hidden=false;
+ dfEl("dfRevoir").hidden=true;
+ dfEl("dfFermer").hidden=true;
+ dfEl("dfValider").hidden=true;
+ dfEl("dfWarn").hidden=true;
+ dfEl("dfRules").innerHTML="<b>TS2 en haut, TS1 en bas</b> "+
+  "— placées d'office. <b>TS3 et TS4</b> tirées au sort dans les "+
+  "moitiés opposées, puis les <b>1ers de poule</b> en face des "+
+  "têtes de série.";
+ dfEl("dfStep").textContent="Le tirage commence";
+ /* Annonce en très grand dès la première image : on voit
+    immédiatement que le film a démarré. */
+ var opening=dfEl("dfOpening");
+ opening.hidden=false;
+ var op=opening.querySelector("p");
+ op.style.animation="none";void op.offsetWidth;
+ op.style.animation="";
+ var reduit=window.matchMedia&&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+ if(reduit){opening.hidden=true;dfFin(token);return;}
+ await dfWait(850,token);
+ opening.hidden=true;
+ if(!dfState||dfState.token!==token)return;
+ dfEl("dfStep").textContent="TS2 en haut · TS1 en bas";
+ await dfWait(350,token);
+ if(!dfState||dfState.token!==token)return;
+ var etapes=[];
+ paires.forEach(function(paire,i){
+  if(paire[0]>2)etapes.push({seed:paire[0],quart:i});});
+ etapes=tirageMelange(etapes,Math.random);
+ var premiers=[];
+ paires.forEach(function(paire,i){
+  premiers.push({seed:paire[1],quart:i});});
+ etapes=etapes.concat(tirageMelange(premiers,Math.random));
+ for(var n=0;n<etapes.length;n++){
+  var etape=etapes[n],seed=etape.seed;
+  var e=bracketEntrant(8,seed);
+  dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — "+
+   (seed<=4?"tête de série":"1er de poule");
+  var actor=dfEl("dfActor"),mouth=dfMouth(),centre=dfCentre();
+  var sc=mouth.scale;
+  var haut=dfEl("dfHalfHaut"),bas=dfEl("dfHalfBas"),
+   paper=dfEl("dfPaper"),glow=dfEl("dfGlow"),seam=dfEl("dfSeam");
+  /* Le papier est déjà plié dans la boule, noms cachés. */
+  paper.innerHTML="<span class='df-pbadge"+(seed>4?" poule":"")+
+   "'>"+e.badge+" · "+tirageOrigine(seed)+"</span>"+
+   "<p class='df-pnames'>"+e.lignes.map(function(l){
+    return "<span>"+l+"</span>";}).join("")+"</p>"+
+   "<p class='df-pdest'>→ Quart de finale n°"+(etape.quart+1)+"</p>";
+  if(dfState.animation==="sphere"){
+   /* Animation 2, La sphère : souffle, tourbillon, aspiration
+      dans le tube, petit blocage de suspense, montée, puis
+      la boule roule sur la rampe en verre jusqu'au centre. */
+   var g=dfSpherePlace();sc=g.sc;centre=g.centre;
+   var scene=dfEl("dfSphere");
+   dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — "+
+    "la sphère tourne…";
+   scene.classList.add("souffle");
+   await dfWait(850,token);
+   if(!dfState||dfState.token!==token)return;
+   /* La boule tirée est une de celles qui tourbillonnent :
+      elle prend le relais exactement à sa place. */
+   var mini=scene.querySelector("[data-df-mini='"+n+"']");
+   var depart={x:g.cx,y:g.cy};
+   if(mini){
+    var mr=mini.getBoundingClientRect();
+    depart={x:mr.left+mr.width/2,y:mr.top+mr.height/2};
+    mini.style.visibility="hidden";}
+   actor.style.opacity="1";
+   var sens=n%2?1:-1;
+   await dfAnim(actor,[
+    {transform:"translate("+depart.x+"px,"+depart.y+
+     "px) scale("+(sc*.92)+") rotate(0deg)",opacity:1},
+    {transform:"translate("+(g.cx+sens*g.r*.48)+"px,"+
+     (g.cy-g.r*.34)+"px) scale("+(sc*.98)+
+     ") rotate("+(sens*170)+"deg)",opacity:1,offset:.38},
+    {transform:"translate("+(g.cx-sens*g.r*.42)+"px,"+
+     (g.cy+g.r*.20)+"px) scale("+(sc*.94)+
+     ") rotate("+(sens*320)+"deg)",opacity:1,offset:.72},
+    {transform:"translate("+(g.cx+sens*g.r*.18)+"px,"+
+     (g.cy-g.r*.52)+"px) scale("+sc+
+     ") rotate("+(sens*470)+"deg)",opacity:1}],
+    920,"cubic-bezier(.3,.6,.3,1)");
+   if(!dfState||dfState.token!==token)return;
+   /* Aspirée vers la bouche du tube… */
+   dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — "+
+    "elle est aspirée !";
+   await dfAnim(actor,[
+    {transform:"translate("+(g.cx+sens*g.r*.18)+"px,"+
+     (g.cy-g.r*.52)+"px) scale("+sc+
+     ") rotate("+(sens*470)+"deg)"},
+    {transform:"translate("+g.tubeX+"px,"+
+     (g.tubeBase+g.r*.16)+"px) scale("+(sc*.9)+
+     ") rotate("+(sens*560)+"deg)"}],
+    460,"cubic-bezier(.55,.05,.7,.4)");
+   if(!dfState||dfState.token!==token)return;
+   /* …elle hésite une seconde à l'entrée du tube. Suspense. */
+   await dfAnim(actor,[
+    {transform:"translate("+g.tubeX+"px,"+
+     (g.tubeBase+g.r*.16)+"px) scale("+(sc*.9)+
+     ") rotate("+(sens*560)+"deg)"},
+    {transform:"translate("+(g.tubeX-5)+"px,"+
+     (g.tubeBase+g.r*.10)+"px) scale("+(sc*.88)+
+     ", "+(sc*.94)+") rotate("+(sens*566)+"deg)",offset:.35},
+    {transform:"translate("+(g.tubeX+5)+"px,"+
+     (g.tubeBase+g.r*.13)+"px) scale("+(sc*.92)+
+     ", "+(sc*.88)+") rotate("+(sens*554)+"deg)",offset:.68},
+    {transform:"translate("+g.tubeX+"px,"+
+     (g.tubeBase+g.r*.08)+"px) scale("+(sc*.9)+
+     ") rotate("+(sens*560)+"deg)"}],
+    420,"ease-in-out");
+   if(!dfState||dfState.token!==token)return;
+   /* Elle monte dans le tube et ressort en haut, hop ! */
+   dfEl("dfRamp").classList.add("on");
+   await dfAnim(actor,[
+    {transform:"translate("+g.tubeX+"px,"+
+     (g.tubeBase+g.r*.08)+"px) scale("+(sc*.9)+
+     ") rotate("+(sens*560)+"deg)"},
+    {transform:"translate("+(g.tubeX-3)+"px,"+
+     ((g.tubeBase+g.tubeTop)/2)+"px) scale("+(sc*.9)+
+     ") rotate("+(sens*640)+"deg)",offset:.55},
+    {transform:"translate("+g.tubeX+"px,"+
+     (g.tubeTop+6)+"px) scale("+(sc*1.02)+
+     ") rotate("+(sens*720)+"deg)"}],
+    640,"cubic-bezier(.45,.05,.35,1)");
+   if(!dfState||dfState.token!==token)return;
+   scene.classList.remove("souffle");
+   /* Elle roule sur la rampe, tourne sur elle-même,
+      et s'arrête en balançant un peu devant nous. */
+   await dfAnim(actor,[
+    {transform:"translate("+g.tubeX+"px,"+(g.tubeTop+6)+
+     "px) scale("+(sc*1.02)+") rotate("+(sens*720)+"deg)"},
+    {transform:"translate("+((g.tubeX+centre.x)/2)+"px,"+
+     (Math.min(g.tubeTop,centre.y)+26)+"px) scale("+
+     (sc*1.14)+") rotate("+(sens*900)+"deg)",offset:.52},
+    {transform:"translate("+centre.x+"px,"+(centre.y-16)+
+     "px) scale("+(sc*1.24)+") rotate("+(sens*1020)+
+     "deg)",offset:.84},
+    {transform:"translate("+centre.x+"px,"+centre.y+
+     "px) scale("+(sc*1.24)+") rotate("+(sens*1080)+"deg)"}],
+    800,"cubic-bezier(.3,.65,.3,1)");
+   if(!dfState||dfState.token!==token)return;
+   dfAnim(seam,[{opacity:0},{opacity:.55,offset:.6},
+    {opacity:.3}],240,"ease-in-out");
+   await dfWait(200,token);
+   if(!dfState||dfState.token!==token)return;
+  }else{
+  actor.style.opacity="1";
+  /* 1. La boule sort lentement du vase, en balançant un peu. */
+  await dfAnim(actor,[
+   {transform:"translate("+mouth.x+"px,"+(mouth.y-330*sc)+
+    "px) scale("+sc+") rotate(0deg)",opacity:0},
+   {transform:"translate("+mouth.x+"px,"+(mouth.y-120*sc)+
+    "px) scale("+sc+") rotate(-2.5deg)",opacity:1,offset:.45},
+   {transform:"translate("+mouth.x+"px,"+mouth.y+
+    "px) scale("+sc+") rotate(1.5deg)",opacity:1}],
+   560,"cubic-bezier(.22,.75,.28,1)");
+  if(!dfState||dfState.token!==token)return;
+  /* 2. Pause suspense : la couture commence à luire. */
+  dfAnim(seam,[{opacity:0},{opacity:.55,offset:.6},{opacity:.3}],
+   240,"ease-in-out");
+  await dfWait(240,token);
+  if(!dfState||dfState.token!==token)return;
+  /* 3. Elle vient au centre, plus grosse, et s'arrête. */
+  await dfAnim(actor,[
+   {transform:"translate("+mouth.x+"px,"+mouth.y+"px) scale("+sc+
+    ") rotate(1.5deg)"},
+   {transform:"translate("+centre.x+"px,"+(centre.y-30)+
+    "px) scale("+(sc*1.2)+") rotate(-3deg)",offset:.68},
+   {transform:"translate("+centre.x+"px,"+centre.y+
+    "px) scale("+(sc*1.24)+") rotate(0deg)"}],
+   540,"cubic-bezier(.3,.7,.25,1)");
+  if(!dfState||dfState.token!==token)return;
+  }
+  /* 4. Suspense : silence, la couture brille de plus en plus,
+        la boule frémit à peine. */
+  dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — qui est dedans ?";
+  dfAnim(seam,[{opacity:.3},{opacity:.95,offset:.7},{opacity:1}],
+   300,"ease-in");
+  await dfAnim(actor,[
+   {transform:"translate("+centre.x+"px,"+centre.y+"px) scale("+
+    (sc*1.24)+") rotate(0deg)"},
+   {transform:"translate("+centre.x+"px,"+(centre.y-3)+
+    "px) scale("+(sc*1.26)+") rotate(.7deg)",offset:.45},
+   {transform:"translate("+centre.x+"px,"+centre.y+"px) scale("+
+    (sc*1.25)+") rotate(-.5deg)",offset:.75},
+   {transform:"translate("+centre.x+"px,"+centre.y+"px) scale("+
+    (sc*1.26)+") rotate(0deg)"}],300,"ease-in-out");
+  if(!dfState||dfState.token!==token)return;
+  /* 5. Elle s'ouvre doucement en deux : d'abord une fente,
+        la lumière sort, puis les deux moitiés s'écartent
+        pendant que le papier se déplie avec les noms. */
+  dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — ouverture";
+  dfAnim(seam,[{opacity:1},{opacity:0}],420,"ease-out");
+  dfAnim(glow,[
+   {opacity:0,transform:"translate(-50%,-50%) scale(.3)"},
+   {opacity:.95,transform:"translate(-50%,-50%) scale(.85)",offset:.45},
+   {opacity:.55,transform:"translate(-50%,-50%) scale(1.12)"}],
+   780,"ease-out");
+  dfAnim(haut,[
+   {transform:"translateY(0) rotate(0deg)",opacity:1},
+   {transform:"translateY(-9px) rotate(-4deg)",opacity:1,offset:.32},
+   {transform:"translateY(-86px) rotate(-24deg)",opacity:.96}],
+   780,"cubic-bezier(.45,.05,.25,1)");
+  dfAnim(bas,[
+   {transform:"translateY(0) rotate(0deg)",opacity:1},
+   {transform:"translateY(9px) rotate(3deg)",opacity:1,offset:.32},
+   {transform:"translateY(86px) rotate(20deg)",opacity:.96}],
+   780,"cubic-bezier(.45,.05,.25,1)");
+  await dfAnim(paper,[
+   {opacity:0,transform:"translate(-50%,-50%) perspective(700px) "+
+    "rotateX(72deg) scale(.22)"},
+   {opacity:0,transform:"translate(-50%,-50%) perspective(700px) "+
+    "rotateX(64deg) scale(.3)",offset:.3},
+   {opacity:1,transform:"translate(-50%,-50%) perspective(700px) "+
+    "rotateX(26deg) scale(.78)",offset:.68},
+   {opacity:1,transform:"translate(-50%,-50%) perspective(700px) "+
+    "rotateX(0deg) scale(1)"}],
+   780,"cubic-bezier(.3,.7,.25,1)");
+  if(!dfState||dfState.token!==token)return;
+  /* 6. On lit les noms, lumière douce derrière le papier. */
+  await dfWait(560,token);
+  if(!dfState||dfState.token!==token)return;
+  /* 7. Le papier se replie, la boule se referme. */
+  dfAnim(glow,[{opacity:.55},{opacity:0}],360,"ease-in");
+  dfAnim(paper,[
+   {opacity:1,transform:"translate(-50%,-50%) perspective(700px) "+
+    "rotateX(0deg) scale(1)"},
+   {opacity:0,transform:"translate(-50%,-50%) perspective(700px) "+
+    "rotateX(66deg) scale(.26)"}],360,"cubic-bezier(.5,.05,.6,.4)");
+  dfAnim(haut,[
+   {transform:"translateY(-86px) rotate(-24deg)",opacity:.96},
+   {transform:"translateY(0) rotate(0deg)",opacity:1}],
+   360,"cubic-bezier(.5,.05,.6,.4)");
+  await dfAnim(bas,[
+   {transform:"translateY(86px) rotate(20deg)",opacity:.96},
+   {transform:"translateY(0) rotate(0deg)",opacity:1}],
+   360,"cubic-bezier(.5,.05,.6,.4)");
+  if(!dfState||dfState.token!==token)return;
+  actor.style.opacity="0";
+  /* 8. La boule vole jusqu'à son emplacement dans le tableau. */
+  var vide=dfEl("dfTree").querySelector(
+   "[data-df-vide='"+seed+"']");
+  var fly=dfEl("dfFly");
+  if(vide){
+   var r=vide.getBoundingClientRect();
+   var cible={x:r.left+34,y:r.top+r.height/2};
+   fly.style.opacity="1";
+   await dfAnim(fly,[
+    {transform:"translate("+centre.x+"px,"+centre.y+
+     "px) scale("+(sc*1.26)+") rotate(0deg)",opacity:1},
+    {transform:"translate("+((centre.x+cible.x)/2)+"px,"+
+     (Math.min(centre.y,cible.y)-90)+"px) scale(.62) rotate(300deg)",
+     opacity:1,offset:.55},
+    {transform:"translate("+cible.x+"px,"+cible.y+
+     "px) scale(.30) rotate(560deg)",opacity:1}],560);
+   fly.style.opacity="0";}
+  if(!dfState||dfState.token!==token)return;
+  dfState.remplis[seed]=true;
+  dfEl("dfTree").innerHTML=dfTreeHTML(paires,dfState.remplis);
+  var carte=dfEl("dfTree").querySelector(
+   "[data-df-quart='"+etape.quart+"']");
+  if(carte){
+   carte.classList.add("flash");
+   var slot=carte.querySelector("[data-df-seed='"+seed+"']");
+   if(slot)slot.classList.add("pop");
+   setTimeout(function(){carte.classList.remove("flash");},900);}
+  ["dfHalfHaut","dfHalfBas"].forEach(function(id){
+   var h=dfEl(id);h.style.transform="";h.style.opacity="1";});
+  ["dfPaper","dfGlow","dfSeam"].forEach(function(id){
+   var x=dfEl(id);x.style.transform="";x.style.opacity="0";});
+  await dfWait(140,token);
+  if(!dfState||dfState.token!==token)return;}
+ dfFin(token);}
+function dfFin(token){
+ if(!dfState||dfState.token!==token)return;
+ dfState.token++;
+ var paires=dfState.paires;
+ paires.forEach(function(paire){
+  paire.forEach(function(seed){dfState.remplis[seed]=true;});});
+ /* Les boules déjà sorties de la sphère n'y reviennent pas. */
+ dfResetActeur(true);
+ dfEl("dfTree").innerHTML=dfTreeHTML(paires,dfState.remplis);
+ var relecture=dfState.mode==="revoir";
+ dfEl("dfStep").textContent=relecture
+  ?"Tirage validé — relecture":"Tirage terminé";
+ dfEl("dfRules").innerHTML=relecture
+  ?"<b>C'est le tirage déjà validé.</b> Vous le revoyez en "+
+   "film : rien n'a changé dans le tableau."
+  :"<b>Les 4 quarts sont tirés.</b> "+
+   "TS2 en haut, TS1 en bas, TS3 et TS4 dans les moitiés "+
+   "opposées, un 1er de poule en face de chaque tête de série. "+
+   "Rien n'est figé avant votre validation.";
+ var par=BRACKET_STATE.parTaille[8]||{};
+ var commence=!relecture&&Object.keys(par).some(function(id){
+  return par[id]&&(par[id].etat==="encours"||
+   par[id].etat==="termine");});
+ var warn=dfEl("dfWarn");
+ warn.hidden=!commence;
+ if(commence)warn.textContent="Attention : des matchs du tableau "+
+  "sont déjà lancés ou terminés. Valider ce tirage les remet "+
+  "tous à zéro. Annuler, en haut, pourra défaire.";
+ dfEl("dfPasser").hidden=true;
+ dfEl("dfRevoir").hidden=false;
+ dfEl("dfFermer").hidden=false;
+ dfEl("dfFermer").textContent=relecture
+  ?"Fermer":"Fermer sans valider";
+ /* En relecture, pas de Valider : le tirage est déjà figé,
+    le revoir ne doit rien remettre à zéro. */
+ dfEl("dfValider").hidden=relecture;
+ (relecture?dfEl("dfFermer"):dfEl("dfValider")).focus();}
+function dfFermer(){
+ if(dfState)dfState.token++;
+ dfResetActeur();
+ var film=dfEl("drawFilm");
+ film.hidden=true;film.classList.remove("on");
+ document.body.style.overflow="";}
+function dfValider(){
+ /* Jamais en relecture : revoir ne change rien. Le tirage
+    n'existe qu'ici, après le film vu et ce clic. */
+ if(!dfState||dfState.mode==="revoir"){dfFermer();return;}
+ var paires=dfState.paires;
+ BRACKET_STATE.tirage={paires:paires,valideA:Date.now()};
+ BRACKET_STATE.parTaille[8]={};
+ if(BRACKET_STATE.placements)
+  delete BRACKET_STATE.placements[8];
+ BRACKET_STATE.vue="principal";
+ dfFermer();
+ if(typeof bmClose==="function")bmClose();
+ renderBracket();
+ if(typeof refreshPool==="function")refreshPool();
+ saveState();
+ show("tirage");
+ toast("Tirage validé et sauvegardé à l'instant : les quarts de "+
+  "finale sont dans le tableau. Annuler, en haut, peut défaire "+
+  "le tirage.",5600);}
+function dfOuvrir(paires,mode){
+ dfBuild();
+ var animation=tirageAnimationChoisie();
+ dfState={token:0,paires:paires,remplis:{},anims:[],mode:mode,
+  animation:animation};
+ var film=dfEl("drawFilm");
+ film.classList.toggle("anim-sphere",animation==="sphere");
+ film.classList.toggle("anim-vase",animation!=="sphere");
+ film.hidden=false;film.classList.add("on");
+ if(animation==="sphere")dfSpherePlace();
+ document.body.style.overflow="hidden";
+ /* Première image peinte tout de suite, avant toute attente :
+    annonce en très grand, arbre, étape. */
+ dfJouer(dfState.paires);
+ film.setAttribute("tabindex","-1");
+ film.focus({preventScroll:true});}
+function lancerTirageFilm(){
+ dfOuvrir(tirageCalculer(),"nouveau");}
+function revoirTirageFilm(){
+ var paires=tiragePairesValides(BRACKET_STATE.tirage);
+ if(!paires){lancerTirageFilm();return;}
+ dfOuvrir(paires.map(function(p){return p.slice();}),"revoir");}
+document.addEventListener("click",function(e){
+ if(e.target.closest("[data-tirage-launch]"))lancerTirageFilm();});
+document.addEventListener("keydown",function(e){
+ var film=dfEl("drawFilm");
+ if(e.key==="Escape"&&film&&!film.hidden)dfFermer();});
+/* Film construit d'avance, photos chargées : au clic, il est
+   déjà là, plein écran, sans délai. */
+dfBuild();
+window.addEventListener("resize",function(){
+ var film=dfEl("drawFilm");
+ if(film&&!film.hidden&&dfState&&dfState.animation==="sphere")
+  dfSpherePlace();});
+
+/* ---------- Réinitialiser un match lancé, partout ----------
+   Poules, Tableau final, Planning : même geste, même
+   confirmation courte. Le match s'arrête, score, chrono,
+   piste et balles repartent à zéro, il redevient « à
+   lancer », l'ordre se recalcule tout seul. Sauvegarde
+   immédiate, Annuler en haut peut défaire la réinitialisation. */
+var resetMatchFn=null;
+
+/* ---------- Lancement : jamais en silence si un joueur n'est
+   pas pointé présent (pas de point vert). Alerte claire qui
+   nomme les absents ; « Marquer présents et lancer » les pointe
+   présents (point vert partout) puis lance, « Annuler » ne
+   lance rien. Même règle Poules, Tableau final et Planning. */
+var presenceLancementFn=null;
+function joueursSansPointVert(teamIds){
+ var out=[];
+ (teamIds||[]).filter(Boolean).forEach(function(id){
+  [0,1].forEach(function(idx){
+   var cle=id+"-"+idx;
+   if(typeof convEtat!=="function"||convEtat(cle)!=="vert")
+    out.push({cle:cle,nom:fmtNom(idx?T(id).p2:T(id).p1)});});});
+ return out;}
+function demanderPresenceAvantLancement(teamIds,label,fn){
+ var absents=joueursSansPointVert(teamIds);
+ if(!absents.length){fn();return;}
+ var ov=document.getElementById("presenceOverlay");
+ if(!ov){
+  ov=document.createElement("div");
+  ov.className="reset-overlay presence-overlay";
+  ov.id="presenceOverlay";ov.hidden=true;
+  ov.innerHTML="<section class='reset-panel presence-panel' "+
+   "role='alertdialog' aria-modal='true' "+
+   "aria-labelledby='presenceTitle'>"+
+   "<h3 id='presenceTitle'></h3><p id='presenceTexte'></p>"+
+   "<ul class='presence-list' id='presenceListe'></ul>"+
+   "<p>Ils seront pointés présents (point vert) et le match "+
+   "partira. Sinon, annulez : rien ne sera lancé.</p>"+
+   "<div class='reset-btns'>"+
+   "<button type='button' class='reset-garder' "+
+   "id='presenceAnnuler'>Annuler</button>"+
+   "<button type='button' class='presence-lancer' "+
+   "id='presenceLancer'>Marquer présents et lancer</button>"+
+   "</div></section>";
+  document.body.appendChild(ov);
+  function fermerPresence(){
+   ov.hidden=true;presenceLancementFn=null;}
+  ov.addEventListener("click",function(e){
+   if(e.target===ov)fermerPresence();});
+  ov.addEventListener("keydown",function(e){
+   if(e.key==="Escape")fermerPresence();});
+  document.getElementById("presenceAnnuler")
+   .addEventListener("click",fermerPresence);
+  document.getElementById("presenceLancer")
+   .addEventListener("click",function(){
+    var f=presenceLancementFn;
+    var cles=ov.getAttribute("data-cles").split(" ");
+    ov.hidden=true;presenceLancementFn=null;
+    if(typeof CONV_STATE!=="undefined"&&CONV_STATE){
+     if(!CONV_STATE.presences)CONV_STATE.presences={};
+     cles.forEach(function(cle){
+      CONV_STATE.presences[cle]=Date.now();});}
+    if(typeof renderTeams==="function"){
+     var rech=document.getElementById("teamSearch");
+     renderTeams(rech?rech.value:"");}
+    if(typeof renderConvocation==="function")renderConvocation();
+    if(f)f();});}
+ ov.setAttribute("data-cles",
+  absents.map(function(a){return a.cle;}).join(" "));
+ document.getElementById("presenceTitle").textContent=
+  absents.length>1?"Joueurs pas encore présents"
+  :"Joueur pas encore présent";
+ document.getElementById("presenceTexte").textContent=label+
+  (absents.length>1
+   ?" : ces joueurs n'ont pas leur point vert « présent » :"
+   :" : ce joueur n'a pas son point vert « présent » :");
+ document.getElementById("presenceListe").innerHTML=
+  absents.map(function(a){
+   return "<li><span class='presence-dot' aria-hidden='true'>"+
+    "</span>"+a.nom+"</li>";}).join("");
+ presenceLancementFn=fn;
+ ov.hidden=false;
+ document.getElementById("presenceAnnuler").focus();}
+function demanderResetMatch(label,fn){
+ var ov=document.getElementById("resetOverlay");
+ if(!ov){
+  ov=document.createElement("div");
+  ov.className="reset-overlay";ov.id="resetOverlay";ov.hidden=true;
+  ov.innerHTML="<section class='reset-panel' role='dialog' "+
+   "aria-modal='true' aria-labelledby='resetTitle'>"+
+   "<h3 id='resetTitle'>Réinitialiser ce match ?</h3>"+
+   "<p id='resetTexte'></p>"+
+   "<div class='reset-btns'>"+
+   "<button type='button' class='reset-garder' id='resetGarder'>"+
+   "Garder le match</button>"+
+   "<button type='button' class='reset-oui' id='resetOui'>"+
+   "Oui, réinitialiser</button></div></section>";
+  document.body.appendChild(ov);
+  ov.addEventListener("click",function(e){
+   if(e.target===ov){ov.hidden=true;resetMatchFn=null;}});
+  document.getElementById("resetGarder").addEventListener("click",
+   function(){ov.hidden=true;resetMatchFn=null;});
+  document.getElementById("resetOui").addEventListener("click",
+   function(){
+    ov.hidden=true;
+    var f=resetMatchFn;resetMatchFn=null;
+    if(f)f();});}
+ document.getElementById("resetTexte").textContent=label+
+  " s'arrête : score, chronomètre, piste et balles repartent "+
+  "à zéro, et le match redevient « à lancer ». L'ordre se "+
+  "recalcule tout seul. Annuler, en haut, pourra défaire "+
+  "cette réinitialisation.";
+ resetMatchFn=fn;
+ ov.hidden=false;
+ document.getElementById("resetGarder").focus();}
+function reinitialiserMatchPoule(letter,id){
+ var s=resolvePool(letter).filter(function(x){
+  return x.id===id;})[0];
+ if(!s||s.etat!=="encours")return;
+ POOL_STATE[letter].m[id]={etat:"attente",score:null,wo:false,
+  abandon:false,winner:null,balles:false,lanceA:null,duree:null,
+  piste:null,a:null,b:null,format:null,finiA:null};
+ if(poolScoreOpen===letter+"-"+id)poolScoreOpen=null;
+ if(poolLancerOpen===letter+"-"+id)poolLancerOpen=null;
+ if(poolPisteOpen===letter+"-"+id)poolPisteOpen=null;
+ if(poolSelWinner&&poolSelWinner.letter===letter&&
+    poolSelWinner.matchId===id)poolSelWinner=null;
+ refreshPool();
+ if(typeof renderBracket==="function")renderBracket();
+ saveState();
+ toast("Poule "+letter+" · M"+s.num+" réinitialisé : match arrêté, "+
+  "score, chronomètre, piste et balles à zéro, prêt à relancer. "+
+  "Sauvegardé à l'instant, Annuler peut défaire.",5600);}
+function reinitialiserMatchTableau(id){
+ var r=bmResolved(id).r;
+ if(!r||r.etat!=="encours")return;
+ bracketSetMatch(id,{etat:null,score:null,winner:null,wo:false,
+  abandon:false,balles:false,piste:null,lanceA:null,duree:null,
+  format:null,finiA:null});
+ if(bmOpen&&bmOpen.id===id)bmClose();
+ renderBracket();
+ if(typeof refreshPool==="function")refreshPool();
+ saveState();
+ toast(r.def.label+" réinitialisé : match arrêté, score, "+
+  "chronomètre, piste et balles à zéro, prêt à relancer. "+
+  "Sauvegardé à l'instant, Annuler peut défaire.",5600);}
+
+
+
+/* ================= Paramètres du tournoi sélectionné =================
+   Bouton discret dans la barre du tournoi sélectionné, présent sur
+   Équipes, Poules, Tableau final et Planning. Chaque changement
+   est sauvegardé à l'instant et recalcule Poules, Tableau et
+   Planning. Les matchs déjà lancés ou terminés ne sont jamais
+   effacés : un avertissement clair le dit dans le panneau. */
+function tournoiParamsStockes(key){
+ var d=tournoiDetails.byId[key];
+ return d&&d.params?d.params:null;}
+function appliquerParamsStockes(){
+ Object.keys(tournoiDetails.byId).forEach(function(key){
+  var p=tournoiParamsStockes(key);
+  if(!p)return;
+  /* _base : la clé d'origine du tournoi Moja, avant un
+     éventuel changement de date ou de catégorie. */
+  var t=CAL_TOURNOIS.filter(function(x){
+   return calTournoiKey(x)===(p._base||key)||
+    calTournoiKey(x)===key;})[0];
+  if(!t)return;
+  ["cat","genre","club","date","moment","heureDebut","pistes",
+   "terrains","qualifies","matchsClassement","formatMatch"]
+   .forEach(function(k){if(p[k]!=null)t[k]=p[k];});});}
+function tpMatchsCommences(){
+ var n=0;
+ ["A","B","C","D"].forEach(function(l){
+  var m=POOL_STATE[l]&&POOL_STATE[l].m||{};
+  Object.keys(m).forEach(function(id){
+   if(m[id].etat==="encours"||m[id].etat==="termine")n++;});});
+ var par=BRACKET_STATE.parTaille[BRACKET_STATE.taille]||{};
+ Object.keys(par).forEach(function(id){
+  if(par[id]&&(par[id].etat==="encours"||
+     par[id].etat==="termine"))n++;});
+ return n;}
+function tpSegHTML(champ,options,valeur){
+ return "<div class='tp-seg' data-tp-seg='"+champ+"'>"+
+  options.map(function(o){
+   var v=Array.isArray(o)?o[0]:o,lab=Array.isArray(o)?o[1]:o;
+   return "<button type='button' data-tp-val='"+v+"'"+
+    " aria-pressed='"+(v===valeur)+"'"+
+    (v===valeur?" class='on'":"")+">"+lab+"</button>";}).join("")+
+  "</div>";}
+function tpSelectHTML(champ,options,valeur,label){
+ return "<select data-tp-field='"+champ+"' aria-label='"+label+"'>"+
+  options.map(function(o){
+   var v=Array.isArray(o)?o[0]:o,lab=Array.isArray(o)?o[1]:o;
+   return "<option value='"+v+"'"+
+    (v===valeur?" selected":"")+">"+lab+"</option>";}).join("")+
+  "</select>";}
+function ouvrirParamsTournoi(){
+ var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+ if(!t){toast("Ouvrez d'abord un tournoi dans Mes tournois.");return;}
+ var ov=document.getElementById("tpOverlay");
+ if(!ov){
+  ov=document.createElement("div");
+  ov.className="tp-overlay";ov.id="tpOverlay";ov.hidden=true;
+  document.body.appendChild(ov);
+  ov.addEventListener("click",function(e){
+   if(e.target===ov)ov.hidden=true;
+   var re=e.target.closest("[data-tp-reimport]");
+   if(re){reimporterMoja(re);return;}
+   var b=e.target.closest("[data-tp-seg] button");
+   if(b)tpAppliquer(b.closest("[data-tp-seg]")
+    .getAttribute("data-tp-seg"),b.getAttribute("data-tp-val"));});
+  ov.addEventListener("change",function(e){
+   var f=e.target.closest("[data-tp-field]");
+   if(f)tpAppliquer(f.getAttribute("data-tp-field"),f.value);});}
+ var genre=t.genre==="Hommes"?"Messieurs":t.genre||"Messieurs";
+ var pistes=String(t.pistes||t.terrains||poolNbPistes());
+ var formatDef=document.getElementById("defFormat");
+ var formatVal=t.formatMatch||
+  (formatDef?matchFormatCode(formatDef.value):"D2");
+ var commences=tpMatchsCommences();
+ function row(lab,inner){
+  return "<div class='tp-row'><span class='tp-lab'>"+lab+
+   "</span><div>"+inner+"</div></div>";}
+ ov.innerHTML="<section class='tp-panel' role='dialog' "+
+  "aria-modal='true' aria-labelledby='tpTitle'>"+
+  "<h3 id='tpTitle'>Paramètres du tournoi</h3>"+
+  "<p class='tp-sub'>"+tournoiNom(t)+" — chaque changement est "+
+  "sauvegardé à l'instant, Poules, Tableau final et Planning "+
+  "se recalculent tout seuls.</p>"+
+  "<p class='tp-warn' id='tpWarn'"+(commences?"":" hidden")+">"+
+  (commences?commences+" match"+(commences>1?"s":"")+
+   " déjà lancé"+(commences>1?"s":"")+" ou terminé"+
+   (commences>1?"s":"")+" : ils ne sont jamais effacés. "+
+   "Vos changements s'appliquent aux matchs à venir ; "+
+   "vérifiez le Planning après un changement de pistes, "+
+   "de qualifiés ou de classement des poules.":"")+"</p>"+
+  row("Nombre de pistes",tpSegHTML("pistes",
+   OPT_TERRAINS.map(function(o){return[o[0],o[2]];}),pistes))+
+  row("Heure de début",
+   "<input type='time' data-tp-field='heureDebut' value='"+
+   (t.heureDebut||"09:30")+"' aria-label='Heure de début du tournoi'>")+
+  row("Catégorie",tpSegHTML("cat",OPT_CAT,t.cat))+
+  row("Genre",tpSegHTML("genre",OPT_SEXE,genre))+
+  row("Club",tpSelectHTML("club",
+   ["Carré Padel","Aldea Padel","Coquelicot Padel",
+    "Tennis Padel Ozoir","USC Lésigny"],t.club,"Club du tournoi"))+
+  row("Date","<input type='date' data-tp-field='date' value='"+
+   t.date+"' aria-label='Jour du tournoi'>")+
+  row("Période",tpSegHTML("moment",
+   ["Matinée","Journée","Soirée"],t.moment))+
+  row("Qualifiés par poule",tpSegHTML("qualifies",
+   [["1","1er seulement"],["2","1er et 2e"]],
+   String(t.qualifies||segValue("segQualifies")||"1")))+
+  row("Matchs de classement des poules",
+   tpSegHTML("matchsClassement",
+    [["oui","Oui"],["non","Non"]],
+    t.matchsClassement==="oui"?"oui":"non"))+
+  row("Format de match par défaut",tpSelectHTML("formatMatch",
+   OPT_MATCH,formatVal,"Format de match par défaut"))+
+  row("Joueurs Moja","<button type='button' class='match-reset' "+
+   "data-tp-reimport aria-label='Réimporter les joueurs "+
+   "depuis Moja'>Réimporter</button>")+
+  "<p class='tp-note' id='tpNote'></p>"+
+  "<button type='button' class='tp-close' id='tpClose'>Fermer</button>"+
+  "</section>";
+ ov.hidden=false;
+ document.getElementById("tpClose").addEventListener("click",
+  function(){ov.hidden=true;});
+ document.getElementById("tpClose").focus();}
+function tpAppliquer(champ,valeur){
+ var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+ if(!t)return;
+ var ancienneCle=openTournoiKey;
+ t[champ]=valeur;
+ if(champ==="pistes"){t.terrains=valeur;setSeg("segTerrains",valeur);}
+ if(champ==="cat")setSeg("segCat",valeur);
+ if(champ==="genre")setSeg("segSexe",valeur);
+ if(champ==="moment")setSeg("segMoment",valeur);
+ if(champ==="qualifies")setSeg("segQualifies",valeur);
+ if(champ==="matchsClassement")setSeg("segClassement",valeur);
+ if(champ==="heureDebut"){
+  var hd=document.getElementById("heureDebut");
+  if(hd)hd.value=valeur;}
+ if(champ==="date"){
+  var dt=document.getElementById("dateT");
+  if(dt)dt.value=valeur;}
+ if(champ==="club"){
+  var lieu=document.getElementById("lieu");
+  if(lieu)Array.prototype.forEach.call(lieu.options,function(o){
+   if(o.value.indexOf(valeur)===0)lieu.value=o.value;});}
+ if(champ==="formatMatch"){
+  ["formatMatch","defFormat"].forEach(function(id){
+   var el=document.getElementById(id);
+   if(el)el.value=valeur;});}
+ /* Clé du tournoi : date + catégorie pour les tournois Moja.
+    Si elle change, les réglages stockés suivent le tournoi. */
+ var nouvelleCle=calTournoiKey(t);
+ if(nouvelleCle!==ancienneCle){
+  if(tournoiDetails.byId[ancienneCle]){
+   tournoiDetails.byId[nouvelleCle]=
+    tournoiDetails.byId[ancienneCle];
+   delete tournoiDetails.byId[ancienneCle];}
+  openTournoiKey=nouvelleCle;}
+ var detail=tournoiDetailFor(openTournoiKey);
+ if(!detail.params)detail.params={};
+ if(!detail.params._base)detail.params._base=ancienneCle;
+ ["cat","genre","club","date","moment","heureDebut","pistes",
+  "terrains","qualifies","matchsClassement","formatMatch"]
+  .forEach(function(k){if(t[k]!=null)detail.params[k]=t[k];});
+ /* Recalcul complet, sans toucher aux matchs joués */
+ if(typeof bracketSyncFormat==="function")
+  bracketSyncFormat(bracketFormatTournoi(t));
+ renderOpenTournoi();
+ if(typeof renderMesTournois==="function")renderMesTournois();
+ if(typeof renderCalendar==="function")renderCalendar();
+ refreshPool();
+ renderBracket();
+ updateCreation();
+ var note=document.getElementById("tpNote");
+ if(note)note.textContent="Sauvegardé à l'instant · Poules, "+
+  "Tableau final et Planning recalculés.";
+ /* Le panneau reste ouvert, boutons à jour */
+ var ov=document.getElementById("tpOverlay");
+ if(ov&&!ov.hidden){
+  var etaitOuvert=true;
+  ouvrirParamsTournoi();
+  var note2=document.getElementById("tpNote");
+  if(note2)note2.textContent="Sauvegardé à l'instant · Poules, "+
+   "Tableau final et Planning recalculés.";}
+ saveState();}
+document.addEventListener("click",function(e){
+ if(e.target.closest("[data-tp-open]"))ouvrirParamsTournoi();});
+document.addEventListener("keydown",function(e){
+ var ov=document.getElementById("tpOverlay");
+ if(e.key==="Escape"&&ov&&!ov.hidden)ov.hidden=true;});
+
+function renderClassementFinal(){
+ /* Vue TV : sans classement des poules, aucun match de
+    classement de poule n'apparaît, ni piste ni convocation. */
+ var tvC=document.getElementById("tvCourts");
+ var tvA=document.getElementById("tvCalls");
+ if(tvC)tvC.innerHTML=
+  tvCourt(1,"Quart de finale 1",2,8,"6 3","3 2")+
+  tvCourt(2,"Quart de finale 2",4,6,"5 6 2","7 4 1")+
+  tvCourt(3,"Quart de finale 3",3,7,"6 4","4 3")+
+  (classementPoulesActif()
+   ?tvCourt(4,"Match de classement",9,10,"6 2","3 1")
+   :tvCourt(4,"Quart de finale 4",1,5,"6 4","4 6"));
+ if(tvA){
+  var appels=classementPoulesActif()
+   ?[[1,5,"Quart de finale 4"],[11,12,"Match de classement"]]
+   :[[1,5,"Quart de finale 4"]];
+  tvA.innerHTML=appels.map(function(m){
+   return "<div class='tvcall'><p class='tvstage'>"+m[2]+"</p>"+
+    "<p class='tvteam'>"+teamName(m[0])+"</p>"+
+    "<p class='tvvs'>contre</p>"+
+    "<p class='tvteam'>"+teamName(m[1])+"</p></div>";}).join("");}
+ var zone=document.getElementById("finalRankZone");
+ var joueur=document.getElementById("joueurStandings");
+ if(joueur)joueur.innerHTML=standingsTable("A",true);
+ if(!zone)return;
+ var data=classementFinalData();
+ if(!data){zone.innerHTML="";return;}
+ var tranche=data.N<=8?"4 à 8":data.N<=12?"9 à 12":
+  data.N<=16?"13 à 16":data.N<=20?"17 à 20":
+  data.N<=24?"21 à 24":data.N<=28?"25 à 28":"29 à 32 et +";
+ zone.innerHTML=
+  "<div class='cf-summary'><b>"+data.connues+" place"+
+  (data.connues>1?"s":"")+" connue"+(data.connues>1?"s":"")+
+  " sur "+data.N+"</b>"+
+  "<span>Barème "+data.cat+(data.cat==="P500"?" "+data.genre:
+   " · "+tranche+" paires")+
+  " · points par joueur, guide FFT 2027</span>"+
+  (data.partage?"<span>Places "+data.partage+" : pas de "+
+   "classement des poules (Non), rang partagé au rang le "+
+   "moins favorable, mêmes points pour toutes.</span>":"")+
+  "</div><div class='cf-list'>"+
+  data.rows.map(function(r){
+   var podium=r.etat==="connu"&&r.place<=3;
+   return "<div class='cf-row "+r.etat+(podium?" podium":"")+"'>"+
+    "<span class='cf-place"+(r.placeLabel?" partage":"")+"'>"+
+    (r.placeLabel||r.place)+"</span>"+
+    "<div class='cf-names'>"+(r.team
+     ?r.team.lignes.map(function(l){
+       return "<b>"+l+"</b>";}).join("")
+     :"<span class='cf-attente'>Pas encore connu</span>")+
+    "<p class='cf-detail'>"+r.detail+"</p></div>"+
+    "<div class='cf-points'><b>"+
+    (r.points==null?"—":r.points+" pts")+"</b>"+
+    "<span>par joueur</span></div></div>";}).join("")+
+  "</div>";}
+/* Points gagnés, barème officiel du guide FFT 2027 déjà dans
+   le Règlement : catégorie, nombre de paires, rang final. */
+function cfPoints(cat,genre,N,place){
+ if(typeof REG_BAREMES==="undefined")return null;
+ if(cat==="P500"){
+  var t=REG_BAREME_P500[genre==="Dames"?"Dames":"Messieurs"];
+  return t[Math.min(place,32)-1];}
+ var bareme=REG_BAREMES[cat]||REG_BAREMES.P250;
+ var tranche=N<=8?0:N<=12?1:N<=16?2:N<=20?3:N<=24?4:N<=28?5:6;
+ var v=bareme[Math.min(place,32)-1][tranche];
+ return v==null?0:v;}
+/* Classement final vivant : lu dans l'état réel des poules et
+   du tableau, jamais un état séparé. Une place se remplit dès
+   que le match qui la décide est terminé. */
+function classementFinalData(){
+ if(typeof BRACKET_STATE==="undefined"||!BRACKET_STATE||
+    !BRACKET_STATE.format)return null;
+ var f=BRACKET_STATE.format,N=f.equipes||20,B=BRACKET_STATE.taille;
+ var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+ var cat=(t&&t.cat)||f.cat||"P250";
+ var genre=t?(t.genre==="Hommes"?"Messieurs":
+  t.genre||"Messieurs"):"Messieurs";
+ var rows=[];
+ for(var p=1;p<=N;p++)rows.push({place:p,placeLabel:null,
+  team:null,etat:"avenir",detail:"À venir",
+  points:cfPoints(cat,genre,N,p)});
+ function poser(place,team,etat,detail,placeLabel,pointsPlace){
+  if(place<1||place>N)return;
+  var r=rows[place-1];
+  r.team=team;r.etat=etat;r.detail=detail;
+  if(placeLabel)r.placeLabel=placeLabel;
+  if(pointsPlace)r.points=cfPoints(cat,genre,N,pointsPlace);}
+ function poserMatch(r,x,y){
+  if(!r)return;
+  var score=r.st&&r.st.wo?" par WO":
+   r.st&&r.st.score?" "+r.st.score:"";
+  if(r.etat==="termine"&&r.winner){
+   poser(x,r.winner,"connu",r.def.label+" gagné"+score);
+   poser(y,r.loser,"connu",r.def.label+" perdu"+score);}
+  else if(r.a&&r.b){
+   var detail=(r.etat==="encours"?"Match en cours : ":"À jouer : ")+
+    r.a.plain+" contre "+r.b.plain;
+   poser(x,null,"encours",detail);
+   poser(y,null,"encours",detail);}
+  else{
+   poser(x,null,"avenir","À venir : "+r.def.label);
+   poser(y,null,"avenir","À venir : "+r.def.label);}}
+ var data=bracketResolve(B);
+ poserMatch(data.resolu.f1,1,2);
+ data.defs.classement.concat(data.defs.grille).forEach(function(d){
+  var m=d.label.match(/Places (\d+) et (\d+)/);
+  if(m)poserMatch(data.resolu[d.id],+m[1],+m[2]);});
+ var partage=null;
+ /* Équipes de poule sans classement des poules (Non par
+    défaut) : aucun match, rang partagé au rang le moins
+    favorable. Elles apparaissent quand même, poule par poule,
+    au fur et à mesure du classement de leur poule. */
+ if(B===8&&bracketFormatDemo()&&!classementPoulesActif()&&N>B){
+  partage=(B+1)+" à "+N;
+  var nbQ=poolNbQualifies(),eliminees=[];
+  ["A","B","C","D"].forEach(function(l){
+   var terminee=resolvePool(l).every(function(s){
+    return s.etat==="termine";});
+   poolStandings(l).slice(nbQ).forEach(function(s,i){
+    eliminees.push({id:s.id,poule:l,rang:nbQ+i+1,
+     terminee:terminee});});});
+  eliminees.sort(function(a,b){
+   return a.rang-b.rang||a.poule.localeCompare(b.poule);});
+  eliminees.slice(0,N-B).forEach(function(e,i){
+   var team=T(e.id);
+   /* Poule pas terminée : provisoire seulement, ni place ni
+      points définitifs — elle peut encore se qualifier. */
+   poser(B+1+i,
+    {lignes:[fmtNom(team.p1),fmtNom(team.p2)],
+     plain:teamPlain(e.id)},
+    e.terminee?"partage":"encours",
+    e.terminee
+     ?"Poule "+e.poule+", "+e.rang+(e.rang===1?"er":"e")+
+      " — pas de classement des poules, rang partagé"
+     :"Provisoire : poule "+e.poule+" pas terminée, "+
+      "actuellement "+e.rang+(e.rang===1?"er":"e")+
+      " — place pas encore acquise",
+    (B+1)+"–"+N,e.terminee?N:null);
+   if(!e.terminee)rows[B+i].points=null;});}
+ var connues=rows.filter(function(r){
+  return r.etat==="connu"||r.etat==="partage";}).length;
+ return{rows:rows,N:N,cat:cat,genre:genre,connues:connues,
+  partage:partage,
+  titre:t?tournoiNom(t)+" — "+tdDateComplete(t):cat};}
+function classementFinalTexte(data){
+ var lignes=["Classement final — "+data.titre,
+  "Barème "+data.cat+" · points par joueur",""];
+ data.rows.forEach(function(r){
+  lignes.push((r.placeLabel||r.place)+". "+
+   (r.team?r.team.plain:"Pas encore connu")+" — "+
+   (r.points==null?"—":r.points+" pts")+
+   " ("+r.detail+")");});
+ return lignes.join("\n");}
+document.addEventListener("click",function(e){
+ var exp=e.target.closest("[data-cf-export]");
+ var cop=e.target.closest("[data-cf-copy]");
+ if(!exp&&!cop)return;
+ var data=classementFinalData();
+ if(!data)return;
+ if(exp){
+  var csv="Place;Joueur 1;Joueur 2;Points par joueur;Détail\n"+
+   data.rows.map(function(r){
+    return [(r.placeLabel||r.place),
+     r.team?r.team.lignes[0]:"Pas encore connu",
+     r.team?r.team.lignes[1]:"",
+     r.points==null?"":r.points,r.detail]
+     .map(function(v){
+      return "\""+String(v).replace(/"/g,"\"\"")+"\"";})
+     .join(";");}).join("\n");
+  var blob=new Blob(["\ufeff"+csv],
+   {type:"text/csv;charset=utf-8"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="classement-final-"+data.cat.toLowerCase()+".csv";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+  toast("Classement exporté en fichier sur cet appareil. "+
+   "Rien n'a été envoyé.",5200);return;}
+ var texte=classementFinalTexte(data);
+ function fait(){
+  toast("Classement copié : collez-le où vous voulez le "+
+   "partager. Rien n'a été envoyé.",5200);}
+ if(navigator.clipboard&&navigator.clipboard.writeText)
+  navigator.clipboard.writeText(texte).then(fait,function(){
+   toast("Copie impossible sur cet appareil.");});
+ else{
+  var ta=document.createElement("textarea");
+  ta.value=texte;document.body.appendChild(ta);
+  ta.select();
+  try{document.execCommand("copy");fait();}
+  catch(err){toast("Copie impossible sur cet appareil.");}
+  ta.remove();}});
+
+/* Convocation du tournoi sélectionné uniquement :
+   Convoquer / Relancer / Résultats / Message libre en haut.
+   Chaque groupe tient en une ligne compacte pliée par défaut
+   (titre, nombre de joueurs, heure, Envoyer) ; Destinataires
+   se déplie pour cocher/décocher un par un (Prénom NOM en
+   entier), ajouter un joueur et voir l'aperçu en copie cachée.
+   Après l'envoi, annotation verte « Envoyé » avec le jour et
+   l'heure à la seconde, et Renvoyer reste possible. Aucun
+   envoi sans le clic de Yann ; maquette, rien ne part.
+   Ses choix sont sauvegardés à l'instant, comme tout le reste. */
+/* État de convocation de chaque joueur, sauvegardé :
+   envois[joueur] = jour et heure d'envoi, à la seconde ;
+   confirmations[joueur] = jour et heure de confirmation.
+   Exemple de départ : les poules sont convoquées, 3 joueurs
+   sont en attente, les têtes de série pas encore convoquées. */
+function convSeedEnvois(){
+ var envois={},base=new Date(2026,11,14,18,2,11).getTime(),n=0;
+ TEAMS.forEach(function(eq){
+  if(eq.id<=4)return;
+  [0,1].forEach(function(idx){
+   envois[eq.id+"-"+idx]=base+(n++)*7000;});});
+ return envois;}
+function convSeedConfirmations(envois){
+ var conf={},sans=["14-1","15-1","16-1"],n=0;
+ Object.keys(envois).forEach(function(cle){
+  if(sans.indexOf(cle)<0)
+   conf[cle]=envois[cle]+(37+(n++)*13)*60000;});
+ return conf;}
+var CONV_STATE=convNormalise(null);
+function convNormalise(x){
+ var d={mode:"convoquer",heures:{},decoches:{},ajoutes:{},
+  prepares:{},envois:convSeedEnvois(),confirmations:null,
+  presences:{},
+  libreObjet:"",libreTexte:"",libreCible:"tous",
+  resultatJoueur:"1-0"};
+ d.confirmations=convSeedConfirmations(d.envois);
+ if(!x||typeof x!=="object")return d;
+ if(["convoquer","relancer","resultats","libre"]
+  .indexOf(x.mode)>=0)d.mode=x.mode;
+ ["heures","decoches","ajoutes","prepares","envois",
+  "confirmations","presences"].forEach(function(k){
+  if(x[k]&&typeof x[k]==="object")
+   d[k]=JSON.parse(JSON.stringify(x[k]));});
+ ["libreObjet","libreTexte","libreCible","resultatJoueur"]
+  .forEach(function(k){
+   if(typeof x[k]==="string")d[k]=x[k];});
+ return d;}
+function convTournoi(){
+ return openTournoiKey?calTournoiByKey(openTournoiKey):null;}
+function convGenre(t){
+ return t?(t.genre==="Hommes"?"Messieurs":t.genre||""):"";}
+function convTitreTournoi(t){
+ return t?t.cat+(convGenre(t)?" "+convGenre(t):"")+
+  " — "+t.club:"P250 Messieurs — Carré Padel";}
+function convHeureDefaut(t,bloc){
+ if(bloc==="TS"||bloc==="TS1"||bloc==="TS2")return "13:00";
+ return (t&&(t.convocation||t.heureDebut))||"09:00";}
+function convHeure(t,bloc){
+ if(CONV_STATE.heures[bloc])return CONV_STATE.heures[bloc];
+ /* 2 groupes de TS : sans heure propre, celle des TS. */
+ if((bloc==="TS1"||bloc==="TS2")&&CONV_STATE.heures.TS)
+  return CONV_STATE.heures.TS;
+ if(bloc==="TS"&&CONV_STATE.heures.TS1)
+  return CONV_STATE.heures.TS1;
+ return convHeureDefaut(t,bloc);}
+function convHeureFr(h){
+ return String(h||"").replace(":"," h ").replace(/^0/,"");}
+function convJoueur(cle){
+ var p=String(cle).split("-"),t=T(+p[0]);
+ if(!t)return null;
+ return getPlayer(t,+p[1]);}
+function convClesEquipes(ids){
+ var out=[];
+ ids.forEach(function(id){out.push(id+"-0");out.push(id+"-1");});
+ return out;}
+/* Les blocs : les têtes de série, puis une poule par bloc.
+   Personne n'est oublié : 8 + 4 × 8 = les 40 joueurs. */
+function convBlocs(){
+ /* Têtes de série en 2 groupes, si Yann l'a choisi dans
+    ⚡ Actions : TS1–TS2 et TS3–TS4, chacune son heure. */
+ var deux=CONV_STATE.heures&&CONV_STATE.heures.tsDeuxGroupes;
+ var ts=deux?[
+  {id:"TS1",titre:"Têtes de série 1–2",couleur:"#14d8b4",
+   cles:convClesEquipes(ORG_TS.slice(0,2))},
+  {id:"TS2",titre:"Têtes de série 3–4",couleur:"#0aa887",
+   cles:convClesEquipes(ORG_TS.slice(2))}]
+ :[{id:"TS",titre:"Têtes de série",couleur:"#14d8b4",
+   cles:convClesEquipes(ORG_TS)}];
+ return ts
+  .concat(["A","B","C","D"].map(function(l){
+   return{id:l,titre:"Poule "+l,
+    couleur:{A:"#2f9bff",B:"#6a3fb5",C:"#1e7d46",
+     D:"#b02a5e"}[l],
+    cles:convClesEquipes(POOLS[l])};}));}
+function convClesBloc(bloc){
+ var ajoutes=(CONV_STATE.ajoutes[bloc.id]||[])
+  .filter(function(c){return bloc.cles.indexOf(c)<0&&
+   convJoueur(c);});
+ return bloc.cles.concat(ajoutes);}
+function convCoche(blocId,cle){
+ return !CONV_STATE.decoches[blocId+":"+cle];}
+/* Point gris = pas encore convoqué. Petite enveloppe =
+   convoqué. Clic sur l'enveloppe le jour J = point vert,
+   présent. La confirmation par e-mail reste dans la fiche. */
+function convEtat(cle){
+ if(typeof CONV_STATE==="undefined"||!CONV_STATE)return "gris";
+ if(CONV_STATE.presences&&CONV_STATE.presences[cle])
+  return "vert";
+ if(CONV_STATE.envois&&CONV_STATE.envois[cle])
+  return "enveloppe";
+ return "gris";}
+function convEtatLabel(cle){
+ var e=convEtat(cle);
+ if(e==="vert")return "Présent";
+ if(e==="enveloppe")return "Convoqué"+
+  (CONV_STATE.confirmations[cle]
+   ?", confirmé":", en attente de confirmation");
+ return "Pas encore convoqué";}
+function convEnveloppeSVG(){
+ return "<svg viewBox='0 0 24 24' fill='none' "+
+  "stroke='currentColor' stroke-width='2.2' "+
+  "stroke-linecap='round' stroke-linejoin='round' "+
+  "aria-hidden='true'><rect x='2' y='5' width='20' "+
+  "height='14' rx='2'/><path d='m3 7 9 6 9-6'/></svg>";}
+function convPointHTML(cle,cliquable){
+ var e=convEtat(cle),p=convJoueur(cle);
+ var nom=p?fmtNom(p.nom):"";
+ if(e==="enveloppe"){
+  if(!cliquable)return "<span class='convicon' title='"+
+   "Convoqué'>"+convEnveloppeSVG()+"</span>";
+  return "<button type='button' class='convicon' "+
+   "data-conv-presence='"+cle+"' aria-label='Pointer "+
+   nom+" présent' title='Convoqué — touchez l&#39;enveloppe "+
+   "le jour J pour le pointer présent'>"+
+   convEnveloppeSVG()+"</button>";}
+ if(e==="vert"&&cliquable)
+  return "<button type='button' class='convicon vert' "+
+   "data-conv-presence='"+cle+"' aria-label='"+nom+
+   " est présent, touchez pour remettre convoqué' "+
+   "title='Présent'><span class='convpoint vert' "+
+   "aria-hidden='true'></span></button>";
+ return "<span class='convicon "+e+"' title='"+
+  convEtatLabel(cle)+"'><span class='convpoint "+e+
+  "' aria-hidden='true'></span></span>";}
+function convDateHeure(ts,secondes){
+ var d=new Date(ts);
+ if(isNaN(d))return "";
+ var jour=d.toLocaleDateString("fr-FR",
+  {weekday:"long",day:"numeric",month:"long",year:"numeric"});
+ var h=d.getHours()+" h "+("0"+d.getMinutes()).slice(-2);
+ if(secondes)h+=" min "+("0"+d.getSeconds()).slice(-2)+" s";
+ return jour+" à "+h;}
+/* Dans les Poules, rien de cliquable : seul le point vert
+   présent apparaît juste devant le prénom du joueur concerné,
+   quand l'enveloppe a été touchée dans Équipes. L'emplacement
+   du point est toujours réservé (invisible si pas encore
+   présent) : les noms commencent tous au même endroit et les
+   points sont alignés l'un sous l'autre, un par ligne de nom. */
+function convPointPresentHTML(cle){
+ return convEtat(cle)==="vert"
+  ?"<span class='convpoint vert' title='Présent' "+
+   "aria-label='Présent'></span>"
+  :"<span class='convpoint vide' aria-hidden='true'></span>";}
+function convBlocIdPourEquipe(id){
+ var iTS=ORG_TS.indexOf(id);
+ if(iTS>=0){
+  if(CONV_STATE.heures&&CONV_STATE.heures.tsDeuxGroupes)
+   return iTS<2?"TS1":"TS2";
+  return "TS";}
+ return Object.keys(POOLS).filter(function(l){
+  return POOLS[l].indexOf(id)>=0;})[0]||"A";}
+function convSansReponse(){
+ var out=[];
+ TEAMS.forEach(function(eq){
+  [0,1].forEach(function(idx){
+   var cle=eq.id+"-"+idx;
+   if(CONV_STATE.envois[cle]&&
+    !CONV_STATE.confirmations[cle]&&
+    !CONV_STATE.presences[cle])out.push(cle);});});
+ return out;}
+/* Bloc convocation de la fiche joueur : heure, envoi à la
+   seconde, confirmation ou attente, bouton discret pour
+   simuler la confirmation dans la maquette. */
+function pfConvHTML(t,idx){
+ var cle=t.id+"-"+idx,etat=convEtat(cle);
+ var blocId=convBlocIdPourEquipe(t.id);
+ var heure=convHeureFr(convHeure(convTournoi(),blocId));
+ var envoi=CONV_STATE.envois[cle],
+  confirmation=CONV_STATE.confirmations[cle];
+ return "<div class='pf-row'><span class='pf-rlab'>Convocation</span>"+
+  "<b>"+heure+"</b><span>"+pfEsc(orgPlace(t.id))+"</span></div>"+
+  "<div class='pf-row'><span class='pf-rlab'>État</span>"+
+  "<span class='pf-conv-etat'>"+convPointHTML(cle,false)+
+  convEtatLabel(cle)+"</span></div>"+
+  "<div class='pf-row'><span class='pf-rlab'>Présence</span>"+
+  (CONV_STATE.presences[cle]
+   ?"<span>Présent le <b>"+
+    convDateHeure(CONV_STATE.presences[cle],true)+"</b></span>"
+   :etat==="enveloppe"
+    ?"<span>Pas encore pointé présent — touchez l'enveloppe "+
+     "dans Équipes le jour J</span>"
+    :"<span>Pas encore pointé présent</span>")+"</div>"+
+  "<div class='pf-row'><span class='pf-rlab'>Envoi</span>"+
+  (envoi?"<span>Convocation envoyée le <b>"+
+    convDateHeure(envoi,true)+"</b></span>"
+   :"<span>Convocation pas encore envoyée</span>")+"</div>"+
+  "<div class='pf-row'><span class='pf-rlab'>Confirmation</span>"+
+  (confirmation?"<span>Confirmé le <b>"+
+    convDateHeure(confirmation,true)+"</b></span>"
+   :etat!=="gris"?"<span>En attente de confirmation</span>"
+   :"<span>En attente de l'envoi</span>")+
+  (etat==="enveloppe"&&!confirmation
+   ?"<button type='button' class='pf-simuler' "+
+    "data-pf-simuler-confirmation>Simuler sa confirmation"+
+    "</button>"
+   :confirmation
+    ?"<button type='button' class='pf-simuler' "+
+     "data-pf-remettre-attente>Remettre en attente (maquette)"+
+     "</button>"
+    :"<button type='button' class='pf-simuler' disabled "+
+     "title='Envoyez d&#39;abord la convocation'>"+
+     "Simuler sa confirmation</button>")+
+  "</div>";}
+function convNbCoches(bloc){
+ return convClesBloc(bloc).filter(function(c){
+  return convCoche(bloc.id,c);}).length;}
+/* Destinataires repliés par défaut, groupe par groupe.
+   État d'affichage seulement : cocher/décocher, lui, est
+   sauvegardé comme avant. */
+var CONV_OUVERTS={};
+/* Jour et heure d'envoi du groupe, à la seconde : celui du
+   dernier clic sur Envoyer, sinon celui déjà enregistré pour
+   chaque joueur du groupe (poules déjà convoquées). */
+function convEnvoiGroupe(bloc){
+ var p=CONV_STATE.prepares[bloc.id];
+ if(typeof p==="number")return p;
+ var ts=bloc.cles.map(function(cle){
+  return CONV_STATE.envois[cle];});
+ if(ts.length&&ts.every(function(x){return !!x;}))
+  return Math.max.apply(null,ts);
+ return (typeof p==="string"&&p)?p:null;}
+function convBadgeHTML(envoi,libelle,reserve){
+ if(!envoi)return reserve
+  ?"<div class='convenvoye convenvoye-vide' role='status'>"+
+   "Pas encore envoyé</div>":"";
+ var quand=typeof envoi==="number"
+  ?"le "+convDateHeure(envoi,true):"à "+envoi;
+ return "<div class='convenvoye' role='status'>✓ "+
+  (libelle||"Envoyé")+" "+quand+"</div>";}
+function convOuvrirHTML(id,ouvert){
+ return "<button type='button' class='convouvrir' "+
+  "data-conv-ouvrir='"+id+"' aria-expanded='"+ouvert+"' "+
+  "aria-controls='convBody-"+id+"'>Destinataires "+
+  "<span class='convchev' aria-hidden='true'>›</span></button>";}
+function convDestHTML(blocId,cle,meta){
+ var p=convJoueur(cle);if(!p)return "";
+ var on=convCoche(blocId,cle);
+ return "<button type='button' class='convdest"+(on?"":" off")+
+  "' data-conv-dest='"+blocId+"' data-conv-cle='"+cle+
+  "' aria-pressed='"+on+"' aria-label='"+(on?"Décocher ":"Cocher ")+
+  fmtNom(p.nom)+", "+convEtatLabel(cle).toLowerCase()+
+  "'><span class='convbox' aria-hidden='true'>✓</span>"+
+  "<span><span class='convnom'>"+convPointHTML(cle)+
+  fmtNom(p.nom)+"</span>"+
+  "<span class='convmeta'>"+meta+"</span></span></button>";}
+function convMetaJoueur(cle){
+ var p=convJoueur(cle);
+ return "avec "+fmtNom(p.partnerNom)+" · "+p.email;}
+function convApercuHTML(t,bloc,nb){
+ var heure=convHeureFr(convHeure(t,bloc.id));
+ var date=t?tdDateComplete(t).toLowerCase():"mercredi 25 novembre 2026";
+ var objet="Convocation — "+convTitreTournoi(t)+", "+
+  bloc.titre.toLowerCase()+", "+date+" à "+heure;
+ return "<details class='convapercu'><summary>"+
+  "Aperçu du message — "+bloc.titre+"</summary>"+
+  "<div class='convmail'>"+
+  "<p class='convde'><b>De :</b> yann.padel@icloud.com<br>"+
+  "<b>Cci (copie cachée) :</b> "+nb+" joueur"+(nb>1?"s":"")+
+  " — personne ne voit les adresses des autres<br>"+
+  "<b>Objet :</b> "+objet+"</p>"+
+  "<p>Bonjour,</p>"+
+  "<p>Vous êtes convoqué le <b>"+date+" à "+heure+"</b> à "+
+  (t?t.club:"Carré Padel")+", pour le "+convTitreTournoi(t)+
+  " ("+bloc.titre.toLowerCase()+").</p>"+
+  "<p>Merci de confirmer votre inscription en touchant le "+
+  "bouton ci-dessous. Les poules peuvent être modifiées par "+
+  "le juge-arbitre.</p>"+
+  "<button type='button' class='convconfirm' "+
+  "data-conv-confirm>Je confirme mon inscription</button>"+
+  "<p class='convgdpr'>Vos données sont utilisées uniquement "+
+  "pour l'organisation de ce tournoi, conformément au RGPD. "+
+  "Suppression sur simple demande auprès du juge-arbitre.</p>"+
+  "</div></details>";}
+function convBlocHTML(t,bloc){
+ var cles=convClesBloc(bloc),nb=convNbCoches(bloc);
+ var envoi=convEnvoiGroupe(bloc),ouvert=!!CONV_OUVERTS[bloc.id];
+ var autres=[];
+ TEAMS.forEach(function(eq){
+  [0,1].forEach(function(idx){
+   var cle=eq.id+"-"+idx;
+   if(cles.indexOf(cle)<0)autres.push(cle);});});
+ return "<section class='convbloc' aria-label='Convocation "+
+  bloc.titre+"'>"+
+  "<div class='convbloc-head convhead-cols'>"+
+  "<span class='convdot' style='background:"+bloc.couleur+
+  "' aria-hidden='true'></span>"+
+  "<h3>"+bloc.titre+"</h3>"+
+  "<span class='convcount' id='convCount-"+bloc.id+"'>"+
+  (nb===cles.length?nb+" joueurs"
+   :nb+" sur "+cles.length+" joueurs")+"</span>"+
+  "<label class='convheure'>"+
+  "<input type='time' id='convHeure-"+bloc.id+
+  "' data-conv-heure='"+bloc.id+"' value='"+
+  convHeure(t,bloc.id)+"' aria-label='Heure de convocation "+
+  bloc.titre+"'></label>"+
+  convOuvrirHTML(bloc.id,ouvert)+
+  "<button type='button' class='btn convenvoyerbtn' "+
+  "data-conv-envoyer='"+bloc.id+"'"+(nb?"":" disabled")+
+  " aria-label='"+(envoi?"Renvoyer":"Envoyer")+
+  " la convocation — "+bloc.titre+", "+nb+" joueur"+
+  (nb>1?"s":"")+" coché"+(nb>1?"s":"")+"'>"+
+  (envoi?"Renvoyer":"Envoyer")+"</button></div>"+
+  convBadgeHTML(envoi,null,true)+
+  "<div class='convbody' id='convBody-"+bloc.id+"'"+
+  (ouvert?"":" hidden")+">"+
+  "<div class='convgrid'>"+cles.map(function(cle){
+   return convDestHTML(bloc.id,cle,convMetaJoueur(cle));
+  }).join("")+"</div>"+
+  "<div class='convadd'><label for='convAjout-"+bloc.id+
+  "'>+ Ajouter un joueur</label>"+
+  "<select id='convAjout-"+bloc.id+"'>"+
+  "<option value=''>Choisir…</option>"+
+  autres.map(function(cle){
+   var p=convJoueur(cle);
+   return "<option value='"+cle+"'>"+fmtNom(p.nom)+" — "+
+    orgPlace(p.team.id)+"</option>";}).join("")+
+  "</select><button type='button' class='btn ghost' "+
+  "data-conv-ajouter='"+bloc.id+"'>Ajouter</button></div>"+
+  convApercuHTML(t,bloc,nb)+
+  "</div></section>";}
+function convIcone(nom){
+ var p={
+  convoquer:"<rect x='3' y='6' width='26' height='20' rx='3'/><path d='M4 8l12 9L28 8'/>",
+  relancer:"<path d='M16 4a8 8 0 0 1 8 8c0 6 2 8 3 9H5c1-1 3-3 3-9a8 8 0 0 1 8-8z'/><path d='M13 26a3 3 0 0 0 6 0'/>",
+  resultats:"<path d='M10 4h12v6a6 6 0 0 1-12 0z'/><path d='M10 6H5a5 5 0 0 0 5 5M22 6h5a5 5 0 0 1-5 5'/><path d='M16 16v5M10 28h12M13 21h6l1 7H12z'/>",
+  libre:"<path d='M22 5l5 5L13 24l-6 2 2-6z'/><path d='M19 8l5 5'/>"}[nom];
+ return "<svg viewBox='0 0 32 32' fill='none' stroke='#0aa887' "+
+  "stroke-width='2.2' stroke-linecap='round' "+
+  "stroke-linejoin='round' aria-hidden='true'>"+p+"</svg>";}
+
+function convModesHTML(){
+ var modes=[
+  ["convoquer","Convoquer",""],
+  ["relancer","Relancer",convSansReponse().length+" à relancer"],
+  ["resultats","Résultats",""],
+  ["libre","Message libre",""]];
+ return "<div class='convmodes' role='group' "+
+  "aria-label='Messages de ce tournoi'>"+
+  modes.map(function(m){
+   var on=CONV_STATE.mode===m[0];
+   return "<button type='button' class='convmode"+(on?" on":"")+
+    "' data-conv-mode='"+m[0]+"' aria-pressed='"+on+"'>"+
+    convIcone(m[0])+"<b>"+m[1]+"</b>"+
+    (m[2]?"<span>"+m[2]+"</span>":"")+
+    "</button>";}).join("")+"</div>";}
+function convConvoquerHTML(t){
+ var blocs=convBlocs();
+ var envois=blocs.map(convEnvoiGroupe);
+ var tout=envois.every(function(x){return !!x;});
+ var dernier=Math.max.apply(null,envois.filter(function(x){
+  return typeof x==="number";}));
+ return (tout?"<div class='convtoutenvoye' role='status'>"+
+   "✓ Convocations envoyées à l'ensemble des joueurs"+
+   (isFinite(dernier)?" — dernier envoi le "+
+    convDateHeure(dernier,true):"")+"</div>":"")+
+  blocs.map(function(bloc){
+   return convBlocHTML(t,bloc);}).join("");}
+function convRelancerHTML(t){
+ var sans=convSansReponse();
+ var bloc={id:"relance",titre:"Relance",cles:sans};
+ var nb=convNbCoches(bloc);
+ var envoi=CONV_STATE.prepares.relance;
+ var ouvert=!!CONV_OUVERTS.relance;
+ return "<section class='convbloc'><div class='convbloc-head'>"+
+  "<span class='convdot' style='background:#14d8b4' "+
+  "aria-hidden='true'></span><h3>Joueurs sans réponse</h3>"+
+  "<span class='convcount'>"+(nb===sans.length
+   ?nb+" joueurs":nb+" sur "+sans.length+" joueurs")+"</span>"+
+  convOuvrirHTML("relance",ouvert)+
+  "<button type='button' class='btn convenvoyerbtn' "+
+  "data-conv-envoyer='relance'"+(nb?"":" disabled")+
+  " aria-label='"+(envoi?"Renvoyer":"Envoyer")+
+  " la relance, "+nb+" joueur"+(nb>1?"s":"")+" coché"+
+  (nb>1?"s":"")+"'>"+(envoi?"Renvoyer":"Envoyer")+
+  "</button></div>"+
+  convBadgeHTML(envoi)+
+  "<div class='convbody' id='convBody-relance'"+
+  (ouvert?"":" hidden")+">"+
+  (sans.length?"<div class='convgrid'>"+sans.map(function(cle){
+   return convDestHTML("relance",cle,convMetaJoueur(cle));
+  }).join("")+"</div>"
+  :"<p class='convnote' style='font-size:16px'>Tout le monde "+
+   "a confirmé. Rien à relancer.</p>")+
+  "<details class='convapercu'><summary>Aperçu de la relance"+
+  "</summary><div class='convmail'>"+
+  "<p class='convde'><b>De :</b> yann.padel@icloud.com<br>"+
+  "<b>Cci (copie cachée) :</b> "+nb+" joueur"+(nb>1?"s":"")+
+  "<br><b>Objet :</b> Votre confirmation — "+
+  convTitreTournoi(t)+"</p>"+
+  "<p>Bonjour,</p><p>Nous n'avons pas encore reçu votre "+
+  "confirmation pour le "+convTitreTournoi(t)+" du "+
+  (t?tdDateComplete(t).toLowerCase():"mercredi 25 novembre 2026")+
+  ". Merci de confirmer en touchant le bouton ci-dessous.</p>"+
+  "<button type='button' class='convconfirm' "+
+  "data-conv-confirm>Je confirme mon inscription</button>"+
+  "<p class='convgdpr'>Vos données sont utilisées uniquement "+
+  "pour l'organisation de ce tournoi, conformément au RGPD. "+
+  "Suppression sur simple demande auprès du juge-arbitre.</p>"+
+  "</div></details>"+
+  "</div></section>";}
+function convResultatsHTML(t){
+ var p=convJoueur(CONV_STATE.resultatJoueur)||convJoueur("1-0");
+ var envoi=CONV_STATE.prepares.resultats;
+ return "<section class='convbloc'><div class='convbloc-head'>"+
+  "<span class='convdot' style='background:#14d8b4' "+
+  "aria-hidden='true'></span><h3>Résultats et statistiques</h3>"+
+  "<span class='convcount'>40 joueurs, en copie cachée</span>"+
+  "</div>"+convBadgeHTML(envoi,"Envoyés")+
+  "<div class='convbody'>"+
+  "<p class='convnote' style='font-size:16px'>Chaque joueur "+
+  "reçoit son classement final, ses matchs et ses points. "+
+  "Choisissez un joueur pour voir son message.</p>"+
+  "<div class='convadd'><label for='convResultatJoueur'>"+
+  "Aperçu pour</label><select id='convResultatJoueur' "+
+  "data-conv-resultat-joueur>"+
+  TEAMS.map(function(eq){
+   return [0,1].map(function(idx){
+    var cle=eq.id+"-"+idx,joueur=convJoueur(cle);
+    return "<option value='"+cle+"'"+
+     (cle===CONV_STATE.resultatJoueur?" selected":"")+">"+
+     fmtNom(joueur.nom)+" — "+orgPlace(eq.id)+"</option>";
+   }).join("");}).join("")+"</select></div>"+
+  "<div class='convapercu' style='margin-top:16px'>"+
+  "<div class='convmail'>"+
+  "<p class='convde'><b>De :</b> yann.padel@icloud.com<br>"+
+  "<b>Cci (copie cachée) :</b> les 40 joueurs<br>"+
+  "<b>Objet :</b> Vos résultats — "+convTitreTournoi(t)+"</p>"+
+  "<p>Bonjour "+fmtPrenom(p.nom)+",</p>"+
+  "<p>Merci pour votre participation au "+convTitreTournoi(t)+
+  ". Votre équipe ("+fmtNom(p.nom)+" / "+fmtNom(p.partnerNom)+
+  ") termine le tournoi avec ses résultats de poule et de "+
+  "tableau final, joints à ce message.</p>"+
+  "<p class='convgdpr'>Vos données sont utilisées uniquement "+
+  "pour l'organisation de ce tournoi, conformément au RGPD. "+
+  "Suppression sur simple demande auprès du juge-arbitre.</p>"+
+  "</div></div>"+
+  "<div class='convenvoyer'>"+
+  "<button type='button' class='btn' "+
+  "data-conv-envoyer='resultats'>"+(envoi?"Renvoyer":"Envoyer")+
+  " les résultats aux 40 joueurs</button>"+
+  "</div></div></section>";}
+function convLibreHTML(t){
+ var envoi=CONV_STATE.prepares.libre;
+ var cibles=[["tous","Tous les joueurs (40)"],
+  ["TS","Têtes de série (8)"]].concat(
+  ["A","B","C","D"].map(function(l){
+   return [l,"Poule "+l+" (8)"];}));
+ return "<section class='convbloc'><div class='convbloc-head'>"+
+  "<span class='convdot' style='background:#14d8b4' "+
+  "aria-hidden='true'></span><h3>Message libre</h3>"+
+  "<span class='convcount'>à qui tu veux, en copie cachée</span>"+
+  "</div>"+convBadgeHTML(envoi)+
+  "<div class='convbody convlibre'>"+
+  "<label class='f' for='convLibreCible'>Destinataires</label>"+
+  "<select id='convLibreCible' data-conv-libre='libreCible'>"+
+  cibles.map(function(c){
+   return "<option value='"+c[0]+"'"+
+    (CONV_STATE.libreCible===c[0]?" selected":"")+">"+c[1]+
+    "</option>";}).join("")+"</select>"+
+  "<label class='f' for='convLibreObjet'>Objet</label>"+
+  "<input type='text' id='convLibreObjet' "+
+  "data-conv-libre='libreObjet' value='"+
+  convEsc(CONV_STATE.libreObjet)+
+  "' placeholder='Ex. : changement d&#39;heure dimanche'>"+
+  "<label class='f' for='convLibreTexte'>Message</label>"+
+  "<textarea id='convLibreTexte' rows='5' "+
+  "data-conv-libre='libreTexte' "+
+  "placeholder='Écrivez votre message…'>"+
+  convEsc(CONV_STATE.libreTexte)+"</textarea>"+
+  "<div class='convenvoyer'>"+
+  "<button type='button' class='btn' "+
+  "data-conv-envoyer='libre'>"+(envoi?"Renvoyer":"Envoyer")+
+  " le message</button>"+
+  "</div></div></section>";}
+function convEsc(s){
+ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;")
+  .replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function renderConvocation(){
+ var zone=document.getElementById("convZone");
+ if(!zone)return;
+ var t=convTournoi();
+ var corps=CONV_STATE.mode==="relancer"?convRelancerHTML(t)
+  :CONV_STATE.mode==="resultats"?convResultatsHTML(t)
+  :CONV_STATE.mode==="libre"?convLibreHTML(t)
+  :convConvoquerHTML(t);
+ zone.innerHTML=convModesHTML()+corps;}
+document.getElementById("screen-convocations")
+ .addEventListener("click",function(e){
+  var mode=e.target.closest("[data-conv-mode]");
+  if(mode){
+   CONV_STATE.mode=mode.getAttribute("data-conv-mode");
+   renderConvocation();saveState();return;}
+  var ouvrir=e.target.closest("[data-conv-ouvrir]");
+  if(ouvrir){
+   var oid=ouvrir.getAttribute("data-conv-ouvrir");
+   CONV_OUVERTS[oid]=!CONV_OUVERTS[oid];
+   renderConvocation();
+   var btn=document.querySelector(
+    "[data-conv-ouvrir='"+oid+"']");
+   if(btn)btn.focus();
+   return;}
+  var dest=e.target.closest("[data-conv-dest]");
+  if(dest){
+   var blocId=dest.getAttribute("data-conv-dest"),
+    cle=dest.getAttribute("data-conv-cle"),
+    k=blocId+":"+cle;
+   if(CONV_STATE.decoches[k])delete CONV_STATE.decoches[k];
+   else CONV_STATE.decoches[k]=true;
+   renderConvocation();saveState();return;}
+  var ajout=e.target.closest("[data-conv-ajouter]");
+  if(ajout){
+   var b=ajout.getAttribute("data-conv-ajouter"),
+    sel=document.getElementById("convAjout-"+b);
+   if(!sel||!sel.value){
+    toast("Choisissez d'abord un joueur dans la liste.");return;}
+   if(!CONV_STATE.ajoutes[b])CONV_STATE.ajoutes[b]=[];
+   if(CONV_STATE.ajoutes[b].indexOf(sel.value)<0)
+    CONV_STATE.ajoutes[b].push(sel.value);
+   delete CONV_STATE.decoches[b+":"+sel.value];
+   var joueur=convJoueur(sel.value);
+   renderConvocation();saveState();
+   toast(fmtNom(joueur.nom)+" ajouté aux destinataires, "+
+    "coché. Sauvegardé à l'instant.");return;}
+  if(e.target.closest("[data-conv-confirm]")){
+   toast("Aperçu du bouton que recevra le joueur : sa "+
+    "confirmation s'enregistrera en 15 secondes.");return;}
+  var envoyer=e.target.closest("[data-conv-envoyer]");
+  if(envoyer&&!envoyer.disabled){
+   var id=envoyer.getAttribute("data-conv-envoyer");
+   var maintenant=new Date();
+   /* Annotation « Envoyé » datée au jour et à la seconde,
+      gardée avec le reste ; Renvoyer reste possible. */
+   CONV_STATE.prepares[id]=maintenant.getTime();
+   /* L'envoi est daté à la seconde pour chaque destinataire
+      coché : point orange, ou vert s'il a déjà confirmé. */
+   var blocEnvoye=id==="relance"
+    ?{id:"relance",cles:convSansReponse()}
+    :convBlocs().filter(function(b){return b.id===id;})[0];
+   if(blocEnvoye)convClesBloc(blocEnvoye).forEach(function(cle){
+    if(convCoche(id,cle))
+     CONV_STATE.envois[cle]=maintenant.getTime();});
+   renderConvocation();
+   if(typeof renderTeams==="function")
+    renderTeams(document.getElementById("teamSearch").value);
+   saveState();
+   toast("✓ Envoyé le "+
+    convDateHeure(maintenant.getTime(),true)+
+    " (maquette : aucun e-mail réel).",5600);return;}});
+document.getElementById("screen-convocations")
+ .addEventListener("change",function(e){
+  var heure=e.target.closest("[data-conv-heure]");
+  if(heure&&heure.value){
+   CONV_STATE.heures[heure.getAttribute("data-conv-heure")]=
+    heure.value;
+   renderConvocation();
+   if(typeof renderTeams==="function")
+    renderTeams(document.getElementById("teamSearch").value);
+   saveState();
+   toast("Heure de convocation modifiée et sauvegardée "+
+    "à l'instant.");return;}
+  var res=e.target.closest("[data-conv-resultat-joueur]");
+  if(res){
+   CONV_STATE.resultatJoueur=res.value;
+   renderConvocation();saveState();return;}
+  var libre=e.target.closest("[data-conv-libre]");
+  if(libre){
+   CONV_STATE[libre.getAttribute("data-conv-libre")]=libre.value;
+   saveState();}});
+document.getElementById("screen-convocations")
+ .addEventListener("input",function(e){
+  var libre=e.target.closest("[data-conv-libre]");
+  if(libre){
+   CONV_STATE[libre.getAttribute("data-conv-libre")]=libre.value;
+   saveState(true);}});
+renderConvocation();
+renderTeams(document.getElementById("teamSearch").value);
+/* Jour J, dans Équipes : toucher l'enveloppe d'un joueur le
+   pointe présent, point vert partout, Poules comprises.
+   Nouveau toucher sur le point vert : retour à l'enveloppe.
+   Sauvegardé à l'instant, Annuler en haut peut défaire. */
+document.addEventListener("click",function(e){
+ var b=e.target.closest("[data-conv-presence]");
+ if(!b)return;
+ e.preventDefault();e.stopPropagation();
+ var cle=b.getAttribute("data-conv-presence");
+ var joueur=convJoueur(cle);
+ var present=!!CONV_STATE.presences[cle];
+ if(present)delete CONV_STATE.presences[cle];
+ else CONV_STATE.presences[cle]=Date.now();
+ renderTeams(document.getElementById("teamSearch").value);
+ if(typeof refreshPool==="function")refreshPool();
+ renderConvocation();
+ if(typeof pfCurrent!=="undefined"&&pfCurrent&&
+    pfCurrent.teamId+"-"+pfCurrent.idx===cle){
+  var zone=document.getElementById("pfConvZone");
+  if(zone)zone.innerHTML=pfConvHTML(T(pfCurrent.teamId),
+   pfCurrent.idx);}
+ saveState();
+ toast(present
+  ?fmtNom(joueur.nom)+" : présence retirée, enveloppe de "+
+   "nouveau. Sauvegardé ; Annuler peut défaire."
+  :fmtNom(joueur.nom)+" : présent, point vert dans Équipes "+
+   "et dans les Poules. Sauvegardé à l'instant.",5200);
+},true);
+
+
+/* Planning : lancement et déplacement manuels, voir le bloc
+   Planning plus haut. Aucun lancement automatique. */
+
+/* Anciennes sauvegardes Jour J : variables gardées pour la
+   compatibilité, les fonctions vivent dans Poules et Planning. */
+var launched=0,currentScoreCourt=1;
+/* Vue TV : rotation douce du panneau de droite.
+   Convocations, puis classement des poules A à D, puis finale.
+   Un clic sur un onglet ou une poule est respecté un moment ;
+   survol, focus et pause arrêtent la rotation. */
+var TV_ORDER=["convocations","poules","finale"];
+var TV_POOLS=["A","B","C","D"];
+var tvCurrent="convocations",tvPool="A",tvElapsed=0,tvHold=0;
+var tvPaused=false,tvHover=false;
+var tvReduced=window.matchMedia&&
+ window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function tvShow(name){
+ tvCurrent=name;tvElapsed=0;
+ document.querySelectorAll("[data-tvslide]").forEach(function(el){
+  el.classList.toggle("on",
+   el.getAttribute("data-tvslide")===name);});
+ document.querySelectorAll("[data-tvtab]").forEach(function(b){
+  var on=b.getAttribute("data-tvtab")===name;
+  b.classList.toggle("on",on);
+  b.setAttribute("aria-pressed",on);});}
+function tvShowPool(letter){
+ tvPool=letter;
+ document.querySelectorAll("[data-tvpool]").forEach(function(el){
+  el.hidden=el.getAttribute("data-tvpool")!==letter;});
+ document.querySelectorAll("[data-tvpoolbtn]").forEach(function(b){
+  var on=b.getAttribute("data-tvpoolbtn")===letter;
+  b.classList.toggle("on",on);
+  b.setAttribute("aria-pressed",on);});}
+document.querySelectorAll("[data-tvtab]").forEach(function(b){
+ b.addEventListener("click",function(){
+  tvShow(b.getAttribute("data-tvtab"));tvHold=20;});});
+document.querySelectorAll("[data-tvpoolbtn]").forEach(function(b){
+ b.addEventListener("click",function(){
+  tvShowPool(b.getAttribute("data-tvpoolbtn"));tvHold=20;});});
+var tvPanelEl=document.getElementById("tvPanel");
+if(tvPanelEl){
+ tvPanelEl.addEventListener("mouseenter",function(){tvHover=true;});
+ tvPanelEl.addEventListener("mouseleave",function(){tvHover=false;});
+ tvPanelEl.addEventListener("focusin",function(){tvHover=true;});
+ tvPanelEl.addEventListener("focusout",function(){tvHover=false;});}
+document.getElementById("btnTvPause").addEventListener("click",function(){
+ tvPaused=!tvPaused;
+ this.textContent=tvPaused?"Reprendre la rotation"
+  :"Mettre la rotation en pause";
+ this.setAttribute("aria-pressed",tvPaused);
+ toast(tvPaused?"Rotation TV en pause.":"Rotation TV reprise.");});
+document.getElementById("btnTvFull").addEventListener("click",function(){
+ var el=document.getElementById("tvFull");
+ if(el&&el.requestFullscreen){
+  var p=el.requestFullscreen();
+  if(p&&p.catch)p.catch(function(){
+   toast("Plein écran refusé ici : l'écran TV reste affiché en plein cadre.");});
+ }else toast("Plein écran non disponible ici : l'écran TV reste affiché en plein cadre.");});
+setInterval(function(){
+ var scr=document.getElementById("screen-tv");
+ if(!scr||!scr.classList.contains("on"))return;
+ if(tvPaused||tvHover||tvReduced)return;
+ if(tvHold>0){tvHold--;return;}
+ tvElapsed++;
+ if(tvCurrent==="poules"&&tvElapsed%4===0){
+  var i=TV_POOLS.indexOf(tvPool);
+  tvShowPool(TV_POOLS[(i+1)%TV_POOLS.length]);}
+ var duree=tvCurrent==="poules"?17:10;
+ if(tvElapsed>=duree){
+  var j=TV_ORDER.indexOf(tvCurrent);
+  tvShow(TV_ORDER[(j+1)%TV_ORDER.length]);}
+},1000);
+
+/* Joueur */
+document.getElementById("btnPlayerConfirm").addEventListener("click",function(){
+ this.textContent="Inscription confirmée";this.disabled=true;
+ document.getElementById("playerConfirmState").textContent="Confirmation envoyée au juge-arbitre. Rendez-vous à 9 h 00 à Carré Padel.";
+ toast("Inscription confirmée en 15 secondes.");});
+
+var _bx=document.getElementById("btnExcel");if(_bx)_bx.addEventListener("click",function(){toast("Export « Tableau 20 équipes » prêt.");});
+var _bb=document.getElementById("btnBilan");if(_bb)_bb.addEventListener("click",function(){toast("Bilan du club prêt à envoyer.");});
+var _bc=document.getElementById("btnCloture");if(_bc)_bc.addEventListener("click",function(){
+ this.textContent="Tournoi clôturé";this.disabled=true;
+ document.getElementById("clotureState").textContent="Tournoi clôturé. Il apparaît dans « Mes clubs », paiement en attente jusqu'à réception.";
+ toast("Tournoi clôturé — visible dans « Mes clubs » avec son état de paiement.");});
+var _ba=document.getElementById("btnArchive");if(_ba)_ba.addEventListener("click",function(){
+ this.textContent="Tournoi archivé";this.disabled=true;
+ toast("Tournoi archivé, historique des joueurs mis à jour.");});
+
+/* Réglages */
+document.querySelectorAll(".settingToggle").forEach(function(t){
+ t.addEventListener("change",function(){
+  toast(this.getAttribute("data-name")+" : "+(this.checked?"activé":"désactivé")+".");});});
+
+/* ================= Sauvegarde immédiate à la seconde =================
+   Chaque action écrit l'état complet dans le stockage local du navigateur,
+   sans bouton Enregistrer. La sauvegarde précédente est conservée en copie
+   de secours. Au rechargement, tout est restauré automatiquement. */
+var SAVE_KEY="padelplus-maquette-sauvegarde-v1";
+var BACKUP_KEY="padelplus-maquette-sauvegarde-secours-v1";
+var HISTORY_KEY="padelplus-maquette-historique-v1";
+var AVANT_KEY="padelplus-maquette-avant-restauration-v1";
+var lastSavedAt=null,lastStateStr=null,saveFailed=false;
+var TEXT_IDS=["importState","creationResume",
+ "creationDetail","confCount","waitCount","playerConfirmState",
+ "clotureState","pendingList"];
+var BTN_IDS=["btnPlayerConfirm","btnCloture","btnArchive"];
+var SEG_IDS=["segCat","segSexe","segMoment","segEquipes","segTetes","segPoules","segQualifies","segMeilleurs","segClassement","segTerrains","poolTabs"];
+function fieldEls(){
+ return Array.prototype.filter.call(
+  document.querySelectorAll("#screens input,#screens select,#screens textarea"),
+  function(el){return !(el.id&&(el.id.indexOf("pm-")===0||
+   el.id.indexOf("bm-")===0||
+   /* Heures de convocation et formulaires ⚡ Actions :
+      l'état vit dans CONV_STATE / EQ_STATE, pas dans le champ,
+      sinon un même changement crée deux actions à annuler. */
+   el.id.indexOf("convHeure-")===0||
+   el.id.indexOf("eqAdd")===0||
+   el.id.indexOf("eqBase")===0))&&
+   !el.hasAttribute("data-eq-heure")&&
+   !el.hasAttribute("data-pm-format")&&
+   !el.hasAttribute("data-bm-format")&&
+   !el.hasAttribute("data-plan-format")&&
+   !el.hasAttribute("data-ind-montant")&&
+   !el.hasAttribute("data-versement-field")&&
+   !el.hasAttribute("data-versement-form")&&
+   !el.hasAttribute("data-club-field")&&
+   !el.hasAttribute("data-fiche-field")&&
+   !el.hasAttribute("data-frais-field");});}
+function collectState(){
+ var st={screen:SCREENS[current].id,
+  menuHidden:document.querySelector(".app").classList.contains("menu-hidden"),
+  launched:launched,scoreCourt:currentScoreCourt,
+  scoreOpen:false,
+  fields:{},segs:{},texts:{},buttons:{},launch:[],timers:[]};
+ fieldEls().forEach(function(el,i){
+  if(el.id==="calPreview")return;
+  st.fields[el.id||("champ-"+i)]={v:el.value,c:!!el.checked};});
+ SEG_IDS.forEach(function(id){st.segs[id]=segValue(id);});
+ TEXT_IDS.forEach(function(id){var el=document.getElementById(id);if(el)st.texts[id]=el.innerHTML;});
+ BTN_IDS.forEach(function(id){var b=document.getElementById(id);
+  if(b)st.buttons[id]={t:b.textContent,d:b.disabled};});
+ document.querySelectorAll("[data-launch]").forEach(function(b){
+  st.launch.push({t:b.textContent,d:b.disabled});});
+ document.querySelectorAll(".timer").forEach(function(el){
+  st.timers.push(el.getAttribute("data-mins"));});
+ /* Les défauts D puis D2 (1 set à 9 jeux, point décisif)
+    ont été proposés une fois chacun : ensuite, le format
+    choisi par Yann est respecté tel quel. */
+ st.formatDefautD=true;
+ st.formatDefautD2=true;
+ st.classementDefautNon=true;
+ st.classementPoulesNonV2=true;
+ st.indemnites=JSON.parse(JSON.stringify(indemnitesState));
+ st.clubsIndem=JSON.parse(JSON.stringify(clubsIndemState));
+ st.bureauTab=currentBureauTab();
+ st.cal={y:calYear,m:calMonth};
+ st.calView=calView;
+ st.calAlt=calAlt;
+ st.tournoiDetails=JSON.parse(JSON.stringify(tournoiDetails));
+ st.createdTournois=JSON.parse(JSON.stringify(CREATED_TOURNOIS));
+ st.openTournoi=openTournoiKey;
+ st.mojaDone=Object.keys(mojaDone).filter(function(id){return mojaDone[id];});
+ st.playerEdits=JSON.parse(JSON.stringify(PLAYER_EDITS));
+ st.equipesActions=JSON.parse(JSON.stringify(EQ_STATE));
+ st.planning={places:JSON.parse(JSON.stringify(PLAN_STATE.places))};
+ st.poolMatches=JSON.parse(JSON.stringify(POOL_STATE));
+ st.teamNotes=JSON.parse(JSON.stringify(TEAM_NOTES));
+ st.bracket=JSON.parse(JSON.stringify(BRACKET_STATE));
+ st.convocation=JSON.parse(JSON.stringify(CONV_STATE));
+ st.navOpen={};
+ document.querySelectorAll("[data-navsec]").forEach(function(el){
+  st.navOpen[el.getAttribute("data-navsec")]=el.classList.contains("open");});
+ st.nav=navStack.slice(-50);
+ st.undone=!!suppressUndo;
+ return st;
 }
-const CLUB_RULES={carre:{parJoueur:6,tube:3,marque:'SIUX Neo',horsBilan:true},aldea:{parJoueur:7,tube:5,marque:'BABOLAT Court',horsBilan:true},
- ozoir:{parJoueur:6,tube:5,marque:'HEAD Pro',horsBilan:true},coquelicot:{parJoueur:6,tube:5,marque:'WILSON X3',horsBilan:false},
- lesigny:{parJoueur:null,tube:5,marque:'TECNIFIBRE Padel Tour',horsBilan:false}};
-const HOMOLOGATION={P25:32,P50:37,P100:42,P250:52,P500:62};
-const eur=n=>(Math.round(n*100)/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
-const allMatches=t=>[...(t.pools?t.pools.matches:[]),...(t.bracket?t.bracket.rounds.flat():[])];
-const ballsCount=t=>allMatches(t).filter(m=>m.balls).length;
-function bilan(t){
- const players=t.teams.flatMap(tm=>[tm.p1,tm.p2]);
- const encaisse=players.filter(p=>p.paid).reduce((s,p)=>s+(Number(p.amount)||0),0);
- const parMode={};players.filter(p=>p.paid).forEach(p=>{const k=p.method||'Non précisé';parMode[k]=(parMode[k]||0)+Number(p.amount||0)});
- const rule=CLUB_RULES[t.clubId]||{tube:5};
- const homologation=HOMOLOGATION[t.category]||42;
- const balles=ballsCount(t)*rule.tube;
- const padelMatch=t.clubId==='lesigny'?(t.padelMatch??0):0;
- const reste=encaisse-homologation-balles-padelMatch;
- const indemnite=t.clubId==='lesigny'?Math.max(0,reste/2):players.length*(rule.parJoueur||6);
- return{players:players.length,encaisse,parMode,homologation,balles,padelMatch,reste,indemnite,resteClub:reste-indemnite};
-}
-function go(screen){extras();state.screen=screen;draft=null;save();render()}
-function renderMenu(){
- extras();const t=cur(),s=state.screen,ui=state.ui;
- document.body.classList.toggle('dark',state.settings.theme==='sombre'||(state.settings.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches));
- const nav=(screen,label,cls='')=>`<button class="nav ${cls} ${s===screen?'active':''}" data-nav="${screen}">${label}</button>`;
- const fold=(key,label,screen)=>`<div class="navrow"><button class="nav ${s===screen?'active':''}" data-nav="${screen}">${label}</button>
-   <button class="chev" data-fold="${key}" aria-label="Plier ou déplier">${ui.open[key]?'▾':'▸'}</button></div>`;
- let h=`<img class="logo" src="icon.svg" alt="Padel+">`;
- h+=nav('clubs','Mes clubs');
- h+=fold('tournois','Tournois','tournois');
- if(ui.open.tournois)h+=`<div class="submenu">${t?'':nav('calendrier','Calendrier')}${nav('tournois','Mes tournois')}
-   <button class="nav" id="menuNew">Nouveau tournoi</button></div>`;
- if(t){const c=club(t.clubId);
-  h+=`<div class="selblock"><div class="lbl">Tournoi sélectionné <button class="desel" id="deselBtn" title="Désélectionner">×</button></div>
-   <img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="${esc(c.name)}">
-   <div class="cat">${t.category} ${genrePastille(t.genre)}</div>
-   <div class="date">${fmtDate(t.date)}${t.period?' · '+esc(t.period):''}</div></div>
-   ${nav('equipes','Équipes','sub')}${nav('poules','Poules','sub')}${nav('tableau','Tableau final','sub')}
-   ${nav('planning','Planning','sub')}${nav('classement','Classement final','sub')}${nav('convocation','Convocation','sub')}`;
- }
- h+=nav('communication','Communication')+nav('indemnites','Mes indemnités');
- h+=fold('plus','Plus','plus');
- if(ui.open.plus)h+=`<div class="submenu">${nav('statistiques','Statistiques')}
-   <a class="nav" href="https://moja.fft.fr" target="_blank" rel="noopener">Moja ↗</a>
-   ${nav('reglement','Règlement FFT')}${nav('aide','Aide formule')}
-   ${nav('inscriptions','Inscriptions en ligne')}${nav('gestion','Gestion du club')}</div>`;
- h+=nav('vuetv','Vue TV');
- h+=fold('params','Paramètres','parametres');
- if(ui.open.params)h+=`<div class="submenu">${nav('parametres','Paramètres')}${nav('sauvegarde','Mes sauvegardes')}</div>`;
- $('#menu').innerHTML=h;
- document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));
- document.querySelectorAll('[data-fold]').forEach(b=>b.onclick=()=>{ui.open[b.dataset.fold]=!ui.open[b.dataset.fold];save();render()});
- const ds=$('#deselBtn');if(ds)ds.onclick=()=>{state.currentId=null;go('calendrier')};
- const mn=$('#menuNew');if(mn)mn.onclick=()=>{state.screen='tournois';draft={category:'P250',genre:'H',clubId:'carre',date:new Date().toISOString().slice(0,10),period:'Journée',courts:4};save();render()};
-}
-function pageTitle(title,right=''){return`<div class="banner"><h1>${title}</h1><div class="right">${right}</div></div>`}
-function renderMain(){
- extras();const t=cur(),s=state.screen;
- if(s==='clubs')return renderClubs();
- if(s==='calendrier')return renderCalendrier();
- if(s==='tournois')return renderTournois();
- if(s==='communication')return renderCommunication();
- if(s==='indemnites')return renderIndemnites();
- if(s==='plus')return renderPlus();
- if(s==='statistiques')return renderStats();
- if(s==='reglement')return renderReglement();
- if(s==='aide')return renderAide();
- if(s==='inscriptions')return renderInscriptions();
- if(s==='gestion')return renderGestion();
- if(s==='vuetv')return renderVueTV();
- if(s==='parametres')return renderParametres();
- if(s==='sauvegarde')return renderSave();
- if(!t)return renderTournois();
- if(s==='equipes')return renderEquipes(t);
- if(s==='poules')return renderPoules(t);
- if(s==='tableau')return renderTableau(t);
- if(s==='planning')return renderPlanning(t);
- if(s==='classement')return renderClassement(t);
- if(s==='convocation')return renderConvocation(t);
- return renderClubs();
-}
-/* ----- Mes clubs ----- */
-function renderClubs(){
- let h=pageTitle('Mes clubs');
- for(const c of CLUBS){
-  const list=state.tournaments.filter(t=>t.clubId===c.id).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
-  h+=`<section class="card clubcard"><div class="clubhead">
-    <img class="${c.id==='lesigny'?'round big':'sq'}" src="${c.logo}" alt="${esc(c.name)}"><h2>${esc(c.name)}</h2>
-    <span class="sp"></span><button class="btn ghost" data-newclub="${c.id}">Nouveau tournoi</button></div>`;
-  if(!list.length)h+=`<div class="hint">Aucun tournoi.</div>`;
-  for(const t of list)h+=`<button class="trow" data-open="${t.id}">
-    <img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="">
-    <span class="cat">${t.category}</span>${genrePastille(t.genre)}
-    <span class="when">${fmtDate(t.date)||'Date à fixer'}</span><span class="per">${esc(t.period||'')}</span>
-    <span class="nb">${t.teams.length} équipe${t.teams.length>1?'s':''}</span></button>`;
-  h+=`</section>`;
- }
- $('#main').innerHTML=h;
- document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{state.currentId=b.dataset.open;go('equipes')});
- document.querySelectorAll('[data-newclub]').forEach(b=>b.onclick=()=>{state.screen='tournois';
-  draft={category:'P250',genre:'H',clubId:b.dataset.newclub,date:new Date().toISOString().slice(0,10),period:'Journée',courts:4};save();render()});
-}
-/* ----- Calendrier ----- */
-function renderCalendrier(){
- const[y,m]=state.calMonth.split('-').map(Number);
- const first=new Date(y,m-1,1),start=(first.getDay()+6)%7,days=new Date(y,m,0).getDate();
- const monthName=first.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
- let h=pageTitle('Calendrier',`<div class="choices">
-   ${['clair','sombre','auto'].map(v=>`<button class="choice ${state.settings.theme===v?'on':''}" data-theme="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>`);
- h+=`<section class="card"><div class="calhead"><button class="pill" id="calPrev">‹</button>
-   <h2>${monthName.charAt(0).toUpperCase()+monthName.slice(1)}</h2><button class="pill" id="calNext">›</button></div>
-   <div class="calgrid">${['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(d=>`<div class="caldow">${d}</div>`).join('')}`;
- for(let i=0;i<start;i++)h+=`<div class="calday empty-day"></div>`;
- for(let d=1;d<=days;d++){
-  const iso=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-  const list=state.tournaments.filter(t=>t.date===iso);
-  h+=`<div class="calday ${list.length>1?'split':''}" data-day="${iso}"><span class="calnum">${d}</span>
-    ${list.map(t=>{const c=club(t.clubId);return`<button class="calchip" data-open="${t.id}">
-      <img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="">${t.category}${genrePastille(t.genre,true)}
-      <small>${esc(t.period||'')}</small></button>`}).join('')}</div>`;
- }
- h+=`</div></section>`;
- $('#main').innerHTML=h;
- const shift=n=>{const d=new Date(y,m-1+n,1);state.calMonth=d.toISOString().slice(0,7);save();render()};
- $('#calPrev').onclick=()=>shift(-1);$('#calNext').onclick=()=>shift(1);
- document.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>mutate(()=>state.settings.theme=b.dataset.theme));
- document.querySelectorAll('[data-open]').forEach(b=>b.onclick=e=>{e.stopPropagation();state.currentId=b.dataset.open;go('equipes')});
- document.querySelectorAll('[data-day]').forEach(el=>el.onclick=()=>{
-  state.screen='tournois';draft={category:'P250',genre:'H',clubId:'carre',date:el.dataset.day,period:'Journée',courts:4};save();render()});
-}
-/* ----- Tournois : À venir / Terminés ----- */
-function renderTournois(){
- renderTournoisOld();
- const today=new Date().toISOString().slice(0,10),tab=state.ui.tab||'avenir';
- const bannerEl=$('#main .banner .right');
- if(bannerEl)bannerEl.insertAdjacentHTML('beforebegin',`<div class="choices" style="margin-right:10px">
-   <button class="choice ${tab==='avenir'?'on':''}" data-tab="avenir">À venir</button>
-   <button class="choice ${tab==='termines'?'on':''}" data-tab="termines">Terminés</button></div>`);
- document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.ui.tab=b.dataset.tab;save();render()});
- document.querySelectorAll('[data-open]').forEach(b=>{
-  const t=state.tournaments.find(x=>x.id===b.dataset.open);
-  const done=t&&(t.date<today||(t.bracket&&t.bracket.rounds.at(-1)[0].winner));
-  b.style.display=(tab==='termines'?done:!done)?'':'none';
- });
-}
-/* ----- Équipes : actions + fiche joueur ----- */
-function renderEquipes(t){
- renderEquipesOld(t);
- const main=$('#main');
- main.querySelector('.banner')?.insertAdjacentHTML('afterend',`<div class="actionsbar">
-  <details class="actionsmenu"><summary class="btn navy">⚡ Actions</summary><div class="actionslist">
-   <button data-act="present">Tout le monde présent</button>
-   <button data-act="convoque">Tout le monde convoqué</button>
-   <button data-act="paye">Paiement rapide : tout payé</button>
-   <button data-act="effacer">Effacer toutes les équipes</button>
-  </div></details>
-  <button class="btn ghost" id="paramsTournoi">Paramètres du tournoi</button></div>`);
- document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{
-  const a=b.dataset.act;
-  if(a==='effacer'&&!confirm('Effacer toutes les équipes ?'))return;
-  mutate(()=>{if(a==='effacer'){t.teams=[];t.pools=null;t.bracket=null}
-   else for(const tm of t.teams)for(const k of['p1','p2']){
-    if(a==='present')tm[k].present=true;if(a==='convoque')tm[k].convoque=true;if(a==='paye')tm[k].paid=true}});
- });
- $('#paramsTournoi').onclick=()=>openParamsTournoi(t);
- /* fiche joueur : clic sur le nom */
- const order=seeded(t);
- document.querySelectorAll('.team').forEach((row,i)=>{
-  const tm=order[i];if(!tm)return;
-  row.querySelectorAll('.pname').forEach((el,j)=>{
-   el.style.cursor='pointer';el.title='Fiche joueur';
-   el.onclick=e=>{if(e.target.closest('.euro'))return;openPlayer(t,tm,j===0?'p1':'p2')};
-  });
- });
-}
-function openParamsTournoi(t){
- const modal=$('#modal');
- modal.innerHTML=`<div class="sheet"><h2>Paramètres du tournoi</h2>
-  <div class="grid2">
-   <div class="field"><span>Catégorie</span><div class="choices">${CATS.map(c=>`<button class="choice ${t.category===c?'on':''}" data-p="category" data-v="${c}">${c}</button>`).join('')}</div></div>
-   <div class="field"><span>Pistes</span><div class="choices">${[1,2,3,4,5,6,7,8].map(n=>`<button class="choice ${t.courts===n?'on':''}" data-p="courts" data-v="${n}">${n}</button>`).join('')}</div></div>
-   <div class="field"><span>Date</span><input type="date" id="ptDate" value="${t.date||''}"></div>
-   <div class="field"><span>Période</span><div class="choices">${PERIODS.map(p=>`<button class="choice ${t.period===p?'on':''}" data-p="period" data-v="${p}">${p}</button>`).join('')}</div></div>
-  </div>
-  <div class="field"><span>Matchs de classement des poules</span><div class="choices">
-   <button class="choice ${t.poolClassement==='oui'?'on':''}" data-p="poolClassement" data-v="oui">Oui</button>
-   <button class="choice ${t.poolClassement!=='oui'?'on':''}" data-p="poolClassement" data-v="non">Non</button></div></div>
-  <div class="row"><button class="btn" id="ptClose">Fermer</button></div></div>`;
- modal.hidden=false;
- modal.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{mutate(()=>{t[b.dataset.p]=b.dataset.p==='courts'?Number(b.dataset.v):b.dataset.v});openParamsTournoi(t)});
- $('#ptDate').oninput=e=>mutate(()=>t.date=e.target.value);
- $('#ptClose').onclick=()=>{modal.hidden=true;modal.innerHTML=''};
- modal.onclick=e=>{if(e.target===modal){modal.hidden=true;modal.innerHTML=''}};
-}
-function openPlayer(t,tm,key){
- const p=tm[key],other=tm[key==='p1'?'p2':'p1'],modal=$('#modal');
- const tel=(p.phone||'').replace(/\s/g,'');
- modal.innerHTML=`<div class="sheet wide"><h2>${pname(p)}</h2>
-  <div class="grid2">
-   <label>Téléphone<input id="plPhone" value="${esc(p.phone)}" inputmode="tel"></label>
-   <label>E-mail<input id="plEmail" value="${esc(p.email)}" inputmode="email"></label>
-   <label>Âge<input id="plAge" type="number" value="${esc(p.age)}"></label>
-   <label>Classement<input id="plRank" type="number" value="${p.rank||''}"></label>
-   <label>Licence<input id="plLic" value="${esc(p.licence)}"></label>
-   <label>Prénom<input id="plFirst" value="${esc(p.first)}"></label>
-   <label>Nom<input id="plLast" value="${esc(p.last)}"></label>
-  </div>
-  <div class="field" style="margin-top:14px"><span>Contact</span><div class="actions">
-   <a class="btn" href="sms:${tel},${(other.phone||'').replace(/\s/g,'')}">SMS à l’équipe</a>
-   <a class="btn ghost" href="sms:${tel}">SMS</a>
-   <a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/${tel.replace('+','')}">WhatsApp</a>
-   <a class="btn ghost" href="mailto:${esc(p.email)}">E-mail</a>
-   <button class="btn ghost" id="copyTel">Copier le téléphone</button>
-   <button class="btn ghost" id="copyMail">Copier l’e-mail</button></div></div>
-  <div class="field"><span>Paiement</span><div class="choices">
-   ${['Espèces','Carte','En ligne'].map(m=>`<button class="choice ${p.method===m?'on':''}" data-method="${m}">${m}</button>`).join('')}
-   ${[20,25,40,45,50].map(n=>`<button class="choice ${Number(p.amount)===n?'on':''}" data-amount="${n}">${n} €</button>`).join('')}
-   <button class="choice ${p.paid?'on':''}" id="plPaid">${p.paid?'Payé ✓':'À payer'}</button>
-   <button class="choice" id="plPaidBoth">Payé pour les 2</button></div></div>
-  <p class="hint">Convoqué : ${p.convoque?'oui':'non'} · Confirmé : ${p.confirme?new Date(p.confirme).toLocaleString('fr-FR'):'en attente'}</p>
-  <div class="row"><button class="btn" id="plSave">Fermer</button>
-   <button class="btn ghost" id="plConfirm">Marquer confirmé</button>
-   <button class="btn danger" id="plReplace">Remplacer ce joueur</button></div></div>`;
- modal.hidden=false;
- const saveFields=()=>{p.phone=$('#plPhone').value.trim();p.email=$('#plEmail').value.trim();
-  p.age=$('#plAge').value;p.rank=Number($('#plRank').value)||null;p.licence=$('#plLic').value.trim();
-  p.first=$('#plFirst').value.trim()||p.first;p.last=$('#plLast').value.trim()||p.last};
- modal.querySelectorAll('[data-method]').forEach(b=>b.onclick=()=>{saveFields();mutate(()=>{p.method=b.dataset.method;p.paid=true});openPlayer(t,tm,key)});
- modal.querySelectorAll('[data-amount]').forEach(b=>b.onclick=()=>{saveFields();mutate(()=>p.amount=Number(b.dataset.amount));openPlayer(t,tm,key)});
- $('#plPaid').onclick=()=>{saveFields();mutate(()=>p.paid=!p.paid);openPlayer(t,tm,key)};
- $('#plPaidBoth').onclick=()=>{saveFields();mutate(()=>{p.paid=true;other.paid=true});openPlayer(t,tm,key)};
- $('#plConfirm').onclick=()=>{saveFields();mutate(()=>{p.convoque=true;p.confirme=new Date().toISOString()});openPlayer(t,tm,key)};
- $('#copyTel').onclick=()=>navigator.clipboard?.writeText(p.phone);
- $('#copyMail').onclick=()=>navigator.clipboard?.writeText(p.email);
- $('#plReplace').onclick=()=>{const f=prompt('Prénom du remplaçant');if(!f)return;
-  const l=prompt('Nom du remplaçant');if(!l)return;
-  mutate(()=>{tm[key]={first:f,last:l,rank:null,present:false,paid:false,phone:'',email:'',age:'',licence:'',amount:25,method:'',convoque:false,confirme:''}});
-  modal.hidden=true;modal.innerHTML=''};
- $('#plSave').onclick=()=>{mutate(saveFields);modal.hidden=true;modal.innerHTML=''};
- modal.onclick=e=>{if(e.target===modal){mutate(saveFields);modal.hidden=true;modal.innerHTML=''}};
-}
-/* ----- Poules : TS + notes ----- */
-function renderPoules(t){
- renderPoulesOld(t);
- if(!t.pools)return;
- const order=seeded(t);
- $('#main .banner')?.insertAdjacentHTML('afterend',`<section class="card"><h2>Têtes de série</h2>
-  ${order.slice(0,8).map((tm,i)=>`<div class="crow"><span class="place">TS${i+1}</span>
-   <span>${teamNames(tm)}</span><span class="stage">${teamRank(tm)}</span></div>`).join('')}</section>`);
- document.querySelectorAll('table.stand tbody tr').forEach(tr=>{
-  const name=tr.children[1]?.textContent||'';
-  const tm=t.teams.find(x=>name.includes((x.p1.last||'').toUpperCase()));
-  if(!tm)return;
-  const td=document.createElement('td');
-  td.innerHTML=`<button class="correct" data-note="${tm.id}">${esc(t.notes[tm.id]||'Note')}</button>`;
-  tr.append(td);
- });
- document.querySelectorAll('[data-note]').forEach(b=>b.onclick=()=>{
-  const v=prompt('Note équipe (ex. Joue en 2e rotation, Arrivée en retard)',t.notes[b.dataset.note]||'');
-  if(v===null)return;mutate(()=>t.notes[b.dataset.note]=v.trim());
- });
-}
-/* ----- Tableau : tirage + échange ----- */
-function renderTableau(t){
- renderTableauOld(t);
- const main=$('#main');
- if(!t.bracket){
-  main.insertAdjacentHTML('beforeend',`<section class="card"><h2>Tirage au sort</h2>
-   <div class="choices"><button class="choice ${state.ui.anim!=='sphere'?'on':''}" data-anim="vase">Animation 1 · Le vase</button>
-   <button class="choice ${state.ui.anim==='sphere'?'on':''}" data-anim="sphere">Animation 2 · La sphère</button></div>
-   <div class="actions" style="margin-top:14px"><button class="btn" id="drawBtn" ${t.teams.length>=2?'':'disabled'}>Lancer le tirage</button></div></section>`);
-  document.querySelectorAll('[data-anim]').forEach(b=>b.onclick=()=>{state.ui.anim=b.dataset.anim;save();render()});
-  const db=$('#drawBtn');if(db)db.onclick=()=>openDraw(t);
+function fmtTime(d){return d.getHours()+" h "+("0"+d.getMinutes()).slice(-2)+
+ " min "+("0"+d.getSeconds()).slice(-2)+" s";}
+/* Mini-pastille de sauvegarde, en haut à côté d'Annuler : point vert
+   et « Sauvegardé 13 h 51 », rien de plus. Le texte seul est mis à jour
+   ici (toutes les secondes, sans réafficher la pastille) ; c'est
+   showSavePill, appelé à chaque sauvegarde réelle, qui la montre
+   2 secondes avant le fondu. En cas d'échec, point rouge et pastille
+   maintenue visible jusqu'au rétablissement. */
+function updateSaveIndicator(){
+ var pill=document.getElementById("savePill");
+ var pillText=document.getElementById("savePillText");
+ if(saveFailed){
+  pill.classList.add("error");
+  pillText.textContent="Sauvegarde impossible";
   return;
  }
- const first=t.bracket.rounds[0];
- main.insertAdjacentHTML('beforeend',`<section class="card"><h2>Échanger deux équipes</h2>
-  <div class="grid2"><select id="swapA">${first.flatMap((m,i)=>['a','b'].map(s=>`<option value="${i}:${s}">${teamById(t,m[s])?teamNames(teamById(t,m[s])).replace(/<[^>]+>/g,''):'—'}</option>`)).join('')}</select>
-  <select id="swapB">${first.flatMap((m,i)=>['a','b'].map(s=>`<option value="${i}:${s}">${teamById(t,m[s])?teamNames(teamById(t,m[s])).replace(/<[^>]+>/g,''):'—'}</option>`)).join('')}</select></div>
-  <div class="actions" style="margin-top:12px"><button class="btn ghost" id="swapBtn">Échanger</button></div></section>`);
- $('#swapBtn').onclick=()=>{const[i1,s1]=$('#swapA').value.split(':'),[i2,s2]=$('#swapB').value.split(':');
-  if(!confirm('Échanger ces deux équipes dans le tableau ?'))return;
-  mutate(()=>{const m1=first[i1],m2=first[i2];[m1[s1],m2[s2]]=[m2[s2],m1[s1]];
-   m1.winner=null;m1.sets=[];m2.winner=null;m2.sets=[];refreshBracket(t)})};
+ pill.classList.remove("error");
+ if(!lastSavedAt)return;
+ var mm=("0"+lastSavedAt.getMinutes()).slice(-2);
+ pillText.innerHTML="Sauvegardé <span class='savetime'>"+
+  lastSavedAt.getHours()+" h "+mm+"</span>";
+ var ls=document.getElementById("lastSaveSettings");
+ if(ls)ls.textContent=lastSavedAt.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})
+  +" à "+fmtTime(lastSavedAt)+" — copie de secours conservée.";
 }
-function openDraw(t){
- const modal=$('#modal'),q=qualifiers(t).map(id=>teamById(t,id)).filter(Boolean);
- const anim=state.ui.anim==='sphere'?'sphere':'vase';
- modal.innerHTML=`<div class="sheet drawsheet"><h2>${anim==='vase'?'Le vase':'La sphère'}</h2>
-  <div class="drawstage ${anim}">${q.map((tm,i)=>`<div class="drawball" style="animation-delay:${i*0.35}s">
-    <span>${esc(cap(tm.p1.first))} ${esc((tm.p1.last||'').toUpperCase())}</span></div>`).join('')}</div>
-  <div class="row"><button class="btn" id="drawValid">Valider le tirage</button>
-   <button class="btn ghost" id="drawAgain">Revoir</button>
-   <button class="btn ghost" id="drawClose">Passer</button></div></div>`;
- modal.hidden=false;
- $('#drawValid').onclick=()=>{modal.hidden=true;modal.innerHTML='';mutate(()=>{t.bracket=makeBracket(t);state.screen='tableau'})};
- $('#drawAgain').onclick=()=>openDraw(t);
- $('#drawClose').onclick=()=>{modal.hidden=true;modal.innerHTML=''};
+var savePillTimer=null;
+function showSavePill(){
+ var pill=document.getElementById("savePill");
+ if(!pill)return;
+ pill.classList.add("show");
+ clearTimeout(savePillTimer);
+ if(saveFailed)return;
+ savePillTimer=setTimeout(function(){pill.classList.remove("show");},2000);
 }
-/* ----- Planning ----- */
-function renderPlanning(t){
- let h=banner(t,'Planning');
- const matches=allMatches(t);
- if(!matches.length)h+=`<div class="empty">Aucun match. Constitue les poules d’abord.</div>`;
- const byCourt={};
- matches.forEach((m,i)=>{const court=m.court||(i%Math.max(1,t.courts))+1;byCourt[court]=byCourt[court]||[];byCourt[court].push(m)});
- for(let c=1;c<=Math.max(1,t.courts);c++){
-  h+=`<section class="card"><h2>Piste ${c}</h2>`;
-  const list=byCourt[c]||[];
-  if(!list.length)h+=`<div class="hint">Aucun match.</div>`;
-  list.forEach((m,i)=>{
-   const tag=m.stage==='poule'?`Poule ${String.fromCharCode(65+m.pool)} · M${m.num}`:`Tableau · M${m.num}`;
-   const stateTxt=m.winner?'Terminé':m.launchedAt?'En cours':'À venir';
-   h+=`<div class="planrow ${m.winner?'done':m.launchedAt?'live':''}">
-     <span class="mtag" style="background:${m.winner?'#5b7a99':m.launchedAt?'#14d8b4':'#0a2540'}">${stateTxt}</span>
-     <span>${i>0&&!list[i-1].winner?'suivi de · ':''}${tag}</span>
-     <span class="names">${teamById(t,m.a)?teamNames(teamById(t,m.a)):'—'} <span class="sep">/</span> ${teamById(t,m.b)?teamNames(teamById(t,m.b)):'—'}</span>
-     <span class="sets">${m.sets.map(([x,y])=>`<span class="setbox ${x>y?'won':''}">${x}</span><span class="setbox ${y>x?'won':''}">${y}</span>`).join('')}</span>
-     <span class="planactions">
-      ${!m.winner&&!m.launchedAt&&m.a&&m.b?`<button class="scorebtn" data-launch="${m.id}">Lancer</button>`:''}
-      ${m.launchedAt&&!m.winner?`<button class="correct" data-reset="${m.id}">Réinitialiser</button>`:''}
-      <button class="correct ${m.balls?'ballon':''}" data-balls="${m.id}" title="Balles neuves">●</button>
-      ${m.a&&m.b?`<button class="correct" data-score="${m.id}">${m.winner?'Corriger':'Score'}</button>`:''}
-     </span></div>`;
-  });
-  h+=`</section>`;
- }
- $('#main').innerHTML=h;bindScores(t);
- document.querySelectorAll('[data-launch]').forEach(b=>b.onclick=()=>{
-  const m=findMatch(t,b.dataset.launch);
-  const absent=[teamById(t,m.a),teamById(t,m.b)].flatMap(tm=>[tm.p1,tm.p2]).filter(p=>!p.present);
-  if(absent.length&&!confirm('Pas encore présents : '+absent.map(p=>cap(p.first)+' '+(p.last||'').toUpperCase()).join(', ')+'. Marquer présents et lancer ?'))return;
-  mutate(()=>{absent.forEach(p=>p.present=true);m.launchedAt=new Date().toISOString()});
- });
- document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>{
-  if(!confirm('Réinitialiser ce match ?'))return;
-  mutate(()=>{const m=findMatch(t,b.dataset.reset);m.launchedAt=null;m.sets=[];m.winner=null;m.wo=false;m.balls=false;refreshBracket(t)});
- });
- document.querySelectorAll('[data-balls]').forEach(b=>b.onclick=()=>mutate(()=>{const m=findMatch(t,b.dataset.balls);m.balls=!m.balls}));
+/* « Annuler » : on compare l'état d'avant et l'état d'après pour savoir
+   quelle action vient d'être faite. La simple navigation, le menu, les
+   minuteurs et la recherche ne sont pas des actions à annuler. */
+function comparableState(st){
+ var c=JSON.parse(JSON.stringify(st));
+ delete c.screen;delete c.menuHidden;delete c.bureauTab;delete c.navOpen;delete c.timers;delete c.cal;delete c.calAlt;delete c.calView;
+ delete c.teamDetail;delete c.nav;delete c.undone;delete c.scoreCourt;delete c.scoreOpen;delete c.openTournoi;
+ delete c.launched;delete c.launch;delete c.timers;
+ if(c.texts){["scoreTitle","scoreTeam0","scoreTeam1","scoreState",
+  "scoreHistory","launchState","score-0-1","score-0-2","score-0-3",
+  "score-1-1","score-1-2","score-1-3","court-1-0","court-1-1",
+  "court-2-0","court-2-1","court-3-0","court-3-1","court-4-0",
+  "court-4-1"].forEach(function(k){delete c.texts[k];});}
+ if(!c.planning||!c.planning.places||
+    c.planning.launched!==undefined)
+  c.planning=JSON.parse(PLAN_DEFAULT_JSON);
+ /* Ancienne sauvegarde, avant les matchs de poule M1 à M6 :
+    l'état de départ de la démonstration, pour ne pas créer une
+    fausse action à annuler à la première sauvegarde. */
+ if(!c.equipesActions)
+  c.equipesActions={extra:[],effacees:false};
+ if(!c.poolMatches)c.poolMatches=JSON.parse(POOL_DEFAULT_JSON);
+ if(!c.teamNotes||typeof c.teamNotes!=="object")c.teamNotes={};
+ if(!c.bracket)c.bracket=JSON.parse(BRACKET_DEFAULT_JSON);
+ if(c.bracket){delete c.bracket.vue;delete c.bracket.taille;
+  if(c.bracket.tirage===undefined)c.bracket.tirage=null;
+  if(c.bracket.placements===undefined)c.bracket.placements={};
+  /* Le format du tournoi suit les réglages de Nouveau tournoi
+     ou le tournoi sélectionné : ce n'est pas une action en plus. */
+  delete c.bracket.format;
+  if(c.bracket.parTaille)
+   Object.keys(c.bracket.parTaille).forEach(function(B){
+    var par=c.bracket.parTaille[B]||{};
+    Object.keys(par).forEach(function(id){
+     if(par[id]&&par[id].format===undefined)
+      par[id].format=null;
+     if(par[id]&&par[id].finiA===undefined)
+      par[id].finiA=null;});});}
+ /* Ancienne sauvegarde, avant le choix du premier match :
+    l'appariement par défaut, pas une fausse action à annuler. */
+ ["A","B","C","D"].forEach(function(l){
+  if(!c.poolMatches[l])return;
+  if(!poolPairesOk(c.poolMatches[l].paires))
+   c.poolMatches[l].paires=poolPairesCopie(POOL_PAIRES[0]);
+  if(c.poolMatches[l].m)Object.keys(c.poolMatches[l].m)
+   .forEach(function(k){
+    if(c.poolMatches[l].m[k].piste===undefined)
+     c.poolMatches[l].m[k].piste=null;
+    if(c.poolMatches[l].m[k].abandon===undefined)
+     c.poolMatches[l].m[k].abandon=false;
+    if(c.poolMatches[l].m[k].a===undefined)
+     c.poolMatches[l].m[k].a=null;
+    if(c.poolMatches[l].m[k].b===undefined)
+     c.poolMatches[l].m[k].b=null;
+    if(c.poolMatches[l].m[k].format===undefined)
+     c.poolMatches[l].m[k].format=null;
+    if(c.poolMatches[l].m[k].finiA===undefined)
+     c.poolMatches[l].m[k].finiA=null;
+    if(!c.formatDefautD&&c.poolMatches[l].m[k].etat==="termine"&&
+       !c.poolMatches[l].m[k].wo&&!c.poolMatches[l].m[k].abandon)
+     c.poolMatches[l].m[k].score=
+      poolScoreExemple9(c.poolMatches[l].m[k].score);});});
+ /* Nouveau défaut : pas de classement des poules. L'ancien
+    Oui par défaut devient Non une seule fois, sans créer de
+    fausse action à annuler ; ensuite le choix de Yann reste. */
+ if(!c.classementDefautNon){
+  c.classementDefautNon=true;
+  if(c.segs)c.segs.segClassement="non";}
+ /* Classement des poules : Non par défaut, aussi dans le
+    tournoi exemple. Un ancien Oui ne compte pas : aucun match
+    de classement des poules tant que Oui n'est pas touché
+    dans Paramètres du tournoi, en haut de la page. */
+ if(!c.classementPoulesNonV2){
+  c.classementPoulesNonV2=true;
+  if(c.segs)c.segs.segClassement="non";
+  if(c.bracket&&c.bracket.format)
+   c.bracket.format.classementPoules=false;
+  if(c.tournoiDetails&&c.tournoiDetails.byId)
+   Object.keys(c.tournoiDetails.byId).forEach(function(k){
+    var d=c.tournoiDetails.byId[k];
+    if(d&&d.params)d.params.matchsClassement="non";});
+  if(Array.isArray(c.createdTournois))
+   c.createdTournois.forEach(function(t){
+    if(t)t.matchsClassement="non";});}
+ if(c.texts)delete c.texts.drawState;
+ if(!c.indemnites||!c.indemnites.byKey)c.indemnites={byKey:{}};
+ if(!Array.isArray(c.indemnites.versements))
+  c.indemnites.versements=[];
+ if(!c.clubsIndem||!c.clubsIndem.clubs||!c.clubsIndem.fiche)
+  c.clubsIndem={clubs:{},frais:{},fiche:{club:"Carré Padel",cat:"P250",
+   tournoiKey:"",joueurs:null,prixInscription:25,tubes:null}};
+ if(c.fields){delete c.fields.teamSearch;delete c.fields.regSearch;
+  Object.keys(c.fields).forEach(function(k){
+   if(k.indexOf("convHeure-")===0||k.indexOf("eqAdd")===0||
+      k.indexOf("eqBase")===0)delete c.fields[k];});}
+ if(c.segs){delete c.segs.poolTabs;}
+ /* Ancien format des matchs (cases, avant les codes FFT 2027) :
+    ramené à son code pour que la migration seule ne crée pas
+    une fausse action à annuler. */
+ if(c.fields){
+  if(!c.fields.formatMatch)
+   c.fields.formatMatch={v:matchFormatCode(c.segs&&c.segs.segMatchFormat),c:false};
+  else c.fields.formatMatch={v:matchFormatCode(c.fields.formatMatch.v),c:false};
+  if(c.fields.defFormat)
+   c.fields.defFormat={v:matchFormatCode(c.fields.defFormat.v),c:false};}
+ if(c.fields){
+  delete c.fields.heureT;
+  if(!c.fields.heureDebut)c.fields.heureDebut={v:"09:00",c:false};}
+ if(c.segs){
+  if(!c.segs.segMoment)c.segs.segMoment="Journée";
+  var nEq=+c.segs.segEquipes||16;
+  if(!c.segs.segTetes)c.segs.segTetes=String(tetesPour(nEq)[1]);
+  if(c.segs.segFormat==="Tableau direct")c.segs.segPoules="direct";
+  if(!c.segs.segPoules)c.segs.segPoules=
+   poulesPour(nEq-(+c.segs.segTetes||0))[0][0];
+  if(!c.segs.segQualifies)c.segs.segQualifies="1";
+  if(c.segs.segMeilleurs==null)c.segs.segMeilleurs="0";
+  if(!c.segs.segClassement)c.segs.segClassement="non";
+  delete c.segs.segFormat;
+  delete c.segs.segMatchFormat;}
+ if(c.texts){delete c.texts.creationDetail;delete c.texts.creationResume;
+  /* L'état de l'import simulé ne crée pas d'action à annuler, et
+     l'ancien texte (32 joueurs) ne doit pas revenir après la
+     mise à jour de l'écran Équipes (20 équipes, 40 joueurs). */
+  delete c.texts.importState;}
+ /* Ancienne sauvegarde, avant le défaut D : l'ancien défaut
+    B1 devient D1 une seule fois, sans créer de fausse action
+    à annuler. Un autre format choisi est gardé. */
+ if(!c.formatDefautD){
+  c.formatDefautD=true;
+  if(c.fields){
+   if(c.fields.formatMatch&&c.fields.formatMatch.v==="B1")
+    c.fields.formatMatch={v:"D1",c:false};
+   if(c.fields.defFormat&&c.fields.defFormat.v==="B1")
+    c.fields.defFormat={v:"D1",c:false};}}
+ /* Nouveau défaut D2, une seule fois : l'ancien défaut D1
+    devient D2, point décisif à égalité. Un autre format
+    choisi ensuite est gardé tel quel. */
+ if(!c.formatDefautD2){
+  c.formatDefautD2=true;
+  if(c.fields){
+   if(c.fields.formatMatch&&c.fields.formatMatch.v==="D1")
+    c.fields.formatMatch={v:"D2",c:false};
+   if(c.fields.defFormat&&c.fields.defFormat.v==="D1")
+    c.fields.defFormat={v:"D2",c:false};}}
+ /* Comparaison à clés triées : l'ordre des clés ne doit pas
+    créer une fausse action quand un réglage nouveau apparaît. */
+ function tri(o){
+  if(Array.isArray(o))return o.map(tri);
+  if(o&&typeof o==="object"){
+   var r={};Object.keys(o).sort().forEach(function(k){r[k]=tri(o[k]);});
+   return r;}
+  return o;}
+ return JSON.stringify(tri(c));
 }
-/* ----- Convocation ----- */
-function convGroups(t){
- if(t.pools)return t.pools.groups.map((g,gi)=>({key:'poule'+gi,label:'Poule '+String.fromCharCode(65+gi),teamIds:g}));
- return[{key:'tous',label:'Toutes les équipes',teamIds:t.teams.map(tm=>tm.id)}];
+function meaningfulChange(prev,next){
+ return comparableState(prev)!==comparableState(next);
 }
-function renderConvocation(t){
- let h=banner(t,'Convocation');
- const groups=convGroups(t);
- for(const g of groups){
-  const c=t.conv[g.key]=t.conv[g.key]||{time:'',sentAt:'',off:[]};
-  const players=g.teamIds.flatMap(id=>{const tm=teamById(t,id);return tm?[{tm,k:'p1'},{tm,k:'p2'}]:[]});
-  h+=`<section class="card convcard"><div class="convhead"><h2>${g.label}</h2>
-    <span class="hint">${players.length} joueurs</span>
-    <input type="time" data-convtime="${g.key}" value="${c.time||''}">
-    <details class="dest"><summary>Destinataires</summary><div class="destlist">
-     ${players.map(({tm,k})=>{const p=tm[k],id=tm.id+':'+k;
-      return`<label class="destrow"><input type="checkbox" data-dest="${g.key}|${id}" ${c.off.includes(id)?'':'checked'}>
-       <span>${pname(p)}</span><span class="hint">${esc(p.email||'')}</span></label>`}).join('')}
-    </div></details>
-    <button class="btn" data-send="${g.key}">${c.sentAt?'Renvoyer':'Envoyer'}</button></div>
-    <div class="${c.sentAt?'sentband':'hint'}">${c.sentAt?'✓ Envoyé le '+new Date(c.sentAt).toLocaleString('fr-FR'):'Pas encore envoyé'}</div>
-   </section>`;
- }
- $('#main').innerHTML=h;
- document.querySelectorAll('[data-convtime]').forEach(i=>i.oninput=()=>mutate(()=>t.conv[i.dataset.convtime].time=i.value));
- document.querySelectorAll('[data-dest]').forEach(i=>i.onchange=()=>{
-  const[key,id]=i.dataset.dest.split('|');
-  mutate(()=>{const off=t.conv[key].off;t.conv[key].off=i.checked?off.filter(x=>x!==id):[...off,id]});
- });
- document.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>{
-  const g=groups.find(x=>x.key===b.dataset.send),c=t.conv[g.key];
-  const players=g.teamIds.flatMap(id=>{const tm=teamById(t,id);return tm?[tm.p1,tm.p2]:[]})
-   .filter((p,i)=>{const tm=g.teamIds[Math.floor(i/2)];return!c.off.includes(tm+':'+(i%2?'p2':'p1'))});
-  const emails=players.map(p=>p.email).filter(Boolean);
-  const body=`Bonjour,\n\nConvocation ${t.category} du ${fmtDate(t.date)}${c.time?' à '+c.time:''}.\nLes poules peuvent être modifiées par le juge-arbitre.\n\nJe confirme mon inscription : répondre à ce message.\n\nVos données sont utilisées uniquement pour ce tournoi (RGPD), destinataires en copie cachée.`;
-  mutate(()=>{c.sentAt=new Date().toISOString();players.forEach(p=>p.convoque=true)});
-  location.href=`mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent('Convocation '+t.category+' '+fmtDate(t.date))}&body=${encodeURIComponent(body)}`;
- });
+function fieldLabel(key){
+ var names={lieu:"le club du tournoi",dateT:"la date du tournoi",
+  selCat:"la catégorie",
+  selSexe:"le choix Messieurs / Dames / Mixte",selFormat:"la formule du tournoi",
+  nbEquipes:"le nombre d'équipes",nbTerrains:"le nombre de pistes",heureDebut:"l'heure de début du tournoi",
+  formatMatch:"le format du match",
+  defFormat:"le format de match par défaut",defMail:"l'adresse d'envoi des convocations"};
+ if(names[key])return names[key];
+ var el=document.getElementById(key);
+ if(!el&&key.indexOf("champ-")===0)el=fieldEls()[+key.slice(6)];
+ if(el){
+  if(el.getAttribute("data-name"))return "le réglage « "+el.getAttribute("data-name")+" »";
+  var lab=document.querySelector("label[for='"+key+"']");
+  if(lab)return "« "+lab.textContent.trim().toLowerCase()+" »";
+  if(el.getAttribute("aria-label"))return "« "+el.getAttribute("aria-label").toLowerCase()+" »";}
+ return "un réglage";
 }
-/* ----- Communication ----- */
-function renderCommunication(){
- const t=cur();
- const players=t?t.teams.flatMap(tm=>[tm.p1,tm.p2]):[];
- const emails=players.map(p=>p.email).filter(Boolean),phones=players.map(p=>p.phone).filter(Boolean);
- $('#main').innerHTML=pageTitle('Communication')+`<section class="card">
-  <div class="field"><span>Sujet</span><input id="commSubject" value="${esc(state.comm.sujet)}"></div>
-  <div class="field"><span>Message</span><textarea id="commBody" rows="7">${esc(state.comm.message)}</textarea></div>
-  <div class="actions">
-   <a class="btn" id="commMail" href="#">E-mail en copie cachée</a>
-   <a class="btn ghost" id="commSms" href="#">SMS</a>
-   <a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(state.comm.message)}">WhatsApp</a>
-   <button class="btn ghost" id="commCopy">Copier le message</button></div>
-  <p class="hint">${t?players.length+' joueurs du tournoi sélectionné · '+emails.length+' e-mails · '+phones.length+' téléphones':'Sélectionne un tournoi pour ses joueurs.'} Envoi toujours en copie cachée (Cci), données utilisées uniquement pour le tournoi.</p>
- </section>`;
- const upd=()=>{state.comm.sujet=$('#commSubject').value;state.comm.message=$('#commBody').value;save();
-  $('#commMail').href=`mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(state.comm.sujet)}&body=${encodeURIComponent(state.comm.message)}`;
-  $('#commSms').href=`sms:${phones.join(',')}?&body=${encodeURIComponent(state.comm.message)}`};
- $('#commSubject').oninput=upd;$('#commBody').oninput=upd;upd();
- $('#commCopy').onclick=()=>navigator.clipboard?.writeText(state.comm.message);
+function actionLabel(prev,next){
+ function txtChanged(id){
+  return (prev.texts&&prev.texts[id])!==(next.texts&&next.texts[id]);}
+ function btnChanged(id){
+  return JSON.stringify(prev.buttons&&prev.buttons[id])!==JSON.stringify(next.buttons&&next.buttons[id]);}
+ if(txtChanged("scoreHistory"))
+  return (next.texts.scoreHistory||"").length>(prev.texts.scoreHistory||"").length
+   ?"la validation du score":"la correction du score";
+ if(txtChanged("scoreState")||txtChanged("score-0-1")||txtChanged("score-0-2")||
+    txtChanged("score-0-3")||txtChanged("score-1-1")||txtChanged("score-1-2")||txtChanged("score-1-3"))
+  return "la saisie du score";
+ if(btnChanged("btnCloture")||txtChanged("clotureState"))return "la clôture du tournoi";
+ if(btnChanged("btnArchive"))return "l'archivage du tournoi";
+ if(btnChanged("btnConfirmMail")||txtChanged("confCount")||txtChanged("waitCount")||
+    btnChanged("btnPlayerConfirm")||txtChanged("playerConfirmState"))
+  return "la confirmation d'inscription";
+ if(btnChanged("btnRelance")||txtChanged("pendingList"))
+  return "la relance des joueurs sans réponse";
+ if(prev.launched!==next.launched||
+    JSON.stringify(prev.launch)!==JSON.stringify(next.launch)||txtChanged("launchState"))
+  return "le lancement du match";
+ if(JSON.stringify(prev.mojaDone||[])!==JSON.stringify(next.mojaDone||[]))
+  return "le classement rentré sur Moja";
+ if(JSON.stringify(prev.equipesActions||null)!==
+    JSON.stringify(next.equipesActions||null)){
+  var eqPrev=prev.equipesActions||{extra:[],effacees:false};
+  var eqNext=next.equipesActions||{extra:[],effacees:false};
+  if(eqNext.effacees&&!eqPrev.effacees)
+   return "l'effacement de toutes les équipes";
+  if((eqNext.extra||[]).length>(eqPrev.extra||[]).length)
+   return "l'ajout d'une équipe en attente";
+  return "la constitution des équipes depuis Moja";}
+ if(JSON.stringify(prev.teamNotes||{})!==JSON.stringify(next.teamNotes||{}))
+  return "la note d'équipe";
+ if(JSON.stringify(prev.playerEdits||{})!==JSON.stringify(next.playerEdits||{})){
+  /* Paiement rapide : seuls les champs de paiement bougent. */
+  var payKeys={paye:1,mode:1,montant:1,prix:1,payScope:1,payPar:1};
+  var quePaiement=true;
+  [prev.playerEdits||{},next.playerEdits||{}].forEach(
+   function(edits){
+    Object.keys(edits).forEach(function(k){
+     Object.keys(edits[k]||{}).forEach(function(champ){
+      var autre=(edits===(prev.playerEdits||{})
+       ?(next.playerEdits||{}):(prev.playerEdits||{}))[k]||{};
+      if(JSON.stringify(edits[k][champ])!==
+         JSON.stringify(autre[champ])&&!payKeys[champ])
+       quePaiement=false;});});});
+  return quePaiement?"le paiement d'un joueur"
+   :"la correction dans la fiche du joueur";}
+ if(JSON.stringify((prev.bracket||{}).tirage||null)!==
+    JSON.stringify((next.bracket||{}).tirage||null))
+  return "le tirage au sort du tableau final";
+ if((prev.bracket||{}).tirageAnimation!==
+    (next.bracket||{}).tirageAnimation)
+  return "le choix de l'animation du tirage";
+ if(JSON.stringify((prev.bracket||{}).placements||{})!==
+    JSON.stringify((next.bracket||{}).placements||{}))
+  return "l'échange d'équipes dans le tableau final";
+ if(JSON.stringify(prev.convocation||null)!==
+    JSON.stringify(next.convocation||null)){
+  if(JSON.stringify((prev.convocation||{}).heures||{})!==
+     JSON.stringify((next.convocation||{}).heures||{}))
+   return "l'heure de convocation";
+  return "la convocation du tournoi";}
+ if(JSON.stringify(prev.poolMatches||{})!==
+    JSON.stringify(next.poolMatches||{})){
+  function compte(st,etat){
+   var n=0;["A","B","C","D"].forEach(function(l){
+    var p=st&&st.poolMatches&&st.poolMatches[l];
+    if(p&&p.m)Object.keys(p.m).forEach(function(k){
+     if(p.m[k].etat===etat)n++;});});
+   return n;}
+  function balles(st){
+   var n=0;["A","B","C","D"].forEach(function(l){
+    var p=st&&st.poolMatches&&st.poolMatches[l];
+    if(p&&p.m)Object.keys(p.m).forEach(function(k){
+     if(p.m[k].balles)n++;});});
+   return n;}
+  if(compte(next,"termine")>compte(prev,"termine"))
+   return "la saisie du score dans la poule";
+  if(compte(next,"termine")<compte(prev,"termine"))
+   return "la correction du score, ou la poule recommencée à zéro";
+  var scorePouleChange=["A","B","C","D"].some(function(l){
+   var avant=(prev.poolMatches[l]||{}).m||{},
+       apres=(next.poolMatches[l]||{}).m||{};
+   return Object.keys(apres).some(function(k){
+    var a=avant[k]||{},b=apres[k]||{};
+    return a.etat==="termine"&&b.etat==="termine"&&
+     (a.score!==b.score||a.winner!==b.winner||
+      !!a.wo!==!!b.wo||!!a.abandon!==!!b.abandon);});});
+  if(scorePouleChange)
+   return "la correction du score dans la poule";
+  if(compte(next,"encours")>compte(prev,"encours"))
+   return "le lancement du match de poule";
+  if(compte(next,"encours")<compte(prev,"encours"))
+   return "la réinitialisation du match de poule";
+  if(balles(next)!==balles(prev))
+   return "les balles neuves du match de poule";
+  return "le nouvel ordre des matchs de la poule";}
+ if(JSON.stringify(((prev.bracket||
+     JSON.parse(BRACKET_DEFAULT_JSON)).parTaille)||{})!==
+    JSON.stringify(((next.bracket||
+     JSON.parse(BRACKET_DEFAULT_JSON)).parTaille)||{})){
+  function compteB(st,etat){
+   var n=0,par=(st&&st.bracket&&st.bracket.parTaille)||{};
+   Object.keys(par).forEach(function(B){
+    Object.keys(par[B]||{}).forEach(function(k){
+     if(par[B][k].etat===etat)n++;});});
+   return n;}
+  if(compteB(next,"termine")>compteB(prev,"termine"))
+   return "la saisie du score dans le tableau final";
+  if(compteB(next,"termine")<compteB(prev,"termine"))
+   return "la correction du score, ou le tableau recommencé à zéro";
+  var scoreTableauChange=Object.keys(
+   (next.bracket||{}).parTaille||{}).some(function(B){
+   var avant=((prev.bracket||{}).parTaille||{})[B]||{},
+       apres=((next.bracket||{}).parTaille||{})[B]||{};
+   return Object.keys(apres).some(function(k){
+    var a=avant[k]||{},b=apres[k]||{};
+    return a.etat==="termine"&&b.etat==="termine"&&
+     (a.score!==b.score||a.winner!==b.winner||
+      !!a.wo!==!!b.wo||!!a.abandon!==!!b.abandon);});});
+  if(scoreTableauChange)
+   return "la correction du score dans le tableau final";
+  if(compteB(next,"encours")>compteB(prev,"encours"))
+   return "le lancement du match du tableau final";
+  if(compteB(next,"encours")<compteB(prev,"encours"))
+   return "la réinitialisation du match du tableau final";
+  return "le tableau final";}
+ if(JSON.stringify(prev.planning||{})!==JSON.stringify(next.planning||{}))
+  return "le déplacement d'un match dans le Planning";
+ if(JSON.stringify(prev.tournoiDetails||{})!==JSON.stringify(next.tournoiDetails||{})){
+  var pp=(prev.tournoiDetails||{}).phone||"",np=(next.tournoiDetails||{}).phone||"";
+  return pp!==np?"le numéro du juge-arbitre":
+   "les paramètres du tournoi";}
+ if(JSON.stringify(prev.indemnites||{})!==JSON.stringify(next.indemnites||{})){
+  if(JSON.stringify((prev.indemnites||{}).versements||[])!==
+     JSON.stringify((next.indemnites||{}).versements||[]))
+   return "le versement d'un club";
+  return "les indemnités";}
+ if(JSON.stringify(prev.clubsIndem||{})!==JSON.stringify(next.clubsIndem||{})){
+  var cfPrev=(prev.clubsIndem||{}).fiche||{},cfNext=(next.clubsIndem||{}).fiche||{};
+  if(JSON.stringify(cfPrev)!==JSON.stringify(cfNext))
+   return "le calcul de la fiche d'indemnisation";
+  return "la fiche du club (indemnisation)";}
+ if(JSON.stringify(prev.createdTournois||[])!==JSON.stringify(next.createdTournois||[])){
+  var nbAvant=(prev.createdTournois||[]).length,
+      nbApres=(next.createdTournois||[]).length;
+  if(nbApres<nbAvant)return "la suppression du tournoi du calendrier";
+  if(nbApres===nbAvant)return "la modification du tournoi du calendrier";
+  var ajoute=(next.createdTournois||[])[nbApres-1];
+  return ajoute&&ajoute.manuel
+   ?"l'ajout du tournoi au calendrier"
+   :"la création du tournoi, ajouté à Mes tournois et au Calendrier";}
+ if(txtChanged("importState"))return "le contrôle des joueurs importés de Moja";
+ var segNames={segCat:"Catégorie",segSexe:"Messieurs / Dames / Mixte",
+  segMoment:"Période",
+  segEquipes:"Nombre d'équipes",
+  segTetes:"Nombre de têtes de série",segPoules:"Formules proposées",
+  segQualifies:"Qualifiés par poule",
+  segMeilleurs:"Meilleurs seconds qualifiés",
+  segClassement:"Matchs de classement des poules",
+  segTerrains:"Nombre de pistes"};
+ for(var sid in segNames){
+  if(prev.segs&&next.segs&&prev.segs[sid]&&next.segs[sid]&&
+     prev.segs[sid]!==next.segs[sid])
+   return "le réglage « "+segNames[sid]+" : "+
+    (sid==="segPoules"
+     ?pouleLabel((+next.segs.segEquipes||20)-
+      (+next.segs.segTetes||0),next.segs[sid])
+     :next.segs[sid])+" »";}
+ var pf=prev.fields||{},nf=next.fields||{};
+ for(var key in nf){
+  if(JSON.stringify(pf[key])!==JSON.stringify(nf[key])&&key!=="teamSearch"){
+   if(key==="formatMatch")
+    return "le format du match choisi : "+matchFormatLabel(nf[key].v);
+   if(key==="defFormat")
+    return "le format de match par défaut : "+matchFormatLabel(nf[key].v);
+   return "la modification : "+fieldLabel(key);}}
+ if(txtChanged("creationResume")||txtChanged("creationDetail"))
+  return "la création du tournoi";
+ return "la dernière action";
 }
-/* ----- Mes indemnités ----- */
-const INDEM_STATUTS=['À envoyer','En attente','Partiel','Reçu'];
-function indemDue(t){return bilan(t).indemnite}
-function indemPaid(t){
- let rest=state.payments.filter(p=>p.clubId===t.clubId).reduce((s,p)=>s+Number(p.amount||0),0);
- const same=state.tournaments.filter(x=>x.clubId===t.clubId).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
- for(const x of same){const due=indemDue(x);if(x.id===t.id)return Math.min(rest,due);rest-=Math.min(rest,due)}
- return 0;
-}
-function renderIndemnites(){
- const list=[...state.tournaments].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
- const totalDue=list.reduce((s,t)=>s+indemDue(t),0);
- const totalPaid=state.payments.reduce((s,p)=>s+Number(p.amount||0),0);
- let h=pageTitle('Mes indemnités',`<button class="btn" id="addPayment">+ Ajouter un versement</button>`);
- h+=`<section class="card"><div class="totals">
-   <div><span>Dû</span><b>${eur(totalDue)}</b></div><div><span>Versé</span><b>${eur(totalPaid)}</b></div>
-   <div><span>Reste dû</span><b class="red">${eur(Math.max(0,totalDue-totalPaid))}</b></div></div>
-  <details><summary class="foldline">Reste dû par club · <b class="red">${eur(Math.max(0,totalDue-totalPaid))}</b></summary>
-   ${CLUBS.map(c=>{const due=list.filter(t=>t.clubId===c.id).reduce((s,t)=>s+indemDue(t),0);
-    const paid=state.payments.filter(p=>p.clubId===c.id).reduce((s,p)=>s+Number(p.amount||0),0);
-    return`<div class="crow"><img class="mini ${c.id==='lesigny'?'':'sq'}" src="${c.logo}" alt="">
-     <span>${esc(c.name)}</span><span class="stage">Dû ${eur(due)} · Versé ${eur(paid)} · <b class="red">Reste ${eur(Math.max(0,due-paid))}</b></span></div>`}).join('')}
-  </details>
-  <details><summary class="foldline">Versements reçus</summary>
-   ${state.payments.length?state.payments.map((p,i)=>`<div class="crow"><span>${esc(club(p.clubId).name)}</span>
-     <span>${new Date(p.at).toLocaleDateString('fr-FR')}</span><span class="stage">${eur(p.amount)}
-     <button class="correct" data-delpay="${i}">Supprimer</button></span></div>`).join(''):'<p class="hint">Aucun versement.</p>'}
-  </details></section>`;
- const months={};
- for(const t of list){const k=(t.date||'').slice(0,7)||'Sans date';(months[k]=months[k]||[]).push(t)}
- for(const[k,ts]of Object.entries(months).sort()){
-  const label=k==='Sans date'?k:new Date(k+'-15T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
-  const due=ts.reduce((s,t)=>s+indemDue(t),0);
-  h+=`<details class="card month" open><summary><span>${label.charAt(0).toUpperCase()+label.slice(1)}</span>
-    <span class="sp"></span><b>${eur(due)}</b></summary>`;
-  for(const t of ts){const c=club(t.clubId),paid=indemPaid(t),dueT=indemDue(t);
-   const statut=state.indem[t.id]||(paid>=dueT&&dueT>0?'Reçu':paid>0?'Partiel':'À envoyer');
-   h+=`<div class="indemrow">
-     <img class="${t.clubId==='lesigny'?'round':'sq'}" src="${c.logo}" alt="${esc(c.name)}">
-     <span>${fmtDate(t.date)}</span><span class="cat">${t.category}</span>${genrePastille(t.genre,true)}
-     <span class="per">${esc(t.period||'')}</span><b>${eur(dueT)}</b>
-     <button class="status st${INDEM_STATUTS.indexOf(statut)}" data-status="${t.id}">${statut}${statut==='Partiel'?' · reste '+eur(dueT-paid):''}</button>
-     <button class="correct" data-fiche="${t.id}">Fiche / bilan</button></div>
-     <div id="fiche-${t.id}"></div>`;
+function saveState(fromInput){
+ try{
+  var st=collectState(),stateStr=JSON.stringify(st),now=new Date();
+  var prev=null;try{prev=localStorage.getItem(SAVE_KEY);}catch(e){}
+  if(prev){
+   var prevObjB=null;
+   try{prevObjB=JSON.parse(prev).state;}catch(e){}
+   if(prevObjB&&meaningfulChange(prevObjB,st))
+    localStorage.setItem(BACKUP_KEY,prev);
   }
-  h+=`<details><summary class="foldline">Bilan du mois</summary>
-    ${CLUBS.map(c=>{const dueC=ts.filter(t=>t.clubId===c.id).reduce((s,t)=>s+indemDue(t),0);
-     return dueC?`<div class="crow"><span>${esc(c.name)}</span><span class="stage">${eur(dueC)}</span></div>`:''}).join('')}
-    </details></details>`;
+  var payload=JSON.stringify({v:1,savedAt:now.toISOString(),state:st});
+  localStorage.setItem(SAVE_KEY,payload);
+  if(localStorage.getItem(SAVE_KEY)!==payload)throw new Error("lecture de contrôle");
+  /* Action réelle : on garde l'état d'avant pour « Annuler » */
+  if(lastStateStr&&lastStateStr!==stateStr&&!suppressUndo){
+   var prevObj=null;
+   try{prevObj=JSON.parse(lastStateStr);}catch(e){}
+   if(prevObj&&meaningfulChange(prevObj,st)){
+    var label=actionLabel(prevObj,st),top=undoStack[undoStack.length-1];
+    if(fromInput&&top&&top.label===label&&Date.now()-top.at<2500){
+     top.at=Date.now();
+    }else{
+     undoStack.push({label:label,state:lastStateStr,at:Date.now()});
+     if(undoStack.length>30)undoStack.shift();
+    }
+   }
+  }
+  try{
+   var hist=[];try{hist=JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");}catch(e2){}
+   var dernier=hist[hist.length-1];
+   if(!dernier||(dernier.stateStr!==stateStr&&now.getTime()-dernier.at>20000)){
+    hist.push({at:now.getTime(),stateStr:stateStr});
+    if(hist.length>12)hist=hist.slice(hist.length-12);
+    localStorage.setItem(HISTORY_KEY,JSON.stringify(hist));}
+  }catch(e3){}
+  lastSavedAt=now;lastStateStr=stateStr;
+  updateWorkTools();
+  var wasFailed=saveFailed;saveFailed=false;
+  updateSaveIndicator();
+  showSavePill();
+  if(wasFailed)toast("Sauvegarde rétablie : tout est de nouveau protégé.");
+ }catch(e){
+  if(!saveFailed)toast("Sauvegarde impossible sur cet appareil. Vérifiez l’espace disponible ou la navigation privée.");
+  saveFailed=true;
+  updateSaveIndicator();
+  showSavePill();
  }
- if(!list.length)h+=`<div class="empty">Aucun tournoi.</div>`;
- $('#main').innerHTML=h;
- $('#addPayment').onclick=()=>{
-  const names=CLUBS.map((c,i)=>(i+1)+' '+c.name).join('\n');
-  const n=Number(prompt('Club :\n'+names,'1'));if(!CLUBS[n-1])return;
-  const amount=Number(prompt('Montant reçu (€)'));if(!amount)return;
-  mutate(()=>state.payments.push({clubId:CLUBS[n-1].id,amount,at:new Date().toISOString()}));
- };
- document.querySelectorAll('[data-delpay]').forEach(b=>b.onclick=()=>mutate(()=>state.payments.splice(Number(b.dataset.delpay),1)));
- document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{
-  const id=b.dataset.status,curS=state.indem[id]||'À envoyer';
-  mutate(()=>state.indem[id]=INDEM_STATUTS[(INDEM_STATUTS.indexOf(curS)+1)%INDEM_STATUTS.length]);
- });
- document.querySelectorAll('[data-fiche]').forEach(b=>b.onclick=()=>{
-  const t=state.tournaments.find(x=>x.id===b.dataset.fiche),box=$('#fiche-'+t.id),bl=bilan(t),c=club(t.clubId),rule=CLUB_RULES[t.clubId];
-  if(box.innerHTML){box.innerHTML='';return}
-  box.innerHTML=`<section class="card fiche"><h2>${esc(c.name)} · ${t.category} · ${fmtDate(t.date)}</h2>
-   <table class="stand"><tbody>
-   <tr><td>Joueurs</td><td class="num">${bl.players}</td></tr>
-   <tr><td>Total encaissé</td><td class="num">${eur(bl.encaisse)}</td></tr>
-   ${Object.entries(bl.parMode).map(([k,v])=>`<tr><td>dont ${esc(k)}</td><td class="num">${eur(v)}</td></tr>`).join('')}
-   <tr><td>Homologation</td><td class="num">− ${eur(bl.homologation)}</td></tr>
-   <tr><td>Balles neuves (${ballsCount(t)} tubes ${esc(rule.marque||'')})</td><td class="num">− ${eur(bl.balles)}</td></tr>
-   ${t.clubId==='lesigny'?`<tr><td>Frais Padel Match</td><td class="num">− ${eur(bl.padelMatch)}</td></tr>`:''}
-   <tr><td>Reste</td><td class="num">${eur(bl.reste)}</td></tr>
-   <tr><td><b>Indemnité juge-arbitre</b>${t.clubId==='lesigny'?' (moitié du reste)':' ('+eur(rule.parJoueur)+' × '+bl.players+' joueurs)'}</td><td class="num"><b>${eur(bl.indemnite)}</b></td></tr>
-   <tr><td>Reste club</td><td class="num">${eur(bl.resteClub)}</td></tr></tbody></table>
-   <div class="actions"><button class="btn ghost" onclick="window.print()">Imprimer / PDF</button>
-   <button class="btn" data-mailfiche="${t.id}">Envoyer la fiche au club</button></div></section>`;
-  box.querySelector('[data-mailfiche]').onclick=()=>{
-   const body=`Indemnité ${t.category} du ${fmtDate(t.date)} — ${c.name}\nJoueurs : ${bl.players}\nTotal encaissé : ${eur(bl.encaisse)}\nHomologation : − ${eur(bl.homologation)}\nBalles : − ${eur(bl.balles)}\n${t.clubId==='lesigny'?'Frais Padel Match : − '+eur(bl.padelMatch)+'\n':''}Indemnité juge-arbitre : ${eur(bl.indemnite)}\nReste club : ${eur(bl.resteClub)}`;
-   location.href=`mailto:?subject=${encodeURIComponent('Indemnité '+t.category+' '+fmtDate(t.date))}&body=${encodeURIComponent(body)}`;
-  };
- });
 }
-/* ----- Plus ----- */
-function renderPlus(){
- const items=[['statistiques','Statistiques'],['reglement','Règlement FFT'],['aide','Aide formule'],
-  ['inscriptions','Inscriptions en ligne'],['gestion','Gestion du club']];
- $('#main').innerHTML=pageTitle('Plus')+`<section class="card">
-  <a class="biglink" href="https://moja.fft.fr" target="_blank" rel="noopener">Moja ↗</a>
-  ${items.map(([s,l])=>`<button class="biglink" data-nav="${s}">${l}</button>`).join('')}</section>`;
- document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));
+function applyState(st){
+ if(!st)return;
+ /* Classement des poules : retour à Non une seule fois, aussi
+    dans le tournoi exemple. Ensuite, seul un Oui touché dans
+    Paramètres du tournoi (en haut) les fait apparaître. */
+ if(!st.classementPoulesNonV2){
+  st.classementPoulesNonV2=true;
+  if(st.segs)st.segs.segClassement="non";
+  if(st.bracket&&st.bracket.format)
+   st.bracket.format.classementPoules=false;
+  if(st.tournoiDetails&&st.tournoiDetails.byId)
+   Object.keys(st.tournoiDetails.byId).forEach(function(k){
+    var d=st.tournoiDetails.byId[k];
+    if(d&&d.params)d.params.matchsClassement="non";});
+  if(Array.isArray(st.createdTournois))
+   st.createdTournois.forEach(function(t){
+    if(t)t.matchsClassement="non";});}
+ document.querySelector(".app").classList.toggle("menu-hidden",!!st.menuHidden);
+ if(st.navOpen)document.querySelectorAll("[data-navsec]").forEach(function(el){
+  var g=el.getAttribute("data-navsec");
+  if(g in st.navOpen)setNavOpen(el,!!st.navOpen[g]);});
+ launched=st.launched||0;
+ if(st.bureauTab)setBureauTab(st.bureauTab);
+ if(st.cal&&typeof st.cal.y==="number"&&typeof st.cal.m==="number"){
+  calYear=st.cal.y;calMonth=st.cal.m;renderCalendar();}
+ setCalView(st.calView||(st.calAlt?"sombre":"clair"));
+ tournoiDetails={phone:"",byId:{}};
+ if(st.tournoiDetails){
+  if(typeof st.tournoiDetails.phone==="string")
+   tournoiDetails.phone=st.tournoiDetails.phone;
+  if(st.tournoiDetails.byId&&typeof st.tournoiDetails.byId==="object")
+   tournoiDetails.byId=JSON.parse(JSON.stringify(st.tournoiDetails.byId));}
+ if(st.indemnites&&st.indemnites.byKey&&typeof st.indemnites.byKey==="object")
+  indemnitesState={byKey:JSON.parse(JSON.stringify(st.indemnites.byKey)),
+   versements:Array.isArray(st.indemnites.versements)
+    ?JSON.parse(JSON.stringify(st.indemnites.versements)):[]};
+ clubsIndemState={clubs:{},frais:{},
+  fiche:{club:"Carré Padel",cat:"P250",tournoiKey:"",
+   onglet:"fiche",fraisPadelMatch:81.26,fraisPaiement:0,
+   formePaiement:"Virement",signature:"",recuLe:"",apercu:"",
+   moi:{nom:"HERVE",prenom:"Yann",
+    adresse:"6 allée des chaumes 77150 LÉSIGNY",titre:"JAP2",
+    email:"yann.padel@icloud.com",tel:"06 10 21 11 15"}}};
+ if(st.clubsIndem&&typeof st.clubsIndem==="object"){
+  if(st.clubsIndem.clubs&&typeof st.clubsIndem.clubs==="object")
+   clubsIndemState.clubs=JSON.parse(JSON.stringify(st.clubsIndem.clubs));
+  if(st.clubsIndem.frais&&typeof st.clubsIndem.frais==="object")
+   clubsIndemState.frais=JSON.parse(JSON.stringify(st.clubsIndem.frais));
+  if(st.clubsIndem.fiche&&typeof st.clubsIndem.fiche==="object")
+   Object.keys(clubsIndemState.fiche).forEach(function(k){
+    if(st.clubsIndem.fiche[k]!==undefined)
+     clubsIndemState.fiche[k]=st.clubsIndem.fiche[k];});}
+ if(typeof renderIndemnites==="function")renderIndemnites();
+ CREATED_TOURNOIS=Array.isArray(st.createdTournois)
+  ?JSON.parse(JSON.stringify(st.createdTournois)).filter(function(t){
+    return t&&t.id&&t.date&&t.cat&&t.club;})
+  :[];
+ rebuildTournois();
+ appliquerParamsStockes();
+ /* Au rechargement, un tournoi ne reste sélectionné que si on rouvre
+    directement dans un de ses écrans (Équipes, Poules, Tableau final,
+    Planning). Sinon, aucun tournoi sélectionné : sous
+    Tournois, seuls Nouveau tournoi et Mes tournois apparaissent. */
+ openTournoiKey=st.openTournoi&&calTournoiByKey(st.openTournoi)&&
+  TOURNOI_TABS.indexOf(st.screen)>=0
+  ?st.openTournoi:null;
+ renderCalendar();
+ renderMesTournois();
+ renderOpenTournoi();
+ if(tdOpenKey)renderTournoiDetail();
+ mojaDone={};(st.mojaDone||[]).forEach(function(id){mojaDone[id]=true;});
+ refreshMoja();
+ TEAM_NOTES={};
+ if(st.teamNotes&&typeof st.teamNotes==="object")
+  Object.keys(st.teamNotes).forEach(function(k){
+   if(typeof st.teamNotes[k]==="string"&&st.teamNotes[k].trim())
+    TEAM_NOTES[k]=st.teamNotes[k].trim().slice(0,120);});
+ PLAYER_EDITS=(st.playerEdits&&typeof st.playerEdits==="object")
+  ?JSON.parse(JSON.stringify(st.playerEdits)):{};
+ applyPlayerEdits();
+ EQ_STATE=(st.equipesActions&&
+  Array.isArray(st.equipesActions.extra))
+  ?{extra:JSON.parse(JSON.stringify(st.equipesActions.extra)),
+    effacees:!!st.equipesActions.effacees}
+  :{extra:[],effacees:false};
+ /* Planning : déplacements manuels restaurés tels quels.
+    Ancien format de sauvegarde : ignoré, l'ordre automatique
+    repart de l'état réel des poules et du tableau. */
+ PLAN_STATE={places:{}};
+ if(st.planning&&st.planning.places&&
+    st.planning.launched===undefined){
+  Object.keys(st.planning.places).forEach(function(k){
+   var pl=st.planning.places[k];
+   if(Array.isArray(pl)&&typeof pl[0]==="number"&&pl[0]>=0&&
+      typeof pl[1]==="number"&&pl[1]>=1&&pl[1]<=12)
+    PLAN_STATE.places[k]=[pl[0],pl[1]];});}
+ planMoveKey=null;planDragKey=null;planFermerLancement();
+ renderPlanning();
+ /* Matchs de poule M1 à M6 : ordre, scores, balles, chronomètres
+    restaurés tels quels. Ancienne sauvegarde sans ces matchs :
+    l'état de départ de la démonstration. */
+ (function(){
+  var defaut=poolDefaultState(),restaure={};
+  ["A","B","C","D"].forEach(function(l){
+   var p=st.poolMatches&&st.poolMatches[l];
+   var ordreOk=p&&Array.isArray(p.ordre)&&p.ordre.length===6&&
+    POOL_SLOTS.every(function(s){return p.ordre.indexOf(s.id)>=0;});
+   if(!ordreOk||!p.m){restaure[l]=defaut[l];return;}
+   var m={};
+   POOL_SLOTS.forEach(function(s){
+    var x=p.m[s.id]||{};
+    m[s.id]={
+     etat:["attente","encours","termine"].indexOf(x.etat)>=0
+      ?x.etat:"attente",
+     score:typeof x.score==="string"?x.score:null,
+     wo:!!x.wo,abandon:!!x.abandon,
+     winner:typeof x.winner==="number"?x.winner:null,
+     balles:!!x.balles,
+     lanceA:typeof x.lanceA==="number"?x.lanceA:null,
+     duree:typeof x.duree==="number"?x.duree:null,
+     piste:typeof x.piste==="number"&&x.piste>=1?x.piste:null,
+     a:typeof x.a==="number"?x.a:null,
+     b:typeof x.b==="number"?x.b:null,
+     format:matchFormatValide(x.format)?x.format:null,
+     finiA:typeof x.finiA==="number"?x.finiA:null};});
+   restaure[l]={ordre:p.ordre.slice(),
+    paires:poolPairesOk(p.paires)?poolPairesCopie(p.paires)
+     :poolPairesCopie(POOL_PAIRES[0]),m:m};});
+  POOL_STATE=restaure;
+  if(!st.formatDefautD){
+   ["A","B","C","D"].forEach(function(l){
+    Object.keys(POOL_STATE[l].m).forEach(function(k){
+     var mm=POOL_STATE[l].m[k];
+     if(mm.etat==="termine"&&!mm.wo&&!mm.abandon)
+      mm.score=poolScoreExemple9(mm.score);});});}
+  poolSelWinner=null;poolAutreOpen=null;poolChangerOpen=null;poolPisteOpen=null;poolScoreOpen=null;poolAbandonOpen=null;poolLancerOpen=null;
+   poolScoreOpen=null;poolAbandonOpen=null;poolLancerOpen=null;
+ })();
+ fieldEls().forEach(function(el,i){
+  if(el.id==="calPreview")return;
+  var f=st.fields&&st.fields[el.id||("champ-"+i)];
+  if(f){el.value=f.v;el.checked=!!f.c;}});
+ /* Format des matchs : ancien choix en cases ou ancien libellé des
+    Réglages ramenés au code FFT 2027 le plus proche. */
+ var fmEl=document.getElementById("formatMatch");
+ if(fmEl)fmEl.value=matchFormatCode(
+  (st.fields&&st.fields.formatMatch&&st.fields.formatMatch.v)||
+  (st.segs&&st.segs.segMatchFormat)||fmEl.value);
+ var defEl=document.getElementById("defFormat");
+ if(defEl)defEl.value=matchFormatCode(
+  (st.fields&&st.fields.defFormat&&st.fields.defFormat.v)||defEl.value);
+ /* Proposition du défaut D, une seule fois : si la sauvegarde
+    d'avant était restée sur l'ancien défaut B1, on passe en
+    D1 (1 set à 9 jeux) pour que Yann juge les scores en 9.
+    Tout autre format choisi est gardé, et après cette fois
+    son choix, B1 compris, ne sera plus jamais touché. */
+ if(!st.formatDefautD){
+  if(fmEl&&fmEl.value==="B1")fmEl.value="D1";
+  if(defEl&&defEl.value==="B1")defEl.value="D1";}
+ /* Nouveau défaut D2, une seule fois : D1 devient D2, point
+    décisif à égalité, partout sauf demi-finales et finale
+    d'un P500 en B2. Ensuite le choix de Yann est gardé. */
+ if(!st.formatDefautD2){
+  if(fmEl&&fmEl.value==="D1")fmEl.value="D2";
+  if(defEl&&defEl.value==="D1")defEl.value="D2";}
+ setSeg("segMoment",(st.segs&&st.segs.segMoment)||"Journée");
+ if(st.segs&&st.segs.segEquipes)setSeg("segEquipes",st.segs.segEquipes);
+ if(st.segs&&st.segs.segQualifies)setSeg("segQualifies",st.segs.segQualifies);
+ /* Ancien choix « Tableau direct » : il devient une des formules
+    proposées, au même endroit que les formules de poules. */
+ var formuleChoisie=st.segs&&st.segs.segFormat==="Tableau direct"
+  ?"direct":st.segs&&st.segs.segPoules;
+ renderChoixEquipes(st.segs&&st.segs.segEquipes,
+  st.segs&&st.segs.segTetes,formuleChoisie,
+  st.segs&&st.segs.segMeilleurs);
+ /* Nouveau défaut, une seule fois : pas de matchs de
+    classement des poules. Ensuite le choix de Yann reste. */
+ if(!st.classementDefautNon&&st.segs)
+  st.segs.segClassement="non";
+ SEG_IDS.forEach(function(id){
+  var zone=document.getElementById(id);
+  var valeur=id==="segPoules"?formuleChoisie:st.segs&&st.segs[id];
+  if(!zone||valeur==null)return;
+  zone.querySelectorAll("button").forEach(function(b){
+   var on=b.getAttribute("data-v")===valeur;
+   b.classList.toggle("on",on);
+   b.setAttribute("aria-pressed",on?"true":"false");});});
+ setBureauVersion(st.segs&&st.segs.segBureauVersion);
+ renderPools(st.segs&&st.segs.poolTabs?st.segs.poolTabs:currentPool);
+ refreshPool();
+ /* Tableau final en arbre : format du tournoi, onglet et
+    matchs restaurés. La taille est recalculée du format ;
+    une ancienne taille choisie à la main dans le tableau
+    est ignorée, ce choix n'existe plus. */
+ (function(){
+  var b=st.bracket;
+  if(b&&typeof b==="object"){
+   var format=b.format?bracketFormatNormalise(b.format)
+    :bracketFormatTournoi(
+      openTournoiKey?calTournoiByKey(openTournoiKey):null);
+   BRACKET_STATE={
+    taille:bracketTailleDepuisFormat(format),
+    vue:b.vue==="classement"?"classement":"principal",
+    tirageAnimation:b.tirageAnimation==="sphere"?"sphere":"vase",
+    format:format,parTaille:{},placements:{},
+    tirage:tiragePairesValides(b.tirage)
+     ?{paires:b.tirage.paires,
+       valideA:typeof b.tirage.valideA==="number"
+        ?b.tirage.valideA:null}:null};
+   if(b.parTaille&&typeof b.parTaille==="object")
+    Object.keys(b.parTaille).forEach(function(B){
+     var par=b.parTaille[B];
+     BRACKET_STATE.parTaille[B]={};
+     if(par&&typeof par==="object")
+      Object.keys(par).forEach(function(id){
+       var x=par[id]||{};
+       BRACKET_STATE.parTaille[B][id]={
+        etat:["encours","termine"].indexOf(x.etat)>=0?x.etat:null,
+        score:typeof x.score==="string"?x.score:null,
+        winner:typeof x.winner==="string"?x.winner:null,
+        wo:!!x.wo,abandon:!!x.abandon,balles:!!x.balles,
+        piste:typeof x.piste==="number"&&x.piste>=1?x.piste:null,
+        lanceA:typeof x.lanceA==="number"?x.lanceA:null,
+        duree:typeof x.duree==="number"?x.duree:null,
+        format:matchFormatValide(x.format)?x.format:null,
+        finiA:typeof x.finiA==="number"?x.finiA:null};});});
+   /* Placement manuel des équipes, restauré tel quel ;
+      bracketDefs ne l'applique que si c'est le même ensemble
+      d'équipes qualifiées, juste échangées de place. */
+   if(b.placements&&typeof b.placements==="object")
+    Object.keys(b.placements).forEach(function(B){
+     var liste=b.placements[B];
+     if(Array.isArray(liste)&&liste.every(function(g){
+       return typeof g==="number";}))
+      BRACKET_STATE.placements[B]=liste.slice();});
+  }else BRACKET_STATE=bracketDefaultState();
+  bmClose();
+  renderBracket();
+ })();
+ /* Convocation : mode, heures par poule, destinataires
+    décochés, joueurs ajoutés et messages préparés restaurés. */
+ CONV_STATE=convNormalise(st.convocation);
+ renderConvocation();
+ renderTeams(document.getElementById("teamSearch").value);
+ if(typeof renderEqActions==="function")renderEqActions();
+ reconcileCreation();
+ updateCreation();renderTeams(document.getElementById("teamSearch").value);renderIndemnites();
+ TEXT_IDS.forEach(function(id){var el=document.getElementById(id);
+  if(el&&st.texts&&typeof st.texts[id]==="string")el.innerHTML=st.texts[id];});
+ /* Ancien écran Équipes : son texte d'import (32 joueurs) et son
+    ancienne fiche ne reviennent pas après la mise à jour. */
+ var confEl=document.getElementById("confCount"),
+     waitEl=document.getElementById("waitCount");
+ if(confEl&&confEl.textContent==="29"){confEl.textContent="37";
+  if(waitEl)waitEl.textContent="3";}
+ if(confEl&&confEl.textContent==="30"){confEl.textContent="38";
+  if(waitEl)waitEl.textContent="2";}
+ var impEl=document.getElementById("importState");
+ if(impEl&&(impEl.textContent.indexOf("32 joueurs")>=0||impEl.textContent.indexOf("serpentin")>=0))
+  impEl.textContent="40 joueurs importés, 20 équipes déjà rangées : 4 têtes de série, puis 4 poules de 4. 2 points à corriger.";
+ /* Ancienne fiche équipe tout en bas de la page : elle ne revient
+    pas, les coordonnées s'ouvrent en fenêtre au milieu de l'écran. */
+ BTN_IDS.forEach(function(id){var b=document.getElementById(id),s=st.buttons&&st.buttons[id];
+  if(b&&s){b.textContent=s.t;b.disabled=!!s.d;}});
+ document.querySelectorAll("[data-launch]").forEach(function(b,i){
+  var s=st.launch&&st.launch[i];if(s){b.textContent=s.t;b.disabled=!!s.d;}});
+ document.querySelectorAll(".timer").forEach(function(el,i){
+  var m=st.timers&&st.timers[i];if(m){el.setAttribute("data-mins",m);el.textContent=m+" min";}});
+ currentScoreCourt=st.scoreCourt||1;
 }
-function renderStats(){
- const ts=state.tournaments;
- const byCat=CATS.map(c=>[c,ts.filter(t=>t.category===c).length]);
- const players=ts.reduce((s,t)=>s+t.teams.length*2,0);
- const matches=ts.reduce((s,t)=>s+allMatches(t).filter(m=>m.winner).length,0);
- $('#main').innerHTML=pageTitle('Statistiques')+`<section class="card"><div class="totals">
-  <div><span>Tournois</span><b>${ts.length}</b></div><div><span>Joueurs</span><b>${players}</b></div>
-  <div><span>Matchs terminés</span><b>${matches}</b></div>
-  <div><span>Indemnités dues</span><b>${eur(ts.reduce((s,t)=>s+indemDue(t),0))}</b></div></div>
-  ${byCat.map(([c,n])=>`<div class="crow"><span class="cat">${c}</span><span class="stage">${n} tournoi${n>1?'s':''}</span></div>`).join('')}
-  ${CLUBS.map(c=>`<div class="crow"><img class="mini ${c.id==='lesigny'?'':'sq'}" src="${c.logo}" alt="">
-   <span>${esc(c.name)}</span><span class="stage">${ts.filter(t=>t.clubId===c.id).length} tournois</span></div>`).join('')}
- </section>`;
+function readSave(key){
+ try{var raw=localStorage.getItem(key);if(!raw)return null;
+  var data=JSON.parse(raw);
+  return data&&data.state?data:null;}catch(e){return null;}
 }
-const QUESTIONS=[
-['La piste','Que se passe-t-il si la balle touche le grillage après le rebond au sol ?','Le jeu continue : après un rebond au sol dans le camp, la balle peut toucher les vitres et le grillage.'],
-['La piste','La balle peut-elle sortir de la piste et être rejouée ?','Oui, si la piste le permet et que la balle est reprise avant le deuxième rebond, le point continue.'],
-['Le filet','La balle touche le filet au service et retombe dans le carré : ?','Service à rejouer (let), sauf si elle touche ensuite le grillage : faute.'],
-['Le filet','Peut-on toucher le filet pendant le point ?','Non : toucher le filet ou ses poteaux pendant que la balle est en jeu fait perdre le point.'],
-['Les balles','Combien de balles neuves pour un match ?','Un tube de balles neuves par match selon le règlement de l’épreuve ; le juge-arbitre peut en fournir de nouvelles.'],
-['Les raquettes','La dragonne est-elle obligatoire ?','Oui, la dragonne doit être portée au poignet pendant tout le jeu.'],
-['Position des joueurs','Où se place le partenaire du serveur ?','Dans son camp, sans gêner l’adversaire ; il peut se placer où il veut dans son demi-terrain.'],
-['Échauffement','Quelle est la durée d’échauffement ?','5 minutes avant le premier match de chaque équipe, sauf décision du juge-arbitre.'],
-['Décompte du point','Que signifie « point décisif » à 40-40 ?','Un seul point décide du jeu ; l’équipe qui reçoit choisit le côté du service.'],
-['Décompte du point','Comment se joue le super tie-break ?','Premier à 10 points avec 2 points d’écart ; il remplace le troisième set.'],
-['La piste','La balle touche la vitre avant le sol : ?','Faute : la balle doit d’abord rebondir au sol dans le camp adverse.'],
-['Le filet','Le service doit-il être frappé sous la taille ?','Oui, la balle doit être frappée à hauteur de taille ou en dessous, après un rebond au sol.'],
-];
-function renderReglement(){
- const cat=state.ui.regCat||'P250';
- $('#main').innerHTML=pageTitle('Règlement FFT')+`
- <section class="card"><div class="choices">${CATS.map(c=>`<button class="choice ${cat===c?'on':''}" data-regcat="${c}">${c}</button>`).join('')}</div>
-  <table class="stand" style="margin-top:14px"><tbody>
-  <tr><td>Homologation</td><td class="num">${eur(HOMOLOGATION[cat])}</td></tr>
-  <tr><td>Format par défaut</td><td class="num">${cat==='P500'?'D2, B2 en demi-finale et finale':'D2 · 1 set de 9 jeux'}</td></tr>
-  <tr><td>Matchs minimum par équipe</td><td class="num">3</td></tr>
-  <tr><td>Échauffement</td><td class="num">5 minutes</td></tr></tbody></table>
-  <h2>Formats de match</h2>
-  ${Object.values(FORMATS).map(f=>`<div class="crow"><span>${f.label}</span></div>`).join('')}
-  <div class="actions" style="margin-top:12px"><a class="btn ghost" target="_blank" rel="noopener" href="https://moja.fft.fr">Moja ↗</a></div></section>
- <section class="card"><h2>Les règles du padel en questions</h2>
-  <input id="qSearch" placeholder="Pose ta question" autocomplete="off">
-  <div id="qList" style="margin-top:12px"></div></section>`;
- document.querySelectorAll('[data-regcat]').forEach(b=>b.onclick=()=>{state.ui.regCat=b.dataset.regcat;save();render()});
- const draw=q=>{
-  const list=QUESTIONS.filter(([ch,qu])=>(ch+' '+qu).toLowerCase().includes(q.toLowerCase()));
-  $('#qList').innerHTML=list.length?list.map(([ch,qu,re])=>`<details class="qrow">
-    <summary><span class="mtag" style="background:#0a2540">${ch}</span> ${qu}</summary><p>${re}</p></details>`).join('')
-   :'<p class="hint">Aucune réponse trouvée.</p>'};
- draw('');$('#qSearch').oninput=e=>draw(e.target.value);
+/* Restauration automatique au chargement.
+   Le navigateur ne doit pas restaurer l'ancienne position de
+   défilement au rechargement : la page repart en haut, titre
+   entièrement visible sous la barre Retour/Annuler. */
+if("scrollRestoration" in history)history.scrollRestoration="manual";
+var restored=readSave(SAVE_KEY),restoredFromBackup=false;
+if(!restored){restored=readSave(BACKUP_KEY);restoredFromBackup=!!restored;}
+if(restored){
+ applyState(restored.state);
+ if(!restored.state.screen||restored.state.screen==="afaire")setBureauTab("clubs");
+ lastSavedAt=new Date(restored.savedAt);
+ lastStateStr=JSON.stringify(restored.state);
+ show(restored.state.screen||"afaire");
+ if(Array.isArray(restored.state.nav))navStack=restored.state.nav.slice(-50);
+ /* La copie de secours garde l'état d'avant la dernière action :
+    « Annuler » reste possible même après un rechargement. */
+ if(!restoredFromBackup&&!restored.state.undone){
+  var backup=readSave(BACKUP_KEY);
+  if(backup&&meaningfulChange(backup.state,restored.state)){
+   undoStack.push({label:actionLabel(backup.state,restored.state),
+    state:JSON.stringify(backup.state),at:Date.now()});
+  }
+ }
+ navReady=true;
+ updateSaveIndicator();
+ showSavePill();
+ updateWorkTools();
+ if(restoredFromBackup)toast("Copie de secours restaurée : rien n’a été perdu.");
+}else{
+ show("afaire");
+ navReady=true;
+ saveState();
+ updateWorkTools();
 }
-function aideCalc(eq,pistes,duree){
- const nbPools=Math.max(1,Math.round(eq/4)),ts=Math.max(0,eq-nbPools*4);
- const poolMatches=nbPools*6;
- let size=1;while(size*2<=Math.min(eq,2*nbPools+ts))size*=2;
- const bracketMatches=size-1,total=poolMatches+bracketMatches;
- const minutes=Math.ceil(total/Math.max(1,pistes))*duree;
- return{nbPools,ts,size,total,minutes};
+/* ================= Menu flottant du bas =================
+   Pilule blanche à bordure turquoise centrée en bas de l'écran,
+   pour le tournoi ouvert : Équipes, Poules, Tableau, Planning, Vue TV,
+   l'écran actif en turquoise. Elle apparaît quand la souris approche
+   du bas de l'écran, ou au toucher près du bas ; sinon elle
+   disparaît, elle ne recouvre jamais le contenu durablement.
+   Après un clic dedans, elle se referme et ne revient que lorsque
+   la souris est ressortie de la zone du bas puis y retourne.
+   En plein écran (menu masqué ou vrai plein écran), elle se montre
+   un instant pour signaler qu'elle est là, puis s'efface.
+   Sans tournoi sélectionné, elle n'existe pas. */
+var floatMenuEl=document.getElementById("floatMenu");
+var floatTimer=null,floatSuppressed=false;
+function floatEl(){return floatMenuEl||document.getElementById("floatMenu");}
+function updateFloatMenu(){
+ var el=floatEl();if(!el)return;
+ var dispo=!!openTournoiKey;
+ el.classList.toggle("available",dispo);
+ if(!dispo)el.classList.remove("show");
+ var ecran=document.querySelector(".screen.on");
+ var id=ecran?ecran.id.replace("screen-",""):"";
+ el.querySelectorAll("[data-nav]").forEach(function(b){
+  var on=b.getAttribute("data-nav")===id;
+  b.classList.toggle("on",on);
+  if(on)b.setAttribute("aria-current","page");
+  else b.removeAttribute("aria-current");});
 }
-function renderAide(){
- const a=state.ui.aide=state.ui.aide||{eq:24,pistes:4,duree:35,debut:'09:00'};
- const r=aideCalc(a.eq,a.pistes,a.duree);
- const[h,mi]=a.debut.split(':').map(Number);
- const end=new Date(2026,0,1,h,mi+Math.round(r.minutes*1.08));
- $('#main').innerHTML=pageTitle('Aide formule')+`<section class="card">
-  <div class="grid2">
-   <label>Équipes<input type="number" id="aideEq" value="${a.eq}" min="4"></label>
-   <label>Pistes<input type="number" id="aidePistes" value="${a.pistes}" min="1"></label>
-   <label>Durée d’un match (minutes)<input type="number" id="aideDuree" value="${a.duree}" min="10"></label>
-   <label>Heure de début<input type="time" id="aideDebut" value="${a.debut}"></label></div>
-  <div class="totals" style="margin-top:16px">
-   <div><span>Formule</span><b>${r.nbPools} poules de 4${r.ts?' + '+r.ts+' TS':''}</b></div>
-   <div><span>Matchs</span><b>${r.total}</b></div>
-   <div><span>Tableau final</span><b>${r.size} équipes</b></div>
-   <div><span>Fin estimée</span><b>${end.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</b></div></div>
- </section>`;
- const upd=()=>{a.eq=Number($('#aideEq').value)||4;a.pistes=Number($('#aidePistes').value)||1;
-  a.duree=Number($('#aideDuree').value)||35;a.debut=$('#aideDebut').value||'09:00';save();render()};
- ['aideEq','aidePistes','aideDuree','aideDebut'].forEach(id=>$('#'+id).onchange=upd);
+function hideFloatMenu(){
+ var el=floatEl();if(!el)return;
+ clearTimeout(floatTimer);
+ el.classList.remove("show");
 }
-function renderInscriptions(){
- const t=cur();
- $('#main').innerHTML=pageTitle('Inscriptions en ligne')+`<section class="card">
-  <p class="hint">Lien à partager aux joueurs${t?' pour le tournoi sélectionné':''} : numéro de licence demandé, un joueur paie pour l’équipe, avoir en cas d’annulation plutôt que remboursement.</p>
-  <div class="actions"><button class="btn" id="copyInsc">Copier le lien d’inscription</button>
-  <button class="btn ghost" id="addInsc">Ajouter une inscription reçue</button></div>
-  <div id="inscMsg" class="hint" style="margin-top:10px"></div></section>`;
- $('#copyInsc').onclick=()=>{navigator.clipboard?.writeText(location.href.split('?')[0]+'?inscription=1');
-  $('#inscMsg').textContent='Lien copié.'};
- $('#addInsc').onclick=()=>{
-  if(!t){alert('Sélectionne d’abord un tournoi.');return}
-  const f1=prompt('Prénom joueur 1');if(!f1)return;const l1=prompt('Nom joueur 1');if(!l1)return;
-  const f2=prompt('Prénom joueur 2');if(!f2)return;const l2=prompt('Nom joueur 2');if(!l2)return;
-  mutate(()=>t.teams.push({id:uid(),
-   p1:{first:f1,last:l1,rank:null,present:false,paid:true,phone:'',email:'',age:'',licence:'',amount:25,method:'En ligne',convoque:false,confirme:''},
-   p2:{first:f2,last:l2,rank:null,present:false,paid:true,phone:'',email:'',age:'',licence:'',amount:25,method:'En ligne',convoque:false,confirme:''}}));
-  go('equipes');
- };
+function showFloatMenu(duree){
+ var el=floatEl();if(!el||!openTournoiKey)return;
+ el.classList.add("show");
+ clearTimeout(floatTimer);
+ if(duree)floatTimer=setTimeout(hideFloatMenu,duree);
 }
-function renderGestion(){
- $('#main').innerHTML=pageTitle('Gestion du club')+`<section class="card">
-  ${CLUBS.map(c=>{const rule=CLUB_RULES[c.id];const ts=state.tournaments.filter(t=>t.clubId===c.id);
-   return`<div class="crow"><img class="mini ${c.id==='lesigny'?'':'sq'}" src="${c.logo}" alt="">
-    <span><b>${esc(c.name)}</b><br><span class="hint">${c.id==='lesigny'?'Moitié des recettes après homologation, balles et frais Padel Match':eur(rule.parJoueur)+' par joueur'} · tube ${eur(rule.tube)} ${esc(rule.marque)}</span></span>
-    <span class="stage">${ts.length} tournois · ${eur(ts.reduce((s,t)=>s+indemDue(t),0))}</span></div>`}).join('')}
- </section>`;
+function flashFloatMenu(){floatSuppressed=false;showFloatMenu(2600);}
+/* Souris : approche du bas = apparition, éloignement = disparition */
+document.addEventListener("pointermove",function(e){
+ if(e.pointerType&&e.pointerType!=="mouse"&&e.pointerType!=="pen")return;
+ if(!openTournoiKey)return;
+ var bas=window.innerHeight-e.clientY;
+ if(bas>170){floatSuppressed=false;hideFloatMenu();return;}
+ if(floatSuppressed)return;
+ if(bas<=88)showFloatMenu(0);
+ else if(bas>150)hideFloatMenu();
+});
+document.addEventListener("mouseleave",function(){
+ floatSuppressed=false;hideFloatMenu();});
+window.addEventListener("blur",hideFloatMenu);
+/* Tactile : toucher près du bas la montre quelques secondes,
+   toucher ailleurs la referme. Le toucher qui la fait apparaître
+   reste pour le contenu dessous : elle ne le vole pas. */
+document.addEventListener("touchstart",function(e){
+ if(!openTournoiKey)return;
+ var t=e.touches&&e.touches[0];if(!t)return;
+ var el=floatEl();if(el&&el.contains(e.target))return;
+ if(window.innerHeight-t.clientY<=76){
+  floatSuppressed=false;showFloatMenu(3500);}
+ else hideFloatMenu();
+},{passive:true});
+/* Clic dedans : navigation par le gestionnaire [data-nav] habituel,
+   puis la pilule se referme jusqu'à la prochaine approche du bas. */
+if(floatMenuEl){
+ floatMenuEl.addEventListener("click",function(e){
+  if(e.target.closest("[data-nav]")){
+   floatSuppressed=true;hideFloatMenu();}});
+ floatMenuEl.addEventListener("focusin",function(){showFloatMenu(0);});
+ floatMenuEl.addEventListener("focusout",function(e){
+  if(!floatMenuEl.contains(e.relatedTarget))hideFloatMenu();});
 }
-/* ----- Vue TV ----- */
-function renderVueTV(){
- const t=cur()||state.tournaments[0];
- if(!t){$('#main').innerHTML=pageTitle('Vue TV')+'<div class="empty">Aucun tournoi.</div>';return}
- const c=club(t.clubId),matches=allMatches(t);
- const live=matches.filter(m=>m.launchedAt&&!m.winner),done=matches.filter(m=>m.winner).slice(-4),next=matches.filter(m=>!m.winner&&!m.launchedAt&&m.a&&m.b).slice(0,4);
- const line=m=>`<div class="tvmatch"><span>${teamById(t,m.a)?teamNames(teamById(t,m.a)):'—'}</span>
-   <b>${m.sets.map(([x,y])=>x+'–'+y).join('  ')||'·'}</b>
-   <span>${teamById(t,m.b)?teamNames(teamById(t,m.b)):'—'}</span></div>`;
- $('#main').innerHTML=`<section class="tv">
-  <div class="tvhead"><img class="${t.clubId==='lesigny'?'round':'sq'}" src="${c.logo}" alt="">
-   <h1>${t.category} ${genrePastille(t.genre)}</h1><span>${fmtDate(t.date)}</span>
-   <button class="btn ghost" id="tvFull">Plein écran</button></div>
-  ${live.length?`<h2>En cours</h2>${live.map(line).join('')}`:''}
-  ${next.length?`<h2>À venir</h2>${next.map(line).join('')}`:''}
-  ${done.length?`<h2>Résultats</h2>${done.map(line).join('')}`:''}
-  ${t.pools?t.pools.groups.map((g,gi)=>`<h2>Poule ${String.fromCharCode(65+gi)}</h2>
-    ${poolStandings(t,gi).map((r,i)=>`<div class="tvmatch"><span>${i+1}. ${teamNames(teamById(t,r.id))}</span><b>${r.pts} pts</b></div>`).join('')}`).join(''):''}
- </section>`;
- $('#tvFull').onclick=()=>document.querySelector('.tv')?.requestFullscreen?.();
+document.addEventListener("keydown",function(e){
+ if(e.key==="Escape"){floatSuppressed=true;hideFloatMenu();}});
+/* ================= Plein écran =================
+   Bouton discret en haut, à côté de Retour et Annuler, sur toutes
+   les pages. Vrai plein écran du navigateur, sur toute la page :
+   le menu flottant du bas reste dedans et utilisable (approche du
+   bas à la souris, toucher près du bas au doigt). En plein écran,
+   le bouton devient « Quitter le plein écran » ; la sortie par
+   Échap ou par le navigateur remet aussi le libellé à jour. */
+function pleinEcranActif(){
+ return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function majBoutonPleinEcran(){
+ var b=document.getElementById("btnPleinEcran");
+ var lab=document.getElementById("pleinEcranLabel");
+ var icone=document.getElementById("pleinEcranIcone");
+ if(!b||!lab)return;
+ var actif=pleinEcranActif();
+ lab.textContent=actif?"Quitter le plein écran":"Plein écran";
+ b.classList.toggle("on",actif);
+ b.setAttribute("aria-pressed",actif?"true":"false");
+ b.setAttribute("aria-label",actif?"Quitter le plein écran":"Passer en plein écran");
+ if(icone)icone.setAttribute("d",actif
+  ?"M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"
+  :"M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5");}
+document.getElementById("btnPleinEcran").addEventListener("click",function(e){
+ e.stopPropagation();
+ if(pleinEcranActif()){
+  var sortir=document.exitFullscreen||document.webkitExitFullscreen;
+  if(sortir){
+   try{
+    var q=sortir.call(document);
+    if(q&&q.catch)q.catch(function(){majBoutonPleinEcran();});
+   }catch(err){majBoutonPleinEcran();}
+  }
+  return;}
+ var racine=document.documentElement;
+ var demander=racine.requestFullscreen||racine.webkitRequestFullscreen;
+ if(!demander){
+  toast("Plein écran non disponible dans ce navigateur.");
+  return;}
+ try{
+  var p=demander.call(racine);
+  if(p&&p.catch)p.catch(function(){
+   toast("Plein écran refusé par le navigateur ici.");});
+ }catch(err){
+  toast("Plein écran refusé par le navigateur ici.");}});
+function surChangementPleinEcran(){
+ majBoutonPleinEcran();
+ /* Entrée en plein écran : le menu flottant du bas se montre un
+    instant pour signaler qu'il est là et utilisable, puis s'efface. */
+ if(pleinEcranActif())flashFloatMenu();}
+document.addEventListener("fullscreenchange",surChangementPleinEcran);
+document.addEventListener("webkitfullscreenchange",surChangementPleinEcran);
+majBoutonPleinEcran();
+updateFloatMenu();
+/* « Retour » : la page précédente visitée, sans perdre le travail en cours */
+document.getElementById("btnRetour").addEventListener("click",function(e){
+ e.stopPropagation();
+ var entry=navStack.pop();
+ if(!entry){updateWorkTools();return;}
+ goingBack=true;
+ if(SCREENS[current].id!==entry.id)show(entry.id);
+ if(entry.id==="afaire"&&entry.tab)setBureauTab(entry.tab);
+ goingBack=false;
+ saveState();
+ updateWorkTools();
+ toast("Retour à « "+retourLabel(entry)+" ».");
+});
+/* « Annuler » : on restaure l'état juste avant la dernière action,
+   puis on sauvegarde aussitôt cet état restauré. */
+document.getElementById("btnAnnuler").addEventListener("click",function(e){
+ e.stopPropagation();
+ var entry=undoStack.pop();
+ if(!entry){updateWorkTools();return;}
+ var st=null;
+ try{st=JSON.parse(entry.state);}catch(err){}
+ if(!st){updateWorkTools();return;}
+ var menuWasHidden=document.querySelector(".app").classList.contains("menu-hidden");
+ var navOpenNow={};
+ document.querySelectorAll("[data-navsec]").forEach(function(el){
+  navOpenNow[el.getAttribute("data-navsec")]=el.classList.contains("open");});
+ var bureauVersionNow=segValue("segBureauVersion");
+ var calViewNow=calView;
+ suppressUndo=true;
+ applyState(st);
+ setBureauVersion(bureauVersionNow);
+ setCalView(calViewNow);
+ document.querySelector(".app").classList.toggle("menu-hidden",menuWasHidden);
+ document.querySelectorAll("[data-navsec]").forEach(function(el){
+  setNavOpen(el,!!navOpenNow[el.getAttribute("data-navsec")]);});
+ if(st.screen&&SCREENS[current].id!==st.screen)show(st.screen);
+ saveState();
+ suppressUndo=false;
+ updateWorkTools();
+ toast("Annulé : "+entry.label+". Tout est revenu comme avant, et c'est sauvegardé.",5200);
+});
+/* Chaque geste sauvegarde, à la seconde */
+document.addEventListener("click",function(){saveState();});
+document.addEventListener("input",function(){saveState(true);});
+document.addEventListener("change",function(){saveState();});
+function saveIfChanged(){
+ try{if(JSON.stringify(collectState())!==lastStateStr)saveState();}catch(e){}
 }
-/* ----- Paramètres ----- */
-function renderParametres(){
- const s=state.settings;
- $('#main').innerHTML=pageTitle('Paramètres')+`
- <section class="card"><h2>Mes informations</h2><div class="grid2">
-   <label>Nom<input id="setNom" value="${esc(s.nom)}"></label>
-   <label>E-mail<input id="setEmail" value="${esc(s.email)}"></label>
-   <label>Téléphone<input id="setTel" value="${esc(s.tel)}"></label>
-   <label>Canal WhatsApp<input id="setWa" value="${esc(s.whatsapp)}"></label></div></section>
- <section class="card"><h2>Apparence</h2><div class="choices">
-   ${['clair','sombre','auto'].map(v=>`<button class="choice ${s.theme===v?'on':''}" data-theme="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
-  <h2 style="margin-top:18px">Écran TV</h2>
-  <label>Rotation des panneaux (secondes)<input type="number" id="setTv" value="${s.tvRotate}" min="5"></label>
-  <h2 style="margin-top:18px">Padel+ Joueur</h2><div class="choices">
-   <button class="choice ${s.joueur?'on':''}" data-joueur="1">Activé</button>
-   <button class="choice ${!s.joueur?'on':''}" data-joueur="0">Désactivé</button></div></section>
- <section class="card"><h2>Mes sauvegardes</h2>
-  <div class="actions"><button class="btn" id="goSave">Ouvrir les sauvegardes</button></div></section>`;
- const bind=(id,key)=>{$(id).oninput=e=>{s[key]=e.target.value;save()}};
- bind('#setNom','nom');bind('#setEmail','email');bind('#setTel','tel');bind('#setWa','whatsapp');
- $('#setTv').oninput=e=>{s.tvRotate=Number(e.target.value)||15;save()};
- document.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>mutate(()=>s.theme=b.dataset.theme));
- document.querySelectorAll('[data-joueur]').forEach(b=>b.onclick=()=>mutate(()=>s.joueur=b.dataset.joueur==='1'));
- $('#goSave').onclick=()=>go('sauvegarde');
-}
-
-/* ---------- Démarrage ---------- */
-async function init(){
- const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
- $('#safariAlert').hidden=standalone;
- try{db=await openDb()}catch(e){db=null}
- let loaded=null;
- try{loaded=JSON.parse(localStorage.getItem(KEY))}catch(e){}
- if(!loaded&&db){try{loaded=await tx('kv','readonly',s=>s.get('current-v2'))}catch(e){}}
- if(loaded&&loaded.version===2)state={...state,...loaded};
- try{undoStack=JSON.parse(localStorage.getItem(UNDO_KEY))||[]}catch(e){undoStack=[]}
- render();
- if('serviceWorker'in navigator){try{await navigator.serviceWorker.register('sw.js')}catch(e){}}
-}
-init();
+window.addEventListener("pagehide",saveIfChanged);
+document.addEventListener("visibilitychange",function(){
+ if(document.visibilityState==="hidden")saveIfChanged();});
+setInterval(updateSaveIndicator,1000);
