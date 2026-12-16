@@ -8557,3 +8557,8 @@ body .bm-logo img.clublogo.lesigny{border-radius:50%;
 #screen-poules .pm-ballescol{flex:none}
 #screen-poules .pm-names{font-size:17px}
 #screen-poules .poolnote.vide{display:none}
+
+/* Nouveau tournoi : survol des choix en vert très léger, comme le Calendrier */
+#screen-creation .seg button:not(.on):hover,
+#screen-creation select:hover,
+#screen-creation input:hover{background:#f2fdf9}
