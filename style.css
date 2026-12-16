@@ -8616,3 +8616,31 @@ body .bm-logo img.clublogo.lesigny{border-radius:50%;
 #screen-tirage .bm-card.termine .bm-etat{color:#5a6b7d;background:transparent}
 #screen-tirage .bm-team{display:flex;align-items:center;gap:8px}
 #screen-tirage .bm-etat.termine{color:#5a6b7d!important;background:transparent!important;border:0}
+
+/* Poules au pixel de la référence Yann : finesse, cadre vainqueur
+   1px, Lancer petit, carte Suivant compacte, points sans pastille. */
+#screen-poules .pm-head{margin:14px 0 10px}
+#screen-poules .pm-head h4{font-size:18px;font-weight:800;color:#122c47;margin:0}
+#screen-poules .pmatch{padding:8px 12px;margin-bottom:10px;border-radius:11px}
+#screen-poules .pm-line{gap:12px}
+#screen-poules .pm-idcol{width:64px;gap:5px}
+#screen-poules .pm-idcol .pm-num{font-size:15px;padding:4px 0;border-radius:6px}
+#screen-poules .pm-idcol .pm-piste{font-size:12.5px;padding:3px 0;border-radius:6px}
+#screen-poules .pm-line .pm-row{min-height:52px;padding:6px 12px;border-radius:9px}
+#screen-poules .pm-line .pm-row.gagnante{background:#eef9f0;border:1px solid #35b558;box-shadow:none}
+#screen-poules .pm-row.gagnante{box-shadow:none}
+#screen-poules .pm-team{border:0;background:transparent;box-shadow:none}
+#screen-poules .pm-seed{width:30px;height:30px;font-size:14px}
+#screen-poules .pm-names{font-size:15.5px;line-height:1.3}
+#screen-poules .pm-contre{font-size:13px}
+#screen-poules .pm-scorecol .pm-digit{min-width:40px;height:44px;font-size:22px;border-radius:8px;border-width:1px}
+#screen-poules .pm-duree2{font-size:12px}
+#screen-poules .pm-foot{margin-top:6px;justify-content:flex-end}
+#screen-poules .pm-foot .pm-action{margin-left:auto;width:auto;flex:none}
+#screen-poules .pm-foot .pm-lancer{min-width:128px;min-height:40px;padding:8px 22px;font-size:15px;border-radius:9px}
+#screen-poules .pm-foot .pm-scorebtn{min-height:40px;padding:8px 22px;font-size:15px}
+#screen-poules .poolpts{background:transparent;border:0;box-shadow:none;border-radius:0;color:#122c47;font-size:17px;font-weight:800;padding:0;min-width:0}
+#screen-poules .pooltable td{padding:7px 10px}
+#screen-poules .poolplayer{font-size:15.5px}
+#screen-poules .pmatch.termine .pm-line .pm-row.gagnante{background:#eef9f0;border:1px solid #35b558;box-shadow:none}
+#screen-poules .pmatch.suivant{border:1px solid #35b558;box-shadow:none}

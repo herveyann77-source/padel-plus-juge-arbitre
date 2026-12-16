@@ -28,6 +28,12 @@ function fmtNom(nom){
  if(!parts.length)return "";
  return fmtPrenom(parts[0])+(parts.length>1
   ?" "+parts.slice(1).join(" ").toLocaleUpperCase("fr"):"");}
+function fmtNomPoule(nom){
+ var parts=String(nom||"").trim().split(/\s+/).filter(Boolean);
+ if(!parts.length)return "";
+ return parts.length>1
+  ?parts.slice(1).join(" ").toLocaleUpperCase("fr")+" "+fmtPrenom(parts[0])
+  :fmtPrenom(parts[0]);}
 function teamName(id){var t=T(id);return "<span class='pname'>"+fmtNom(t.p1)+"</span> <span class='sep'>/</span> <span class='pname'>"+fmtNom(t.p2)+"</span>";}
 function teamPlain(id){var t=T(id);return fmtNom(t.p1)+" / "+fmtNom(t.p2);}
 /* Fiche joueur : données d'exemple par joueur (téléphone, e-mail,
@@ -7528,12 +7534,12 @@ function poolTeamCell(letter,s,side){
   "<span class='pm-player'>"+
   (typeof convPointPresentHTML==="function"
    ?convPointPresentHTML(id+"-0"):"")+
-  "<span class='pname'>"+fmtNom(tEq.p1)+"</span>"+
+  "<span class='pname'>"+fmtNomPoule(tEq.p1)+"</span>"+
   "<span class='sep'>/</span></span>"+
   "<span class='pm-player'>"+
   (typeof convPointPresentHTML==="function"
    ?convPointPresentHTML(id+"-1"):"")+
-  "<span class='pname'>"+fmtNom(tEq.p2)+"</span></span></span>";
+  "<span class='pname'>"+fmtNomPoule(tEq.p2)+"</span></span></span>";
  var badge="<span class='pm-seed' title='Équipe "+seed+
   " de la poule'>"+seed+"</span>";
  if(s.etat==="termine"){
@@ -7966,8 +7972,7 @@ function poolTSViewHTML(){
   "<div class='tsview-grid'>"+poolTSHTML()+"</div></section>";}
 function poolMatchesHTML(letter,slots){
  return "<div class='poolresults poolmatches'>"+
-  "<div class='pm-head'><h4>Matchs"+
-  "<span class='pm-poolletter'>"+letter+"</span></h4>"+
+  "<div class='pm-head'><h4>Matchs</h4>"+
   "<button type='button' class='pm-reset' data-pm-action='reset'"+
   " aria-label='Recommencer la poule à zéro'>Recommencer</button></div>"+
   "<div class='pm-list'>"+slots.map(function(s){
@@ -8139,11 +8144,11 @@ function poolCard(letter){
    "<td class='left'><div class='poolteam'><div class='poolnames'>"+
     "<p class='poolplayer'>"+
     (typeof convPointPresentHTML==="function"
-     ?convPointPresentHTML(t.id+"-0"):"")+fmtNom(t.p1)+
+     ?convPointPresentHTML(t.id+"-0"):"")+fmtNomPoule(t.p1)+
     "<span class='pclt'>("+t.r1+")</span></p>"+
     "<p class='poolplayer'>"+
     (typeof convPointPresentHTML==="function"
-     ?convPointPresentHTML(t.id+"-1"):"")+fmtNom(t.p2)+
+     ?convPointPresentHTML(t.id+"-1"):"")+fmtNomPoule(t.p2)+
     "<span class='pclt'>("+t.r2+")</span></p>"+
     teamNoteBtnHTML(st.id)+"</div>"+badge+
     "</div></td>"+
