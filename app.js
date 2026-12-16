@@ -9080,6 +9080,7 @@ function bracketRowHTML(r,cote){
  var eq=cote==="a"?r.a:r.b,src=cote==="a"?r.def.a:r.def.b;
  if(!eq)
   return "<div class='bm-row attente'><span class='bm-team'>"+
+   "<span class='bm-trophee vide' aria-hidden='true'></span>"+
    "<span class='bm-badge attente'>?</span>"+
    "<span class='bm-names'><span>"+src.label+"</span></span>"+
    "</span></div>";
