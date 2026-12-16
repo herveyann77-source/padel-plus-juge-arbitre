@@ -7890,31 +7890,39 @@ function poolMatchHTML(letter,s,slots){
      (on?" ✓":"")+"</button>";}).join("")+
    "</div></div>";}
  var teams=[s.a,s.b].filter(Boolean).join(" ");
- function pmRow(side,cote){
+ function pmRow(side){
   var id=side==="a"?s.a:s.b;
   var cls=s.etat==="termine"&&id
    ?(s.winner===id?" gagnante":" perdante"):"";
   return "<div class='pm-row"+cls+"'>"+
-   poolTeamCell(letter,s,side)+rowScores[cote]+"</div>";}
+   poolTeamCell(letter,s,side)+"</div>";}
+ var scoreCol="";
+ if(s.etat==="termine"){
+  var setsCol=(s.wo||s.abandon)
+   ?parseScore(s.winner===s.a?s.score:parseScore(s.score).map(function(x){return x[1]+"-"+x[0];}).join(" ")).map(function(x){return s.winner===s.a?x:[x[1],x[0]];})
+   :parseScore(s.score);
+  scoreCol="<button type='button' class='pm-scorecol' data-pm-action='score-open' data-match='"+s.id+"' aria-expanded='"+scoreOuvert+"'"+(peutCorriger?" title='Touchez le score pour le modifier'":" disabled")+">"+
+   setsCol.map(function(x){return "<span class='pm-setpair'><span class='pm-digit"+(x[0]>x[1]?" setwin":"")+"'>"+x[0]+"</span><span class='pm-dash'>-</span><span class='pm-digit"+(x[1]>x[0]?" setwin":"")+"'>"+x[1]+"</span></span>";}).join("")+
+   (s.duree!=null?"<span class='pm-duree2'>durée "+fmtChrono(s.duree)+"</span>":"")+"</button>";}
  return "<article class='pmatch "+s.etat+
   (suivantId===s.id?" suivant":"")+"' data-pm-id='"+s.id+
   "' data-match-teams='"+teams+
   "' aria-label='Match M"+s.num+"'>"+
-  "<div class='pm-top'>"+
-  "<span class='pm-id'><span class='pm-num'>M"+s.num+"</span>"+
+  "<div class='pm-line'>"+
+  "<span class='pm-idcol'><span class='pm-num'>M"+s.num+"</span>"+
   "<button type='button' class='pm-piste"+
   (s.pisteManuelle?" manuelle":"")+
   "' data-pm-action='piste' data-match='"+s.id+
   "' aria-expanded='"+(poolPisteOpen===letter+"-"+s.id)+
   "' aria-label='M"+s.num+" : piste "+s.piste+
   ", touchez pour changer de piste' title='Changer de piste'>"+
-  "Piste "+s.piste+"</button>"+
-  matchFormatBadgeHTML(s.format,null)+changer+"</span>"+
-  "<span class='pm-topright'>"+etatTop+balles+"</span></div>"+
-  "<div class='pm-rows'>"+pmRow("a",0)+pmRow("b",1)+"</div>"+
-  ((meta||action)
+  "Piste "+s.piste+"</button>"+changer+"</span>"+
+  pmRow("a")+"<span class='pm-contre'>contre</span>"+pmRow("b")+
+  (scoreCol||"<span class='pm-scorecol pm-scorevide'>"+etatTop+"</span>")+
+  "<span class='pm-ballescol'>"+balles+"</span></div>"+
+  ((meta&&s.etat!=="termine")||action
    ?"<div class='pm-foot'>"+
-    (meta?"<span class='pm-meta'>"+meta+"</span>":"")+
+    (meta&&s.etat!=="termine"?"<span class='pm-meta'>"+meta+"</span>":"")+
     (action?"<span class='pm-action'>"+action+"</span>":"")+
     "</div>":"")+
   deplie+"</article>";}
@@ -7985,7 +7993,7 @@ function teamNoteBtnHTML(id){
   (note?"Note de l&#39;équipe : "+pfEsc(note)+". Touchez pour modifier"
        :"Ajouter une note à l&#39;équipe "+pfEsc(teamPlain(id)))+"'>"+
   "<span class='poolnote-pen' aria-hidden='true'>✎</span>"+
-  (note?pfEsc(note):"Note")+"</button>";}
+  (note?pfEsc(note):"")+"</button>";}
 function teamNoteFicheHTML(id){
  var note=teamNote(id);
  return "<div class='pf-row'><span class='pf-rlab'>Note équipe</span>"+
