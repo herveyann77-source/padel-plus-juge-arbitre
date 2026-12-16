@@ -8084,6 +8084,9 @@ document.addEventListener("click",function(e){
 function poolNbQualifies(){
  var n=+segValue("segQualifies");
  return n===1?1:2;}
+function poolPointHTML(cle){
+ var present=typeof CONV_STATE!=="undefined"&&CONV_STATE.presences&&CONV_STATE.presences[cle];
+ return "<span class='convpoint "+(present?"vert":"rouge")+"' title='"+(present?"Présent":"Pas encore arrivé")+"'></span>";}
 function poolCard(letter){
  var standings=poolStandings(letter);
  var slots=resolvePool(letter);
@@ -8143,12 +8146,10 @@ function poolCard(letter){
    "<td><span class='poolnum'>"+(i+1)+"</span></td>"+
    "<td class='left'><div class='poolteam'><div class='poolnames'>"+
     "<p class='poolplayer'>"+
-    (typeof convPointPresentHTML==="function"
-     ?convPointPresentHTML(t.id+"-0"):"")+fmtNomPoule(t.p1)+
+    poolPointHTML(t.id+"-0")+fmtNomPoule(t.p1)+
     "<span class='pclt'>("+t.r1+")</span></p>"+
     "<p class='poolplayer'>"+
-    (typeof convPointPresentHTML==="function"
-     ?convPointPresentHTML(t.id+"-1"):"")+fmtNomPoule(t.p2)+
+    poolPointHTML(t.id+"-1")+fmtNomPoule(t.p2)+
     "<span class='pclt'>("+t.r2+")</span></p>"+
     teamNoteBtnHTML(st.id)+"</div>"+badge+
     "</div></td>"+
@@ -8819,7 +8820,7 @@ function bracketEntrant(B,seed){
    :"Poule "+(Object.keys(POOLS).filter(function(l){
       return POOLS[l].indexOf(seed)>=0;})[0]||"");
   return{key:"t"+seed,teamId:seed,seed:seed,ts:seed<=4,
-   badge:badge,lignes:[fmtNom(t.p1),fmtNom(t.p2)],
+   badge:badge,lignes:[fmtNomPoule(t.p1),fmtNomPoule(t.p2)],
    plain:teamPlain(seed)};}
  var ts=seed<=nbTS;
  return{key:"e"+B+"-"+seed,teamId:null,seed:seed,ts:ts,
@@ -8830,7 +8831,7 @@ function bracketEntrant(B,seed){
 var BRACKET_ROUNDS={
  sz:{col:"Seizièmes de finale",sing:"Seizième de finale",short:"1/16"},
  h:{col:"Huitièmes de finale",sing:"Huitième de finale",short:"1/8"},
- q:{col:"Quarts de finale",sing:"Quart de finale",short:"1/4"},
+ q:{col:"Quarts",sing:"Quart de finale",short:"1/4"},
  d:{col:"Demi-finales",sing:"Demi-finale",short:"1/2"},
  f:{col:"Finale",sing:"Finale",short:"Finale"},
  pre:{col:"Tour préliminaire",sing:"Tour préliminaire",short:"Prélim."}};
@@ -9084,7 +9085,7 @@ function bracketRowHTML(r,cote){
    "</span></div>";
  var gagne=r.etat==="termine"&&r.winner&&r.winner.key===eq.key;
  var perdu=r.etat==="termine"&&!gagne;
- var noms=(gagne?"<span class='bm-trophee' aria-hidden='true'>🏆</span>":"")+"<span class='bm-badge"+(eq.ts?" ts":"")+"'>"+eq.badge+
+ var noms="<span class='bm-trophee"+(gagne?"":" vide")+"' aria-hidden='true'>"+(gagne?"🏆":"")+"</span>"+"<span class='bm-badge"+(eq.ts?" ts":"")+"'>"+eq.badge+
   "</span><span class='bm-names'>"+
   eq.lignes.map(function(l,i){
    return "<span"+(i===1&&!eq.teamId?" class='bm-prov'":"")+">"+
@@ -9192,17 +9193,13 @@ function bracketCardHTML(r){
     " data-bm-action='lancer' data-match='"+r.def.id+
     "' aria-label='Lancer : "+r.def.label+
     ", choisir le format du match et une piste libre'>Lancer</button>";
-  else
-   meta=pisteBtn+"<span class='bm-duree'>"+(r.st.wo?"Forfait"
-    :r.st.abandon?"Abandon"
-    :r.st.duree!=null?"Durée "+fmtChrono(r.st.duree)
-    :"")+"</span>"+bracketBallHTML(r);}
+  else meta="";}
  return "<article class='bm-card "+r.etat+
   (r.def.finale?" finale":"")+"' data-bm-id='"+r.def.id+
   "' aria-label='"+r.def.label+"'>"+
   "<div class='bm-head'><span class='bm-label' title='"+
   r.def.label+"'>"+(r.def.shortLabel||r.def.label)+
-  "</span>"+matchFormatBadgeHTML(r.st.format,r.def)+
+  "</span>"+(r.etat==="termine"?"":matchFormatBadgeHTML(r.st.format,r.def))+
   etat+meta+"</div>"+
   bracketRowHTML(r,"a")+bracketRowHTML(r,"b")+"</article>";}
 function bracketColColor(i,total){
