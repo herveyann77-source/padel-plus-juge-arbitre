@@ -7912,7 +7912,8 @@ details.fold.mesclubs>summary .cf-sub{color:var(--mut);font-size:14.5px;
 .caladdhint{margin-left:auto;font-size:14.5px;font-weight:700;color:#056b54}
 .calwrap.alt .caladdhint{color:#7df0d6}
 .calday{cursor:pointer;position:relative}
-.calday:hover{border-color:var(--turq2)}
+.calday:hover{border-color:var(--turq2);background:#f2fdf9}
+.calwrap.alt .calday:hover{background:#f2fdf9}
 .caldaytop{display:flex;align-items:flex-start;justify-content:space-between;gap:4px}
 .caldayadd{flex:none;width:30px;height:30px;min-height:30px;border-radius:50%;
  border:1.5px solid #b9d6cf;background:#ffffff;color:#056b54;
