@@ -1,0 +1,27 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Padel+</title><meta name="theme-color" content="#0a2540">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Padel+">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><img src="icons/logo.jpg" alt="Padel+"><div><h1>Padel+</h1><p>Test du socle et de la sauvegarde</p></div>
+<div id="saved" class="saved" aria-live="polite"><span></span><b>Prêt</b></div></header>
+<div id="safariAlert" class="alert" hidden><strong>Ouvert dans Safari.</strong> Pour un vrai tournoi, ferme cet onglet et ouvre Padel+ par son icône sur l’écran d’accueil : Safari et l’icône n’ont pas la même mémoire.</div>
+<main>
+<section class="card"><h2>Tournoi de test</h2>
+<label>Nom du tournoi<input id="name" autocomplete="off" placeholder="Ex. P250 du samedi"></label>
+<div class="grid"><label>Catégorie<select id="category"><option>P25</option><option>P50</option><option>P100</option><option selected>P250</option><option>P500</option></select></label>
+<label>Genre<select id="genre"><option>Hommes</option><option>Dames</option><option>Mixte</option></select></label>
+<label>Date<input id="date" type="date"></label>
+<label>Pistes<input id="courts" type="number" min="1" max="12" value="4"></label></div>
+<label>Note libre<textarea id="note" rows="3" placeholder="Écris ici : chaque touche est sauvegardée."></textarea></label>
+<p class="hint">Aucun bouton Enregistrer. Ferme tout, rouvre : tout doit être là.</p></section>
+<section class="card"><h2>Sauvegarde</h2><p id="storageInfo">Vérification…</p>
+<div class="actions"><button id="exportBtn">Exporter dans un fichier</button>
+<label class="button">Importer un fichier<input id="importFile" type="file" accept="application/json,.json" hidden></label>
+<button id="snapshotBtn" class="secondary">Garder une copie datée</button></div>
+<h3>Copies datées</h3><div id="history"><p class="hint">Aucune copie pour l’instant.</p></div></section>
+</main><script src="app.js"></script></body></html>
