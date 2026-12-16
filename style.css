@@ -8562,3 +8562,57 @@ body .bm-logo img.clublogo.lesigny{border-radius:50%;
 #screen-creation .seg button:not(.on):hover,
 #screen-creation select:hover,
 #screen-creation input:hover{background:#f2fdf9}
+
+/* Poules, photo de référence Yann : classement fin, matchs cartes
+   blanches fines, vainqueur cadre vert fond vert très léger. */
+#screen-poules .pooltable{font-size:16px}
+#screen-poules .pooltable th{font-size:13px;color:#33566f;font-weight:700}
+#screen-poules .pooltable td{padding:9px 10px;border-bottom:1px solid #eef1f4}
+#screen-poules .poolplayer{color:#122c47;font-weight:700;font-size:16.5px}
+#screen-poules .pclt{color:#8a97a5;font-weight:500}
+#screen-poules .poolnum{background:#1d6fd1;color:#fff;width:34px;height:34px;font-size:16px}
+#screen-poules .poolpts{background:transparent;color:#122c47;font-size:19px;font-weight:800;padding:0}
+#screen-poules .poolrang{color:#33566f}
+#screen-poules .poolclt{font-weight:800;color:#122c47}
+#screen-poules .pmatch{padding:10px 14px;border-radius:12px;margin-bottom:12px}
+#screen-poules .pm-line .pm-row{min-height:58px;padding:7px 12px}
+#screen-poules .pm-line .pm-row.gagnante{background:#e9f7ec;box-shadow:inset 0 0 0 1.5px #2fa84f}
+#screen-poules .pm-row.gagnante{box-shadow:inset 0 0 0 1.5px #2fa84f}
+#screen-poules .pm-seed{width:32px;height:32px;flex:none}
+#screen-poules .pm-names{font-size:16.5px;line-height:1.3}
+#screen-poules .pm-head h4{font-size:19px;color:#122c47}
+#screen-poules .pm-foot{justify-content:flex-end}
+#screen-poules .pm-action button{padding:9px 26px;font-size:15px}
+#screen-poules .pm-team.gagnante{box-shadow:none;background:transparent;border:0}
+#screen-poules .pm-line .pm-row.gagnante{border:1.5px solid #2fa84f;box-shadow:none}
+
+/* Tableau final, photo de référence Yann : colonnes très claires,
+   cartes blanches fines, vainqueur cadre vert clair fond vert très
+   léger trophée, Finale bordure dorée, traits navy. */
+#screen-tirage .bm-card{background:#ffffff;border:1px solid #dfe5ea;border-radius:12px;box-shadow:0 1px 3px rgba(22,40,58,.05);overflow:hidden}
+#screen-tirage .bm-card.termine{background:#ffffff;color:#122c47}
+#screen-tirage .bm-head{background:#eef3f7;color:#33566f;padding:7px 12px;font-size:13.5px}
+#screen-tirage .bm-label{font-weight:800;color:#122c47}
+#screen-tirage .bm-etat{background:transparent;border:0;color:#5a6b7d;font-weight:600}
+#screen-tirage .bm-row{padding:6px 10px}
+#screen-tirage .bm-row.gagnante{background:#e9f7ec;box-shadow:inset 0 0 0 1.5px #2fa84f;border-radius:9px;margin:4px 6px}
+#screen-tirage .bm-row.gagnante .bm-names{color:#122c47;font-weight:800}
+#screen-tirage .bm-row.perdante .bm-names{color:#7c8894}
+#screen-tirage .bm-badge.ts{background:#122c47;color:#f5c542;border-radius:6px}
+#screen-tirage .bm-box{background:#ffffff;border:1.5px solid #d8dee4;color:#122c47;border-radius:8px}
+#screen-tirage .bm-box.win{background:#159947;border-color:#12803d;color:#ffffff}
+#screen-tirage .bm-card.finale{border:2px solid #e3b93c}
+#screen-tirage .bm-card.finale .bm-head{background:#fdf6dd}
+#screen-tirage .bm-trophee{font-size:19px;margin-right:6px}
+#screen-tirage .bm-links path,#screen-tirage .bm-links polyline{stroke:#0a2540;stroke-width:2;fill:none}
+#screen-tirage .bm-card.termine .bm-head{background:#eef3f7!important;color:#33566f}
+#screen-tirage .bm-card.termine .bm-head .mf-badge{color:#5a6b7d}
+#screen-tirage .bm-card.termine .bm-piste,#screen-tirage .bm-card.termine .bm-duree{color:#5a6b7d}
+#screen-tirage .bm-card.termine .bm-row{background:transparent}
+#screen-tirage .bm-card.termine .bm-row.gagnante{background:#e9f7ec;box-shadow:inset 0 0 0 1.5px #2fa84f}
+#screen-tirage .bm-card.termine .bm-row.gagnante .bm-names span{color:#122c47}
+#screen-tirage .bm-card.termine .bm-row.perdante .bm-names span{color:#7c8894}
+#screen-tirage .bm-card.termine .bm-label{color:#122c47}
+#screen-tirage .bm-card.termine .bm-etat{color:#5a6b7d;background:transparent}
+#screen-tirage .bm-team{display:flex;align-items:center;gap:8px}
+#screen-tirage .bm-etat.termine{color:#5a6b7d!important;background:transparent!important;border:0}

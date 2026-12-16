@@ -7903,7 +7903,7 @@ function poolMatchHTML(letter,s,slots){
    :parseScore(s.score);
   scoreCol="<button type='button' class='pm-scorecol' data-pm-action='score-open' data-match='"+s.id+"' aria-expanded='"+scoreOuvert+"'"+(peutCorriger?" title='Touchez le score pour le modifier'":" disabled")+">"+
    setsCol.map(function(x){return "<span class='pm-setpair'><span class='pm-digit"+(x[0]>x[1]?" setwin":"")+"'>"+x[0]+"</span><span class='pm-dash'>-</span><span class='pm-digit"+(x[1]>x[0]?" setwin":"")+"'>"+x[1]+"</span></span>";}).join("")+
-   (s.duree!=null?"<span class='pm-duree2'>durée "+fmtChrono(s.duree)+"</span>":"")+"</button>";}
+   (s.duree!=null?"<span class='pm-duree2'>durée "+Math.round(s.duree/60)+" min</span>":"")+"</button>";}
  return "<article class='pmatch "+s.etat+
   (suivantId===s.id?" suivant":"")+"' data-pm-id='"+s.id+
   "' data-match-teams='"+teams+
@@ -7966,7 +7966,7 @@ function poolTSViewHTML(){
   "<div class='tsview-grid'>"+poolTSHTML()+"</div></section>";}
 function poolMatchesHTML(letter,slots){
  return "<div class='poolresults poolmatches'>"+
-  "<div class='pm-head'><h4>Matchs de la poule "+
+  "<div class='pm-head'><h4>Matchs"+
   "<span class='pm-poolletter'>"+letter+"</span></h4>"+
   "<button type='button' class='pm-reset' data-pm-action='reset'"+
   " aria-label='Recommencer la poule à zéro'>Recommencer</button></div>"+
@@ -9079,7 +9079,7 @@ function bracketRowHTML(r,cote){
    "</span></div>";
  var gagne=r.etat==="termine"&&r.winner&&r.winner.key===eq.key;
  var perdu=r.etat==="termine"&&!gagne;
- var noms="<span class='bm-badge"+(eq.ts?" ts":"")+"'>"+eq.badge+
+ var noms=(gagne?"<span class='bm-trophee' aria-hidden='true'>🏆</span>":"")+"<span class='bm-badge"+(eq.ts?" ts":"")+"'>"+eq.badge+
   "</span><span class='bm-names'>"+
   eq.lignes.map(function(l,i){
    return "<span"+(i===1&&!eq.teamId?" class='bm-prov'":"")+">"+

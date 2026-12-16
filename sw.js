@@ -1,5 +1,5 @@
 const CACHE='padel-plus-juge-arbitre-v6';
-const FILES=['./','index.html','style.css?v=9','donnees-1.js?v=9','donnees-2.js?v=9','donnees-3.js?v=9','app.js?v=9','manifest.webmanifest','icon.svg'];
+const FILES=['./','index.html','style.css?v=10','donnees-1.js?v=10','donnees-2.js?v=10','donnees-3.js?v=10','app.js?v=10','manifest.webmanifest','icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;
