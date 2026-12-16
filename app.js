@@ -19,7 +19,7 @@ const FORMATS={
  E:{label:'E · super tie-break',sets:['STB']},
 };
 let db=null;
-let state={version:2,tournaments:[],currentId:null,screen:'tournois',updatedAt:null};
+let state={version:2,tournaments:[],currentId:null,screen:'clubs',updatedAt:null};
 let undoStack=[];
 let draft=null; /* création en cours */
 
@@ -183,13 +183,13 @@ function finalRanking(t){
 
 /* ---------- Rendu ---------- */
 function render(){renderMenu();renderTop();renderMain()}
-function renderMenu(){
+function renderMenuOld(){
  const t=cur();
  const nav=(screen,label)=>`<button class="nav ${state.screen===screen?'active':''}" data-nav="${screen}">${label}</button>`;
  let h=`<img class="logo" src="icon.svg" alt="Padel+">${nav('tournois','Tournois')}`;
  if(t){
    const c=club(t.clubId);
-   h+=`<div class="selblock"><div class="lbl">Tournoi sélectionné</div>
+   h+=`<div class="selblock"><div class="lbl">Tournoi sélectionné <button class="desel" id="deselBtn" title="Désélectionner">×</button></div>
      <img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="${esc(c.name)}">
      <div class="cat">${t.category} ${genrePastille(t.genre)}</div>
      <div class="date">${fmtDate(t.date)}${t.period?' · '+esc(t.period):''}</div></div>
@@ -203,7 +203,7 @@ function renderMenu(){
 }
 function renderTop(){
  $('#topbar').innerHTML=`
-  ${state.screen!=='tournois'?'<button class="pill" id="backBtn">‹ Retour</button>':''}
+  ${!['tournois','clubs'].includes(state.screen)?'<button class="pill" id="backBtn">‹ Retour</button>':''}
   <button class="pill" id="undoBtn" ${undoStack.length?'':'disabled'}>Annuler</button>
   <div class="saved" id="saved"><span></span><b>Prêt</b></div>`;
  const back=$('#backBtn');if(back)back.onclick=()=>{state.screen='tournois';draft=null;save();render()};
@@ -216,7 +216,7 @@ function banner(t,title){
   <div><h1>${title} · ${t.category} ${genrePastille(t.genre)}</h1>
   <div class="sub">${fmtDate(t.date)}${t.period?' · '+esc(t.period):''} · ${t.courts} piste${t.courts>1?'s':''}</div></div></div>`;
 }
-function renderMain(){
+function renderMainOld(){
  const t=cur();
  if(state.screen==='sauvegarde')return renderSave();
  if(state.screen==='tournois'||!t)return renderTournois();
@@ -227,7 +227,7 @@ function renderMain(){
 }
 
 /* ----- Tournois ----- */
-function renderTournois(){
+function renderTournoisOld(){
  const list=[...state.tournaments].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
  let h=`<div class="banner"><h1>Tournois</h1><div class="right">
    <button class="btn" id="newBtn">Nouveau tournoi</button></div></div>`;
@@ -288,7 +288,7 @@ function bindDraft(){
 }
 
 /* ----- Équipes ----- */
-function renderEquipes(t){
+function renderEquipesOld(t){
  const order=seeded(t);
  const tsOf=id=>order.findIndex(x=>x.id===id)+1;
  const player=(tm,key)=>{const p=tm[key];return`<div class="player">
@@ -372,7 +372,7 @@ function bindScores(t){
 }
 
 /* ----- Poules ----- */
-function renderPoules(t){
+function renderPoulesOld(t){
  let h=banner(t,'Poules');
  if(!t.pools){
    h+=`<div class="empty">Les poules ne sont pas constituées.</div>
@@ -418,7 +418,7 @@ function renderPoules(t){
 }
 
 /* ----- Tableau final ----- */
-function renderTableau(t){
+function renderTableauOld(t){
  let h=banner(t,'Tableau final');
  if(!t.bracket){
    h+=`<div class="empty">Le tableau n’est pas créé.</div>
@@ -572,6 +572,665 @@ function openScore(t,m){
  }
  modal.onclick=e=>{if(e.target===modal)close()};
  draw();
+}
+
+
+/* ===== Maquette complète : tous les écrans, vraies données ===== */
+function extras(){
+ state.ui=state.ui||{open:{tournois:true,plus:false,params:false},tab:'avenir'};
+ state.settings=state.settings||{theme:'clair',tvRotate:15,joueur:true,whatsapp:'',nom:'Yann Hervé',email:'',tel:''};
+ state.payments=state.payments||[]; /* versements partiels indemnités */
+ state.indem=state.indem||{}; /* statut par tournoi */
+ state.comm=state.comm||{sujet:'',message:''};
+ state.calMonth=state.calMonth||new Date().toISOString().slice(0,7);
+ for(const t of state.tournaments){t.conv=t.conv||{};t.notes=t.notes||{};t.poolClassement=t.poolClassement||'non';
+  for(const tm of t.teams)for(const k of['p1','p2']){const p=tm[k];p.phone=p.phone||'';p.email=p.email||'';p.age=p.age||'';p.licence=p.licence||'';p.amount=p.amount??25;p.method=p.method||'';p.convoque=!!p.convoque;p.confirme=p.confirme||''}}
+}
+const CLUB_RULES={carre:{parJoueur:6,tube:3,marque:'SIUX Neo',horsBilan:true},aldea:{parJoueur:7,tube:5,marque:'BABOLAT Court',horsBilan:true},
+ ozoir:{parJoueur:6,tube:5,marque:'HEAD Pro',horsBilan:true},coquelicot:{parJoueur:6,tube:5,marque:'WILSON X3',horsBilan:false},
+ lesigny:{parJoueur:null,tube:5,marque:'TECNIFIBRE Padel Tour',horsBilan:false}};
+const HOMOLOGATION={P25:32,P50:37,P100:42,P250:52,P500:62};
+const eur=n=>(Math.round(n*100)/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const allMatches=t=>[...(t.pools?t.pools.matches:[]),...(t.bracket?t.bracket.rounds.flat():[])];
+const ballsCount=t=>allMatches(t).filter(m=>m.balls).length;
+function bilan(t){
+ const players=t.teams.flatMap(tm=>[tm.p1,tm.p2]);
+ const encaisse=players.filter(p=>p.paid).reduce((s,p)=>s+(Number(p.amount)||0),0);
+ const parMode={};players.filter(p=>p.paid).forEach(p=>{const k=p.method||'Non précisé';parMode[k]=(parMode[k]||0)+Number(p.amount||0)});
+ const rule=CLUB_RULES[t.clubId]||{tube:5};
+ const homologation=HOMOLOGATION[t.category]||42;
+ const balles=ballsCount(t)*rule.tube;
+ const padelMatch=t.clubId==='lesigny'?(t.padelMatch??0):0;
+ const reste=encaisse-homologation-balles-padelMatch;
+ const indemnite=t.clubId==='lesigny'?Math.max(0,reste/2):players.length*(rule.parJoueur||6);
+ return{players:players.length,encaisse,parMode,homologation,balles,padelMatch,reste,indemnite,resteClub:reste-indemnite};
+}
+function go(screen){extras();state.screen=screen;draft=null;save();render()}
+function renderMenu(){
+ extras();const t=cur(),s=state.screen,ui=state.ui;
+ document.body.classList.toggle('dark',state.settings.theme==='sombre'||(state.settings.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches));
+ const nav=(screen,label,cls='')=>`<button class="nav ${cls} ${s===screen?'active':''}" data-nav="${screen}">${label}</button>`;
+ const fold=(key,label,screen)=>`<div class="navrow"><button class="nav ${s===screen?'active':''}" data-nav="${screen}">${label}</button>
+   <button class="chev" data-fold="${key}" aria-label="Plier ou déplier">${ui.open[key]?'▾':'▸'}</button></div>`;
+ let h=`<img class="logo" src="icon.svg" alt="Padel+">`;
+ h+=nav('clubs','Mes clubs');
+ h+=fold('tournois','Tournois','tournois');
+ if(ui.open.tournois)h+=`<div class="submenu">${t?'':nav('calendrier','Calendrier')}${nav('tournois','Mes tournois')}
+   <button class="nav" id="menuNew">Nouveau tournoi</button></div>`;
+ if(t){const c=club(t.clubId);
+  h+=`<div class="selblock"><div class="lbl">Tournoi sélectionné <button class="desel" id="deselBtn" title="Désélectionner">×</button></div>
+   <img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="${esc(c.name)}">
+   <div class="cat">${t.category} ${genrePastille(t.genre)}</div>
+   <div class="date">${fmtDate(t.date)}${t.period?' · '+esc(t.period):''}</div></div>
+   ${nav('equipes','Équipes','sub')}${nav('poules','Poules','sub')}${nav('tableau','Tableau final','sub')}
+   ${nav('planning','Planning','sub')}${nav('classement','Classement final','sub')}${nav('convocation','Convocation','sub')}`;
+ }
+ h+=nav('communication','Communication')+nav('indemnites','Mes indemnités');
+ h+=fold('plus','Plus','plus');
+ if(ui.open.plus)h+=`<div class="submenu">${nav('statistiques','Statistiques')}
+   <a class="nav" href="https://moja.fft.fr" target="_blank" rel="noopener">Moja ↗</a>
+   ${nav('reglement','Règlement FFT')}${nav('aide','Aide formule')}
+   ${nav('inscriptions','Inscriptions en ligne')}${nav('gestion','Gestion du club')}</div>`;
+ h+=nav('vuetv','Vue TV');
+ h+=fold('params','Paramètres','parametres');
+ if(ui.open.params)h+=`<div class="submenu">${nav('parametres','Paramètres')}${nav('sauvegarde','Mes sauvegardes')}</div>`;
+ $('#menu').innerHTML=h;
+ document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));
+ document.querySelectorAll('[data-fold]').forEach(b=>b.onclick=()=>{ui.open[b.dataset.fold]=!ui.open[b.dataset.fold];save();render()});
+ const ds=$('#deselBtn');if(ds)ds.onclick=()=>{state.currentId=null;go('calendrier')};
+ const mn=$('#menuNew');if(mn)mn.onclick=()=>{state.screen='tournois';draft={category:'P250',genre:'H',clubId:'carre',date:new Date().toISOString().slice(0,10),period:'Journée',courts:4};save();render()};
+}
+function pageTitle(title,right=''){return`<div class="banner"><h1>${title}</h1><div class="right">${right}</div></div>`}
+function renderMain(){
+ extras();const t=cur(),s=state.screen;
+ if(s==='clubs')return renderClubs();
+ if(s==='calendrier')return renderCalendrier();
+ if(s==='tournois')return renderTournois();
+ if(s==='communication')return renderCommunication();
+ if(s==='indemnites')return renderIndemnites();
+ if(s==='plus')return renderPlus();
+ if(s==='statistiques')return renderStats();
+ if(s==='reglement')return renderReglement();
+ if(s==='aide')return renderAide();
+ if(s==='inscriptions')return renderInscriptions();
+ if(s==='gestion')return renderGestion();
+ if(s==='vuetv')return renderVueTV();
+ if(s==='parametres')return renderParametres();
+ if(s==='sauvegarde')return renderSave();
+ if(!t)return renderTournois();
+ if(s==='equipes')return renderEquipes(t);
+ if(s==='poules')return renderPoules(t);
+ if(s==='tableau')return renderTableau(t);
+ if(s==='planning')return renderPlanning(t);
+ if(s==='classement')return renderClassement(t);
+ if(s==='convocation')return renderConvocation(t);
+ return renderClubs();
+}
+/* ----- Mes clubs ----- */
+function renderClubs(){
+ let h=pageTitle('Mes clubs');
+ for(const c of CLUBS){
+  const list=state.tournaments.filter(t=>t.clubId===c.id).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  h+=`<section class="card clubcard"><div class="clubhead">
+    <img class="${c.id==='lesigny'?'round big':'sq'}" src="${c.logo}" alt="${esc(c.name)}"><h2>${esc(c.name)}</h2>
+    <span class="sp"></span><button class="btn ghost" data-newclub="${c.id}">Nouveau tournoi</button></div>`;
+  if(!list.length)h+=`<div class="hint">Aucun tournoi.</div>`;
+  for(const t of list)h+=`<button class="trow" data-open="${t.id}">
+    <img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="">
+    <span class="cat">${t.category}</span>${genrePastille(t.genre)}
+    <span class="when">${fmtDate(t.date)||'Date à fixer'}</span><span class="per">${esc(t.period||'')}</span>
+    <span class="nb">${t.teams.length} équipe${t.teams.length>1?'s':''}</span></button>`;
+  h+=`</section>`;
+ }
+ $('#main').innerHTML=h;
+ document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{state.currentId=b.dataset.open;go('equipes')});
+ document.querySelectorAll('[data-newclub]').forEach(b=>b.onclick=()=>{state.screen='tournois';
+  draft={category:'P250',genre:'H',clubId:b.dataset.newclub,date:new Date().toISOString().slice(0,10),period:'Journée',courts:4};save();render()});
+}
+/* ----- Calendrier ----- */
+function renderCalendrier(){
+ const[y,m]=state.calMonth.split('-').map(Number);
+ const first=new Date(y,m-1,1),start=(first.getDay()+6)%7,days=new Date(y,m,0).getDate();
+ const monthName=first.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+ let h=pageTitle('Calendrier',`<div class="choices">
+   ${['clair','sombre','auto'].map(v=>`<button class="choice ${state.settings.theme===v?'on':''}" data-theme="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>`);
+ h+=`<section class="card"><div class="calhead"><button class="pill" id="calPrev">‹</button>
+   <h2>${monthName.charAt(0).toUpperCase()+monthName.slice(1)}</h2><button class="pill" id="calNext">›</button></div>
+   <div class="calgrid">${['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(d=>`<div class="caldow">${d}</div>`).join('')}`;
+ for(let i=0;i<start;i++)h+=`<div class="calday empty-day"></div>`;
+ for(let d=1;d<=days;d++){
+  const iso=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  const list=state.tournaments.filter(t=>t.date===iso);
+  h+=`<div class="calday ${list.length>1?'split':''}" data-day="${iso}"><span class="calnum">${d}</span>
+    ${list.map(t=>{const c=club(t.clubId);return`<button class="calchip" data-open="${t.id}">
+      <img class="${t.clubId==='lesigny'?'':'sq'}" src="${c.logo}" alt="">${t.category}${genrePastille(t.genre,true)}
+      <small>${esc(t.period||'')}</small></button>`}).join('')}</div>`;
+ }
+ h+=`</div></section>`;
+ $('#main').innerHTML=h;
+ const shift=n=>{const d=new Date(y,m-1+n,1);state.calMonth=d.toISOString().slice(0,7);save();render()};
+ $('#calPrev').onclick=()=>shift(-1);$('#calNext').onclick=()=>shift(1);
+ document.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>mutate(()=>state.settings.theme=b.dataset.theme));
+ document.querySelectorAll('[data-open]').forEach(b=>b.onclick=e=>{e.stopPropagation();state.currentId=b.dataset.open;go('equipes')});
+ document.querySelectorAll('[data-day]').forEach(el=>el.onclick=()=>{
+  state.screen='tournois';draft={category:'P250',genre:'H',clubId:'carre',date:el.dataset.day,period:'Journée',courts:4};save();render()});
+}
+/* ----- Tournois : À venir / Terminés ----- */
+function renderTournois(){
+ renderTournoisOld();
+ const today=new Date().toISOString().slice(0,10),tab=state.ui.tab||'avenir';
+ const bannerEl=$('#main .banner .right');
+ if(bannerEl)bannerEl.insertAdjacentHTML('beforebegin',`<div class="choices" style="margin-right:10px">
+   <button class="choice ${tab==='avenir'?'on':''}" data-tab="avenir">À venir</button>
+   <button class="choice ${tab==='termines'?'on':''}" data-tab="termines">Terminés</button></div>`);
+ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.ui.tab=b.dataset.tab;save();render()});
+ document.querySelectorAll('[data-open]').forEach(b=>{
+  const t=state.tournaments.find(x=>x.id===b.dataset.open);
+  const done=t&&(t.date<today||(t.bracket&&t.bracket.rounds.at(-1)[0].winner));
+  b.style.display=(tab==='termines'?done:!done)?'':'none';
+ });
+}
+/* ----- Équipes : actions + fiche joueur ----- */
+function renderEquipes(t){
+ renderEquipesOld(t);
+ const main=$('#main');
+ main.querySelector('.banner')?.insertAdjacentHTML('afterend',`<div class="actionsbar">
+  <details class="actionsmenu"><summary class="btn navy">⚡ Actions</summary><div class="actionslist">
+   <button data-act="present">Tout le monde présent</button>
+   <button data-act="convoque">Tout le monde convoqué</button>
+   <button data-act="paye">Paiement rapide : tout payé</button>
+   <button data-act="effacer">Effacer toutes les équipes</button>
+  </div></details>
+  <button class="btn ghost" id="paramsTournoi">Paramètres du tournoi</button></div>`);
+ document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{
+  const a=b.dataset.act;
+  if(a==='effacer'&&!confirm('Effacer toutes les équipes ?'))return;
+  mutate(()=>{if(a==='effacer'){t.teams=[];t.pools=null;t.bracket=null}
+   else for(const tm of t.teams)for(const k of['p1','p2']){
+    if(a==='present')tm[k].present=true;if(a==='convoque')tm[k].convoque=true;if(a==='paye')tm[k].paid=true}});
+ });
+ $('#paramsTournoi').onclick=()=>openParamsTournoi(t);
+ /* fiche joueur : clic sur le nom */
+ const order=seeded(t);
+ document.querySelectorAll('.team').forEach((row,i)=>{
+  const tm=order[i];if(!tm)return;
+  row.querySelectorAll('.pname').forEach((el,j)=>{
+   el.style.cursor='pointer';el.title='Fiche joueur';
+   el.onclick=e=>{if(e.target.closest('.euro'))return;openPlayer(t,tm,j===0?'p1':'p2')};
+  });
+ });
+}
+function openParamsTournoi(t){
+ const modal=$('#modal');
+ modal.innerHTML=`<div class="sheet"><h2>Paramètres du tournoi</h2>
+  <div class="grid2">
+   <div class="field"><span>Catégorie</span><div class="choices">${CATS.map(c=>`<button class="choice ${t.category===c?'on':''}" data-p="category" data-v="${c}">${c}</button>`).join('')}</div></div>
+   <div class="field"><span>Pistes</span><div class="choices">${[1,2,3,4,5,6,7,8].map(n=>`<button class="choice ${t.courts===n?'on':''}" data-p="courts" data-v="${n}">${n}</button>`).join('')}</div></div>
+   <div class="field"><span>Date</span><input type="date" id="ptDate" value="${t.date||''}"></div>
+   <div class="field"><span>Période</span><div class="choices">${PERIODS.map(p=>`<button class="choice ${t.period===p?'on':''}" data-p="period" data-v="${p}">${p}</button>`).join('')}</div></div>
+  </div>
+  <div class="field"><span>Matchs de classement des poules</span><div class="choices">
+   <button class="choice ${t.poolClassement==='oui'?'on':''}" data-p="poolClassement" data-v="oui">Oui</button>
+   <button class="choice ${t.poolClassement!=='oui'?'on':''}" data-p="poolClassement" data-v="non">Non</button></div></div>
+  <div class="row"><button class="btn" id="ptClose">Fermer</button></div></div>`;
+ modal.hidden=false;
+ modal.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{mutate(()=>{t[b.dataset.p]=b.dataset.p==='courts'?Number(b.dataset.v):b.dataset.v});openParamsTournoi(t)});
+ $('#ptDate').oninput=e=>mutate(()=>t.date=e.target.value);
+ $('#ptClose').onclick=()=>{modal.hidden=true;modal.innerHTML=''};
+ modal.onclick=e=>{if(e.target===modal){modal.hidden=true;modal.innerHTML=''}};
+}
+function openPlayer(t,tm,key){
+ const p=tm[key],other=tm[key==='p1'?'p2':'p1'],modal=$('#modal');
+ const tel=(p.phone||'').replace(/\s/g,'');
+ modal.innerHTML=`<div class="sheet wide"><h2>${pname(p)}</h2>
+  <div class="grid2">
+   <label>Téléphone<input id="plPhone" value="${esc(p.phone)}" inputmode="tel"></label>
+   <label>E-mail<input id="plEmail" value="${esc(p.email)}" inputmode="email"></label>
+   <label>Âge<input id="plAge" type="number" value="${esc(p.age)}"></label>
+   <label>Classement<input id="plRank" type="number" value="${p.rank||''}"></label>
+   <label>Licence<input id="plLic" value="${esc(p.licence)}"></label>
+   <label>Prénom<input id="plFirst" value="${esc(p.first)}"></label>
+   <label>Nom<input id="plLast" value="${esc(p.last)}"></label>
+  </div>
+  <div class="field" style="margin-top:14px"><span>Contact</span><div class="actions">
+   <a class="btn" href="sms:${tel},${(other.phone||'').replace(/\s/g,'')}">SMS à l’équipe</a>
+   <a class="btn ghost" href="sms:${tel}">SMS</a>
+   <a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/${tel.replace('+','')}">WhatsApp</a>
+   <a class="btn ghost" href="mailto:${esc(p.email)}">E-mail</a>
+   <button class="btn ghost" id="copyTel">Copier le téléphone</button>
+   <button class="btn ghost" id="copyMail">Copier l’e-mail</button></div></div>
+  <div class="field"><span>Paiement</span><div class="choices">
+   ${['Espèces','Carte','En ligne'].map(m=>`<button class="choice ${p.method===m?'on':''}" data-method="${m}">${m}</button>`).join('')}
+   ${[20,25,40,45,50].map(n=>`<button class="choice ${Number(p.amount)===n?'on':''}" data-amount="${n}">${n} €</button>`).join('')}
+   <button class="choice ${p.paid?'on':''}" id="plPaid">${p.paid?'Payé ✓':'À payer'}</button>
+   <button class="choice" id="plPaidBoth">Payé pour les 2</button></div></div>
+  <p class="hint">Convoqué : ${p.convoque?'oui':'non'} · Confirmé : ${p.confirme?new Date(p.confirme).toLocaleString('fr-FR'):'en attente'}</p>
+  <div class="row"><button class="btn" id="plSave">Fermer</button>
+   <button class="btn ghost" id="plConfirm">Marquer confirmé</button>
+   <button class="btn danger" id="plReplace">Remplacer ce joueur</button></div></div>`;
+ modal.hidden=false;
+ const saveFields=()=>{p.phone=$('#plPhone').value.trim();p.email=$('#plEmail').value.trim();
+  p.age=$('#plAge').value;p.rank=Number($('#plRank').value)||null;p.licence=$('#plLic').value.trim();
+  p.first=$('#plFirst').value.trim()||p.first;p.last=$('#plLast').value.trim()||p.last};
+ modal.querySelectorAll('[data-method]').forEach(b=>b.onclick=()=>{saveFields();mutate(()=>{p.method=b.dataset.method;p.paid=true});openPlayer(t,tm,key)});
+ modal.querySelectorAll('[data-amount]').forEach(b=>b.onclick=()=>{saveFields();mutate(()=>p.amount=Number(b.dataset.amount));openPlayer(t,tm,key)});
+ $('#plPaid').onclick=()=>{saveFields();mutate(()=>p.paid=!p.paid);openPlayer(t,tm,key)};
+ $('#plPaidBoth').onclick=()=>{saveFields();mutate(()=>{p.paid=true;other.paid=true});openPlayer(t,tm,key)};
+ $('#plConfirm').onclick=()=>{saveFields();mutate(()=>{p.convoque=true;p.confirme=new Date().toISOString()});openPlayer(t,tm,key)};
+ $('#copyTel').onclick=()=>navigator.clipboard?.writeText(p.phone);
+ $('#copyMail').onclick=()=>navigator.clipboard?.writeText(p.email);
+ $('#plReplace').onclick=()=>{const f=prompt('Prénom du remplaçant');if(!f)return;
+  const l=prompt('Nom du remplaçant');if(!l)return;
+  mutate(()=>{tm[key]={first:f,last:l,rank:null,present:false,paid:false,phone:'',email:'',age:'',licence:'',amount:25,method:'',convoque:false,confirme:''}});
+  modal.hidden=true;modal.innerHTML=''};
+ $('#plSave').onclick=()=>{mutate(saveFields);modal.hidden=true;modal.innerHTML=''};
+ modal.onclick=e=>{if(e.target===modal){mutate(saveFields);modal.hidden=true;modal.innerHTML=''}};
+}
+/* ----- Poules : TS + notes ----- */
+function renderPoules(t){
+ renderPoulesOld(t);
+ if(!t.pools)return;
+ const order=seeded(t);
+ $('#main .banner')?.insertAdjacentHTML('afterend',`<section class="card"><h2>Têtes de série</h2>
+  ${order.slice(0,8).map((tm,i)=>`<div class="crow"><span class="place">TS${i+1}</span>
+   <span>${teamNames(tm)}</span><span class="stage">${teamRank(tm)}</span></div>`).join('')}</section>`);
+ document.querySelectorAll('table.stand tbody tr').forEach(tr=>{
+  const name=tr.children[1]?.textContent||'';
+  const tm=t.teams.find(x=>name.includes((x.p1.last||'').toUpperCase()));
+  if(!tm)return;
+  const td=document.createElement('td');
+  td.innerHTML=`<button class="correct" data-note="${tm.id}">${esc(t.notes[tm.id]||'Note')}</button>`;
+  tr.append(td);
+ });
+ document.querySelectorAll('[data-note]').forEach(b=>b.onclick=()=>{
+  const v=prompt('Note équipe (ex. Joue en 2e rotation, Arrivée en retard)',t.notes[b.dataset.note]||'');
+  if(v===null)return;mutate(()=>t.notes[b.dataset.note]=v.trim());
+ });
+}
+/* ----- Tableau : tirage + échange ----- */
+function renderTableau(t){
+ renderTableauOld(t);
+ const main=$('#main');
+ if(!t.bracket){
+  main.insertAdjacentHTML('beforeend',`<section class="card"><h2>Tirage au sort</h2>
+   <div class="choices"><button class="choice ${state.ui.anim!=='sphere'?'on':''}" data-anim="vase">Animation 1 · Le vase</button>
+   <button class="choice ${state.ui.anim==='sphere'?'on':''}" data-anim="sphere">Animation 2 · La sphère</button></div>
+   <div class="actions" style="margin-top:14px"><button class="btn" id="drawBtn" ${t.teams.length>=2?'':'disabled'}>Lancer le tirage</button></div></section>`);
+  document.querySelectorAll('[data-anim]').forEach(b=>b.onclick=()=>{state.ui.anim=b.dataset.anim;save();render()});
+  const db=$('#drawBtn');if(db)db.onclick=()=>openDraw(t);
+  return;
+ }
+ const first=t.bracket.rounds[0];
+ main.insertAdjacentHTML('beforeend',`<section class="card"><h2>Échanger deux équipes</h2>
+  <div class="grid2"><select id="swapA">${first.flatMap((m,i)=>['a','b'].map(s=>`<option value="${i}:${s}">${teamById(t,m[s])?teamNames(teamById(t,m[s])).replace(/<[^>]+>/g,''):'—'}</option>`)).join('')}</select>
+  <select id="swapB">${first.flatMap((m,i)=>['a','b'].map(s=>`<option value="${i}:${s}">${teamById(t,m[s])?teamNames(teamById(t,m[s])).replace(/<[^>]+>/g,''):'—'}</option>`)).join('')}</select></div>
+  <div class="actions" style="margin-top:12px"><button class="btn ghost" id="swapBtn">Échanger</button></div></section>`);
+ $('#swapBtn').onclick=()=>{const[i1,s1]=$('#swapA').value.split(':'),[i2,s2]=$('#swapB').value.split(':');
+  if(!confirm('Échanger ces deux équipes dans le tableau ?'))return;
+  mutate(()=>{const m1=first[i1],m2=first[i2];[m1[s1],m2[s2]]=[m2[s2],m1[s1]];
+   m1.winner=null;m1.sets=[];m2.winner=null;m2.sets=[];refreshBracket(t)})};
+}
+function openDraw(t){
+ const modal=$('#modal'),q=qualifiers(t).map(id=>teamById(t,id)).filter(Boolean);
+ const anim=state.ui.anim==='sphere'?'sphere':'vase';
+ modal.innerHTML=`<div class="sheet drawsheet"><h2>${anim==='vase'?'Le vase':'La sphère'}</h2>
+  <div class="drawstage ${anim}">${q.map((tm,i)=>`<div class="drawball" style="animation-delay:${i*0.35}s">
+    <span>${esc(cap(tm.p1.first))} ${esc((tm.p1.last||'').toUpperCase())}</span></div>`).join('')}</div>
+  <div class="row"><button class="btn" id="drawValid">Valider le tirage</button>
+   <button class="btn ghost" id="drawAgain">Revoir</button>
+   <button class="btn ghost" id="drawClose">Passer</button></div></div>`;
+ modal.hidden=false;
+ $('#drawValid').onclick=()=>{modal.hidden=true;modal.innerHTML='';mutate(()=>{t.bracket=makeBracket(t);state.screen='tableau'})};
+ $('#drawAgain').onclick=()=>openDraw(t);
+ $('#drawClose').onclick=()=>{modal.hidden=true;modal.innerHTML=''};
+}
+/* ----- Planning ----- */
+function renderPlanning(t){
+ let h=banner(t,'Planning');
+ const matches=allMatches(t);
+ if(!matches.length)h+=`<div class="empty">Aucun match. Constitue les poules d’abord.</div>`;
+ const byCourt={};
+ matches.forEach((m,i)=>{const court=m.court||(i%Math.max(1,t.courts))+1;byCourt[court]=byCourt[court]||[];byCourt[court].push(m)});
+ for(let c=1;c<=Math.max(1,t.courts);c++){
+  h+=`<section class="card"><h2>Piste ${c}</h2>`;
+  const list=byCourt[c]||[];
+  if(!list.length)h+=`<div class="hint">Aucun match.</div>`;
+  list.forEach((m,i)=>{
+   const tag=m.stage==='poule'?`Poule ${String.fromCharCode(65+m.pool)} · M${m.num}`:`Tableau · M${m.num}`;
+   const stateTxt=m.winner?'Terminé':m.launchedAt?'En cours':'À venir';
+   h+=`<div class="planrow ${m.winner?'done':m.launchedAt?'live':''}">
+     <span class="mtag" style="background:${m.winner?'#5b7a99':m.launchedAt?'#14d8b4':'#0a2540'}">${stateTxt}</span>
+     <span>${i>0&&!list[i-1].winner?'suivi de · ':''}${tag}</span>
+     <span class="names">${teamById(t,m.a)?teamNames(teamById(t,m.a)):'—'} <span class="sep">/</span> ${teamById(t,m.b)?teamNames(teamById(t,m.b)):'—'}</span>
+     <span class="sets">${m.sets.map(([x,y])=>`<span class="setbox ${x>y?'won':''}">${x}</span><span class="setbox ${y>x?'won':''}">${y}</span>`).join('')}</span>
+     <span class="planactions">
+      ${!m.winner&&!m.launchedAt&&m.a&&m.b?`<button class="scorebtn" data-launch="${m.id}">Lancer</button>`:''}
+      ${m.launchedAt&&!m.winner?`<button class="correct" data-reset="${m.id}">Réinitialiser</button>`:''}
+      <button class="correct ${m.balls?'ballon':''}" data-balls="${m.id}" title="Balles neuves">●</button>
+      ${m.a&&m.b?`<button class="correct" data-score="${m.id}">${m.winner?'Corriger':'Score'}</button>`:''}
+     </span></div>`;
+  });
+  h+=`</section>`;
+ }
+ $('#main').innerHTML=h;bindScores(t);
+ document.querySelectorAll('[data-launch]').forEach(b=>b.onclick=()=>{
+  const m=findMatch(t,b.dataset.launch);
+  const absent=[teamById(t,m.a),teamById(t,m.b)].flatMap(tm=>[tm.p1,tm.p2]).filter(p=>!p.present);
+  if(absent.length&&!confirm('Pas encore présents : '+absent.map(p=>cap(p.first)+' '+(p.last||'').toUpperCase()).join(', ')+'. Marquer présents et lancer ?'))return;
+  mutate(()=>{absent.forEach(p=>p.present=true);m.launchedAt=new Date().toISOString()});
+ });
+ document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>{
+  if(!confirm('Réinitialiser ce match ?'))return;
+  mutate(()=>{const m=findMatch(t,b.dataset.reset);m.launchedAt=null;m.sets=[];m.winner=null;m.wo=false;m.balls=false;refreshBracket(t)});
+ });
+ document.querySelectorAll('[data-balls]').forEach(b=>b.onclick=()=>mutate(()=>{const m=findMatch(t,b.dataset.balls);m.balls=!m.balls}));
+}
+/* ----- Convocation ----- */
+function convGroups(t){
+ if(t.pools)return t.pools.groups.map((g,gi)=>({key:'poule'+gi,label:'Poule '+String.fromCharCode(65+gi),teamIds:g}));
+ return[{key:'tous',label:'Toutes les équipes',teamIds:t.teams.map(tm=>tm.id)}];
+}
+function renderConvocation(t){
+ let h=banner(t,'Convocation');
+ const groups=convGroups(t);
+ for(const g of groups){
+  const c=t.conv[g.key]=t.conv[g.key]||{time:'',sentAt:'',off:[]};
+  const players=g.teamIds.flatMap(id=>{const tm=teamById(t,id);return tm?[{tm,k:'p1'},{tm,k:'p2'}]:[]});
+  h+=`<section class="card convcard"><div class="convhead"><h2>${g.label}</h2>
+    <span class="hint">${players.length} joueurs</span>
+    <input type="time" data-convtime="${g.key}" value="${c.time||''}">
+    <details class="dest"><summary>Destinataires</summary><div class="destlist">
+     ${players.map(({tm,k})=>{const p=tm[k],id=tm.id+':'+k;
+      return`<label class="destrow"><input type="checkbox" data-dest="${g.key}|${id}" ${c.off.includes(id)?'':'checked'}>
+       <span>${pname(p)}</span><span class="hint">${esc(p.email||'')}</span></label>`}).join('')}
+    </div></details>
+    <button class="btn" data-send="${g.key}">${c.sentAt?'Renvoyer':'Envoyer'}</button></div>
+    <div class="${c.sentAt?'sentband':'hint'}">${c.sentAt?'✓ Envoyé le '+new Date(c.sentAt).toLocaleString('fr-FR'):'Pas encore envoyé'}</div>
+   </section>`;
+ }
+ $('#main').innerHTML=h;
+ document.querySelectorAll('[data-convtime]').forEach(i=>i.oninput=()=>mutate(()=>t.conv[i.dataset.convtime].time=i.value));
+ document.querySelectorAll('[data-dest]').forEach(i=>i.onchange=()=>{
+  const[key,id]=i.dataset.dest.split('|');
+  mutate(()=>{const off=t.conv[key].off;t.conv[key].off=i.checked?off.filter(x=>x!==id):[...off,id]});
+ });
+ document.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>{
+  const g=groups.find(x=>x.key===b.dataset.send),c=t.conv[g.key];
+  const players=g.teamIds.flatMap(id=>{const tm=teamById(t,id);return tm?[tm.p1,tm.p2]:[]})
+   .filter((p,i)=>{const tm=g.teamIds[Math.floor(i/2)];return!c.off.includes(tm+':'+(i%2?'p2':'p1'))});
+  const emails=players.map(p=>p.email).filter(Boolean);
+  const body=`Bonjour,\n\nConvocation ${t.category} du ${fmtDate(t.date)}${c.time?' à '+c.time:''}.\nLes poules peuvent être modifiées par le juge-arbitre.\n\nJe confirme mon inscription : répondre à ce message.\n\nVos données sont utilisées uniquement pour ce tournoi (RGPD), destinataires en copie cachée.`;
+  mutate(()=>{c.sentAt=new Date().toISOString();players.forEach(p=>p.convoque=true)});
+  location.href=`mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent('Convocation '+t.category+' '+fmtDate(t.date))}&body=${encodeURIComponent(body)}`;
+ });
+}
+/* ----- Communication ----- */
+function renderCommunication(){
+ const t=cur();
+ const players=t?t.teams.flatMap(tm=>[tm.p1,tm.p2]):[];
+ const emails=players.map(p=>p.email).filter(Boolean),phones=players.map(p=>p.phone).filter(Boolean);
+ $('#main').innerHTML=pageTitle('Communication')+`<section class="card">
+  <div class="field"><span>Sujet</span><input id="commSubject" value="${esc(state.comm.sujet)}"></div>
+  <div class="field"><span>Message</span><textarea id="commBody" rows="7">${esc(state.comm.message)}</textarea></div>
+  <div class="actions">
+   <a class="btn" id="commMail" href="#">E-mail en copie cachée</a>
+   <a class="btn ghost" id="commSms" href="#">SMS</a>
+   <a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(state.comm.message)}">WhatsApp</a>
+   <button class="btn ghost" id="commCopy">Copier le message</button></div>
+  <p class="hint">${t?players.length+' joueurs du tournoi sélectionné · '+emails.length+' e-mails · '+phones.length+' téléphones':'Sélectionne un tournoi pour ses joueurs.'} Envoi toujours en copie cachée (Cci), données utilisées uniquement pour le tournoi.</p>
+ </section>`;
+ const upd=()=>{state.comm.sujet=$('#commSubject').value;state.comm.message=$('#commBody').value;save();
+  $('#commMail').href=`mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(state.comm.sujet)}&body=${encodeURIComponent(state.comm.message)}`;
+  $('#commSms').href=`sms:${phones.join(',')}?&body=${encodeURIComponent(state.comm.message)}`};
+ $('#commSubject').oninput=upd;$('#commBody').oninput=upd;upd();
+ $('#commCopy').onclick=()=>navigator.clipboard?.writeText(state.comm.message);
+}
+/* ----- Mes indemnités ----- */
+const INDEM_STATUTS=['À envoyer','En attente','Partiel','Reçu'];
+function indemDue(t){return bilan(t).indemnite}
+function indemPaid(t){
+ let rest=state.payments.filter(p=>p.clubId===t.clubId).reduce((s,p)=>s+Number(p.amount||0),0);
+ const same=state.tournaments.filter(x=>x.clubId===t.clubId).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+ for(const x of same){const due=indemDue(x);if(x.id===t.id)return Math.min(rest,due);rest-=Math.min(rest,due)}
+ return 0;
+}
+function renderIndemnites(){
+ const list=[...state.tournaments].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+ const totalDue=list.reduce((s,t)=>s+indemDue(t),0);
+ const totalPaid=state.payments.reduce((s,p)=>s+Number(p.amount||0),0);
+ let h=pageTitle('Mes indemnités',`<button class="btn" id="addPayment">+ Ajouter un versement</button>`);
+ h+=`<section class="card"><div class="totals">
+   <div><span>Dû</span><b>${eur(totalDue)}</b></div><div><span>Versé</span><b>${eur(totalPaid)}</b></div>
+   <div><span>Reste dû</span><b class="red">${eur(Math.max(0,totalDue-totalPaid))}</b></div></div>
+  <details><summary class="foldline">Reste dû par club · <b class="red">${eur(Math.max(0,totalDue-totalPaid))}</b></summary>
+   ${CLUBS.map(c=>{const due=list.filter(t=>t.clubId===c.id).reduce((s,t)=>s+indemDue(t),0);
+    const paid=state.payments.filter(p=>p.clubId===c.id).reduce((s,p)=>s+Number(p.amount||0),0);
+    return`<div class="crow"><img class="mini ${c.id==='lesigny'?'':'sq'}" src="${c.logo}" alt="">
+     <span>${esc(c.name)}</span><span class="stage">Dû ${eur(due)} · Versé ${eur(paid)} · <b class="red">Reste ${eur(Math.max(0,due-paid))}</b></span></div>`}).join('')}
+  </details>
+  <details><summary class="foldline">Versements reçus</summary>
+   ${state.payments.length?state.payments.map((p,i)=>`<div class="crow"><span>${esc(club(p.clubId).name)}</span>
+     <span>${new Date(p.at).toLocaleDateString('fr-FR')}</span><span class="stage">${eur(p.amount)}
+     <button class="correct" data-delpay="${i}">Supprimer</button></span></div>`).join(''):'<p class="hint">Aucun versement.</p>'}
+  </details></section>`;
+ const months={};
+ for(const t of list){const k=(t.date||'').slice(0,7)||'Sans date';(months[k]=months[k]||[]).push(t)}
+ for(const[k,ts]of Object.entries(months).sort()){
+  const label=k==='Sans date'?k:new Date(k+'-15T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+  const due=ts.reduce((s,t)=>s+indemDue(t),0);
+  h+=`<details class="card month" open><summary><span>${label.charAt(0).toUpperCase()+label.slice(1)}</span>
+    <span class="sp"></span><b>${eur(due)}</b></summary>`;
+  for(const t of ts){const c=club(t.clubId),paid=indemPaid(t),dueT=indemDue(t);
+   const statut=state.indem[t.id]||(paid>=dueT&&dueT>0?'Reçu':paid>0?'Partiel':'À envoyer');
+   h+=`<div class="indemrow">
+     <img class="${t.clubId==='lesigny'?'round':'sq'}" src="${c.logo}" alt="${esc(c.name)}">
+     <span>${fmtDate(t.date)}</span><span class="cat">${t.category}</span>${genrePastille(t.genre,true)}
+     <span class="per">${esc(t.period||'')}</span><b>${eur(dueT)}</b>
+     <button class="status st${INDEM_STATUTS.indexOf(statut)}" data-status="${t.id}">${statut}${statut==='Partiel'?' · reste '+eur(dueT-paid):''}</button>
+     <button class="correct" data-fiche="${t.id}">Fiche / bilan</button></div>
+     <div id="fiche-${t.id}"></div>`;
+  }
+  h+=`<details><summary class="foldline">Bilan du mois</summary>
+    ${CLUBS.map(c=>{const dueC=ts.filter(t=>t.clubId===c.id).reduce((s,t)=>s+indemDue(t),0);
+     return dueC?`<div class="crow"><span>${esc(c.name)}</span><span class="stage">${eur(dueC)}</span></div>`:''}).join('')}
+    </details></details>`;
+ }
+ if(!list.length)h+=`<div class="empty">Aucun tournoi.</div>`;
+ $('#main').innerHTML=h;
+ $('#addPayment').onclick=()=>{
+  const names=CLUBS.map((c,i)=>(i+1)+' '+c.name).join('\n');
+  const n=Number(prompt('Club :\n'+names,'1'));if(!CLUBS[n-1])return;
+  const amount=Number(prompt('Montant reçu (€)'));if(!amount)return;
+  mutate(()=>state.payments.push({clubId:CLUBS[n-1].id,amount,at:new Date().toISOString()}));
+ };
+ document.querySelectorAll('[data-delpay]').forEach(b=>b.onclick=()=>mutate(()=>state.payments.splice(Number(b.dataset.delpay),1)));
+ document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{
+  const id=b.dataset.status,curS=state.indem[id]||'À envoyer';
+  mutate(()=>state.indem[id]=INDEM_STATUTS[(INDEM_STATUTS.indexOf(curS)+1)%INDEM_STATUTS.length]);
+ });
+ document.querySelectorAll('[data-fiche]').forEach(b=>b.onclick=()=>{
+  const t=state.tournaments.find(x=>x.id===b.dataset.fiche),box=$('#fiche-'+t.id),bl=bilan(t),c=club(t.clubId),rule=CLUB_RULES[t.clubId];
+  if(box.innerHTML){box.innerHTML='';return}
+  box.innerHTML=`<section class="card fiche"><h2>${esc(c.name)} · ${t.category} · ${fmtDate(t.date)}</h2>
+   <table class="stand"><tbody>
+   <tr><td>Joueurs</td><td class="num">${bl.players}</td></tr>
+   <tr><td>Total encaissé</td><td class="num">${eur(bl.encaisse)}</td></tr>
+   ${Object.entries(bl.parMode).map(([k,v])=>`<tr><td>dont ${esc(k)}</td><td class="num">${eur(v)}</td></tr>`).join('')}
+   <tr><td>Homologation</td><td class="num">− ${eur(bl.homologation)}</td></tr>
+   <tr><td>Balles neuves (${ballsCount(t)} tubes ${esc(rule.marque||'')})</td><td class="num">− ${eur(bl.balles)}</td></tr>
+   ${t.clubId==='lesigny'?`<tr><td>Frais Padel Match</td><td class="num">− ${eur(bl.padelMatch)}</td></tr>`:''}
+   <tr><td>Reste</td><td class="num">${eur(bl.reste)}</td></tr>
+   <tr><td><b>Indemnité juge-arbitre</b>${t.clubId==='lesigny'?' (moitié du reste)':' ('+eur(rule.parJoueur)+' × '+bl.players+' joueurs)'}</td><td class="num"><b>${eur(bl.indemnite)}</b></td></tr>
+   <tr><td>Reste club</td><td class="num">${eur(bl.resteClub)}</td></tr></tbody></table>
+   <div class="actions"><button class="btn ghost" onclick="window.print()">Imprimer / PDF</button>
+   <button class="btn" data-mailfiche="${t.id}">Envoyer la fiche au club</button></div></section>`;
+  box.querySelector('[data-mailfiche]').onclick=()=>{
+   const body=`Indemnité ${t.category} du ${fmtDate(t.date)} — ${c.name}\nJoueurs : ${bl.players}\nTotal encaissé : ${eur(bl.encaisse)}\nHomologation : − ${eur(bl.homologation)}\nBalles : − ${eur(bl.balles)}\n${t.clubId==='lesigny'?'Frais Padel Match : − '+eur(bl.padelMatch)+'\n':''}Indemnité juge-arbitre : ${eur(bl.indemnite)}\nReste club : ${eur(bl.resteClub)}`;
+   location.href=`mailto:?subject=${encodeURIComponent('Indemnité '+t.category+' '+fmtDate(t.date))}&body=${encodeURIComponent(body)}`;
+  };
+ });
+}
+/* ----- Plus ----- */
+function renderPlus(){
+ const items=[['statistiques','Statistiques'],['reglement','Règlement FFT'],['aide','Aide formule'],
+  ['inscriptions','Inscriptions en ligne'],['gestion','Gestion du club']];
+ $('#main').innerHTML=pageTitle('Plus')+`<section class="card">
+  <a class="biglink" href="https://moja.fft.fr" target="_blank" rel="noopener">Moja ↗</a>
+  ${items.map(([s,l])=>`<button class="biglink" data-nav="${s}">${l}</button>`).join('')}</section>`;
+ document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav));
+}
+function renderStats(){
+ const ts=state.tournaments;
+ const byCat=CATS.map(c=>[c,ts.filter(t=>t.category===c).length]);
+ const players=ts.reduce((s,t)=>s+t.teams.length*2,0);
+ const matches=ts.reduce((s,t)=>s+allMatches(t).filter(m=>m.winner).length,0);
+ $('#main').innerHTML=pageTitle('Statistiques')+`<section class="card"><div class="totals">
+  <div><span>Tournois</span><b>${ts.length}</b></div><div><span>Joueurs</span><b>${players}</b></div>
+  <div><span>Matchs terminés</span><b>${matches}</b></div>
+  <div><span>Indemnités dues</span><b>${eur(ts.reduce((s,t)=>s+indemDue(t),0))}</b></div></div>
+  ${byCat.map(([c,n])=>`<div class="crow"><span class="cat">${c}</span><span class="stage">${n} tournoi${n>1?'s':''}</span></div>`).join('')}
+  ${CLUBS.map(c=>`<div class="crow"><img class="mini ${c.id==='lesigny'?'':'sq'}" src="${c.logo}" alt="">
+   <span>${esc(c.name)}</span><span class="stage">${ts.filter(t=>t.clubId===c.id).length} tournois</span></div>`).join('')}
+ </section>`;
+}
+const QUESTIONS=[
+['La piste','Que se passe-t-il si la balle touche le grillage après le rebond au sol ?','Le jeu continue : après un rebond au sol dans le camp, la balle peut toucher les vitres et le grillage.'],
+['La piste','La balle peut-elle sortir de la piste et être rejouée ?','Oui, si la piste le permet et que la balle est reprise avant le deuxième rebond, le point continue.'],
+['Le filet','La balle touche le filet au service et retombe dans le carré : ?','Service à rejouer (let), sauf si elle touche ensuite le grillage : faute.'],
+['Le filet','Peut-on toucher le filet pendant le point ?','Non : toucher le filet ou ses poteaux pendant que la balle est en jeu fait perdre le point.'],
+['Les balles','Combien de balles neuves pour un match ?','Un tube de balles neuves par match selon le règlement de l’épreuve ; le juge-arbitre peut en fournir de nouvelles.'],
+['Les raquettes','La dragonne est-elle obligatoire ?','Oui, la dragonne doit être portée au poignet pendant tout le jeu.'],
+['Position des joueurs','Où se place le partenaire du serveur ?','Dans son camp, sans gêner l’adversaire ; il peut se placer où il veut dans son demi-terrain.'],
+['Échauffement','Quelle est la durée d’échauffement ?','5 minutes avant le premier match de chaque équipe, sauf décision du juge-arbitre.'],
+['Décompte du point','Que signifie « point décisif » à 40-40 ?','Un seul point décide du jeu ; l’équipe qui reçoit choisit le côté du service.'],
+['Décompte du point','Comment se joue le super tie-break ?','Premier à 10 points avec 2 points d’écart ; il remplace le troisième set.'],
+['La piste','La balle touche la vitre avant le sol : ?','Faute : la balle doit d’abord rebondir au sol dans le camp adverse.'],
+['Le filet','Le service doit-il être frappé sous la taille ?','Oui, la balle doit être frappée à hauteur de taille ou en dessous, après un rebond au sol.'],
+];
+function renderReglement(){
+ const cat=state.ui.regCat||'P250';
+ $('#main').innerHTML=pageTitle('Règlement FFT')+`
+ <section class="card"><div class="choices">${CATS.map(c=>`<button class="choice ${cat===c?'on':''}" data-regcat="${c}">${c}</button>`).join('')}</div>
+  <table class="stand" style="margin-top:14px"><tbody>
+  <tr><td>Homologation</td><td class="num">${eur(HOMOLOGATION[cat])}</td></tr>
+  <tr><td>Format par défaut</td><td class="num">${cat==='P500'?'D2, B2 en demi-finale et finale':'D2 · 1 set de 9 jeux'}</td></tr>
+  <tr><td>Matchs minimum par équipe</td><td class="num">3</td></tr>
+  <tr><td>Échauffement</td><td class="num">5 minutes</td></tr></tbody></table>
+  <h2>Formats de match</h2>
+  ${Object.values(FORMATS).map(f=>`<div class="crow"><span>${f.label}</span></div>`).join('')}
+  <div class="actions" style="margin-top:12px"><a class="btn ghost" target="_blank" rel="noopener" href="https://moja.fft.fr">Moja ↗</a></div></section>
+ <section class="card"><h2>Les règles du padel en questions</h2>
+  <input id="qSearch" placeholder="Pose ta question" autocomplete="off">
+  <div id="qList" style="margin-top:12px"></div></section>`;
+ document.querySelectorAll('[data-regcat]').forEach(b=>b.onclick=()=>{state.ui.regCat=b.dataset.regcat;save();render()});
+ const draw=q=>{
+  const list=QUESTIONS.filter(([ch,qu])=>(ch+' '+qu).toLowerCase().includes(q.toLowerCase()));
+  $('#qList').innerHTML=list.length?list.map(([ch,qu,re])=>`<details class="qrow">
+    <summary><span class="mtag" style="background:#0a2540">${ch}</span> ${qu}</summary><p>${re}</p></details>`).join('')
+   :'<p class="hint">Aucune réponse trouvée.</p>'};
+ draw('');$('#qSearch').oninput=e=>draw(e.target.value);
+}
+function aideCalc(eq,pistes,duree){
+ const nbPools=Math.max(1,Math.round(eq/4)),ts=Math.max(0,eq-nbPools*4);
+ const poolMatches=nbPools*6;
+ let size=1;while(size*2<=Math.min(eq,2*nbPools+ts))size*=2;
+ const bracketMatches=size-1,total=poolMatches+bracketMatches;
+ const minutes=Math.ceil(total/Math.max(1,pistes))*duree;
+ return{nbPools,ts,size,total,minutes};
+}
+function renderAide(){
+ const a=state.ui.aide=state.ui.aide||{eq:24,pistes:4,duree:35,debut:'09:00'};
+ const r=aideCalc(a.eq,a.pistes,a.duree);
+ const[h,mi]=a.debut.split(':').map(Number);
+ const end=new Date(2026,0,1,h,mi+Math.round(r.minutes*1.08));
+ $('#main').innerHTML=pageTitle('Aide formule')+`<section class="card">
+  <div class="grid2">
+   <label>Équipes<input type="number" id="aideEq" value="${a.eq}" min="4"></label>
+   <label>Pistes<input type="number" id="aidePistes" value="${a.pistes}" min="1"></label>
+   <label>Durée d’un match (minutes)<input type="number" id="aideDuree" value="${a.duree}" min="10"></label>
+   <label>Heure de début<input type="time" id="aideDebut" value="${a.debut}"></label></div>
+  <div class="totals" style="margin-top:16px">
+   <div><span>Formule</span><b>${r.nbPools} poules de 4${r.ts?' + '+r.ts+' TS':''}</b></div>
+   <div><span>Matchs</span><b>${r.total}</b></div>
+   <div><span>Tableau final</span><b>${r.size} équipes</b></div>
+   <div><span>Fin estimée</span><b>${end.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</b></div></div>
+ </section>`;
+ const upd=()=>{a.eq=Number($('#aideEq').value)||4;a.pistes=Number($('#aidePistes').value)||1;
+  a.duree=Number($('#aideDuree').value)||35;a.debut=$('#aideDebut').value||'09:00';save();render()};
+ ['aideEq','aidePistes','aideDuree','aideDebut'].forEach(id=>$('#'+id).onchange=upd);
+}
+function renderInscriptions(){
+ const t=cur();
+ $('#main').innerHTML=pageTitle('Inscriptions en ligne')+`<section class="card">
+  <p class="hint">Lien à partager aux joueurs${t?' pour le tournoi sélectionné':''} : numéro de licence demandé, un joueur paie pour l’équipe, avoir en cas d’annulation plutôt que remboursement.</p>
+  <div class="actions"><button class="btn" id="copyInsc">Copier le lien d’inscription</button>
+  <button class="btn ghost" id="addInsc">Ajouter une inscription reçue</button></div>
+  <div id="inscMsg" class="hint" style="margin-top:10px"></div></section>`;
+ $('#copyInsc').onclick=()=>{navigator.clipboard?.writeText(location.href.split('?')[0]+'?inscription=1');
+  $('#inscMsg').textContent='Lien copié.'};
+ $('#addInsc').onclick=()=>{
+  if(!t){alert('Sélectionne d’abord un tournoi.');return}
+  const f1=prompt('Prénom joueur 1');if(!f1)return;const l1=prompt('Nom joueur 1');if(!l1)return;
+  const f2=prompt('Prénom joueur 2');if(!f2)return;const l2=prompt('Nom joueur 2');if(!l2)return;
+  mutate(()=>t.teams.push({id:uid(),
+   p1:{first:f1,last:l1,rank:null,present:false,paid:true,phone:'',email:'',age:'',licence:'',amount:25,method:'En ligne',convoque:false,confirme:''},
+   p2:{first:f2,last:l2,rank:null,present:false,paid:true,phone:'',email:'',age:'',licence:'',amount:25,method:'En ligne',convoque:false,confirme:''}}));
+  go('equipes');
+ };
+}
+function renderGestion(){
+ $('#main').innerHTML=pageTitle('Gestion du club')+`<section class="card">
+  ${CLUBS.map(c=>{const rule=CLUB_RULES[c.id];const ts=state.tournaments.filter(t=>t.clubId===c.id);
+   return`<div class="crow"><img class="mini ${c.id==='lesigny'?'':'sq'}" src="${c.logo}" alt="">
+    <span><b>${esc(c.name)}</b><br><span class="hint">${c.id==='lesigny'?'Moitié des recettes après homologation, balles et frais Padel Match':eur(rule.parJoueur)+' par joueur'} · tube ${eur(rule.tube)} ${esc(rule.marque)}</span></span>
+    <span class="stage">${ts.length} tournois · ${eur(ts.reduce((s,t)=>s+indemDue(t),0))}</span></div>`}).join('')}
+ </section>`;
+}
+/* ----- Vue TV ----- */
+function renderVueTV(){
+ const t=cur()||state.tournaments[0];
+ if(!t){$('#main').innerHTML=pageTitle('Vue TV')+'<div class="empty">Aucun tournoi.</div>';return}
+ const c=club(t.clubId),matches=allMatches(t);
+ const live=matches.filter(m=>m.launchedAt&&!m.winner),done=matches.filter(m=>m.winner).slice(-4),next=matches.filter(m=>!m.winner&&!m.launchedAt&&m.a&&m.b).slice(0,4);
+ const line=m=>`<div class="tvmatch"><span>${teamById(t,m.a)?teamNames(teamById(t,m.a)):'—'}</span>
+   <b>${m.sets.map(([x,y])=>x+'–'+y).join('  ')||'·'}</b>
+   <span>${teamById(t,m.b)?teamNames(teamById(t,m.b)):'—'}</span></div>`;
+ $('#main').innerHTML=`<section class="tv">
+  <div class="tvhead"><img class="${t.clubId==='lesigny'?'round':'sq'}" src="${c.logo}" alt="">
+   <h1>${t.category} ${genrePastille(t.genre)}</h1><span>${fmtDate(t.date)}</span>
+   <button class="btn ghost" id="tvFull">Plein écran</button></div>
+  ${live.length?`<h2>En cours</h2>${live.map(line).join('')}`:''}
+  ${next.length?`<h2>À venir</h2>${next.map(line).join('')}`:''}
+  ${done.length?`<h2>Résultats</h2>${done.map(line).join('')}`:''}
+  ${t.pools?t.pools.groups.map((g,gi)=>`<h2>Poule ${String.fromCharCode(65+gi)}</h2>
+    ${poolStandings(t,gi).map((r,i)=>`<div class="tvmatch"><span>${i+1}. ${teamNames(teamById(t,r.id))}</span><b>${r.pts} pts</b></div>`).join('')}`).join(''):''}
+ </section>`;
+ $('#tvFull').onclick=()=>document.querySelector('.tv')?.requestFullscreen?.();
+}
+/* ----- Paramètres ----- */
+function renderParametres(){
+ const s=state.settings;
+ $('#main').innerHTML=pageTitle('Paramètres')+`
+ <section class="card"><h2>Mes informations</h2><div class="grid2">
+   <label>Nom<input id="setNom" value="${esc(s.nom)}"></label>
+   <label>E-mail<input id="setEmail" value="${esc(s.email)}"></label>
+   <label>Téléphone<input id="setTel" value="${esc(s.tel)}"></label>
+   <label>Canal WhatsApp<input id="setWa" value="${esc(s.whatsapp)}"></label></div></section>
+ <section class="card"><h2>Apparence</h2><div class="choices">
+   ${['clair','sombre','auto'].map(v=>`<button class="choice ${s.theme===v?'on':''}" data-theme="${v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div>
+  <h2 style="margin-top:18px">Écran TV</h2>
+  <label>Rotation des panneaux (secondes)<input type="number" id="setTv" value="${s.tvRotate}" min="5"></label>
+  <h2 style="margin-top:18px">Padel+ Joueur</h2><div class="choices">
+   <button class="choice ${s.joueur?'on':''}" data-joueur="1">Activé</button>
+   <button class="choice ${!s.joueur?'on':''}" data-joueur="0">Désactivé</button></div></section>
+ <section class="card"><h2>Mes sauvegardes</h2>
+  <div class="actions"><button class="btn" id="goSave">Ouvrir les sauvegardes</button></div></section>`;
+ const bind=(id,key)=>{$(id).oninput=e=>{s[key]=e.target.value;save()}};
+ bind('#setNom','nom');bind('#setEmail','email');bind('#setTel','tel');bind('#setWa','whatsapp');
+ $('#setTv').oninput=e=>{s.tvRotate=Number(e.target.value)||15;save()};
+ document.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>mutate(()=>s.theme=b.dataset.theme));
+ document.querySelectorAll('[data-joueur]').forEach(b=>b.onclick=()=>mutate(()=>s.joueur=b.dataset.joueur==='1'));
+ $('#goSave').onclick=()=>go('sauvegarde');
 }
 
 /* ---------- Démarrage ---------- */

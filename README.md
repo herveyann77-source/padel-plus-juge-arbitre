@@ -19,3 +19,18 @@ Construit à côté du Padel+ actuel, sans y toucher. Aucune donnée réelle.
 - Import Moja, planning par piste, convocation, Vue TV (étape 3).
 - Copie automatique Supabase.
 - Tirage au sort filmé, matchs de classement, indemnités, calendrier.
+
+## Menu et écrans de la maquette (16 décembre 2026, soir)
+Menu gauche complet : Mes clubs, Tournois (Calendrier, Mes tournois À venir/Terminés, Nouveau tournoi),
+tournoi sélectionné (logo club, catégorie + pastille, date) puis Équipes, Poules, Tableau final, Planning,
+Classement final, Convocation, Communication, Mes indemnités, Plus (Statistiques, Moja, Règlement FFT,
+Aide formule, Inscriptions en ligne, Gestion du club), Vue TV, Paramètres (Mes sauvegardes).
+Tous branchés sur les vraies données et la sauvegarde immédiate : calendrier cliquable, planning par piste
+(lancer, alerte présence, réinitialiser, balles neuves), convocation par poule (heure, destinataires,
+envoyé daté, e-mail en copie cachée), indemnités par mois (fiche/bilan automatiques, statuts, versements
+partiels, reste dû par club, bilan du mois), tirage au sort Le vase / La sphère, fiche joueur, ⚡ Actions.
+Vérifié par `node test.mjs` : tournoi complet + les 15 écrans + saisie, fermeture de l'application,
+réouverture retrouvée à l'identique + hors-ligne. Tous les tests passent.
+Reste honnêtement : import Moja automatique, copie Supabase, texte complet des 255 questions (recherche
+sur les situations fréquentes), film du tirage en vraie vidéo (animation), envoi d'e-mails intégré
+(ouverture du brouillon en copie cachée pour l'instant).
