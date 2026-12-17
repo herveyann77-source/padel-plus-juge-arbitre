@@ -1020,31 +1020,10 @@ function tournoiAnnule(t){
  return !!(t&&tournoiDetailRead(calTournoiKey(t)).annule);}
 function annuleBadge(){
  return "<span class='annule-badge'>Annulé</span>";}
-var annuleArmedKey=null,annuleArmedTimer=null;
-function annuleDesarmer(){
- annuleArmedKey=null;
- if(annuleArmedTimer){clearTimeout(annuleArmedTimer);
-  annuleArmedTimer=null;}}
-/* Marquer / démarquer annulé, avec confirmation en deux clics :
-   le premier arme le bouton (« Confirmer… »), le second applique.
+/* Annuler / rétablir en un seul clic, sans confirmation.
    Sauvegardé à l'instant ; Annuler en haut peut défaire. */
 function basculerAnnule(key){
  var t=calTournoiByKey(key);if(!t)return false;
- if(annuleArmedKey!==key){
-  annuleArmedKey=key;
-  clearTimeout(annuleArmedTimer);
-  annuleArmedTimer=setTimeout(function(){
-   annuleArmedKey=null;
-   if(typeof renderMesTournois==="function")renderMesTournois();
-   if(tdOpenKey)renderTournoiDetail();},7000);
-  toast(tournoiAnnule(t)
-   ?"Cliquez encore sur « Confirmer » pour retirer "+
-    "l'annulation de ce tournoi."
-   :"Cliquez encore sur « Confirmer » pour marquer ce tournoi "+
-    "comme annulé. Ses équipes et ses données seront conservées.",
-   5600);
-  return false;}
- annuleDesarmer();
  var detail=tournoiDetailFor(key);
  var annule=!detail.annule;
  if(annule)detail.annule=true;else delete detail.annule;
@@ -1597,7 +1576,7 @@ function renderMesTournois(){
    moisEnCours=mois;
    html+="<p class='mtmonth'>"+mois.charAt(0).toUpperCase()+mois.slice(1)+"</p>";}
   var key=calTournoiKey(t),ouvert=key===openTournoiKey;
-  var annule=tournoiAnnule(t),arme=annuleArmedKey===key;
+  var annule=tournoiAnnule(t);
   var jour=CAL_JOURS[(d.getDay()+6)%7];
   var sous=tournoiSousTitre(t);
   html+="<div class='mtrow "+(CLUB_TINTS[t.club]||"")+
@@ -1621,12 +1600,12 @@ function renderMesTournois(){
    "<span class='mtclubname'>"+t.club+"</span></span>"+
    "</button>"+
    "<button type='button' class='mtannule-btn"+
-   (annule?" est-annule":"")+(arme?" armed":"")+
+   (annule?" est-annule":"")+
    "' data-mt-annule='"+key+"' aria-pressed='"+annule+"'"+
    " aria-label='"+(annule
-    ?"Retirer l'annulation du tournoi "+tournoiNom(t)
-    :"Marquer le tournoi "+tournoiNom(t)+" comme annulé")+"'>"+
-   (arme?"Confirmer ?":annule?"Rétablir":"Marquer annulé")+
+    ?"Rétablir le tournoi "+tournoiNom(t)
+    :"Annuler le tournoi "+tournoiNom(t))+"'>"+
+   (annule?"Rétablir":"Annuler")+
    "</button>"+
    "<span class='mtchev' aria-hidden='true'>›</span></div>";});
  zone.innerHTML=html||(onglet==="termines"
@@ -6115,17 +6094,13 @@ function renderTournoiDetail(){
  /* Un tournoi ajouté à la main (ou créé dans Nouveau tournoi)
     se modifie et se supprime depuis sa fiche. Les tournois
     venus de Moja, eux, restent tels quels ici. */
- var annule=tournoiAnnule(t),arme=annuleArmedKey===tdOpenKey;
+ var annule=tournoiAnnule(t);
  document.getElementById("tdAnnuleBanner").hidden=!annule;
  var btnAnnule=document.getElementById("tdAnnule");
- btnAnnule.classList.toggle("armed",arme);
  btnAnnule.classList.toggle("est-annule",annule);
  btnAnnule.setAttribute("aria-pressed",annule?"true":"false");
- btnAnnule.textContent=arme
-  ?(annule?"Confirmer le rétablissement"
-    :"Confirmer : tournoi annulé")
-  :(annule?"Retirer l'annulation"
-    :"Marquer ce tournoi comme annulé");
+ btnAnnule.textContent=annule?"Rétablir ce tournoi"
+  :"Annuler ce tournoi";
  var modifiable=!!t.created;
  document.getElementById("tdEdit").hidden=!modifiable;
  var del=document.getElementById("tdDelete");

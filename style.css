@@ -9041,7 +9041,7 @@ body button,body a[href],body summary,body select,
     clair, toutes les pages. Les cases déjà colorées ou
     sélectionnées gardent leur couleur (exclusions), les
     exceptions fines plus bas priment. */
- body button:not(:disabled):not(.off):not(.on):not(.sel):not(.active):not(.choisie):not(.ouvert):not([aria-pressed="true"]):not(.btn):not(.nextbtn):not(.pf-cbtn):not(.pf-closebtn):not(.pf-replace):not(.pm-lancer):not(.bm-lancer):not(.plan-lancer):not(.pm-scorebtn):not(.bm-scorebtn):not(.plan-scorebtn):not(.pm-balles):not(.bm-balles):not(.plan-balles):not(.navbtn):not(.subitem):not(.hidemenu):not(.navtoggle):not(.calpill):not(.pb-drawbtn):not(.eq-grosbtn):not(.df-btn):not(.td-primary):not(.td-danger):not(.pf-payreset):not(.danger):hover,
+ body button:not(:disabled):not(.off):not(.on):not(.sel):not(.active):not(.choisie):not(.ouvert):not([aria-pressed="true"]):not(.btn):not(.nextbtn):not(.pf-cbtn):not(.pf-closebtn):not(.pf-replace):not(.pm-lancer):not(.bm-lancer):not(.plan-lancer):not(.pm-scorebtn):not(.bm-scorebtn):not(.plan-scorebtn):not(.pm-balles):not(.bm-balles):not(.plan-balles):not(.navbtn):not(.subitem):not(.hidemenu):not(.navtoggle):not(.calpill):not(.pb-drawbtn):not(.eq-grosbtn):not(.df-btn):not(.td-primary):not(.td-danger):not(.td-annule):not(.mtannule-btn):not(.pf-payreset):not(.danger):hover,
  body a[href]:not(.off):not(.pf-cbtn):not(.actbtn):hover,
  body [role="button"]:hover{
   background-color:#f2fdf9}
@@ -9763,32 +9763,40 @@ body #screens .mtrow{grid-template-columns:minmax(0,1fr) auto 20px}
 .mtrow.annule .mtclub img.clublogo{filter:grayscale(1);opacity:.75}
 .mtrow.annule .mtclubname,.mtrow.annule .mtsub{color:#5a6b7a}
 .mtcat .annule-badge{margin-left:12px;font-size:14px}
-.mtannule-btn{flex:none;background:#ffffff;color:#5a6b7a;
- border:1.5px solid #c3d4e2;border-radius:999px;
- padding:9px 14px;font:inherit;font-size:14px;font-weight:700;
- cursor:pointer;white-space:nowrap}
-.mtannule-btn:hover{background:#fdf0f0;color:#8a1f1f;
+.mtannule-btn{flex:none;background:#c62828;color:#ffffff;
+ border:1.5px solid #c62828;border-radius:999px;
+ padding:9px 14px;font:inherit;font-size:14px;font-weight:800;
+ cursor:pointer;white-space:nowrap;
+ box-shadow:0 4px 12px rgba(166,31,31,.24)}
+.mtannule-btn:hover{background:#b91c1c;color:#ffffff;
  border-color:#b91c1c;
- box-shadow:0 3px 10px rgba(10,37,64,.14)}
-.mtannule-btn.est-annule{color:#0a2540;border-color:#9db4c6}
+ box-shadow:0 6px 14px rgba(166,31,31,.30)}
+.mtannule-btn:active{background:#991b1b;border-color:#991b1b}
+.mtannule-btn.est-annule{background:#ffffff;color:#0a2540;
+ border-color:#9db4c6;box-shadow:none}
 .mtannule-btn.est-annule:hover{background:#f2fdf9;
- border-color:var(--turq2)}
-.mtannule-btn.armed{background:#b91c1c;color:#ffffff;
- border-color:#b91c1c}
-.mtannule-btn.armed:hover{background:#991b1b}
+ color:#0a2540;border-color:var(--turq2);
+ box-shadow:0 4px 12px rgba(10,37,64,.12)}
 .mtannule-btn:focus-visible{outline:3px solid var(--turq2);
  outline-offset:2px}
 .td-annule-banner{margin:0 0 12px;background:#fdecec;
  border:1.5px solid #e5a3a3;color:#7a1f1f;border-radius:10px;
  padding:10px 14px;font-size:15.5px;font-weight:800}
-.td-actions .actbtn.td-annule{color:#5a6b7a;
- border-color:#c3d4e2}
-.td-actions .actbtn.td-annule:hover{background:#fdf0f0;
- color:#8a1f1f;border-color:#b91c1c}
-.td-actions .actbtn.td-annule.est-annule{color:#0a2540;
- border-color:#9db4c6}
-.td-actions .actbtn.td-annule.armed{background:#b91c1c;
- color:#ffffff;border-color:#b91c1c}
+.td-actions .actbtn.td-annule{background:#c62828;
+ color:#ffffff;border-color:#c62828;font-weight:800;
+ box-shadow:0 6px 16px rgba(166,31,31,.28)}
+.td-actions .actbtn.td-annule:hover{background:#b91c1c;
+ color:#ffffff;border-color:#b91c1c;
+ box-shadow:0 9px 20px rgba(166,31,31,.34)}
+.td-actions .actbtn.td-annule:active{background:#991b1b;
+ border-color:#991b1b}
+.td-actions .actbtn.td-annule:focus-visible{
+ outline:3px solid var(--turq2);outline-offset:2px}
+.td-actions .actbtn.td-annule.est-annule{background:#ffffff;
+ color:#0a2540;border-color:#9db4c6;box-shadow:none}
+.td-actions .actbtn.td-annule.est-annule:hover{
+ background:#f2fdf9;color:#0a2540;border-color:var(--turq2);
+ box-shadow:0 6px 16px rgba(10,37,64,.14)}
 .openbar .annule-badge{margin-left:10px}
 #navTournoiName .annule-badge{margin-left:8px;font-size:12px;
  padding:1px 8px}
