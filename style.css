@@ -10133,3 +10133,12 @@ details.indmonth>summary .mois-chev{margin-left:2px}
  body .indcard{grid-template-columns:64px 220px 50px 50px 72px
   minmax(0,1fr) 140px 130px;column-gap:7px}
  body .indmain img.clublogo{max-width:62px}}
+
+/* Barre de menus pleine hauteur : aucun bandeau blanc en bas,
+   même avec la zone sûre de l'iPad (indicateur d'accueil). */
+html,body{min-height:100dvh}
+body{padding-bottom:0}
+.app{min-height:100vh;min-height:100dvh}
+.side{height:100vh;height:100dvh;min-height:100dvh;
+ padding-bottom:max(18px,env(safe-area-inset-bottom,0px))}
+main{padding-bottom:max(28px,env(safe-area-inset-bottom,0px))}

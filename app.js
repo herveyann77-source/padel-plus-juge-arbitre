@@ -16063,9 +16063,19 @@ function applyState(st){
     on ne la verse dans aucun tournoi réel, chaque tournoi
     repart vide (calendrier, clubs, indemnités et réglages
     généraux ci-dessus sont conservés). */
+ var bucketsAvant=TOURNOIS_DATA||{};
  TOURNOIS_DATA=(st.tournoisData&&
   typeof st.tournoisData==="object"&&!Array.isArray(st.tournoisData))
   ?JSON.parse(JSON.stringify(st.tournoisData)):{};
+ /* Garde-fou sauvegarde : un compartiment de tournoi qui contient
+    des équipes ne disparaît jamais parce qu'un état restauré ou
+    importé ne le contient pas. Un compartiment présent mais vide
+    (effacement volontaire, Annuler) est respecté tel quel. */
+ Object.keys(bucketsAvant).forEach(function(k){
+  var b=bucketsAvant[k];
+  if(b&&Array.isArray(b.teams)&&b.teams.length&&
+     !TOURNOIS_DATA[k])
+   TOURNOIS_DATA[k]=JSON.parse(JSON.stringify(b));});
  bucketActuelKey=null;
  chargerBucket(openTournoiKey);
  if(typeof renderMesClubs==="function")renderMesClubs();
