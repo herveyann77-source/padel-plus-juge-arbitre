@@ -10039,3 +10039,8 @@ body #screens #screen-tirage details.fold:hover{
 .plan-actions .plan-launch,.plan-actions .plan-scorebtn{
  width:104px;min-width:104px;height:34px;min-height:34px;
  font-size:14px}
+/* Mes indemnités : « À calculer » en entier dans la case montant. */
+body .indcard{grid-template-columns:80px 214px 62px 58px 88px minmax(0,1fr) 140px 130px}
+body .indside input[type=number]{width:112px}
+body .indside input[type=number]::placeholder{font-size:15px}
+@media(max-width:900px){body .indcard{grid-template-columns:minmax(0,1fr)}}
