@@ -79,7 +79,9 @@ function playerDefaults(t,idx){
   licence:((idx?t.lic2:t.lic1)||"").replace("Licence ",""),
   tel:idx?(t.tel2||""):(t.tel||""),
   email:idx?(t.email2||""):(t.email1||""),
-  club:"",naissance:"",
+  club:idx?(t.club2||""):(t.club1||""),
+  naissance:idx?(t.naissance2||""):(t.naissance1||""),
+  genre:idx?(t.genre2||""):(t.genre1||""),
   paye:false,montant:25,mode:"Carte",payScope:"lui",payPar:"",
   statut:"En attente",remarque:""};}
 function getPlayer(t,idx){
@@ -6745,11 +6747,15 @@ document.getElementById("btnCreateTournoi").addEventListener("click",function(){
    en petit bouton discret. La page Équipes reste propre :
    les équipes déjà importées, rien d'autre. */
 function reimporterMoja(btn){
- var note=document.getElementById("tpNote");
- if(note)note.textContent="Réimport Moja pas encore branché : "+
-  "aucune équipe n'a été modifiée.";
- toast("Réimport Moja pas encore branché : rien n'a été modifié.",
-  5200);}
+ var ov=document.getElementById("tpOverlay");
+ if(ov)ov.hidden=true;
+ show("equipes");
+ var panel=document.getElementById("eqActionsPanel");
+ var bouton=document.getElementById("eqActionsBtn");
+ if(panel&&bouton){
+  renderEqActions("moja");
+  panel.hidden=false;
+  bouton.setAttribute("aria-expanded","true");}}
 /* Équipes : colonne des têtes de série, poules en serpentin,
    recherche qui met l'équipe en évidence sans casser l'organisation,
    coordonnées en fenêtre au milieu de l'écran au toucher. */
@@ -6908,6 +6914,9 @@ function constituerEquipesSiPlein(){
  if(TEAMS.length)return false;
  var f=formatTournoiActuel();
  if(EQ_STATE.extra.length<f.equipes)return false;
+ /* Classement manquant : on ne constitue pas, aucun rang inventé. */
+ if(EQ_STATE.extra.slice(0,f.equipes).some(function(x){
+  return !(x.r1>0)||!(x.r2>0);}))return false;
  var liste=EQ_STATE.extra.slice(0,f.equipes).slice()
   .sort(function(a,b){return (a.r1+a.r2)-(b.r1+b.r2);});
  var reste=EQ_STATE.extra.slice(f.equipes);
@@ -6916,6 +6925,10 @@ function constituerEquipesSiPlein(){
    poids:x.r1+x.r2,lic1:x.lic1||"",lic2:x.lic2||"",
    tel:x.tel||"",tel2:x.tel2||"",
    email1:x.email1||"",email2:x.email2||"",
+   club1:x.club1||"",club2:x.club2||"",
+   naissance1:x.naissance1||"",naissance2:x.naissance2||"",
+   genre1:x.genre1||"",genre2:x.genre2||"",
+   statutMoja:x.statutMoja||"",payeMoja:!!x.payeMoja,
    age1:x.age1||null,age2:x.age2||null};});
  TEAM_DEFAULTS=JSON.parse(JSON.stringify(TEAMS));
  ORG_TS=TEAMS.slice(0,Math.min(f.tetes,TEAMS.length))
@@ -6941,6 +6954,13 @@ function constituerEquipesSiPlein(){
  var heures=CONV_STATE.heures;
  CONV_STATE=convNormalise(null);CONV_STATE.heures=heures;
  PLAYER_EDITS={};TEAM_NOTES={};PLAN_STATE={places:{}};
+ /* Paiement déjà fait sur Moja/Ten'Up : les deux joueurs payés
+    en ligne, modifiable ensuite dans la fiche. */
+ TEAMS.forEach(function(t){
+  if(!t.payeMoja)return;
+  [0,1].forEach(function(idx){
+   PLAYER_EDITS[t.id+"-"+idx]={paye:true,mode:"En ligne",
+    montant:25,prix:"25",payScope:"lui",payPar:""};});});
  BRACKET_STATE=bracketDefaultState();
  BRACKET_STATE.format=bracketFormatNormalise(f);
  BRACKET_STATE.taille=bracketTailleDepuisFormat(BRACKET_STATE.format);
@@ -7087,8 +7107,8 @@ function eqMenuHTML(){
    "Tous les joueurs sur un seul écran"],
   ["toutlemonde","Tout le monde d'un coup",
    "Convoqués, confirmés, arrivés"],
-  ["moja","Constituer les équipes depuis Moja",
-   "Les inscrits arrivent déjà rangés"],
+  ["moja","Importer les équipes depuis Moja",
+   "Fichier Excel des inscrits, aperçu avant validation"],
   ["ajouter","Ajouter une équipe",
    "Deux joueurs, à la main"],
   ["base","Ajouter une équipe depuis la base",
@@ -7255,17 +7275,651 @@ function eqToutLeMondeHTML(){
   gros("convoques","Tous convoqués",c.convoques)+
   gros("confirmes","Tous confirmés",c.confirmes)+
   gros("presents","Tous arrivés",c.presents);}
+/* ================= Import Moja réel =================
+   Moja n'a pas de liaison directe ouverte aux logiciels : l'échange
+   passe par le fichier Excel des inscrits exporté depuis Moja
+   (feuilles tableau final, qualifications, liste d'attente).
+   Ici : dépôt du fichier (.xlsx, .xls, .csv) ou texte collé,
+   colonnes reconnues toutes seules (nom, prénom, date de
+   naissance, e-mail, téléphone, club, classement, licence,
+   genre), aperçu complet, doublons signalés, rien n'est importé
+   avant le clic de validation de Yann. Le fichier reste sur
+   l'iPad, il n'est envoyé nulle part. */
+var MOJA_IMPORT=null;
+var MOJA_CHAMPS=[
+ ["nom","Nom"],["prenom","Prénom"],["nomComplet","Nom complet"],
+ ["licence","Licence"],["classement","Classement"],
+ ["naissance","Date de naissance"],["email","E-mail"],
+ ["tel","Téléphone"],["club","Club"],["genre","Genre"]];
+function mojaNorm(s){
+ return pfSansAccents(String(s==null?"":s))
+  .replace(/[^a-z0-9]+/g," ").trim();}
+function mojaEsc(s){
+ return String(s==null?"":s).replace(/&/g,"&amp;")
+  .replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  .replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
+var MOJA_SYNONYMES={
+ nom:["nom","nom de famille","nom joueur","lastname","last name"],
+ prenom:["prenom","firstname","first name"],
+ nomComplet:["nom complet","nom prenom","prenom nom",
+  "nom et prenom","prenom et nom","joueur","player","nom du joueur"],
+ licence:["licence","n licence","numero licence","num licence",
+  "licence fft","n de licence","numero de licence","lic"],
+ classement:["classement","rang","rank","classement padel","clt",
+  "classement fft","rang padel"],
+ naissance:["date de naissance","naissance","ne le","nee le",
+  "date naissance","birth","ddn"],
+ email:["email","e mail","courriel","mail","adresse email",
+  "adresse e mail","adresse courriel"],
+ tel:["telephone","tel","portable","mobile","telephone portable",
+  "numero de telephone","gsm","telephone mobile"],
+ club:["club","club de rattachement","rattachement",
+  "club padel","structure","club fft"],
+ genre:["genre","sexe","civilite"],
+ statut:["statut","liste","phase","tableau"],
+ paiement:["paiement","paye","reglement","statut paiement",
+  "paiement en ligne"],
+ equipe:["equipe","paire","n equipe","numero equipe","team",
+  "n paire","numero paire"]};
+/* En-tête de colonne -> {joueur:1|2|0, champ} ou null.
+   Reconnaît « Nom joueur 1 », « Licence partenaire », « J2 club »… */
+function mojaColonne(entete){
+ var h=mojaNorm(entete);
+ if(!h)return null;
+ var joueur=0,m;
+ if(m=h.match(/^(?:joueur|partenaire|player|j)\s*([12])\s+(.+)$/)){
+  joueur=+m[1];h=m[2];}
+ else if(m=h.match(/^partenaire\s+(.+)$/)){joueur=2;h=m[1];}
+ else if(m=h.match(/^(.+?)\s+(?:joueur|partenaire|player|j)\s*([12])$/)){
+  h=m[1];joueur=+m[2];}
+ else if(m=h.match(/^(.+?)\s+([12])$/)){h=m[1];joueur=+m[2];}
+ var champs=Object.keys(MOJA_SYNONYMES);
+ for(var i=0;i<champs.length;i++){
+  if(MOJA_SYNONYMES[champs[i]].indexOf(h)>=0)
+   return{joueur:joueur,champ:champs[i]};}
+ return null;}
+function mojaMappingAuto(entetes){
+ var map={j1:{},j2:{},commun:{}};
+ entetes.forEach(function(entete,idx){
+  var c=mojaColonne(entete);
+  if(!c)return;
+  var cible=c.joueur===2?map.j2:c.joueur===1?map.j1:
+   (c.champ==="statut"||c.champ==="paiement"||c.champ==="equipe")
+   ?map.commun:map.j1;
+  if(cible[c.champ]==null)cible[c.champ]=entete;});
+ return map;}
+function mojaScoreEntetes(entetes){
+ var champs={};
+ entetes.forEach(function(e){
+  var c=mojaColonne(e);if(c)champs[c.champ]=1;});
+ return Object.keys(champs).length+
+  ((champs.nom||champs.nomComplet)?3:0)+
+  (champs.licence?2:0)+(champs.classement?2:0);}
+/* Texte délimité : CSV Moja/Excel, point-virgule français,
+   tabulations quand on colle depuis Excel ou Numbers. */
+function mojaParseTexte(texte){
+ texte=String(texte||"").replace(/^\ufeff/,"");
+ var lignes=texte.split(/\r\n|\r|\n/).filter(function(l){
+  return l.trim()!=="";}).slice(0,5);
+ var delim=";",best=-1;
+ [";","\t",",","|"].forEach(function(d){
+  var n=lignes.reduce(function(s,l){
+   return s+l.split(d).length-1;},0);
+  if(n>best){best=n;delim=d;}});
+ var rows=[],row=[],cell="",q=false;
+ for(var i=0;i<texte.length;i++){
+  var ch=texte[i];
+  if(q){
+   if(ch==='"'){
+    if(texte[i+1]==='"'){cell+='"';i++;}
+    else q=false;}
+   else cell+=ch;}
+  else if(ch==='"'&&cell==="")q=true;
+  else if(ch===delim){row.push(cell);cell="";}
+  else if(ch==="\n"||ch==="\r"){
+   if(ch==="\r"&&texte[i+1]==="\n")i++;
+   row.push(cell);cell="";
+   if(row.some(function(c){return String(c).trim()!=="";}))
+    rows.push(row);
+   row=[];}
+  else cell+=ch;}
+ row.push(cell);
+ if(row.some(function(c){return String(c).trim()!=="";}))
+  rows.push(row);
+ return rows;}
+/* Fichier Excel .xlsx lu sur l'iPad, sans bibliothèque :
+   décompression du zip, feuilles et textes partagés. */
+function mojaZipEntrees(buf){
+ var dv=new DataView(buf),n=buf.byteLength,eocd=-1;
+ for(var i=n-22;i>=Math.max(0,n-66000);i--){
+  if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}}
+ if(eocd<0)throw new Error("zip");
+ var total=dv.getUint16(eocd+10,true);
+ var pos=dv.getUint32(eocd+16,true),entrees={};
+ for(var k=0;k<total;k++){
+  if(dv.getUint32(pos,true)!==0x02014b50)break;
+  var methode=dv.getUint16(pos+10,true);
+  var tailleComp=dv.getUint32(pos+20,true);
+  var lenNom=dv.getUint16(pos+28,true);
+  var lenExtra=dv.getUint16(pos+30,true);
+  var lenCom=dv.getUint16(pos+32,true);
+  var offset=dv.getUint32(pos+42,true);
+  var nom=new TextDecoder().decode(
+   new Uint8Array(buf,pos+46,lenNom));
+  entrees[nom]={methode:methode,tailleComp:tailleComp,
+   offset:offset};
+  pos+=46+lenNom+lenExtra+lenCom;}
+ return entrees;}
+function mojaZipLire(buf,entree){
+ var dv=new DataView(buf);
+ var lenNom=dv.getUint16(entree.offset+26,true);
+ var lenExtra=dv.getUint16(entree.offset+28,true);
+ var debut=entree.offset+30+lenNom+lenExtra;
+ var data=new Uint8Array(buf,debut,entree.tailleComp);
+ if(entree.methode===0)
+  return Promise.resolve(new TextDecoder().decode(data));
+ if(typeof DecompressionStream==="undefined")
+  return Promise.reject(new Error("decompression"));
+ var flux=new Blob([data]).stream()
+  .pipeThrough(new DecompressionStream("deflate-raw"));
+ return new Response(flux).text();}
+function mojaXmlTexte(noeud){
+ var out="";
+ noeud.childNodes.forEach(function(enfant){
+  if(enfant.nodeType===3)out+=enfant.nodeValue;
+  else if(enfant.nodeType===1)out+=mojaXmlTexte(enfant);});
+ return out;}
+function mojaColIndex(ref){
+ var lettres=String(ref||"").match(/^[A-Z]+/);
+ if(!lettres)return 0;
+ var n=0;
+ lettres[0].split("").forEach(function(c){
+  n=n*26+(c.charCodeAt(0)-64);});
+ return n-1;}
+function mojaParseXlsx(buf){
+ var entrees=mojaZipEntrees(buf);
+ function lire(nom){
+  return entrees[nom]?mojaZipLire(buf,entrees[nom])
+   :Promise.resolve("");}
+ return Promise.all([lire("xl/workbook.xml"),
+  lire("xl/_rels/workbook.xml.rels"),
+  lire("xl/sharedStrings.xml")]).then(function(parts){
+  var parser=new DOMParser();
+  var wb=parser.parseFromString(parts[0],"text/xml");
+  var rels=parser.parseFromString(parts[1],"text/xml");
+  var cibles={};
+  rels.querySelectorAll("Relationship").forEach(function(r){
+   cibles[r.getAttribute("Id")]=r.getAttribute("Target");});
+  var partages=[];
+  if(parts[2]){
+   var ss=parser.parseFromString(parts[2],"text/xml");
+   ss.querySelectorAll("si").forEach(function(si){
+    partages.push(mojaXmlTexte(si));});}
+  var feuilles=[];
+  wb.querySelectorAll("sheet").forEach(function(s){
+   var rid=s.getAttribute("r:id")||
+    s.getAttributeNS(
+     "http://schemas.openxmlformats.org/officeDocument/2006/relationships","id");
+   var cible=cibles[rid]||"";
+   if(cible.charAt(0)==="/")cible=cible.slice(1);
+   else if(cible.indexOf("xl/")!==0)cible="xl/"+cible;
+   feuilles.push({nom:s.getAttribute("name")||"Feuille",
+    chemin:cible});});
+  if(!feuilles.length)
+   feuilles=[{nom:"Feuille",chemin:"xl/worksheets/sheet1.xml"}];
+  return Promise.all(feuilles.map(function(f){
+   return lire(f.chemin).then(function(xml){
+    var doc=parser.parseFromString(xml,"text/xml");
+    var rows=[];
+    doc.querySelectorAll("row").forEach(function(r){
+     var ligne=[];
+     r.querySelectorAll("c").forEach(function(c){
+      var idx=mojaColIndex(c.getAttribute("r"));
+      var type=c.getAttribute("t"),val="";
+      var v=c.querySelector("v"),is=c.querySelector("is");
+      if(type==="s"&&v)val=partages[+v.textContent]||"";
+      else if(type==="inlineStr"&&is)val=mojaXmlTexte(is);
+      else if(v)val=v.textContent;
+      ligne[idx]=val;});
+     for(var i=0;i<ligne.length;i++)
+      if(ligne[i]==null)ligne[i]="";
+     if(ligne.some(function(c){
+      return String(c).trim()!=="";}))rows.push(ligne);});
+    return{nom:f.nom,rows:rows};});}));
+ }).then(function(feuilles){
+  return feuilles.filter(function(f){return f.rows.length;});});}
+function mojaParseHtmlTable(texte){
+ var doc=new DOMParser().parseFromString(texte,"text/html");
+ var feuilles=[];
+ doc.querySelectorAll("table").forEach(function(table,i){
+  var rows=[];
+  table.querySelectorAll("tr").forEach(function(tr){
+   var ligne=[];
+   tr.querySelectorAll("td,th").forEach(function(td){
+    ligne.push(td.textContent.trim());});
+   if(ligne.some(function(c){return c!=="";}))rows.push(ligne);});
+  if(rows.length)feuilles.push({nom:"Feuille "+(i+1),rows:rows});});
+ return feuilles;}
+/* Une feuille brute -> en-têtes + lignes de données. La ligne de
+   titres est cherchée dans les 15 premières lignes : Moja met
+   parfois le nom du tournoi au-dessus du tableau. */
+function mojaFeuillePreparee(feuille){
+ var bestIdx=-1,bestScore=0;
+ feuille.rows.slice(0,15).forEach(function(row,i){
+  var score=mojaScoreEntetes(row);
+  if(score>bestScore){bestScore=score;bestIdx=i;}});
+ if(bestIdx<0||bestScore<5){
+  var largeur=Math.max.apply(null,feuille.rows.map(
+   function(r){return r.length;}));
+  return{nom:feuille.nom,sansTitres:true,
+   entetes:Array.from({length:largeur},function(_,i){
+    return "Colonne "+(i+1);}),
+   rows:feuille.rows};}
+ return{nom:feuille.nom,sansTitres:false,
+  entetes:feuille.rows[bestIdx].map(function(e,i){
+   return String(e).trim()||("Colonne "+(i+1));}),
+  rows:feuille.rows.slice(bestIdx+1)};}
+function mojaDateISO(val){
+ var s=String(val==null?"":val).trim();
+ if(!s)return"";
+ if(/^\d+(\.\d+)?$/.test(s)){
+  var serial=+s;
+  if(serial>20000&&serial<80000){
+   var d=new Date(Date.UTC(1899,11,30)+serial*86400000);
+   return d.toISOString().slice(0,10);}
+  return"";}
+ var m=s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+ if(m)return m[1]+"-"+("0"+m[2]).slice(-2)+"-"+("0"+m[3]).slice(-2);
+ m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+ if(m)return m[3]+"-"+("0"+m[2]).slice(-2)+"-"+("0"+m[1]).slice(-2);
+ m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})$/);
+ if(m){
+  var an=+m[3]+(+m[3]>30?1900:2000);
+  return an+"-"+("0"+m[2]).slice(-2)+"-"+("0"+m[1]).slice(-2);}
+ return"";}
+function mojaTelFr(val){
+ var s=String(val==null?"":val).trim();
+ if(!s)return"";
+ var d=s.replace(/[^0-9+]/g,"");
+ if(d.indexOf("+33")===0)d="0"+d.slice(3);
+ else if(d.indexOf("0033")===0)d="0"+d.slice(4);
+ if(/^0\d{9}$/.test(d))
+  return d.replace(/(\d{2})(?=.)/g,"$1 ").trim();
+ return s;}
+function mojaGenre(val){
+ var s=mojaNorm(val);
+ if(!s)return"";
+ if(["f","femme","dame","dames","madame","mme","female","w"]
+  .indexOf(s)>=0)return"Dames";
+ if(["h","m","homme","hommes","monsieur","male","messieurs"]
+  .indexOf(s)>=0)return"Hommes";
+ return String(val).trim();}
+function mojaJoueur(row,entetes,mapJoueur){
+ function val(champ){
+  var entete=mapJoueur[champ];
+  if(entete==null)return"";
+  var idx=entetes.indexOf(entete);
+  return idx>=0?String(row[idx]==null?"":row[idx]).trim():"";}
+ var nom=val("nom"),prenom=val("prenom");
+ if(!nom&&!prenom&&val("nomComplet")){
+  var complet=val("nomComplet").replace(/\s+/g," ");
+  var enteteComplet=mojaNorm(mapJoueur.nomComplet);
+  var parts=complet.split(" ");
+  if(parts.length>1){
+   if(enteteComplet==="prenom nom"||
+      enteteComplet==="prenom et nom"){
+    prenom=parts[0];nom=parts.slice(1).join(" ");}
+   else{nom=parts.slice(0,-1).join(" ");
+    prenom=parts[parts.length-1];}}
+  else nom=complet;}
+ var classementBrut=val("classement");
+ var classement=null;
+ var mc=classementBrut.replace(/\s/g,"").match(/\d+/);
+ if(mc&&+mc[0]>0)classement=+mc[0];
+ return{
+  nom:nom.toLocaleUpperCase("fr"),
+  prenom:prenom?fmtPrenom(prenom):"",
+  licence:val("licence").replace(/\s+/g,"").toUpperCase(),
+  classement:classement,
+  classementBrut:classementBrut,
+  naissance:mojaDateISO(val("naissance")),
+  naissanceBrute:val("naissance"),
+  email:val("email").toLowerCase(),
+  tel:mojaTelFr(val("tel")),
+  club:val("club"),
+  genre:mojaGenre(val("genre"))};}
+function mojaJoueurVide(j){
+ return !j.nom&&!j.prenom&&!j.licence;}
+function mojaCleJoueur(j){
+ return j.licence?"lic:"+j.licence
+  :"nom:"+mojaNorm(j.prenom+" "+j.nom);}
+function mojaStatutFeuille(nomFeuille,valeurStatut){
+ var s=mojaNorm((valeurStatut||"")+" "+(nomFeuille||""));
+ if(s.indexOf("attente")>=0)return"Liste d'attente";
+ if(s.indexOf("qualif")>=0)return"Qualifications";
+ if(s.indexOf("tableau final")>=0)return"Tableau final";
+ return"";}
+function mojaPaiement(val){
+ var s=mojaNorm(val);
+ if(!s)return null;
+ if(s.indexOf("paye")>=0||s==="oui"||s.indexOf("en ligne")>=0||
+    s.indexOf("regle")>=0)return true;
+ if(s.indexOf("non")>=0||s.indexOf("attente")>=0||
+    s.indexOf("impaye")>=0)return false;
+ return null;}
+/* Construit les équipes depuis les feuilles et le mapping.
+   Deux formes acceptées : une ligne = une paire (colonnes
+   joueur 1 et joueur 2), ou une ligne = un joueur (paires
+   regroupées par numéro d'équipe, sinon deux par deux). */
+function mojaConstruireEquipes(){
+ var imp=MOJA_IMPORT,equipes=[];
+ imp.feuilles.forEach(function(feuille){
+  var map={
+   j1:{},j2:{},commun:{}};
+  ["j1","j2","commun"].forEach(function(groupe){
+   Object.keys(imp.mapping[groupe]).forEach(function(champ){
+    var entete=imp.mapping[groupe][champ];
+    if(feuille.entetes.indexOf(entete)>=0)
+     map[groupe][champ]=entete;});});
+  if(!Object.keys(map.j1).length&&!Object.keys(map.j2).length){
+   var auto=mojaMappingAuto(feuille.entetes);
+   map=auto;}
+  var paireParLigne=Object.keys(map.j2).length>0;
+  function commun(row,champ){
+   var entete=map.commun[champ];
+   if(entete==null)return"";
+   var idx=feuille.entetes.indexOf(entete);
+   return idx>=0?String(row[idx]==null?"":row[idx]).trim():"";}
+  if(paireParLigne){
+   feuille.rows.forEach(function(row){
+    var j1=mojaJoueur(row,feuille.entetes,map.j1);
+    var j2=mojaJoueur(row,feuille.entetes,map.j2);
+    if(mojaJoueurVide(j1)&&mojaJoueurVide(j2))return;
+    equipes.push({j1:j1,j2:j2,
+     statut:mojaStatutFeuille(feuille.nom,commun(row,"statut")),
+     paye:mojaPaiement(commun(row,"paiement"))});});
+  }else{
+   var groupes={},ordre=[];
+   feuille.rows.forEach(function(row,i){
+    var j=mojaJoueur(row,feuille.entetes,map.j1);
+    if(mojaJoueurVide(j))return;
+    var cle=commun(row,"equipe")||("ligne"+Math.floor(i/2));
+    if(!groupes[cle]){
+     groupes[cle]={joueurs:[],
+      statut:mojaStatutFeuille(feuille.nom,commun(row,"statut")),
+      paye:mojaPaiement(commun(row,"paiement"))};
+     ordre.push(cle);}
+    groupes[cle].joueurs.push(j);});
+   ordre.forEach(function(cle){
+    var g=groupes[cle];
+    for(var i=0;i<g.joueurs.length;i+=2){
+     equipes.push({j1:g.joueurs[i],
+      j2:g.joueurs[i+1]||mojaJoueur([],[],{}),
+      statut:g.statut,paye:g.paye});}});}});
+ /* Doublons : dans le fichier, et contre le tournoi ouvert. */
+ var existants={};
+ TEAMS.forEach(function(t){
+  [t.p1,t.p2].forEach(function(n){
+   existants["nom:"+mojaNorm(n)]=fmtNom(n);});
+  [t.lic1,t.lic2].forEach(function(l){
+   var lic=String(l||"").replace(/^Licence\s*/i,"")
+    .replace(/\s+/g,"").toUpperCase();
+   if(lic)existants["lic:"+lic]=lic;});});
+ (EQ_STATE.extra||[]).forEach(function(x){
+  [x.p1,x.p2].forEach(function(n){
+   existants["nom:"+mojaNorm(n)]=fmtNom(n);});
+  [x.lic1,x.lic2].forEach(function(l){
+   var lic=String(l||"").replace(/^Licence\s*/i,"")
+    .replace(/\s+/g,"").toUpperCase();
+   if(lic)existants["lic:"+lic]=lic;});});
+ var vus={};
+ equipes.forEach(function(eq,i){
+  eq.id=i;eq.alertes=[];eq.erreurs=[];
+  [eq.j1,eq.j2].forEach(function(j,idx){
+   var qui="Joueur "+(idx+1);
+   if(mojaJoueurVide(j)){
+    eq.erreurs.push(qui+" manquant");return;}
+   if(!j.nom||!j.prenom)
+    eq.alertes.push(qui+" : nom ou prénom incomplet");
+   if(!j.classement)
+    eq.alertes.push(qui+" : classement "+
+     (j.classementBrut?"« "+j.classementBrut+" » non lu":"manquant"));
+   if(!j.licence)eq.alertes.push(qui+" : licence manquante");
+   if(!j.email)eq.alertes.push(qui+" : e-mail manquant");
+   else if(j.email.indexOf("@")<0)
+    eq.alertes.push(qui+" : e-mail illisible");
+   if(!j.tel)eq.alertes.push(qui+" : téléphone manquant");
+   if(j.naissanceBrute&&!j.naissance)
+    eq.alertes.push(qui+" : date de naissance illisible");
+   var cle=mojaCleJoueur(j);
+   if(existants[cle])
+    eq.alertes.push(qui+" déjà dans ce tournoi (doublon)");
+   else if(vus[cle])
+    eq.alertes.push(qui+" en double dans le fichier");
+   vus[cle]=true;});
+  eq.doublon=eq.alertes.some(function(a){
+   return a.indexOf("doublon")>=0||a.indexOf("en double")>=0;});
+  eq.coche=!eq.erreurs.length&&!eq.doublon&&
+   eq.statut!=="Liste d'attente";});
+ return equipes;}
+function mojaNomAffiche(j){
+ return mojaEsc(fmtNom((j.prenom+" "+j.nom).trim()));}
+function mojaDetailJoueur(j){
+ var bits=[];
+ if(j.licence)bits.push("Licence "+j.licence);
+ if(j.genre)bits.push(j.genre);
+ if(j.naissance)bits.push("né(e) le "+pfDateFr(j.naissance));
+ if(j.club)bits.push(j.club);
+ if(j.email)bits.push(j.email);
+ if(j.tel)bits.push(j.tel);
+ return bits.join(" · ");}
+function mojaMappingHTML(){
+ var imp=MOJA_IMPORT;
+ var entetes=[];
+ imp.feuilles.forEach(function(f){
+  f.entetes.forEach(function(e){
+   if(entetes.indexOf(e)<0)entetes.push(e);});});
+ function select(groupe,champ,label){
+  var valeur=imp.mapping[groupe][champ]||"";
+  return "<label class='moja-map'>"+label+
+   "<select data-moja-map='"+groupe+"."+champ+"' "+
+   "aria-label='Colonne "+label+"'>"+
+   "<option value=''>— absente —</option>"+
+   entetes.map(function(e){
+    return "<option value='"+mojaEsc(e)+"'"+
+     (e===valeur?" selected":"")+">"+mojaEsc(e)+"</option>";})
+   .join("")+"</select></label>";}
+ var incomplet=!imp.equipes.length||
+  imp.equipes.some(function(eq){return eq.erreurs.length;});
+ return "<details class='moja-mapping'"+(incomplet?" open":"")+">"+
+  "<summary>Colonnes reconnues — corriger si besoin</summary>"+
+  "<div class='moja-mapgrid'><h4>Joueur 1</h4>"+
+  MOJA_CHAMPS.map(function(c){
+   return select("j1",c[0],c[1]);}).join("")+"</div>"+
+  "<div class='moja-mapgrid'><h4>Joueur 2 (si une ligne = une paire)</h4>"+
+  MOJA_CHAMPS.map(function(c){
+   return select("j2",c[0],c[1]);}).join("")+"</div>"+
+  "</details>";}
+function mojaApercuHTML(){
+ var imp=MOJA_IMPORT;
+ if(!imp)return"";
+ if(imp.erreur)
+  return "<p class='moja-erreur'>"+mojaEsc(imp.erreur)+"</p>";
+ var cochees=imp.equipes.filter(function(eq){
+  return eq.coche;}).length;
+ var attendu=equipesAttendues();
+ var deja=TEAMS.length+(EQ_STATE.extra||[]).length;
+ var html="<div class='moja-apercu'>"+
+  "<p class='moja-resume'><b>"+imp.equipes.length+
+  " équipe"+(imp.equipes.length>1?"s":"")+" lue"+
+  (imp.equipes.length>1?"s":"")+"</b>"+
+  (imp.source?" dans "+mojaEsc(imp.source):"")+
+  " · "+cochees+" cochée"+(cochees>1?"s":"")+
+  " · tournoi prévu : "+attendu+" équipes"+
+  (deja?" · déjà "+deja+" dans ce tournoi":"")+"</p>"+
+  mojaMappingHTML()+
+  "<div class='moja-choix'>"+
+  "<button type='button' class='eq-retour' data-moja-tout='1'>"+
+  "Tout cocher</button>"+
+  "<button type='button' class='eq-retour' data-moja-tout='0'>"+
+  "Tout décocher</button></div>"+
+  "<div class='moja-liste'>";
+ html+=imp.equipes.map(function(eq){
+  var poids=(eq.j1.classement&&eq.j2.classement)
+   ?eq.j1.classement+eq.j2.classement:null;
+  return "<label class='moja-eq"+(eq.erreurs.length?" erreur":"")+
+   (eq.doublon?" doublon":"")+"'>"+
+   "<input type='checkbox' data-moja-eq='"+eq.id+"'"+
+   (eq.coche?" checked":"")+(eq.erreurs.length?" disabled":"")+
+   " aria-label='Importer cette équipe'>"+
+   "<span class='moja-eqmain'>"+
+   "<span class='moja-eqnoms'>"+mojaNomAffiche(eq.j1)+
+   " <span class='moja-rank'>"+(eq.j1.classement||"?")+"</span>"+
+   " / "+mojaNomAffiche(eq.j2)+
+   " <span class='moja-rank'>"+(eq.j2.classement||"?")+"</span>"+
+   (poids?" <span class='moja-poids'>Équipe "+poids+"</span>":"")+
+   (eq.statut?" <span class='moja-statut'>"+mojaEsc(eq.statut)+
+    "</span>":"")+
+   (eq.paye===true?" <span class='moja-paye'>Payé</span>":"")+
+   "</span>"+
+   "<span class='moja-eqdetail'>"+mojaEsc(mojaDetailJoueur(eq.j1))+
+   "</span>"+
+   "<span class='moja-eqdetail'>"+mojaEsc(mojaDetailJoueur(eq.j2))+
+   "</span>"+
+   eq.erreurs.map(function(a){
+    return "<span class='moja-alerte forte'>"+mojaEsc(a)+"</span>";})
+   .join("")+
+   eq.alertes.map(function(a){
+    return "<span class='moja-alerte'>"+mojaEsc(a)+"</span>";})
+   .join("")+
+   "</span></label>";}).join("");
+ html+="</div>";
+ if(TEAMS.length)
+  html+="<p class='eq-note'>Les équipes de ce tournoi sont déjà "+
+   "constituées : l'import ira en attente, sans toucher aux "+
+   "matchs, scores ni paiements en cours.</p>";
+ if((EQ_STATE.extra||[]).length&&!TEAMS.length)
+  html+="<div class='moja-mode' role='radiogroup' "+
+   "aria-label='Que faire des équipes déjà en attente'>"+
+   "<label><input type='radio' name='mojaMode' value='ajouter'"+
+   (imp.mode!=="remplacer"?" checked":"")+
+   "> Ajouter aux "+EQ_STATE.extra.length+
+   " équipes en attente</label>"+
+   "<label><input type='radio' name='mojaMode' value='remplacer'"+
+   (imp.mode==="remplacer"?" checked":"")+
+   "> Remplacer les équipes en attente</label></div>";
+ html+="<button type='button' class='eq-grosbtn primaire' "+
+  "data-moja-importer "+(cochees?"":"disabled")+">"+
+  "<b>Importer les "+cochees+" équipes cochées</b>"+
+  "<span class='eq-compte'>sauvegardé à l'instant, "+
+  "Annuler peut défaire</span></button></div>";
+ return html;}
 function eqMojaHTML(){
- return eqVueHead("Constituer les équipes depuis Moja")+
-  "<p class='eq-note'>L'import automatique depuis Moja n'est "+
-  "pas encore branché : aucune équipe fictive ne sera ajoutée. "+
-  "Pour l'instant, ajoutez les équipes à la main dans "+
-  "Actions ; dès que le nombre attendu est atteint, elles "+
-  "sont rangées toutes seules.</p>"+
-  "<button type='button' class='eq-grosbtn' data-eq-vue='ajouter'>"+
-  "<b>Ajouter une équipe à la main</b>"+
-  "<span class='eq-compte'>"+EQ_STATE.extra.length+" / "+
-  equipesAttendues()+"</span></button>";}
+ return eqVueHead("Importer les équipes depuis Moja")+
+  "<p class='eq-note'>Sur Moja, ouvrez le tournoi et exportez "+
+  "les inscrits en Excel. Déposez ce fichier ici : nom, prénom, "+
+  "date de naissance, e-mail, téléphone, club, classement, "+
+  "licence et genre sont lus tout seuls. Vous vérifiez l'aperçu, "+
+  "puis vous validez. Le fichier reste sur cet iPad.</p>"+
+  "<label class='moja-depot'>"+
+  "<b>Choisir le fichier Moja</b>"+
+  "<span>Excel (.xlsx, .xls) ou CSV — tableau final, "+
+  "qualifications et liste d'attente lus ensemble</span>"+
+  "<input type='file' id='mojaFichier' "+
+  "accept='.xlsx,.xls,.csv,.tsv,.txt' "+
+  "aria-label='Choisir le fichier exporté depuis Moja'></label>"+
+  "<details class='moja-coller'><summary>Ou coller le tableau "+
+  "copié depuis Moja ou Excel</summary>"+
+  "<textarea id='mojaColle' rows='6' "+
+  "aria-label='Coller les lignes copiées depuis Moja' "+
+  "placeholder='Collez ici les lignes, titres compris'></textarea>"+
+  "<button type='button' class='eq-grosbtn' data-moja-analyser>"+
+  "<b>Lire le tableau collé</b></button></details>"+
+  "<div id='mojaZone'>"+mojaApercuHTML()+"</div>";}
+function mojaRafraichir(){
+ var zone=document.getElementById("mojaZone");
+ if(zone)zone.innerHTML=mojaApercuHTML();}
+function mojaRecevoirFeuilles(feuilles,source){
+ var preparees=feuilles.map(mojaFeuillePreparee)
+  .filter(function(f){return f.rows.length;});
+ if(!preparees.length){
+  MOJA_IMPORT={erreur:"Aucune ligne lisible dans ce fichier. "+
+   "Vérifiez que c'est bien l'export des inscrits de Moja, "+
+   "puis réessayez.",equipes:[],feuilles:[],mapping:
+   {j1:{},j2:{},commun:{}},source:source,mode:"ajouter"};
+  mojaRafraichir();return;}
+ MOJA_IMPORT={feuilles:preparees,source:source,mode:"ajouter",
+  mapping:mojaMappingAuto(preparees[0].entetes),equipes:[]};
+ MOJA_IMPORT.equipes=mojaConstruireEquipes();
+ mojaRafraichir();
+ if(!MOJA_IMPORT.equipes.length)
+  toast("Aucune équipe reconnue : vérifiez les colonnes "+
+   "ci-dessous, corrigez-les si besoin.",6200);}
+function mojaLireFichier(fichier){
+ if(!fichier)return;
+ var nom=fichier.name||"fichier";
+ var bas=nom.toLowerCase();
+ function erreur(msg){
+  MOJA_IMPORT={erreur:msg,equipes:[],feuilles:[],
+   mapping:{j1:{},j2:{},commun:{}},source:nom,mode:"ajouter"};
+  mojaRafraichir();}
+ if(bas.endsWith(".xlsx")){
+  fichier.arrayBuffer().then(mojaParseXlsx)
+   .then(function(feuilles){
+    mojaRecevoirFeuilles(feuilles,nom);})
+   .catch(function(){
+    erreur("Ce fichier Excel n'a pas pu être lu. "+
+     "Réexportez les inscrits depuis Moja, ou enregistrez "+
+     "le fichier en CSV puis déposez-le ici.");});
+  return;}
+ fichier.text().then(function(texte){
+  if(texte.indexOf("<table")>=0||texte.indexOf("<TABLE")>=0){
+   mojaRecevoirFeuilles(mojaParseHtmlTable(texte),nom);return;}
+  if(/[\x00-\x08\x0e-\x1f]/.test(texte.slice(0,2000))){
+   erreur("Ancien format Excel (.xls) illisible ici. "+
+    "Ouvrez le fichier dans Excel ou Numbers et "+
+    "enregistrez-le en .xlsx ou en CSV, puis déposez-le ici.");
+   return;}
+  mojaRecevoirFeuilles([{nom:"Tableau",rows:mojaParseTexte(texte)}],
+   nom);}).catch(function(){
+  erreur("Le fichier n'a pas pu être lu sur cet iPad.");});}
+function mojaImporter(){
+ var imp=MOJA_IMPORT;
+ if(!imp||!imp.equipes)return;
+ var choisies=imp.equipes.filter(function(eq){return eq.coche;});
+ if(!choisies.length)return;
+ var nouvelles=choisies.map(function(eq){
+  return{
+   p1:(eq.j1.prenom+" "+eq.j1.nom).trim(),
+   p2:(eq.j2.prenom+" "+eq.j2.nom).trim(),
+   r1:eq.j1.classement||0,r2:eq.j2.classement||0,
+   lic1:eq.j1.licence,lic2:eq.j2.licence,
+   tel:eq.j1.tel,tel2:eq.j2.tel,
+   email1:eq.j1.email,email2:eq.j2.email,
+   club1:eq.j1.club,club2:eq.j2.club,
+   naissance1:eq.j1.naissance,naissance2:eq.j2.naissance,
+   genre1:eq.j1.genre,genre2:eq.j2.genre,
+   statutMoja:eq.statut||"",
+   payeMoja:eq.paye===true};});
+ if(imp.mode==="remplacer"&&!TEAMS.length)
+  EQ_STATE.extra=nouvelles;
+ else
+  EQ_STATE.extra=(EQ_STATE.extra||[]).concat(nouvelles);
+ if(!TEAMS.length)EQ_STATE.effacees=true;
+ var constitue=constituerEquipesSiPlein();
+ MOJA_IMPORT=null;
+ renderEqActions("menu");
+ eqApresChangement();
+ if(typeof renderBracket==="function")renderBracket();
+ if(typeof renderPlanning==="function")renderPlanning();
+ if(typeof renderConvocation==="function")renderConvocation();
+ toast(constitue
+  ?nouvelles.length+" équipes importées de Moja et constituées : "+
+   TEAMS.length+" équipes rangées, têtes de série puis poules "+
+   "en serpentin. Sauvegardé à l'instant ; Annuler peut défaire."
+  :nouvelles.length+" équipes importées de Moja, en attente ("+
+   EQ_STATE.extra.length+" / "+equipesAttendues()+
+   "). Sauvegardé à l'instant ; Annuler peut défaire.",7000);}
 var eqDoublonConfirme=null;
 function eqDoublonJoueur(nom){
  var cible=pfSansAccents(nom).trim();
@@ -7478,11 +8132,23 @@ document.getElementById("eqActionsPanel")
      "sauvegardé à l'instant. Annuler, en haut, peut défaire.",
     5600);
    return;}
-  var moja=e.target.closest("[data-eq-moja]");
-  if(moja){
-   toast("Import Moja pas encore branché : ajoutez les équipes "+
-    "à la main pour l'instant.",5200);
+  if(e.target.closest("[data-moja-analyser]")){
+   var colle=document.getElementById("mojaColle");
+   if(!colle||!colle.value.trim()){
+    toast("Collez d'abord les lignes copiées depuis Moja, "+
+     "titres compris.");return;}
+   mojaRecevoirFeuilles(
+    [{nom:"Tableau collé",rows:mojaParseTexte(colle.value)}],
+    "le tableau collé");
    return;}
+  var toutMoja=e.target.closest("[data-moja-tout]");
+  if(toutMoja&&MOJA_IMPORT){
+   var cocher=toutMoja.getAttribute("data-moja-tout")==="1";
+   MOJA_IMPORT.equipes.forEach(function(eq){
+    eq.coche=cocher&&!eq.erreurs.length;});
+   mojaRafraichir();return;}
+  if(e.target.closest("[data-moja-importer]")){
+   mojaImporter();return;}
   if(e.target.closest("[data-eq-effacer]")){
    TEAMS=[];TEAM_DEFAULTS=[];ORG_TS=[];
    ORG_POOLS={A:[],B:[],C:[],D:[]};POOLS=ORG_POOLS;
@@ -7561,6 +8227,23 @@ document.getElementById("eqActionsPanel")
     "poules. Sauvegardé à l'instant ; Annuler, en haut, "+
     "peut défaire.",5600);}});
 document.addEventListener("change",function(e){
+ if(e.target.id==="mojaFichier"){
+  mojaLireFichier(e.target.files&&e.target.files[0]);return;}
+ var caseMoja=e.target.closest("[data-moja-eq]");
+ if(caseMoja&&MOJA_IMPORT){
+  var eqMoja=MOJA_IMPORT.equipes[+caseMoja.getAttribute("data-moja-eq")];
+  if(eqMoja)eqMoja.coche=caseMoja.checked;
+  mojaRafraichir();return;}
+ var mapMoja=e.target.closest("[data-moja-map]");
+ if(mapMoja&&MOJA_IMPORT){
+  var partsMoja=mapMoja.getAttribute("data-moja-map").split(".");
+  if(mapMoja.value)
+   MOJA_IMPORT.mapping[partsMoja[0]][partsMoja[1]]=mapMoja.value;
+  else delete MOJA_IMPORT.mapping[partsMoja[0]][partsMoja[1]];
+  MOJA_IMPORT.equipes=mojaConstruireEquipes();
+  mojaRafraichir();return;}
+ if(e.target.name==="mojaMode"&&MOJA_IMPORT){
+  MOJA_IMPORT.mode=e.target.value;return;}
  var champ=e.target.closest("[data-eq-heure]");
  if(!champ||!champ.value)return;
  var bloc=champ.getAttribute("data-eq-heure");
@@ -13591,7 +14274,12 @@ function fieldEls(){
    el.classList.contains("settingToggle")||
    el.id==="supaEmail"||el.id==="supaPassword"||el.type==="password"||
    el.id.indexOf("eqAdd")===0||
-   el.id.indexOf("eqBase")===0))&&
+   el.id.indexOf("eqBase")===0||
+   /* Import Moja : le fichier choisi et le texte collé ne sont
+      pas des données du tournoi, ils ne doivent ni être
+      sauvegardés ni polluer Annuler. */
+   el.id==="mojaFichier"||el.id==="mojaColle"||
+   el.type==="file"))&&
    !el.hasAttribute("data-eq-heure")&&
    !el.hasAttribute("data-pm-format")&&
    !el.hasAttribute("data-bm-format")&&
@@ -13601,7 +14289,10 @@ function fieldEls(){
    !el.hasAttribute("data-versement-form")&&
    !el.hasAttribute("data-club-field")&&
    !el.hasAttribute("data-fiche-field")&&
-   !el.hasAttribute("data-frais-field");});}
+   !el.hasAttribute("data-frais-field")&&
+   !el.hasAttribute("data-moja-eq")&&
+   !el.hasAttribute("data-moja-map")&&
+   el.name!=="mojaMode";});}
 function collectState(){
  var st={screen:SCREENS[current].id,
   menuHidden:document.querySelector(".app").classList.contains("menu-hidden"),

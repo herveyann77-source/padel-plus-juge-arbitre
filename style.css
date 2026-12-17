@@ -9654,3 +9654,83 @@ body .pooltab.pH,body .eqcol.pH,body .planrow.pH{--pool:#8f6b3e}
 @media(max-width:820px){
  .calnum .aujourdhui{display:inline;font-size:10.5px}
 }
+
+/* Import Moja : dépôt du fichier, aperçu, doublons. */
+.moja-depot{display:flex;flex-direction:column;gap:4px;
+ padding:18px;border:2px dashed #14d8b4;border-radius:14px;
+ background:#f2fdf9;cursor:pointer;margin:10px 0}
+.moja-depot:hover{box-shadow:0 4px 14px rgba(10,37,64,.14)}
+.moja-depot b{color:#0a2540;font-size:17px}
+.moja-depot span{color:#4a5a6a;font-size:13px}
+.moja-depot input{margin-top:8px;font-size:14px}
+.moja-coller{margin:10px 0}
+.moja-coller summary{cursor:pointer;color:#0a2540;
+ font-weight:600;padding:8px 0}
+.moja-coller textarea{width:100%;box-sizing:border-box;
+ border:1px solid #c9d6e2;border-radius:10px;padding:10px;
+ font:13px/1.45 monospace;margin:6px 0}
+.moja-erreur{background:#fdecec;border:1px solid #e5a3a3;
+ color:#7a1f1f;border-radius:10px;padding:12px 14px}
+.moja-resume{color:#0a2540;margin:14px 0 8px}
+.moja-mapping{border:1px solid #dbe5ee;border-radius:12px;
+ padding:10px 14px;margin:8px 0;background:#fff}
+.moja-mapping summary{cursor:pointer;font-weight:600;color:#0a2540}
+.moja-mapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));
+ gap:8px;margin:10px 0}
+.moja-mapgrid h4{grid-column:1/-1;margin:4px 0 0;color:#0a2540}
+.moja-map{display:flex;flex-direction:column;gap:3px;
+ font-size:13px;color:#4a5a6a}
+.moja-map select{padding:7px;border:1px solid #c9d6e2;
+ border-radius:8px;background:#fff;color:#0a2540}
+.moja-choix{display:flex;gap:8px;margin:10px 0}
+.moja-liste{display:flex;flex-direction:column;gap:8px;
+ max-height:52vh;overflow:auto;padding-right:2px}
+.moja-eq{display:flex;gap:12px;align-items:flex-start;
+ background:#fff;border:1px solid #dbe5ee;border-radius:12px;
+ padding:12px 14px;cursor:pointer}
+.moja-eq:hover{background:#f2fdf9;
+ box-shadow:0 3px 10px rgba(10,37,64,.10)}
+.moja-eq.doublon{border-color:#e8c07a;background:#fffaf0}
+.moja-eq.erreur{border-color:#e5a3a3;background:#fdf3f3;
+ cursor:default}
+.moja-eq input[type=checkbox]{width:22px;height:22px;
+ margin-top:2px;accent-color:#0aa887;flex:none}
+.moja-eqmain{display:flex;flex-direction:column;gap:2px;min-width:0}
+.moja-eqnoms{color:#0a2540;font-weight:600}
+.moja-rank{display:inline-block;background:#e8eef6;color:#0a2540;
+ border-radius:999px;padding:1px 8px;font-size:12px}
+.moja-poids{display:inline-block;background:#0a2540;color:#fff;
+ border-radius:999px;padding:1px 9px;font-size:12px}
+.moja-statut{display:inline-block;background:#e6f7f2;color:#0b6b54;
+ border-radius:999px;padding:1px 9px;font-size:12px}
+.moja-paye{display:inline-block;background:#dff5e6;color:#146c2e;
+ border-radius:999px;padding:1px 9px;font-size:12px}
+.moja-eqdetail{color:#5a6b7a;font-size:13px;overflow-wrap:anywhere}
+.moja-alerte{color:#9a6206;font-size:13px}
+.moja-alerte.forte{color:#a11;font-weight:600}
+.moja-mode{display:flex;flex-direction:column;gap:6px;
+ margin:12px 0;color:#0a2540}
+.moja-mode input{accent-color:#0aa887;width:18px;height:18px;
+ vertical-align:-3px}
+
+/* Survol, règle Yann 17/12, toute l'application :
+   l'arrière-plan des blocs reste, seule la cellule
+   sélectionnable sous la souris change. Nouveau tournoi :
+   les blocs Catégorie, Formule et les lignes gardent leur
+   fond bleu, ils ne passent ni gris ni vert au survol ;
+   seules les cases P25, P50, 5, 6, 8… réagissent. */
+body #screens #screen-creation .card:hover{
+ background:transparent;box-shadow:none;transform:none}
+body #screens #screen-creation .card:last-child:hover{
+ background:rgba(247,249,251,.96);
+ box-shadow:0 10px 26px rgba(4,20,38,.32);transform:none}
+body #screens #screen-creation .crow:hover{
+ background:rgba(247,249,251,.94);
+ box-shadow:0 6px 16px rgba(4,20,38,.28);transform:none}
+body #screens #screen-creation .formulebloc:hover{
+ background:rgba(16,52,86,.55);box-shadow:none;transform:none}
+body #screens #screen-creation details.fold:hover{
+ background:transparent;box-shadow:none;transform:none}
+/* Import Moja : le bouton de validation reste accessible,
+   le menu flottant du bas ne le recouvre pas. */
+.moja-apercu{padding-bottom:96px}
