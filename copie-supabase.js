@@ -15,7 +15,7 @@
   var META_KEY = "padelplus-supabase-meta-v1";
   var SESSION_KEY = "padelplus-supabase-session-v1";
   var RETARD_MS = 2 * 60 * 1000;        /* alerte si copie vieille de +2 min */
-  var HISTORIQUE_MS = 10 * 60 * 1000;   /* copie datée au plus toutes les 10 min */
+  var HISTORIQUE_MS = 5 * 60 * 1000;    /* copie datée au plus toutes les 5 min */
   var HISTORIQUE_MAX = 50;              /* copies datées conservées côté Supabase */
   var ATTENTE_MAX_MS = 5000;            /* envoi forcé après 5 s d'actions en rafale */
 
@@ -119,12 +119,15 @@
       options.signal = controleur.signal;
       minuteurLocal = setTimeout(function () { controleur.abort(); }, 15000);
     }
+    if (options && options.body && String(options.body).length < 60000)
+      options.keepalive = true;
     return global.fetch(url, options).then(function (r) {
       if (minuteurLocal) clearTimeout(minuteurLocal);
       return r;
     }, function (e) {
       if (minuteurLocal) clearTimeout(minuteurLocal);
-      throw e;
+      throw new Error("pas de réseau, ou projet Supabase en pause " +
+        "(réactivation en un clic sur supabase.com)");
     });
   }
 
@@ -325,7 +328,13 @@
     }
     envoiEnCours = true;
     var revisionEnvoyee = file.revision;
-    return appelTable(TABLE + "?on_conflict=user_id,emplacement", {
+    return verifierConflit().then(function () {
+      if (pauseConflit) {
+        envoiEnCours = false;
+        signaler();
+        return false;
+      }
+      return appelTable(TABLE + "?on_conflict=user_id,emplacement", {
       method: "POST",
       headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
       body: JSON.stringify(ligneDepuisFile(file, "dernier"))
@@ -346,6 +355,7 @@
       signaler();
       if (lireJSON(FILE_KEY, null)) planifier(0);
       return true;
+      });
     }).catch(function (e) {
       envoiEnCours = false;
       echecs += 1;
@@ -399,6 +409,7 @@
         var m = meta();
         var file = lireJSON(FILE_KEY, null);
         if (distant.appareil !== m.appareil &&
+            distant.empreinte !== m.conflitIgnoreEmpreinte &&
             distant.empreinte !== m.derniereEmpreinteOk &&
             (!file || file.empreinte !== distant.empreinte)) {
           pauseConflit = true;
@@ -416,6 +427,9 @@
 
   function resoudreConflit(choix) {
     if (choix === "local") {
+      var m = meta();
+      if (conflitInfo) m.conflitIgnoreEmpreinte = conflitInfo.empreinte;
+      sauverMeta(m);
       pauseConflit = false;
       conflitInfo = null;
       signaler();
@@ -437,6 +451,15 @@
       });
     }
     return Promise.resolve(null);
+  }
+
+  /* Avant une restauration ou un import : garder l'état actuel
+     en copie datée Supabase, en plus de la copie locale. */
+  function forcerCopieDatee() {
+    var m = meta();
+    m.dernierHistorique = 0;
+    sauverMeta(m);
+    return synchroniser();
   }
 
   function configurer(options) {
@@ -463,7 +486,9 @@
     if (global.document && global.document.addEventListener) {
       global.document.addEventListener("visibilitychange", function () {
         if (!global.document.hidden) planifier(0);
+        else synchroniser();
       });
+      global.addEventListener("pagehide", function () { synchroniser(); });
     }
   }
 
@@ -479,6 +504,7 @@
     recupererCopie: recupererCopie,
     verifierConflit: verifierConflit,
     resoudreConflit: resoudreConflit,
+    forcerCopieDatee: forcerCopieDatee,
     _empreinte: empreinte
   };
 

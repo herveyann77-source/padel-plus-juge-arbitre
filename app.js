@@ -3281,7 +3281,11 @@ function supaStatutTexte(st){
  return "Connecté. La copie partira à votre prochaine action.";}
 function majSupaStatut(st){
  var retard=document.getElementById("supaRetard");
- if(retard)retard.hidden=!(st&&st.retard);
+ if(retard){
+  retard.hidden=!(st&&(st.retard||st.conflit));
+  retard.textContent=st&&st.conflit?
+   "Copie Supabase d'un autre appareil — choix dans Paramètres, Mes sauvegardes":
+   "Copie Supabase en retard — sauvegarde iPad OK";}
  var ligne=document.getElementById("supaStatut");
  if(ligne)ligne.textContent=supaStatutTexte(st);
  majSupaZone(st);}
@@ -3344,6 +3348,9 @@ function majSupaZone(st){
   }).catch(function(e){toast("Restauration impossible : "+e.message);});});
  document.getElementById("btnSupaCopies").addEventListener("click",supaListerCopies);
  document.getElementById("btnSupaDeconnecter").addEventListener("click",function(){
+  if(PadelPlusSupabase.statut().enAttente&&
+   !window.confirm("Une copie attend encore de partir sur Supabase. Déconnecter quand même ? Elle repartira à la prochaine connexion."))
+   return;
   PadelPlusSupabase.deconnecter();
   supaZoneSignature="";majSupaStatut(PadelPlusSupabase.statut());
   toast("Déconnecté de Supabase. La sauvegarde sur cet iPad continue.");});}
@@ -3363,7 +3370,14 @@ function supaConnecter(){
    :"Connecté à Supabase : la copie part toute seule à chaque action.",5600);
  }).catch(function(e){
   toast("Connexion refusée : vérifiez l'e-mail et le mot de passe. ("+e.message+")",5600);});}
+function snapshotAvantRestauration(){
+ if(window.PadelPlusSupabase&&PadelPlusSupabase.statut().connecte){
+  var st=collectState();
+  PadelPlusSupabase.apresSauvegardeLocale(
+   {v:1,savedAt:new Date().toISOString(),state:st},JSON.stringify(st));
+  PadelPlusSupabase.forcerCopieDatee().catch(function(){});}}
 function supaAppliquer(ligne){
+ snapshotAvantRestauration();
  try{localStorage.setItem(AVANT_KEY,
   JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
  applyState(ligne.payload.state);saveState();}
@@ -3404,10 +3418,15 @@ function renderSauvegardes(){
   "<div class='check'><span class='tick'>✓</span><div><b>Copies locales horodatées</b>"+
   "<p class='mut small'>"+hist.length+" copie"+(hist.length>1?"s":"")+" sur cet appareil, restaurable"+(hist.length>1?"s":"")+" ci-dessous. "+
   "En plus, une copie part automatiquement sur Supabase dès que vous êtes connecté ci-dessous.</p></div></div>"+
+  "<div class='check'><span class='tick'>✓</span><div><b>Double copie sur cet appareil</b>"+
+  "<p class='mut small'>Copie de secours de l'état précédent, copies datées espacées sur des heures et des jours, "+
+  "et un miroir dans un second stockage de l'appareil si le premier est effacé ou abîmé. "+
+  "« Annuler » garde les dernières actions même après fermeture.</p></div></div>"+
   "<div class='check'><span class='tick'>✓</span><div><b>Copie Supabase automatique</b>"+
   "<p class='mut small' id='supaStatut'>Vérification…</p><div id='supaZone'></div></div></div>"+
   "<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:14px'>"+
   "<button type='button' class='btn' id='btnExportSave'>Exporter un fichier de sauvegarde</button>"+
+  (navigator.share?"<button type='button' class='btn ghost' id='btnPartagerSave'>Partager la sauvegarde</button>":"")+
   "<button type='button' class='btn ghost' id='btnImportSave'>Restaurer un fichier</button>"+
   "<input type='file' id='fileImportSave' accept='.json,application/json' hidden aria-label='Choisir un fichier de sauvegarde'>"+
   "<button type='button' class='btn ghost' id='btnAnnulerRestauration'"+(avant?"":" disabled")+
@@ -3470,14 +3489,26 @@ function renderSauvegardes(){
   var st=collectState(),now=new Date();
   var nom="padelplus-sauvegarde-"+now.getFullYear()+
    String(now.getMonth()+1).padStart(2,"0")+String(now.getDate()).padStart(2,"0")+"-"+
-   String(now.getHours()).padStart(2,"0")+String(now.getMinutes()).padStart(2,"0")+".json";
-  var blob=new Blob([JSON.stringify({v:1,savedAt:now.toISOString(),state:st},null,2)],
+   String(now.getHours()).padStart(2,"0")+String(now.getMinutes()).padStart(2,"0")+
+   String(now.getSeconds()).padStart(2,"0")+".json";
+  var blob=new Blob([JSON.stringify({v:1,savedAt:now.toISOString(),state:st,
+   empreinte:empreinteEtat(JSON.stringify(st))},null,2)],
    {type:"application/json"});
   var a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download=nom;
   document.body.appendChild(a);a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},800);
   toast("Fichier de sauvegarde exporté : "+nom);});
+ var bp=document.getElementById("btnPartagerSave");
+ if(bp)bp.addEventListener("click",function(){
+  var st=collectState(),now=new Date();
+  var fichier=new File([JSON.stringify({v:1,savedAt:now.toISOString(),state:st,
+   empreinte:empreinteEtat(JSON.stringify(st))},null,2)],
+   "padelplus-sauvegarde.json",{type:"application/json"});
+  if(navigator.canShare&&!navigator.canShare({files:[fichier]})){
+   toast("Partage de fichier non possible ici : utilisez Exporter.");return;}
+  navigator.share({files:[fichier],title:"Sauvegarde Padel+"})
+   .catch(function(){});});
  var bi=document.getElementById("btnImportSave");
  var fi=document.getElementById("fileImportSave");
  if(bi&&fi)bi.addEventListener("click",function(){fi.click();});
@@ -3488,7 +3519,19 @@ function renderSauvegardes(){
    try{
     var data=JSON.parse(String(lecteur.result||""));
     var st=data&&data.state?data.state:data;
-    if(!st||typeof st!=="object")throw new Error("format");
+    if(!st||typeof st!=="object"||!st.fields||typeof st.fields!=="object"||
+     !st.segs||typeof st.segs!=="object")throw new Error("format");
+    if(data.empreinte&&
+     data.empreinte!==empreinteEtat(JSON.stringify(st)))
+     throw new Error("empreinte");
+    var quandFichier=data.savedAt?new Date(data.savedAt):null;
+    if(!window.confirm("Restaurer ce fichier"+
+     (quandFichier&&!isNaN(quandFichier)?" du "+
+      quandFichier.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+
+      " à "+fmtTime(quandFichier):"")+
+     " ? L'état actuel est gardé : « Annuler la dernière restauration » pourra revenir en arrière."))
+     {fi.value="";return;}
+    snapshotAvantRestauration();
     try{localStorage.setItem(AVANT_KEY,
      JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
     applyState(st);saveState();renderSauvegardes();
@@ -12575,6 +12618,72 @@ var SAVE_KEY="padelplus-maquette-sauvegarde-v1";
 var BACKUP_KEY="padelplus-maquette-sauvegarde-secours-v1";
 var HISTORY_KEY="padelplus-maquette-historique-v1";
 var AVANT_KEY="padelplus-maquette-avant-restauration-v1";
+var UNDO_KEY="padelplus-maquette-annuler-v1";
+/* Empreinte de contrôle : détecte une sauvegarde abîmée. */
+function empreinteEtat(texte){
+ var h1=0xdeadbeef,h2=0x41c6ce57;
+ for(var i=0;i<texte.length;i++){var c=texte.charCodeAt(i);
+  h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
+ h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+ h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+ return (h2>>>0).toString(16)+"-"+(h1>>>0).toString(16)+"-"+texte.length;}
+/* Miroir IndexedDB : deuxième copie sur l'appareil, dans un
+   stockage séparé du localStorage. Si l'un est effacé ou abîmé,
+   l'autre permet de repartir. Écriture différée de 2 s. */
+var idbMiroirTimer=null,idbMiroirEnAttente=null;
+function idbOuvrir(){
+ return new Promise(function(res,rej){
+  if(!window.indexedDB){rej(new Error("absent"));return;}
+  var rq=indexedDB.open("padelplus-sauvegarde-v1",1);
+  rq.onupgradeneeded=function(){rq.result.createObjectStore("copies");};
+  rq.onsuccess=function(){res(rq.result);};
+  rq.onerror=function(){rej(rq.error);};});}
+function idbEcrire(cle,valeur){
+ return idbOuvrir().then(function(db){
+  return new Promise(function(res,rej){
+   var tx=db.transaction("copies","readwrite");
+   tx.objectStore("copies").put(valeur,cle);
+   tx.oncomplete=function(){db.close();res(true);};
+   tx.onerror=function(){db.close();rej(tx.error);};});});}
+function idbLire(cle){
+ return idbOuvrir().then(function(db){
+  return new Promise(function(res,rej){
+   var rq=db.transaction("copies","readonly").objectStore("copies").get(cle);
+   rq.onsuccess=function(){db.close();res(rq.result||null);};
+   rq.onerror=function(){db.close();rej(rq.error);};});});}
+function miroirIndexedDB(payload){
+ idbMiroirEnAttente=payload;
+ if(idbMiroirTimer)return;
+ idbMiroirTimer=setTimeout(function(){
+  idbMiroirTimer=null;
+  var p=idbMiroirEnAttente;idbMiroirEnAttente=null;
+  if(p)idbEcrire("dernier",p).catch(function(){});},2000);}
+window.addEventListener("pagehide",function(){
+ if(idbMiroirEnAttente)idbEcrire("dernier",idbMiroirEnAttente).catch(function(){});});
+/* Demander au navigateur de ne pas effacer le stockage. */
+if(navigator.storage&&navigator.storage.persist)
+ navigator.storage.persist().catch(function(){});
+/* Historique local : copies récentes serrées, anciennes espacées,
+   pour couvrir des heures et des jours, pas 4 minutes. */
+function elaguerHistoriqueLocal(hist){
+ var trie=hist.slice().sort(function(a,b){return a.at-b.at;});
+ var gardes=[],dernierGarde=null,maintenant=Date.now();
+ for(var i=trie.length-1;i>=0;i--){
+  var age=maintenant-trie[i].at;
+  var espacement=age<10*60000?20000:age<2*3600000?5*60000:
+   age<48*3600000?3600000:86400000;
+  if(!dernierGarde||dernierGarde-trie[i].at>=espacement){
+   gardes.unshift(trie[i]);dernierGarde=trie[i].at;}}
+ while(gardes.length>40)gardes.shift();
+ while(gardes.length>6&&JSON.stringify(gardes).length>1400000)gardes.shift();
+ return gardes;}
+/* Pile Annuler persistée : survit à la fermeture (10 actions). */
+function sauverPileAnnuler(){
+ try{
+  var pile=undoStack.slice(-10);
+  while(pile.length>1&&JSON.stringify(pile).length>700000)pile.shift();
+  localStorage.setItem(UNDO_KEY,JSON.stringify(pile));
+ }catch(e){}}
 var lastSavedAt=null,lastStateStr=null,saveFailed=false;
 var TEXT_IDS=["importState","creationResume",
  "creationDetail","confCount","waitCount","playerConfirmState",
@@ -13059,13 +13168,25 @@ function saveState(fromInput){
   var st=collectState(),stateStr=JSON.stringify(st),now=new Date();
   var prev=null;try{prev=localStorage.getItem(SAVE_KEY);}catch(e){}
   if(prev){
-   var prevObjB=null;
-   try{prevObjB=JSON.parse(prev).state;}catch(e){}
-   if(prevObjB&&meaningfulChange(prevObjB,st))
-    localStorage.setItem(BACKUP_KEY,prev);
+   /* La copie de secours ne doit jamais bloquer la sauvegarde
+      principale : son échec est ignoré ici. */
+   try{
+    var prevObjB=null;
+    try{prevObjB=JSON.parse(prev).state;}catch(e){}
+    if(prevObjB&&meaningfulChange(prevObjB,st))
+     localStorage.setItem(BACKUP_KEY,prev);
+   }catch(e){}
   }
-  var payload=JSON.stringify({v:1,savedAt:now.toISOString(),state:st});
-  localStorage.setItem(SAVE_KEY,payload);
+  var payload=JSON.stringify({v:1,savedAt:now.toISOString(),state:st,
+   empreinte:empreinteEtat(stateStr)});
+  try{
+   localStorage.setItem(SAVE_KEY,payload);
+  }catch(eQuota){
+   /* Stockage plein : on libère l'historique, puis on réessaie
+      la sauvegarde principale, qui passe avant tout. */
+   try{localStorage.removeItem(HISTORY_KEY);}catch(e){}
+   localStorage.setItem(SAVE_KEY,payload);
+  }
   if(localStorage.getItem(SAVE_KEY)!==payload)throw new Error("lecture de contrôle");
   /* Action réelle : on garde l'état d'avant pour « Annuler » */
   if(lastStateStr&&lastStateStr!==stateStr&&!suppressUndo){
@@ -13086,10 +13207,12 @@ function saveState(fromInput){
    var dernier=hist[hist.length-1];
    if(!dernier||(dernier.stateStr!==stateStr&&now.getTime()-dernier.at>20000)){
     hist.push({at:now.getTime(),stateStr:stateStr});
-    if(hist.length>12)hist=hist.slice(hist.length-12);
+    hist=elaguerHistoriqueLocal(hist);
     localStorage.setItem(HISTORY_KEY,JSON.stringify(hist));}
   }catch(e3){}
   lastSavedAt=now;lastStateStr=stateStr;
+  sauverPileAnnuler();
+  miroirIndexedDB(payload);
   updateWorkTools();
   var wasFailed=saveFailed;saveFailed=false;
   updateSaveIndicator();
@@ -13379,7 +13502,10 @@ function applyState(st){
 function readSave(key){
  try{var raw=localStorage.getItem(key);if(!raw)return null;
   var data=JSON.parse(raw);
-  return data&&data.state?data:null;}catch(e){return null;}
+  if(!data||!data.state||typeof data.state!=="object")return null;
+  if(data.empreinte&&
+   data.empreinte!==empreinteEtat(JSON.stringify(data.state)))return null;
+  return data;}catch(e){return null;}
 }
 /* Restauration automatique au chargement.
    Le navigateur ne doit pas restaurer l'ancienne position de
@@ -13388,6 +13514,17 @@ function readSave(key){
 if("scrollRestoration" in history)history.scrollRestoration="manual";
 var restored=readSave(SAVE_KEY),restoredFromBackup=false;
 if(!restored){restored=readSave(BACKUP_KEY);restoredFromBackup=!!restored;}
+if(!restored){restored=readSave(AVANT_KEY);restoredFromBackup=!!restored;}
+if(!restored){
+ /* Derniers recours locaux : la copie datée la plus récente. */
+ try{
+  var histSecours=JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");
+  var derniereCopie=histSecours[histSecours.length-1];
+  if(derniereCopie&&derniereCopie.stateStr){
+   restored={v:1,savedAt:new Date(derniereCopie.at).toISOString(),
+    state:JSON.parse(derniereCopie.stateStr)};
+   restoredFromBackup=true;}
+ }catch(e){}}
 if(restored){
  applyState(restored.state);
  if(!restored.state.screen||restored.state.screen==="afaire")setBureauTab("clubs");
@@ -13397,7 +13534,13 @@ if(restored){
  if(Array.isArray(restored.state.nav))navStack=restored.state.nav.slice(-50);
  /* La copie de secours garde l'état d'avant la dernière action :
     « Annuler » reste possible même après un rechargement. */
- if(!restoredFromBackup&&!restored.state.undone){
+ try{
+  var pileRestauree=JSON.parse(localStorage.getItem(UNDO_KEY)||"[]");
+  if(Array.isArray(pileRestauree))
+   pileRestauree.forEach(function(en){
+    if(en&&en.state&&en.label)undoStack.push(en);});
+ }catch(e){}
+ if(!undoStack.length&&!restoredFromBackup&&!restored.state.undone){
   var backup=readSave(BACKUP_KEY);
   if(backup&&meaningfulChange(backup.state,restored.state)){
    undoStack.push({label:actionLabel(backup.state,restored.state),
@@ -13408,12 +13551,27 @@ if(restored){
  updateSaveIndicator();
  showSavePill();
  updateWorkTools();
- if(restoredFromBackup)toast("Copie de secours restaurée : rien n’a été perdu.");
+ if(restoredFromBackup){
+  /* Réparer la sauvegarde principale abîmée tout de suite. */
+  suppressUndo=true;saveState();suppressUndo=false;
+  toast("Copie de secours restaurée : rien n’a été perdu.");}
 }else{
  show("afaire");
  navReady=true;
- saveState();
  updateWorkTools();
+ idbLire("dernier").then(function(brut){
+  var data=null;
+  try{data=typeof brut==="string"?JSON.parse(brut):brut;}catch(e){}
+  if(data&&data.state&&(!data.empreinte||
+   data.empreinte===empreinteEtat(JSON.stringify(data.state)))&&
+   !lastStateStr){
+   applyState(data.state);
+   lastSavedAt=new Date(data.savedAt||Date.now());
+   show(data.state.screen||"afaire");
+   saveState();
+   toast("Sauvegarde retrouvée sur cet appareil : rien n’a été perdu.",6200);
+  }else if(!lastStateStr)saveState();
+ }).catch(function(){if(!lastStateStr)saveState();});
 }
 /* ================= Menu flottant du bas =================
    Pilule blanche à bordure turquoise centrée en bas de l'écran,
@@ -13571,6 +13729,7 @@ document.getElementById("btnAnnuler").addEventListener("click",function(e){
   navOpenNow[el.getAttribute("data-navsec")]=el.classList.contains("open");});
  var bureauVersionNow=segValue("segBureauVersion");
  var calViewNow=calView;
+ sauverPileAnnuler();
  suppressUndo=true;
  applyState(st);
  setBureauVersion(bureauVersionNow);
