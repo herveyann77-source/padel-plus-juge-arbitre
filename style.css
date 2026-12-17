@@ -8772,3 +8772,166 @@ body .bm-logo img.clublogo.lesigny{border-radius:50%;
  min-width:110px}
 .plan-match.encours .match-reset{flex:none;font-size:12px;
  padding:6px 10px}
+
+/* Formats multi-sets A1 A2 B1 B2 C1 C2 uniquement, partout :
+   équipes superposées l'une sous l'autre, une case score par
+   set en face de chaque équipe à droite, vainqueur du set
+   vert, vainqueur du match cadre vert fin fond très léger,
+   balle à droite, durée dessous. Formats 1 set inchangés. */
+/* Poules */
+#screen-poules .pmatch.multi .pm-line{align-items:center}
+#screen-poules .pm-multirows{flex:1;min-width:0;display:flex;
+ flex-direction:column;gap:8px}
+#screen-poules .pmatch.multi .pm-line .pm-row{display:flex;
+ align-items:center;gap:12px;min-height:52px;padding:8px 12px;
+ border-radius:10px;background:#ffffff}
+#screen-poules .pmatch.multi .pm-names{flex-direction:row;
+ align-items:center;gap:6px;flex-wrap:wrap}
+#screen-poules .pmatch.multi .pm-rowscore{margin-left:auto;
+ flex:none;display:flex;gap:6px;background:transparent;border:0;
+ padding:0;cursor:pointer}
+#screen-poules .pmatch.multi .pm-rowscore .pm-digit{
+ min-width:44px;height:46px;display:inline-grid;place-items:center;
+ font-size:22px;font-weight:800;border-radius:8px;
+ background:#ffffff;border:1px solid #d8dee4;color:#122c47}
+#screen-poules .pmatch.multi .pm-rowscore .pm-digit.setwin{
+ background:#159947;border-color:#12803d;color:#ffffff}
+#screen-poules .pmatch.multi.termine .pm-row.gagnante{
+ background:#f0fdf4;border:1px solid #35b558;box-shadow:none}
+#screen-poules .pmatch.multi.termine .pm-row.gagnante .pm-names{
+ font-weight:800;color:#0a2540}
+#screen-poules .pmatch.multi.termine .pm-row.perdante{
+ background:#ffffff;border:1px solid transparent}
+#screen-poules .pmatch.multi.termine .pm-row.perdante .pm-names{
+ color:#5a6b7d}
+#screen-poules .pm-multiduree{text-align:right;font-size:12.5px;
+ color:#33566f;padding-right:2px}
+/* Tableau final */
+#screen-tirage .bm-card.multi .bm-row.gagnante{
+ background:#f0fdf4;box-shadow:inset 0 0 0 1px #35b558}
+#screen-tirage .bm-multifoot{display:flex;align-items:center;
+ justify-content:flex-end;gap:10px;padding:2px 10px 8px}
+#screen-tirage .bm-multiduree{font-size:12.5px;color:#5a6b7d}
+#screen-tirage .bm-multifoot .bm-balles{width:34px;height:34px}
+/* Planning */
+.plan-match.multi .plan-team{display:flex;align-items:center;gap:8px}
+.plan-match.multi .plan-team .nom{flex:1;min-width:0}
+.plan-match.multi.termine .plan-team.gagnant{
+ background:#f0fdf4;box-shadow:inset 0 0 0 1px #35b558;
+ border-radius:8px;color:#0a2540}
+.plan-match.multi.termine .plan-team.gagnant .sep{color:#0aa887}
+.plan-match.multi .plan-digit.setwin{background:#159947;
+ border:1px solid #12803d;color:#ffffff}
+.plan-match.multi .plan-digit.setlose{background:#ffffff;
+ border:1px solid #d8dee4;color:#122c47}
+.plan-match.multi .plan-actions{display:flex;align-items:center}
+.plan-match.multi .plan-balles{margin-left:auto;width:34px;
+ height:34px;flex:none}
+#screen-tirage .bm-card.multi .bm-row{padding:6px 8px;gap:6px}
+#screen-tirage .bm-card.multi .bm-team{grid-template-columns:24px 36px minmax(0,1fr);column-gap:5px}
+#screen-tirage .bm-card.multi .bm-trophee{width:24px;height:24px;font-size:12px}
+#screen-tirage .bm-card.multi .bm-badge{width:36px;max-width:36px;font-size:10.5px}
+#screen-tirage .bm-card.multi .bm-names{font-size:13px;line-height:1.25}
+#screen-tirage .bm-card.multi .bm-names span{overflow-wrap:normal;word-break:normal}
+#screen-tirage .bm-card.multi .bm-score{gap:3px}
+#screen-tirage .bm-card.multi .bm-box{width:30px;min-width:30px;height:36px;font-size:17px;border-radius:7px}
+#screen-tirage .bm-card.multi .bm-team{grid-template-columns:22px 32px minmax(0,1fr);column-gap:4px}
+#screen-tirage .bm-card.multi .bm-trophee{width:22px;height:22px;font-size:11px}
+#screen-tirage .bm-card.multi .bm-badge{width:32px;max-width:32px;font-size:10px}
+#screen-tirage .bm-card.multi .bm-names{font-size:12.5px}
+#screen-tirage .bm-card.multi .bm-box{width:26px;min-width:26px;height:32px;font-size:15px}
+#screen-poules .pmatch.multi .pm-player .convpoint{flex:none}
+
+/* Alignement parfait, colonnes fixes mesurées au pixel :
+   ronds, noms, scores et balles sur les mêmes x dans tous
+   les formats, multi-sets comme 1 set. */
+/* Poules */
+#screen-poules .pmatch{box-sizing:border-box}
+#screen-poules .pm-line{display:flex;gap:12px;align-items:center}
+#screen-poules .pm-idcol{flex:none;width:64px}
+#screen-poules .pm-line .pm-row{box-sizing:border-box;
+ border:1px solid transparent}
+#screen-poules .pmatch.multi.termine .pm-row.gagnante{
+ border:1px solid #35b558}
+#screen-poules .pm-seed{flex:none;width:34px;height:34px;
+ box-sizing:border-box}
+#screen-poules .pm-rightcol,#screen-poules .pm-scorecol{
+ flex:none;width:152px;box-sizing:border-box;
+ align-items:flex-end}
+#screen-poules .pm-ballescol{flex:none;width:34px;margin-left:14px}
+#screen-poules .pm-balles{width:34px;height:34px;box-sizing:border-box}
+#screen-poules .pm-rightcol{min-height:74px;justify-content:center}
+#screen-poules .pm-rightcol .pm-badge,
+#screen-poules .pm-rightcol .pm-etatlab{height:22px;
+ display:flex;align-items:center;justify-content:center}
+#screen-poules .pm-scorecol{position:relative;justify-content:center;
+ align-self:center;height:52px}
+#screen-poules .pm-scorecol .pm-setpair{display:flex;
+ justify-content:flex-end}
+#screen-poules .pm-scorecol .pm-duree2{position:absolute;
+ right:0;top:100%;margin-top:2px;text-align:right}
+#screen-poules .pm-multirows{margin-right:14px}
+#screen-poules .pmatch.multi .pm-line .pm-row{padding-right:0}
+#screen-poules .pmatch.multi .pm-rowscore{width:152px;
+ justify-content:flex-end;box-sizing:border-box}
+#screen-poules .pm-multiduree{padding-right:0}
+/* Tableau final : mêmes colonnes coupe/badge/noms/scores
+   en multi-sets et en 1 set */
+#screen-tirage .bm-card{box-sizing:border-box}
+#screen-tirage .bm-card.finale{border-width:1px;
+ box-shadow:inset 0 0 0 1px #e3b93c}
+#screen-tirage .bm-row,#screen-tirage .bm-card.multi .bm-row{
+ padding:6px 10px;gap:6px;box-sizing:border-box}
+#screen-tirage .bm-team,#screen-tirage .bm-card.multi .bm-team{
+ grid-template-columns:28px 40px minmax(0,1fr);column-gap:5px}
+#screen-tirage .bm-trophee,#screen-tirage .bm-card.multi .bm-trophee{
+ width:28px;height:28px;box-sizing:border-box}
+#screen-tirage .bm-badge,#screen-tirage .bm-card.multi .bm-badge{
+ width:40px;max-width:40px;box-sizing:border-box}
+#screen-tirage .bm-score{margin-left:auto;justify-content:flex-end}
+#screen-tirage .bm-multifoot{padding:2px 11px 8px}
+#screen-tirage .bm-balles{width:34px;height:34px;box-sizing:border-box}
+/* Planning : cases score largeur fixe, colonne droite fixe */
+.plan-scores{display:flex;gap:4px;justify-content:flex-end;
+ width:98px;flex:none;box-sizing:border-box}
+.plan-digit{width:30px;min-width:30px;max-width:30px;
+ box-sizing:border-box}
+.plan-match.multi .plan-balles{width:34px;height:34px;
+ box-sizing:border-box}
+#screen-poules .pmatch.multi .pm-line .pm-row{display:grid;
+ grid-template-columns:minmax(0,1fr) 152px;column-gap:12px;
+ padding:8px 0 8px 12px}
+#screen-poules .pmatch.multi .pm-rowscore{margin-left:0}
+#screen-poules .pm-multirows{margin-right:-1px}
+#screen-poules .pm-scorecol{padding:0}
+#screen-poules .pm-rightcol .pm-badge,
+#screen-poules .pm-rightcol .pm-etatlab{box-sizing:border-box}
+#screen-tirage .bm-score{padding:0}
+#screen-tirage .bm-multifoot{padding-right:13px}
+.plan-scores .plan-digit{width:30px;min-width:30px;max-width:30px}
+.plan-scoreclick{padding:0}
+#screen-tirage .bm-multifoot{padding-right:10px}
+.plan-scoreclick{flex:none;width:98px;box-sizing:border-box}
+.plan-team{box-sizing:border-box}
+#screen-poules .pmatch.pret .pm-line{height:74px;box-sizing:border-box}
+#screen-poules .pm-rightcol{height:74px;box-sizing:border-box}
+.plan-teams{padding-left:11px;padding-right:11px;box-sizing:border-box}
+.plan-team{padding-left:0;padding-right:0}
+.plan-match .plan-teams{padding-left:11px;padding-right:11px}
+.plan-match .plan-team{padding-left:0;padding-right:0}
+#screen-poules .pm-rightcol .pm-badge{border-width:0}
+.plan-match.termine .plan-teams{padding-left:11px;padding-right:11px}
+.plan-match.termine .plan-team{padding-left:0;padding-right:0;
+ width:100%;min-width:0;box-sizing:border-box}
+.plan-match.termine .plan-team{display:grid;
+ grid-template-columns:minmax(0,1fr) 98px;column-gap:8px;
+ align-items:center}
+#screen-poules .pm-rightcol .pm-badge{height:21px}
+.plan-match.termine .plan-team{margin:0}
+.plan-scoreclick{margin:0}
+#screen-poules .pm-rightcol .pm-badge{margin-bottom:-1px}
+#screen-poules .pm-rightcol .pm-badge{padding:0;line-height:21px;
+ box-sizing:border-box}
+#screen-poules .pmatch.suivant{border-width:1px}
+#screen-poules .pmatch.suivant .pm-action{transform:translateY(-1px)}
+.plan-match.termine .plan-team .nom{padding-left:8px;box-sizing:border-box}

@@ -1533,7 +1533,7 @@ function planBuild(){
     pistePref:s.piste,
     pisteReelle:(s.etat==="encours"||s.etat==="termine")
      &&s.pisteManuelle?s.piste:null,
-    lanceA:s.lanceA,duree:s.duree,
+    lanceA:s.lanceA,duree:s.duree,balles:!!s.balles,
     finiA:typeof st.finiA==="number"?st.finiA:null,
     projete:!!s.projete});});});
  if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
@@ -1587,6 +1587,7 @@ function planBuild(){
      &&typeof st.piste==="number"?st.piste:null,
     lanceA:typeof st.lanceA==="number"?st.lanceA:null,
     duree:typeof st.duree==="number"?st.duree:null,
+    balles:!!st.balles,
     finiA:typeof st.finiA==="number"?st.finiA:null,
     projete:false});});}
  /* Ordre du jour : poules, premier tour du tableau mélangé
@@ -1831,7 +1832,25 @@ function planMatchHTML(m,suivant){
    "Réinitialiser</button>";}
  else
   actions="<span class='plan-next'>Piste "+m.piste+
-   (m.duree?" · durée "+Math.round(m.duree/60)+" min":"")+"</span>";
+   (m.duree?" · durée "+Math.round(m.duree/60)+" min":"")+"</span>"+
+   (saisieMultiSets(m.format)
+    ?"<button type='button' class='plan-balles pm-balles"+
+     (m.balles?" donnees":"")+"' data-plan-balles='"+m.key+
+     "' aria-pressed='"+!!m.balles+"' aria-label='"+m.label+
+     " : balles neuves "+(m.balles?"données":"à donner")+
+     "' title='Balles neuves : "+(m.balles?"données":"à donner")+
+     " — touchez pour changer'><span class='balldot' aria-hidden='true'>"+
+     "<svg viewBox='0 0 24 24' focusable='false'>"+
+     "<circle class='ballbody' cx='12' cy='12' r='10'></circle>"+
+     "<g clip-path='url(#ballClip)'>"+
+     "<circle class='ballfelt' cx='12' cy='12' r='10'></circle>"+
+     "<path class='ballseamshadow' d='M5 4.8 C9 7.7 9 16.3 5 19.2'></path>"+
+     "<path class='ballseamshadow' d='M19 4.8 C15 7.7 15 16.3 19 19.2'></path>"+
+     "<path class='ballseam' d='M4.8 4.6 C8.8 7.5 8.8 16.5 4.8 19.4'></path>"+
+     "<path class='ballseam' d='M19.2 4.6 C15.2 7.5 15.2 16.5 19.2 19.4'></path>"+
+     "<ellipse class='ballhi' cx='8.6' cy='7.4' rx='5.2' ry='3.6'"+
+     " transform='rotate(-24 8.6 7.4)'></ellipse></g>"+
+     "</svg></span></button>":"");
  if(deplacable)
   actions+="<button type='button' class='plan-move'"+
    " data-plan-move='"+m.key+"' aria-pressed='"+
@@ -1840,6 +1859,7 @@ function planMatchHTML(m,suivant){
    " title='Glisser-déposer, ou toucher puis toucher la case de destination'>"+
    "⇅</button>";
  return "<article class='plan-match "+etat+" "+m.cls+
+  (saisieMultiSets(m.format)?" multi":"")+
   (suivant?" suivant":"")+
   (planMoveKey===m.key?" deplace":"")+"' data-plan-key='"+m.key+
   "'"+(deplacable?" draggable='true'":"")+
@@ -2401,6 +2421,22 @@ document.addEventListener("click",function(e){
    demanderResetMatch(mR.label,function(){
     if(mR.source==="poule")reinitialiserMatchPoule(mR.letter,mR.slotId);
     else reinitialiserMatchTableau(mR.defId);});
+  return;}
+ var planBalles=e.target.closest("[data-plan-balles]");
+ if(planBalles){
+  var mB=planBuild().byKey[planBalles.getAttribute("data-plan-balles")];
+  if(mB){
+   if(mB.source==="poule")
+    POOL_STATE[mB.letter].m[mB.slotId].balles=!mB.balles;
+   else bracketSetMatch(mB.defId,{balles:!mB.balles});
+   renderPlanning();
+   if(typeof refreshPool==="function")refreshPool();
+   if(typeof renderBracket==="function")renderBracket();
+   if(typeof renderIndemnites==="function")renderIndemnites();
+   saveState();
+   toast(mB.label+" : balles neuves "+
+    (!mB.balles?"données ✓":"remises à donner")+
+    ". Sauvegardé à l'instant.");}
   return;}
  var launch=e.target.closest("[data-plan-launch]");
  if(launch){planOuvrirLancement(
@@ -7636,7 +7672,7 @@ function poolMatchHTML(letter,s,slots){
   meta=s.wo?"WO — forfait, compté "+scoreVainqueur+" au classement"
    :s.abandon?"Abandon — score au moment de l'arrêt, classement selon ce score"
    :(scoreTB(s.score,fmt)?"Jeu décisif (TB) · ":"")+
-    (s.duree!=null?"durée "+fmtChrono(s.duree):"terminé");}
+    (s.duree!=null?"durée "+Math.round(s.duree/60)+" min":"terminé");}
  else if(s.etat==="encours"){
   var t=poolTimerState(s.lanceA||Date.now());
   etatTop="<span class='pm-timer "+t.phase+"' data-pm-timer='"+s.lanceA+"'>"+
@@ -7915,12 +7951,13 @@ function poolMatchHTML(letter,s,slots){
      (on?" ✓":"")+"</button>";}).join("")+
    "</div></div>";}
  var teams=[s.a,s.b].filter(Boolean).join(" ");
- function pmRow(side){
+ var multi=saisieMultiSets(fmt);
+ function pmRow(side,scoreHTML){
   var id=side==="a"?s.a:s.b;
   var cls=s.etat==="termine"&&id
    ?(s.winner===id?" gagnante":" perdante"):"";
   return "<div class='pm-row"+cls+"'>"+
-   poolTeamCell(letter,s,side)+"</div>";}
+   poolTeamCell(letter,s,side)+(scoreHTML||"")+"</div>";}
  var scoreCol="";
  if(s.etat==="termine"){
   var setsCol=(s.wo||s.abandon)
@@ -7929,7 +7966,19 @@ function poolMatchHTML(letter,s,slots){
   scoreCol="<button type='button' class='pm-scorecol' data-pm-action='score-open' data-match='"+s.id+"' aria-expanded='"+scoreOuvert+"'"+(peutCorriger?" title='Touchez le score pour le modifier'":" disabled")+">"+
    setsCol.map(function(x){return "<span class='pm-setpair'><span class='pm-digit"+(x[0]>x[1]?" setwin":"")+"'>"+x[0]+"</span><span class='pm-dash'>-</span><span class='pm-digit"+(x[1]>x[0]?" setwin":"")+"'>"+x[1]+"</span></span>";}).join("")+
    (s.duree!=null?"<span class='pm-duree2'>durée "+Math.round(s.duree/60)+" min</span>":"")+"</button>";}
- return "<article class='pmatch "+s.etat+
+ var corpsMulti=multi
+  ?"<div class='pm-multirows'>"+pmRow("a",rowScores[0])+
+   pmRow("b",rowScores[1])+
+   (s.etat==="termine"
+    ?"<div class='pm-multiduree'>"+meta+"</div>":"")+"</div>"+
+   (s.etat==="termine"?""
+    :"<span class='pm-rightcol'>"+etatTop+
+     (action?"<span class='pm-action'>"+action+"</span>":"")+
+     "</span>")
+  :pmRow("a")+"<span class='pm-contre'>contre</span>"+pmRow("b")+
+   (scoreCol||"<span class='pm-rightcol'>"+etatTop+
+    (action?"<span class='pm-action'>"+action+"</span>":"")+"</span>");
+ return "<article class='pmatch "+s.etat+(multi?" multi":"")+
   (suivantId===s.id?" suivant":"")+"' data-pm-id='"+s.id+
   "' data-match-teams='"+teams+
   "' aria-label='Match M"+s.num+"'>"+
@@ -7941,14 +7990,7 @@ function poolMatchHTML(letter,s,slots){
   "' aria-expanded='"+(poolPisteOpen===letter+"-"+s.id)+
   "' aria-label='M"+s.num+" : piste "+s.piste+
   ", touchez pour changer de piste' title='Changer de piste'>"+
-  "Piste "+s.piste+"</button>"+changer+"</span>"+
-  pmRow("a")+"<span class='pm-contre'>contre</span>"+pmRow("b")+
-  /* Colonne droite alignée, toujours à la même place : Suivant /
-     échauffement / chrono en haut, Lancer ou Score juste dessous
-     (même largeur), balle neuve en bout de ligne. Rien en
-     absolu, rien ne recouvre les noms. */
-  (scoreCol||"<span class='pm-rightcol'>"+etatTop+
-   (action?"<span class='pm-action'>"+action+"</span>":"")+"</span>")+
+  "Piste "+s.piste+"</button>"+changer+"</span>"+corpsMulti+
   "<span class='pm-ballescol'>"+balles+"</span></div>"+
   deplie+"</article>";}
 /* Sous-onglet TS, à côté de Poule A à D : TS1, TS2, TS3,
@@ -9157,8 +9199,8 @@ function bracketRowHTML(r,cote){
   else{
    var idx=cote==="a"?0:1;
    var boxes=parseScore(r.st.score).map(function(x){
-    return "<span class='bm-box"+(gagne?" win":"")+"'>"+x[idx]+
-     "</span>";}).join("");
+    return "<span class='bm-box"+(x[idx]>x[1-idx]?" win":"")+"'>"+
+     x[idx]+"</span>";}).join("");
    score="<button type='button' class='bm-score'"+attrs+
     " aria-label='Score : "+r.st.score+
     (r.st.abandon?", abandon":"")+
@@ -9214,14 +9256,21 @@ function bracketCardHTML(r){
     "' aria-label='Lancer : "+r.def.label+
     ", choisir le format du match et une piste libre'>Lancer</button>";
   else meta="";}
- return "<article class='bm-card "+r.etat+
+ var multiTab=saisieMultiSets(matchFormatEffectif(r.st.format,r.def));
+ var piedMulti=multiTab&&r.etat==="termine"
+  ?"<div class='bm-multifoot'>"+
+   (typeof r.st.duree==="number"
+    ?"<span class='bm-multiduree'>durée "+
+     Math.round(r.st.duree/60)+" min</span>":"")+
+   bracketBallHTML(r)+"</div>":"";
+ return "<article class='bm-card "+r.etat+(multiTab?" multi":"")+
   (r.def.finale?" finale":"")+"' data-bm-id='"+r.def.id+
   "' aria-label='"+r.def.label+"'>"+
   "<div class='bm-head'><span class='bm-label' title='"+
   r.def.label+"'>"+(r.def.shortLabel||r.def.label)+
   "</span>"+(r.etat==="termine"?"":matchFormatBadgeHTML(r.st.format,r.def))+
   etat+meta+"</div>"+
-  bracketRowHTML(r,"a")+bracketRowHTML(r,"b")+"</article>";}
+  bracketRowHTML(r,"a")+bracketRowHTML(r,"b")+piedMulti+"</article>";}
 function bracketColColor(i,total){
  /* Différentiel très léger : à peine plus foncé d'une colonne
     à l'autre, finale comprise. */
