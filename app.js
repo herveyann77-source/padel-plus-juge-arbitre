@@ -1681,7 +1681,9 @@ function renderOpenTournoi(){
  TOURNOI_TABS.forEach(function(id){
   var item=document.querySelector(".subitem[data-nav='"+id+"']");
   if(item){
-   item.hidden=!t||(id==="poules"&&!poulesReellesTournoi(t));
+   item.hidden=!t||(id==="poules"&&!poulesReellesTournoi(t))||
+    (id==="tirage"&&typeof poulesPuisPoules==="function"&&
+     poulesPuisPoules());
    if(id==="tirage"){
     var lab=item.querySelector("span");
     if(lab)lab.textContent=libelleTableauTournoi(t);}}});
@@ -1951,7 +1953,9 @@ function planBuild(){
    var clesPhase1=matchs.map(function(m){return m.key;});
    ajoutePhase(POOLS2,POOL2_STATE,2,clesPhase1);}}
  if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
-    typeof bracketResolve==="function"){
+    typeof bracketResolve==="function"&&
+    !(typeof poulesPuisPoules==="function"&&
+      poulesPuisPoules())){
   var B=BRACKET_STATE.taille,data=bracketResolve(B);
   var defParId={};
   data.defs.tous.forEach(function(d){defParId[d.id]=d;});
@@ -1974,9 +1978,13 @@ function planBuild(){
        étape +0,5 contre +1 pour le tableau principal. */
     st=base+(def.vue==="principal"?1:0.5);}
    stageMemo[def.id]=st;return st;}
-  var grilleKeys=data.defs.tous.filter(function(d){
-   return d.vue==="grille"||d.vue==="barrage"||
-    d.id.indexOf("cp")===0;})
+  /* Seuls le barrage et le classement des poules (cp)
+     précèdent l'entrée des qualifiés dans le tableau. La
+     grille des places (vue "grille") vient des perdants du
+     tableau : la mettre avant le tableau créait une boucle
+     (quarts en attente des Places 3 et 4) et un Planning vide. */
+  var avantTableauKeys=data.defs.tous.filter(function(d){
+   return d.vue==="barrage"||d.id.indexOf("cp")===0;})
    .map(function(d){return "tab-"+d.id;});
   var poolKeys=matchs.filter(function(m){
    return m.source==="poule";}).map(function(m){return m.key;});
@@ -1988,12 +1996,16 @@ function planBuild(){
    /* Barrage et classement des poules : après toutes les
       poules de 1re phase, et les qualifiés n'entrent dans le
       tableau qu'après ces matchs. */
-   if(def.vue==="grille"||def.vue==="barrage"||
-      def.id.indexOf("cp")===0)
+   if(def.vue==="barrage"||def.id.indexOf("cp")===0)
     deps=deps.concat(poolKeys.filter(function(k){
      return k.indexOf("poule2-")!==0;}));
    else if(def.vue==="principal"&&!deps.length&&!def.finale)
-    deps=deps.concat(grilleKeys);
+    /* Entrée dans le tableau : après les poules de 1re phase
+       (qualifiés connus), le barrage et le classement des
+       poules. En tableau direct, poolKeys est vide : les
+       quarts remplissent le Planning dès la 1re rotation. */
+    deps=deps.concat(poolKeys.filter(function(k){
+     return k.indexOf("poule2-")!==0;}),avantTableauKeys);
    ajoute({key:"tab-"+def.id,source:"tableau",defId:def.id,
     vue:def.vue,round:def.round||null,finale:!!def.finale,
     label:def.label,labelCourt:def.shortLabel||def.label,
@@ -2344,14 +2356,20 @@ function renderPlanning(){
    :"<span class='ok'>✓ Attente : jamais plus de 2 matchs</span>")+
   "</div>"+
   "<div class='plan-legend'>"+
-  [["pa","Poule A"],["pb","Poule B"],["pc","Poule C"],
-   ["pd","Poule D"],["ptab","Tableau final"],
-   ["pcla","Classement du tableau final"]]
-   .filter(function(l){
-    return matchs.some(function(m){return m.cls===l[0];});})
-   .map(function(l){
-    return "<span class='plan-phase "+l[0]+"'>"+l[1]+"</span>";
-   }).join("")+"</div>"+
+  (function(){
+   var vus={},out=[];
+   matchs.forEach(function(m){
+    var lab=m.source==="poule"
+     ?(m.phase===2?"2e phase · Poule ":"Poule ")+m.letter
+     :m.vue==="barrage"?"Barrage meilleurs seconds"
+     :m.vue==="principal"
+      ?(typeof poulesPuisPoules==="function"&&
+        poulesPuisPoules()?"":"Tableau final")
+      :"Classement du tableau final";
+    if(!lab||vus[lab])return;vus[lab]=true;
+    out.push("<span class='plan-phase "+m.cls+"'>"+lab+
+     "</span>");});
+   return out.join("");})()+"</div>"+
   "<div class='plan-table' style='--plan-cols:"+colonnes+"'>"+
   "<div class='plan-row plan-headrow'><span></span>"+
   Array.from({length:nb},function(_,i){
@@ -2971,7 +2989,10 @@ function renderVueJoueur(){
    "tournois : l'aperçu joueur se remplira avec ses vraies "+
    "poules et ses vrais résultats.</p>";
   return;}
- var lettres=poolLettres();
+ var directJ=typeof BRACKET_STATE!=="undefined"&&
+  BRACKET_STATE&&BRACKET_STATE.format&&
+  BRACKET_STATE.format.direct;
+ var lettres=directJ?[]:poolLettres();
  var finis=[];
  lettres.forEach(function(l){
   resolvePool(l).forEach(function(m){
@@ -2987,8 +3008,10 @@ function renderVueJoueur(){
   "<div class='card' style='box-shadow:none'>"+
   "<p class='eyebrow' style='margin:0'>Convocation</p>"+
   "<p class='mut' style='margin-top:8px'>Chaque joueur reçoit "+
-  "son heure de convocation par e-mail. Les poules peuvent "+
-  "être modifiées par le juge-arbitre.</p>"+
+  "son heure de convocation par e-mail. "+
+  (directJ?"Le tableau peut être modifié par le juge-arbitre."
+   :"Les poules peuvent être modifiées par le juge-arbitre.")+
+  "</p>"+
   "<button class='btn' type='button' disabled "+
   "style='width:100%;margin-top:14px'>Je confirme mon "+
   "inscription</button>"+
@@ -3086,6 +3109,8 @@ function renderTV(){
  var nav=document.getElementById("tvPoolNav");
  var finale=document.getElementById("tvFinale");
  if(!t||!TEAMS.length){
+  document.querySelectorAll("[data-tvtab]").forEach(function(b){
+   b.hidden=b.getAttribute("data-tvtab")!=="convocations";});
   titre.textContent="Vue TV";
   document.getElementById("tvSousTitre").textContent=
    "Aucun tournoi ouvert";
@@ -3124,8 +3149,15 @@ function renderTV(){
     "</p><p class='tvteam'>Convocation à "+
     convHeureFr(convHeure(t,bl.id))+"</p></div>";}).join("")
   :"<p class='tvnote'>Aucune convocation à afficher.</p>";
- var lettres=poolLettres();
+ var fTV=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
+  ?bracketFormatNormalise(BRACKET_STATE.format):null;
+ var lettres=fTV&&fTV.direct?[]:poolLettres();
  if(lettres.indexOf(tvPool)<0)tvPool=lettres[0]||"A";
+ document.querySelectorAll("[data-tvtab]").forEach(function(b){
+  var tab=b.getAttribute("data-tvtab");
+  b.hidden=(tab==="poules"&&!lettres.length)||
+   (tab==="finale"&&fTV&&
+    fTV.grandeFormule==="poules-poules");});
  pools.innerHTML=lettres.length
   ?lettres.map(function(l){
     return tvPoolSlide(l,l===tvPool);}).join("")
@@ -3134,7 +3166,8 @@ function renderTV(){
   return "<button type='button' data-tvpoolbtn='"+l+"'"+
    " class='"+(l===tvPool?"on":"")+"' aria-pressed='"+
    (l===tvPool)+"'>Poule "+l+"</button>";}).join("");
- var data=bracketResolve(BRACKET_STATE.taille);
+ var data=fTV&&fTV.grandeFormule==="poules-poules"
+  ?{resolu:{}}:bracketResolve(BRACKET_STATE.taille);
  var f=data.resolu.f1;
  finale.innerHTML="<p class='tvstage'>Finale</p>"+
   (f&&f.a?"<p class='tvteam'>"+f.a.plain+"</p>"+
@@ -5858,6 +5891,9 @@ function show(id){
  if(id==="poules"&&openTournoiKey&&
     !poulesReellesTournoi(calTournoiByKey(openTournoiKey)))
   id="tirage";
+ if(id==="tirage"&&openTournoiKey&&
+    typeof poulesPuisPoules==="function"&&poulesPuisPoules())
+  id="poules";
  var idx=SCREENS.findIndex(function(s){return s.id===id;});
  if(idx<0)idx=0;
  if(navReady&&!goingBack&&SCREENS[current].id!==SCREENS[idx].id){
@@ -14207,6 +14243,11 @@ function convMetaJoueur(cle){
  var p=convJoueur(cle);
  return "avec "+fmtNom(p.partnerNom)+" · "+
   (p.email||"sans e-mail");}
+function convNoteFormule(){
+ var f=typeof convFormatReel==="function"?convFormatReel():null;
+ return f&&f.direct
+  ?"Le tableau peut être modifié par le juge-arbitre."
+  :"Les poules peuvent être modifiées par le juge-arbitre.";}
 function convApercuHTML(t,bloc,nb){
  var heure=convHeureFr(convHeure(t,bloc.id));
  var date=t?tdDateComplete(t).toLowerCase():"date à choisir";
@@ -14224,8 +14265,7 @@ function convApercuHTML(t,bloc,nb){
   (t?t.club:"Carré Padel")+", pour le "+convTitreTournoi(t)+
   " ("+bloc.titre.toLowerCase()+").</p>"+
   "<p>Merci de confirmer votre inscription en touchant le "+
-  "bouton ci-dessous. Les poules peuvent être modifiées par "+
-  "le juge-arbitre.</p>"+
+  "bouton ci-dessous. "+convNoteFormule()+"</p>"+
   "<button type='button' class='convconfirm' disabled>"+
   "Je confirme mon inscription</button>"+
   "<p class='mut small'>Aperçu : ce bouton n'est pas encore "+
@@ -14519,8 +14559,8 @@ document.getElementById("screen-convocations")
     convTitreTournoi(tTest)+" ("+
     blocTest.titre.toLowerCase()+").\n\n"+
     "Merci de confirmer votre inscription en répondant à "+
-    "cet e-mail. Les poules peuvent être modifiées par le "+
-    "juge-arbitre.\n\n—\nVos données sont utilisées uniquement "+
+    "cet e-mail. "+convNoteFormule()+
+    "\n\n—\nVos données sont utilisées uniquement "+
     "pour l'organisation de ce tournoi, conformément au RGPD. "+
     "Suppression sur simple demande auprès du juge-arbitre.";
    window.location.href="mailto:?bcc="+
@@ -14590,8 +14630,7 @@ document.getElementById("screen-convocations")
      convTitreTournoi(tEnv)+" ("+
      blocEnvoye.titre.toLowerCase()+").\n\n"+
      "Merci de confirmer votre inscription en répondant à "+
-     "cet e-mail. Les poules peuvent être modifiées par le "+
-     "juge-arbitre."+rgpd;}
+     "cet e-mail. "+convNoteFormule()+rgpd;}
    if(!cles.length){
     toast("Aucun destinataire coché : rien à envoyer.");
     return;}
@@ -16066,7 +16105,9 @@ function updateFloatMenu(){
  var tFloat=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  el.querySelectorAll("[data-nav]").forEach(function(b){
   var navId=b.getAttribute("data-nav");
-  b.hidden=navId==="poules"&&!poulesReellesTournoi(tFloat);
+  b.hidden=(navId==="poules"&&!poulesReellesTournoi(tFloat))||
+   (navId==="tirage"&&typeof poulesPuisPoules==="function"&&
+    poulesPuisPoules());
   if(navId==="tirage")
    b.textContent=libelleTableauTournoi(tFloat);
   var on=navId===id;
