@@ -9332,3 +9332,213 @@ body .indpill2.aenvoyer,body .indpill2.attente{font-size:12px}
 .appversion{text-align:center;color:#8fb0c7;font-size:13px;line-height:1.45;padding:2px 6px 0}
 .appversion b{color:#14d8b4;font-size:15px}
 .appversion span{display:block;font-size:12px;color:#7d9db5}
+
+/* ============================================================
+   Mes clubs, intérieur refondu moderne (demande Yann 17/12 :
+   relancer / rentrer sur Moja / envoyer, pas assez moderne).
+   Uniquement #screen-afaire : aucun autre écran touché.
+   Cartes fines, colonnes fixes alignées au pixel (logo, nom,
+   statut, flèche ; puis statut, montant, bouton de même
+   largeur), statuts sobres (texte bleu nuit, point de couleur),
+   bouton d'action bleu nuit plein, survol relief + fond vert
+   extrêmement léger #f2fdf9. Logos exacts, jamais redessinés.
+   ============================================================ */
+body #screen-afaire .bureaupanel{padding-top:16px}
+body #screen-afaire .tlist{gap:12px;margin-top:2px}
+body #screen-afaire .clubgroup{border:1px solid #dbe6ef;border-radius:16px;
+ background:#ffffff;box-shadow:0 2px 10px rgba(10,37,64,.05);
+ overflow:hidden;transition:box-shadow .16s ease,border-color .16s ease}
+body #screen-afaire .clubgroup:hover{border-color:#c3d6e4;
+ box-shadow:0 8px 22px rgba(10,37,64,.10)}
+/* Bande du club : logo en colonne fixe, les noms démarrent
+   tous au même pixel quel que soit le logo. */
+body #screen-afaire .clubband{display:grid;align-items:center;
+ grid-template-columns:124px minmax(0,1fr) 128px 38px;column-gap:18px;
+ width:100%;min-height:78px;padding:12px 18px 12px 16px;
+ background:#ffffff;border:0;border-left:4px solid var(--club-line);
+ text-align:left;cursor:pointer}
+body #screen-afaire .clubband:hover{background:#f2fdf9;transform:none;
+ box-shadow:none;filter:none}
+body #screen-afaire .clubband[aria-expanded="true"]{
+ background:linear-gradient(180deg,#fbfdfd,#f4f9f7);
+ border-bottom:1px solid #e3edf4}
+body #screen-afaire .clubband[aria-expanded="true"]:hover{background:#f2fdf9}
+body #screen-afaire .clubband-logo{display:flex;align-items:center;
+ justify-content:center;width:124px;height:54px;flex:none;
+ background:#f5f8fa;border:1px solid #e3edf4;border-radius:12px;
+ padding:5px 8px;box-sizing:border-box}
+body #screen-afaire .clubband-logo img.clublogo{height:auto;max-height:42px;
+ max-width:106px;width:auto;border:0;border-radius:6px;object-fit:contain}
+body #screen-afaire .clubband-main{min-width:0}
+body #screen-afaire .clubband-name{display:block;font-size:21px;
+ font-weight:750;letter-spacing:-.01em;color:#0a2540;line-height:1.2;
+ white-space:nowrap}
+body #screen-afaire .clubband-meta{margin:0;display:flex;
+ justify-content:flex-end;align-items:center}
+body #screen-afaire .clubstatus{display:inline-flex;align-items:center;
+ gap:8px;min-height:34px;padding:6px 14px;border-radius:999px;
+ font-size:14px;font-weight:700;white-space:nowrap;line-height:1}
+body #screen-afaire .clubstatus.attente{background:#fdf0f0;color:#a61f1f;
+ box-shadow:inset 0 0 0 1px #f2cdcd}
+body #screen-afaire .clubstatus.fait{background:#eef9f0;color:#1d7a3a;
+ box-shadow:inset 0 0 0 1px #cde9d4}
+body #screen-afaire .clubdot{width:8px;height:8px;border-radius:50%;
+ background:#d32f2f;flex:none}
+body #screen-afaire .clubcheck{display:inline-flex;align-items:center;
+ justify-content:center;width:18px;height:18px;border-radius:50%;
+ background:#2e9e57;color:#ffffff;font-size:11px;font-weight:800;flex:none}
+body #screen-afaire .clubchev{display:flex;align-items:center;
+ justify-content:center;width:38px;height:38px;border-radius:50%;
+ background:#eef4f8;color:#33566f;font-size:22px;font-weight:700;
+ line-height:1;transition:transform .2s ease,background-color .16s ease,
+ color .16s ease}
+body #screen-afaire .clubband:hover .clubchev{background:#0a2540;color:#ffffff}
+body #screen-afaire .clubband[aria-expanded="true"] .clubchev{
+ transform:rotate(90deg);background:#0a2540;color:#7df0d6}
+/* Intérieur déplié : fond très clair, tournois en cartes fines */
+body #screen-afaire .clubbody{background:linear-gradient(180deg,#f7fafc,#fdfefe);
+ padding:4px 16px 16px}
+body #screen-afaire .clubbody[hidden]{display:none}
+body #screen-afaire .monthband{display:flex;align-items:center;gap:14px;
+ background:none;border:0;padding:16px 4px 10px;font-size:12.5px;
+ font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#5d7d95}
+body #screen-afaire .monthband:after{content:"";flex:1;height:1px;
+ background:#dbe6ef}
+body #screen-afaire .tblock{background:#ffffff;border:1px solid #e0eaf2;
+ border-radius:14px;padding:14px 16px 8px;margin:0 0 10px;
+ box-shadow:0 1px 4px rgba(10,37,64,.04);
+ transition:box-shadow .16s ease,border-color .16s ease,
+ background-color .16s ease}
+body #screen-afaire .tblock:last-child{margin-bottom:2px}
+body #screen-afaire .tblock:hover{border-color:#bfe3d6;
+ box-shadow:0 8px 20px rgba(10,37,64,.10)}
+body #screen-afaire .tblock-title{display:flex;align-items:center;
+ flex-wrap:wrap;gap:8px 14px;margin:0 0 6px;line-height:1.2}
+body #screen-afaire .tblock-date{font-size:18.5px;font-weight:750;
+ color:#0a2540;letter-spacing:-.01em}
+body #screen-afaire .tblock-cat{display:inline-flex;align-items:center;
+ gap:7px;font-size:15px;font-weight:800;color:#33566f;
+ background:#eef4f8;border-radius:999px;padding:4px 12px 4px 14px;
+ font-variant-numeric:tabular-nums}
+body #screen-afaire .tblock-cat .genre{margin-left:0}
+/* Ligne d'action : statut | montant | bouton, colonnes fixes */
+body #screen-afaire .tact{display:grid;align-items:center;
+ grid-template-columns:minmax(0,1fr) 92px 188px;column-gap:16px;
+ padding:7px 8px;margin:0 -8px;border-radius:10px;
+ border-top:1px solid #eef3f7;transition:background-color .16s ease}
+body #screen-afaire .tact:hover{background:#f2fdf9}
+body #screen-afaire .tact .etat{display:inline-flex;align-items:center;
+ gap:10px;font-size:16px;font-weight:650;color:#16324f;line-height:1.3;
+ background:none;border:0;padding:0;text-align:left}
+body #screen-afaire .tact .etat:before{content:"";width:9px;height:9px;
+ border-radius:50%;flex:none}
+body #screen-afaire .tact.attente .etat:before{background:#d32f2f;
+ box-shadow:0 0 0 3px #fbe3e3}
+body #screen-afaire .tact.fait .etat{color:#3d6b4f}
+body #screen-afaire .tact.fait .etat:before{background:#2e9e57;
+ box-shadow:0 0 0 3px #dff2e4}
+body #screen-afaire .tact-amount{font-size:16.5px;font-weight:800;
+ color:#0a2540;text-align:right;font-variant-numeric:tabular-nums;
+ white-space:nowrap}
+body #screen-afaire .tact.fait .tact-amount{color:#1d7a3a}
+body #screen-afaire .tact-none{display:block;width:188px;height:1px}
+/* Bouton d'action : bleu nuit plein, même largeur partout */
+body #screen-afaire .tact .actbtn{width:188px;min-height:44px;
+ padding:9px 16px;border-radius:12px;border:1.5px solid #0a2540;
+ background:#0a2540;color:#ffffff;font-size:15px;font-weight:700;
+ line-height:1.15;white-space:nowrap;cursor:pointer;
+ box-shadow:0 3px 8px rgba(10,37,64,.18)}
+body #screen-afaire .tact .actbtn:after{content:"→";margin-left:9px;
+ font-weight:800;color:#14d8b4;transition:transform .16s ease}
+body #screen-afaire .tact .actbtn:hover{background:#123a63;
+ border-color:#123a63;transform:translateY(-2px);
+ box-shadow:0 8px 18px rgba(10,37,64,.24)}
+body #screen-afaire .tact .actbtn:hover:after{transform:translateX(2px)}
+body #screen-afaire .tact .actbtn:active{transform:translateY(0) scale(.98)}
+body #screen-afaire .tact .actbtn:disabled{background:#eef9f0;
+ border-color:#bfe6c8;color:#1d7a3a;box-shadow:none;cursor:default;
+ transform:none}
+body #screen-afaire .tact .actbtn:disabled:after{content:"";margin:0}
+body #screen-afaire .clubempty{display:flex;align-items:center;gap:10px;
+ padding:18px 6px 6px;font-size:16px;font-weight:650;color:#3d6b4f}
+/* Bas de page : fiches des clubs, même carte fine */
+body #screen-afaire .fichesclubs{display:flex;align-items:center;
+ justify-content:space-between;gap:16px;width:100%;margin-top:14px;
+ min-height:56px;padding:13px 18px;border-radius:14px;
+ border:1px solid #dbe6ef;background:#ffffff;color:#0a2540;
+ font-size:16px;font-weight:700;text-align:left;cursor:pointer;
+ box-shadow:0 2px 10px rgba(10,37,64,.05)}
+body #screen-afaire .fichesclubs:hover{background:#f2fdf9;
+ border-color:#0aa887;transform:translateY(-2px);
+ box-shadow:0 8px 20px rgba(10,37,64,.14)}
+body #screen-afaire .ficheschev{display:flex;align-items:center;
+ justify-content:center;width:34px;height:34px;border-radius:50%;
+ background:#eef4f8;color:#33566f;font-size:20px;font-weight:700;flex:none}
+body #screen-afaire .fichesclubs:hover .ficheschev{background:#0a2540;
+ color:#ffffff}
+/* Écran partagé / plus étroit : mêmes colonnes, resserrées */
+@media(max-width:980px){
+ body #screen-afaire .clubband{
+  grid-template-columns:104px minmax(0,1fr) 118px 36px;
+  column-gap:13px;padding:11px 14px 11px 12px;min-height:72px}
+ body #screen-afaire .clubband-logo{width:104px;height:50px}
+ body #screen-afaire .clubband-logo img.clublogo{max-width:88px;max-height:38px}
+ body #screen-afaire .clubband-name{font-size:19px}
+ body #screen-afaire .clubchev{width:36px;height:36px}
+ body #screen-afaire .clubbody{padding:4px 12px 13px}
+ body #screen-afaire .tblock{padding:13px 13px 7px}
+ body #screen-afaire .tact{grid-template-columns:minmax(0,1fr) 80px 172px;
+  column-gap:12px}
+ body #screen-afaire .tact .actbtn,body #screen-afaire .tact-none{width:172px}
+ body #screen-afaire .tact .etat{font-size:15.5px}
+}
+@media(max-width:680px){
+ body #screen-afaire .clubband{
+  grid-template-columns:88px minmax(0,1fr) 36px;column-gap:11px}
+ body #screen-afaire .clubband-logo{width:88px;height:46px}
+ body #screen-afaire .clubband-logo img.clublogo{max-width:74px;max-height:34px}
+ body #screen-afaire .clubband-meta{grid-column:2;justify-content:flex-start}
+ body #screen-afaire .clubchev{grid-column:3;grid-row:1/3}
+ body #screen-afaire .clubband-logo{grid-row:1/3}
+ body #screen-afaire .clubband-name{font-size:17.5px;white-space:normal}
+ body #screen-afaire .tact{grid-template-columns:minmax(0,1fr) 70px 150px;
+  column-gap:10px}
+ body #screen-afaire .tact .actbtn,body #screen-afaire .tact-none{width:150px}
+ body #screen-afaire .tact .actbtn{font-size:14px;padding:8px 10px}
+ body #screen-afaire .tblock-date{font-size:17px}
+}
+@media(prefers-reduced-motion:reduce){
+ body #screen-afaire .clubchev,body #screen-afaire .tact .actbtn,
+ body #screen-afaire .tact .actbtn:after{transition:none}
+ body #screen-afaire .tact .actbtn:hover,
+ body #screen-afaire .fichesclubs:hover{transform:none}
+}
+body #screen-afaire .monthband span{font-size:12.5px;font-weight:800;
+ letter-spacing:.09em;text-transform:uppercase;color:#5d7d95}
+
+/* Mes clubs : date en légère surbrillance (demande Yann 17/12).
+   Pastille bleu très pâle, filet turquoise discret, texte bleu
+   nuit gras — visible d'un coup d'œil, jamais criarde. */
+body #screen-afaire .tblock-date{display:inline-flex;align-items:center;
+ background:linear-gradient(180deg,#eaf4fb,#e2eff8);
+ border:1px solid #c9deee;border-left:3px solid #14d8b4;
+ border-radius:999px;padding:5px 14px 5px 12px;
+ box-shadow:0 1px 3px rgba(10,37,64,.06)}
+body #screen-afaire .tblock:hover .tblock-date{
+ background:linear-gradient(180deg,#e6f7f1,#dcf2e9);
+ border-color:#bfe3d6;border-left-color:#0aa887}
+
+/* Mes sauvegardes pliable : statut visible même fermé */
+.sauv-card{padding:0;overflow:hidden}
+.sauv-head{display:flex;align-items:center;gap:14px;width:100%;
+ text-align:left;background:none;border:0;cursor:pointer;
+ padding:16px 18px;font:inherit}
+.sauv-head:hover{background:#f2fdf9}
+.sauv-titre{font-size:19px;font-weight:800;color:var(--navy2);
+ white-space:nowrap}
+.sauv-resume{flex:1;font-size:14px;color:#33566f}
+.sauv-resume.ok{color:#0e7a3d;font-weight:700}
+.sauv-resume.attention{color:#9a5b00;font-weight:700}
+.sauv-resume.alerte{color:#b3261e;font-weight:800}
+.sauv-chev{font-size:20px;color:#0aa887}
+#sauvegardesCorps{padding:0 18px 16px}
