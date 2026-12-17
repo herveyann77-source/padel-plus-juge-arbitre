@@ -2656,6 +2656,7 @@ function chargerBucket(key){
  if(typeof renderClassementFinal==="function")
   renderClassementFinal();
  if(typeof renderComm==="function")renderComm();
+ if(typeof renderTousJoueurs==="function")renderTousJoueurs();
 }
 /* Mes tournois, deux onglets en haut à droite : À venir par
    défaut (aujourd'hui compris, ordre chronologique), Terminés
@@ -2980,7 +2981,10 @@ defScreen("convocations","Tournois","Convocation",
    convocation d'un tournoi. La convocation, elle, vit dans le
    tournoi sélectionné. Aucun envoi sans le clic sur Envoyer ;
    dans la maquette, rien ne part réellement. */
-defScreen("communication","Communication","Communication",
+defScreen("tousjoueurs","Communication","Tous les joueurs",
+ head("","Tous les joueurs","")+
+ "<div id='tjZone'></div>");
+defScreen("communication","Communication","Nouveau message",
  head("","Communication","")+
  "<div class='card'><h3>Nouveau message</h3>"+
  "<label class='f' for='commRecherche'>Destinataires</label>"+
@@ -7125,7 +7129,7 @@ var navEl=document.getElementById("nav"),screensEl=document.getElementById("scre
 var SECTIONS=[
  {group:"Mes clubs",first:"afaire",simple:true},
  {group:"Tournois",first:"mestournois"},
- {group:"Communication",first:"communication"},
+ {group:"Communication",first:"tousjoueurs"},
  {group:"Mes indemnités",first:"indemnites",simple:true},
  {group:"Plus",first:"joueur"},
  {group:"Vue TV",first:"tv",simple:true},
@@ -7329,6 +7333,9 @@ function show(id){
  if(SCREENS[idx].id==="communication"&&
     typeof renderComm==="function")
   renderComm();
+ if(SCREENS[idx].id==="tousjoueurs"&&
+    typeof renderTousJoueurs==="function")
+  renderTousJoueurs();
  if(SCREENS[idx].id==="indemnites"){
   indemTournoiOuvert="";indemOuverts.menu=false;
   indemOuverts.panel="";renderIndemnites();}
@@ -9882,6 +9889,7 @@ function eqApresChangement(){
  renderTeams(document.getElementById("teamSearch").value);
  if(typeof renderConvocation==="function")renderConvocation();
  if(typeof refreshPool==="function")refreshPool();
+ if(typeof renderTousJoueurs==="function")renderTousJoueurs();
  saveState();}
 document.getElementById("eqActionsBtn")
  .addEventListener("click",function(){
@@ -16394,6 +16402,647 @@ document.addEventListener("input",function(e){
   var nom=lab.querySelector(".comm-nom").textContent;
   lab.hidden=!!q&&pfSansAccents(nom).indexOf(q)<0;});});
 renderComm();
+/* ===== Tous les joueurs (Yann, 18/12) =====
+   La liste complète de tous les joueurs inscrits aux tournois
+   de Yann, sans ressaisie : elle se construit toute seule
+   depuis le compartiment de CHAQUE tournoi (équipes
+   constituées ET équipes en attente, corrections de fiche
+   comprises). Dès qu'un joueur est dans un tournoi, il est
+   dans la liste. Un même joueur n'a qu'une ligne dans la vue
+   « Tous les joueurs » (dédoublonné par licence, sinon nom +
+   naissance, sinon nom) ; dans la vue « Par catégorie », les
+   doublons entre catégories sont acceptés : il apparaît sous
+   chaque catégorie jouée (P25, P50, P100, P250, P500, Mixte),
+   la case cochée reste la même partout et l'envoi groupé est
+   dédoublonné. Recherche, Tous / Hommes / Femmes avec
+   compteurs, filtres club du tournoi / catégorie / contact /
+   période, colonne Accord (accord pour recevoir les
+   informations), sélection sauvegardée à l'instant.
+   Envois : brouillon e-mail en copie cachée, SMS groupé,
+   WhatsApp (numéros + message copiés pour la liste de
+   diffusion ; WhatsApp n'ouvre pas d'envoi groupé depuis
+   Padel+). Rien ne part sans le clic de Yann dans son
+   application. Un tournoi supprimé définitivement sort de la
+   liste ; un tournoi annulé y reste, marqué annulé. */
+var JOUEURS_STATE=joueursNormalise(null);
+var TJ_FILTRES={q:"",genre:"tous",vue:"categories",cat:"toutes",
+ club:"tous",contact:"tous",periode:"toutes",tri:"nom",
+ accordSeul:false,ouverts:{},filtresOuverts:false};
+function joueursNormalise(x){
+ var d={coches:{},accords:{},objet:"",texte:"",prepare:null};
+ if(!x||typeof x!=="object")return d;
+ if(x.coches&&typeof x.coches==="object")
+  Object.keys(x.coches).forEach(function(k){
+   if(x.coches[k])d.coches[k]=true;});
+ if(x.accords&&typeof x.accords==="object")
+  Object.keys(x.accords).forEach(function(k){
+   if(x.accords[k])d.accords[k]=true;});
+ if(typeof x.objet==="string")d.objet=x.objet;
+ if(typeof x.texte==="string")d.texte=x.texte;
+ if(x.prepare&&typeof x.prepare==="object"&&
+  typeof x.prepare.at==="number")
+  d.prepare={canal:String(x.prepare.canal||"E-mail"),
+   at:x.prepare.at,nb:+x.prepare.nb||0};
+ return d;}
+function tjNorm(s){return pfSansAccents(String(s||"").trim())
+ .replace(/\s+/g," ");}
+function tjLicence(s){return String(s||"").replace(/^licence\s*/i,"")
+ .replace(/[^0-9a-z]/gi,"").toUpperCase();}
+function tjTelCle(s){
+ var d=String(s||"").replace(/[^0-9+]/g,"");
+ if(d.indexOf("+33")===0)d="0"+d.slice(3);
+ else if(d.indexOf("0033")===0)d="0"+d.slice(4);
+ return d.replace(/[^0-9]/g,"");}
+function tjGenreJoueur(g,tournoiGenre){
+ var s=tjNorm(g);
+ if(["dames","femmes","femme","f","madame","mme"].indexOf(s)>=0)
+  return "Femmes";
+ if(["hommes","homme","messieurs","h","m","monsieur"].indexOf(s)>=0)
+  return "Hommes";
+ if(tournoiGenre==="Hommes"||tournoiGenre==="Messieurs")
+  return "Hommes";
+ if(tournoiGenre==="Dames")return "Femmes";
+ return "";}
+function tjEnregistrements(){
+ if(typeof synchroniserBucket==="function")synchroniserBucket();
+ var recs=[];
+ (CAL_TOURNOIS||[]).forEach(function(t){
+  var key=calTournoiKey(t);
+  var b=(typeof TOURNOIS_DATA!=="undefined"&&TOURNOIS_DATA[key])||{};
+  var edits=b.playerEdits||{};
+  function ajoute(eq,idx,attente){
+   var nom=idx?eq.p2:eq.p1;
+   if(!nom||!String(nom).trim())return;
+   var e=(!attente&&eq.id!=null&&edits[eq.id+"-"+idx])||{};
+   function champ(nomChamp,base){
+    return e[nomChamp]!=null&&e[nomChamp]!==""?e[nomChamp]:base;}
+   recs.push({
+    nom:String(champ("nom",nom)).trim(),
+    rank:+champ("rank",idx?eq.r2:eq.r1)||0,
+    licence:tjLicence(champ("licence",idx?eq.lic2:eq.lic1)),
+    email:String(champ("email",idx?eq.email2:eq.email1)||"").trim(),
+    tel:String(champ("tel",idx?(eq.tel2||""):eq.tel)||"").trim(),
+    club:String(champ("club",idx?eq.club2:eq.club1)||"").trim(),
+    naissance:String(champ("naissance",
+     idx?eq.naissance2:eq.naissance1)||"").trim(),
+    genre:tjGenreJoueur(champ("genre",idx?eq.genre2:eq.genre1),
+     t.genre),
+    tournoi:{key:key,date:t.date,cat:t.cat,genre:t.genre||"",
+     club:t.club,annule:typeof tournoiAnnule==="function"
+      ?tournoiAnnule(t):false,attente:!!attente}});}
+  (Array.isArray(b.teams)?b.teams:[]).forEach(function(eq){
+   ajoute(eq,0,false);ajoute(eq,1,false);});
+  var extra=b.eq&&Array.isArray(b.eq.extra)?b.eq.extra:[];
+  extra.forEach(function(eq){ajoute(eq,0,true);ajoute(eq,1,true);});
+ });
+ return recs;}
+function tousJoueursData(){
+ var recs=tjEnregistrements();
+ var parent=recs.map(function(_,i){return i;});
+ function racine(i){while(parent[i]!==i){parent[i]=parent[parent[i]];
+  i=parent[i];}return i;}
+ function unir(a,b){a=racine(a);b=racine(b);if(a!==b)parent[b]=a;}
+ /* Dédoublonnage par index (rapide même avec des milliers
+    d'inscriptions) : même licence, même nom sans conflit de
+    licence/naissance, ou même e-mail/téléphone + naissance. */
+ var indexLic={},indexNom={},indexMail={},indexTel={};
+ recs.forEach(function(r,i){
+  if(r.licence){
+   if(indexLic[r.licence]!=null)unir(i,indexLic[r.licence]);
+   else indexLic[r.licence]=i;}
+  if(r.email&&r.naissance){
+   var km=r.email.toLowerCase()+"|"+r.naissance;
+   if(indexMail[km]!=null)unir(i,indexMail[km]);
+   else indexMail[km]=i;}
+  var telCle=tjTelCle(r.tel);
+  if(telCle&&r.naissance){
+   var kt=telCle+"|"+r.naissance;
+   if(indexTel[kt]!=null)unir(i,indexTel[kt]);
+   else indexTel[kt]=i;}
+  var kn=tjNorm(r.nom);
+  if(indexNom[kn]==null)indexNom[kn]=i;
+  else{
+   var premier=recs[indexNom[kn]];
+   var conflit=(r.licence&&premier.licence&&
+     r.licence!==premier.licence)||
+    (r.naissance&&premier.naissance&&
+     r.naissance!==premier.naissance);
+   if(!conflit)unir(i,indexNom[kn]);}});
+ var groupes={};
+ recs.forEach(function(r,i){
+  var k=racine(i);
+  if(!groupes[k])groupes[k]=[];
+  groupes[k].push(r);});
+ return Object.keys(groupes).map(function(k){
+  var liste=groupes[k].slice().sort(function(a,b){
+   return a.tournoi.date<b.tournoi.date?-1:
+    a.tournoi.date>b.tournoi.date?1:0;});
+  var dernier=liste[liste.length-1];
+  function dernierChamp(champ){
+   for(var i=liste.length-1;i>=0;i--)
+    if(liste[i][champ])return liste[i][champ];
+   return "";}
+  var parts={},participations=[];
+  liste.forEach(function(r){
+   var pk=r.tournoi.key;
+   if(parts[pk]){if(!r.tournoi.attente)
+    parts[pk].attente=false;return;}
+   var part={key:pk,date:r.tournoi.date,cat:r.tournoi.cat,
+    genre:r.tournoi.genre,club:r.tournoi.club,
+    annule:r.tournoi.annule,attente:r.tournoi.attente};
+   parts[pk]=part;participations.push(part);});
+  participations.sort(function(a,b){
+   return a.date<b.date?1:a.date>b.date?-1:0;});
+  var cats={};
+  participations.forEach(function(part){
+   if(part.cat)cats[part.cat]=(cats[part.cat]||0)+1;
+   if(part.genre==="Mixte")cats.Mixte=(cats.Mixte||0)+1;});
+  var licence=dernierChamp("licence"),
+   email=dernierChamp("email"),tel=dernierChamp("tel");
+  var id=licence?"lic:"+licence
+   :email?"mail:"+email.toLowerCase()
+   :tjTelCle(tel)?"tel:"+tjTelCle(tel)
+   :"nom:"+tjNorm(dernier.nom);
+  return{id:id,aliasNom:"nom:"+tjNorm(dernier.nom),
+   nom:dernier.nom,genre:dernierChamp("genre"),
+   licence:licence,email:email,tel:tel,
+   club:dernierChamp("club"),rank:dernier.rank||0,
+   naissance:dernierChamp("naissance"),
+   participations:participations,cats:cats,
+   nbTournois:participations.length,
+   dernierTournoi:participations[0]||null};});}
+function tjCoche(j){
+ return !!(JOUEURS_STATE.coches[j.id]||
+  JOUEURS_STATE.coches[j.aliasNom]);}
+function tjAccord(j){
+ return !!(JOUEURS_STATE.accords[j.id]||
+  JOUEURS_STATE.accords[j.aliasNom]);}
+function tjPoser(store,j,valeur){
+ if(valeur){store[j.id]=true;store[j.aliasNom]=true;}
+ else{delete store[j.id];delete store[j.aliasNom];}}
+var TJ_CATS=["P25","P50","P100","P250","P500","Mixte"];
+function tjCategoriesPresentes(joueurs){
+ var vues={};
+ joueurs.forEach(function(j){
+  Object.keys(j.cats).forEach(function(c){vues[c]=true;});});
+ return TJ_CATS.filter(function(c){return vues[c];})
+  .concat(Object.keys(vues).filter(function(c){
+   return TJ_CATS.indexOf(c)<0;}).sort());}
+function tjFiltre(j){
+ var f=TJ_FILTRES;
+ if(f.genre==="hommes"&&j.genre!=="Hommes")return false;
+ if(f.genre==="femmes"&&j.genre!=="Femmes")return false;
+ if(f.genre==="inconnu"&&j.genre)return false;
+ if(f.accordSeul&&!tjAccord(j))return false;
+ if(f.contact==="email"&&!j.email)return false;
+ if(f.contact==="tel"&&!j.tel)return false;
+ if(f.contact==="sans"&&(j.email||j.tel))return false;
+ if(f.cat!=="toutes"&&!j.cats[f.cat])return false;
+ if(f.club!=="tous"&&!j.participations.some(function(part){
+  return part.club===f.club;}))return false;
+ if(f.periode!=="toutes"&&!j.participations.some(function(part){
+  return f.periode==="avenir"?part.date>=CAL_TODAY
+   :part.date<CAL_TODAY;}))return false;
+ var q=tjNorm(f.q);
+ if(q){
+  var foin=tjNorm(j.nom+" "+j.email+" "+j.tel+" "+j.club+" "+
+   j.licence+" "+j.participations.map(function(part){
+    return part.cat+" "+part.club;}).join(" "));
+  if(foin.indexOf(q)<0)return false;}
+ return true;}
+function tjTri(a,b){
+ if(TJ_FILTRES.tri==="tournois"&&b.nbTournois!==a.nbTournois)
+  return b.nbTournois-a.nbTournois;
+ if(TJ_FILTRES.tri==="recents"){
+  var da=a.dernierTournoi?a.dernierTournoi.date:"",
+   db=b.dernierTournoi?b.dernierTournoi.date:"";
+  if(da!==db)return da<db?1:-1;}
+ function cleNom(j){
+  var p=String(j.nom).trim().split(/\s+/);
+  return tjNorm(p.slice(1).join(" ")+" "+p[0]);}
+ return cleNom(a).localeCompare(cleNom(b),"fr");}
+function tjDateFr(iso){
+ var p=String(iso||"").split("-");
+ if(p.length!==3)return iso||"";
+ var d=new Date(+p[0],+p[1]-1,+p[2],12);
+ var jour=CAL_JOURS[(d.getDay()+6)%7];
+ return jour+" "+(+p[2])+" "+CAL_MOIS[+p[1]-1]+" "+p[0];}
+function tjLigneHTML(j,catSection){
+ var coche=tjCoche(j),accord=tjAccord(j);
+ var nbCat=catSection?j.cats[catSection]||0:j.nbTournois;
+ var contact=[j.email,j.tel].filter(Boolean).join(" · ");
+ var ouvert=!!TJ_FILTRES.ouverts[j.id];
+ var detail="";
+ if(ouvert){
+  detail="<div class='tj-detail'>"+
+   (j.licence?"<p>Licence "+pfEsc(j.licence)+
+    (j.rank?" · classement "+j.rank:"")+"</p>":"")+
+   j.participations.map(function(part){
+    return "<p>"+pfEsc(tjDateFr(part.date))+" · "+
+     pfEsc(part.cat)+(part.genre?" "+pfEsc(part.genre):"")+
+     " · "+pfEsc(part.club)+
+     (part.annule?" · <b class='tj-annule'>annulé</b>":"")+
+     (part.attente?" · liste d'attente":"")+"</p>";}).join("")+
+   "</div>";}
+ return "<div class='tj-row"+(coche?" coche":"")+"'>"+
+  "<input type='checkbox' data-tj-dest='"+pfEsc(j.id)+"'"+
+  (coche?" checked":"")+" aria-label='Cocher "+
+  pfEsc(fmtNom(j.nom))+" pour l'envoi groupé'>"+
+  "<div class='tj-nomcell'><button type='button' class='tj-nom'"+
+  " data-tj-detail='"+pfEsc(j.id)+"' aria-expanded='"+ouvert+"'"+
+  " aria-label='"+pfEsc(fmtNom(j.nom))+
+  " : voir ses tournois'>"+pfEsc(fmtNom(j.nom))+"</button>"+
+  (contact?"<span class='tj-contact'>"+pfEsc(contact)+"</span>"
+   :"<span class='tj-contact tj-sans'>sans e-mail ni téléphone</span>")+
+  "</div>"+
+  "<span class='tj-accordcell'><input type='checkbox'"+
+  " data-tj-accord='"+pfEsc(j.id)+"'"+(accord?" checked":"")+
+  " aria-label='Accord de "+pfEsc(fmtNom(j.nom))+
+  " pour recevoir les informations'></span>"+
+  "<span class='tj-nb' title='"+j.nbTournois+
+  " tournoi"+(j.nbTournois>1?"s":"")+" au total'>"+nbCat+"</span>"+
+  "<span class='tj-club'>"+(j.club?pfEsc(j.club):"—")+"</span>"+
+  detail+"</div>";}
+function tjEnteteHTML(){
+ return "<div class='tj-head' aria-hidden='true'><span></span>"+
+  "<span>Nom Prénom</span><span class='tj-c'>Accord</span>"+
+  "<span class='tj-c'>Tournois</span><span>Club</span></div>";}
+function tjChip(groupe,valeur,libelle,compteur){
+ var actif=TJ_FILTRES[groupe]===valeur;
+ return "<button type='button' class='tj-chip"+(actif?" on":"")+
+  "' data-tj-filtre='"+groupe+"' data-tj-valeur='"+pfEsc(valeur)+
+  "' aria-pressed='"+actif+"'>"+pfEsc(libelle)+
+  (compteur!=null?" <b>"+compteur+"</b>":"")+"</button>";}
+function renderTousJoueurs(){
+ var zone=document.getElementById("tjZone");if(!zone)return;
+ var joueurs=tousJoueursData();
+ var nbH=joueurs.filter(function(j){return j.genre==="Hommes";}).length;
+ var nbF=joueurs.filter(function(j){return j.genre==="Femmes";}).length;
+ var nbI=joueurs.length-nbH-nbF;
+ var cats=tjCategoriesPresentes(joueurs);
+ if(TJ_FILTRES.cat!=="toutes"&&cats.indexOf(TJ_FILTRES.cat)<0)
+  TJ_FILTRES.cat="toutes";
+ var filtres=joueurs.filter(tjFiltre).sort(tjTri);
+ var selection=joueurs.filter(tjCoche);
+ var selMail=selection.filter(function(j){return j.email;}).length;
+ var selTel=selection.filter(function(j){return j.tel;}).length;
+ var selAccord=selection.filter(tjAccord).length;
+ var clubs=[];
+ joueurs.forEach(function(j){j.participations.forEach(function(part){
+  if(clubs.indexOf(part.club)<0)clubs.push(part.club);});});
+ clubs.sort(function(a,b){return a.localeCompare(b,"fr");});
+ if(TJ_FILTRES.club!=="tous"&&clubs.indexOf(TJ_FILTRES.club)<0)
+  TJ_FILTRES.club="tous";
+ var nbFiltresActifs=(TJ_FILTRES.club!=="tous"?1:0)+
+  (TJ_FILTRES.contact!=="tous"?1:0)+
+  (TJ_FILTRES.periode!=="toutes"?1:0)+
+  (TJ_FILTRES.accordSeul?1:0)+(TJ_FILTRES.tri!=="nom"?1:0);
+ var html="";
+ html+="<div class='tj-compteurs'>"+
+  "<div class='tj-compteur'><b>"+joueurs.length+"</b><span>joueur"+
+  (joueurs.length>1?"s":"")+" au total</span></div>"+
+  "<div class='tj-compteur'><b>"+
+  joueurs.filter(function(j){return j.email;}).length+
+  "</b><span>avec e-mail</span></div>"+
+  "<div class='tj-compteur'><b>"+
+  joueurs.filter(function(j){return j.tel;}).length+
+  "</b><span>avec téléphone</span></div>"+
+  "<div class='tj-compteur'><b>"+
+  joueurs.filter(tjAccord).length+
+  "</b><span>avec accord</span></div></div>";
+ html+="<div class='card tj-card'>"+
+  "<input type='search' id='tjRecherche' class='tj-recherche'"+
+  " placeholder='Rechercher un joueur, un club, un e-mail…'"+
+  " aria-label='Rechercher un joueur' value='"+
+  pfEsc(TJ_FILTRES.q)+"'>"+
+  "<div class='tj-barre'>"+
+  "<div class='tj-groupe' role='group' aria-label='Genre'>"+
+  tjChip("genre","tous","Tous",joueurs.length)+
+  tjChip("genre","hommes","Hommes",nbH)+
+  tjChip("genre","femmes","Femmes",nbF)+
+  (nbI?tJChipInconnu(nbI):"")+"</div>"+
+  "<div class='tj-groupe' role='group' aria-label='Rangement'>"+
+  tjChip("vue","categories","Par catégorie")+
+  tjChip("vue","tous","Une ligne par joueur")+"</div></div>";
+ if(cats.length){
+  html+="<div class='tj-groupe tj-cats' role='group'"+
+   " aria-label='Catégories participées'>"+
+   tjChip("cat","toutes","Toutes catégories")+
+   cats.map(function(c){
+    return tjChip("cat",c,c,joueurs.filter(function(j){
+     return j.cats[c];}).length);}).join("")+"</div>";}
+ html+="<details class='tj-filtres'"+
+  (TJ_FILTRES.filtresOuverts?" open":"")+">"+
+  "<summary>Filtres"+(nbFiltresActifs?" · "+nbFiltresActifs+
+   " actif"+(nbFiltresActifs>1?"s":""):"")+"</summary>"+
+  "<div class='tj-filtre-ligne'><span>Club du tournoi</span>"+
+  "<div class='tj-groupe'>"+tjChip("club","tous","Tous")+
+  clubs.map(function(c){return tjChip("club",c,c);}).join("")+
+  "</div></div>"+
+  "<div class='tj-filtre-ligne'><span>Contact</span>"+
+  "<div class='tj-groupe'>"+tjChip("contact","tous","Tous")+
+  tjChip("contact","email","Avec e-mail")+
+  tjChip("contact","tel","Avec téléphone")+
+  tjChip("contact","sans","Sans contact")+"</div></div>"+
+  "<div class='tj-filtre-ligne'><span>Période</span>"+
+  "<div class='tj-groupe'>"+tjChip("periode","toutes","Toutes")+
+  tjChip("periode","avenir","Tournoi à venir")+
+  tjChip("periode","passes","Tournoi passé")+"</div></div>"+
+  "<div class='tj-filtre-ligne'><span>Accord</span>"+
+  "<div class='tj-groupe'>"+
+  "<button type='button' class='tj-chip"+
+  (TJ_FILTRES.accordSeul?" on":"")+"' data-tj-accord-seul"+
+  " aria-pressed='"+TJ_FILTRES.accordSeul+
+  "'>Accord seulement</button></div></div>"+
+  "<div class='tj-filtre-ligne'><span>Trier</span>"+
+  "<div class='tj-groupe'>"+tjChip("tri","nom","Nom")+
+  tjChip("tri","tournois","Plus de tournois")+
+  tjChip("tri","recents","Plus récents")+"</div></div>"+
+  "</details>";
+ html+="<div class='tj-actions'>"+
+  "<p class='tj-compte'><b>"+filtres.length+"</b> joueur"+
+  (filtres.length>1?"s":"")+" affiché"+
+  (filtres.length>1?"s":"")+" · <b>"+selection.length+
+  "</b> coché"+(selection.length>1?"s":"")+
+  " pour l'envoi ("+selMail+" e-mail, "+selTel+
+  " téléphone, "+selAccord+" avec accord)</p>"+
+  "<div class='tj-groupe'>"+
+  "<button type='button' class='tj-chip' data-tj-cocher='affiches'"+
+  (filtres.length?"":" disabled")+">Cocher les affichés</button>"+
+  "<button type='button' class='tj-chip' data-tj-cocher='accords'"+
+  (filtres.some(tjAccord)?"":" disabled")+
+  ">Cocher les accords affichés</button>"+
+  "<button type='button' class='tj-chip tj-raz'"+
+  " data-tj-cocher='aucun'"+(selection.length?"":" disabled")+
+  ">Tout décocher</button></div></div>";
+ if(!joueurs.length){
+  html+="<p class='eq-vide'>Aucun joueur pour le moment.<br>"+
+   "Dès que des équipes sont importées de Moja ou ajoutées "+
+   "dans un tournoi, liste d'attente comprise, chaque joueur "+
+   "entre ici tout seul, sans ressaisie.</p>";
+ }else if(!filtres.length){
+  html+="<p class='eq-vide'>Aucun joueur avec ces filtres.</p>";
+ }else if(TJ_FILTRES.vue==="categories"&&cats.length){
+  var sections=TJ_FILTRES.cat==="toutes"?cats:[TJ_FILTRES.cat];
+  html+=sections.map(function(cat){
+   var liste=filtres.filter(function(j){return j.cats[cat];});
+   if(!liste.length)return "";
+   return "<section class='tj-section'>"+
+    "<div class='tj-section-head'><h3>"+pfEsc(cat)+"</h3>"+
+    "<span>"+liste.length+" joueur"+(liste.length>1?"s":"")+
+    "</span>"+
+    "<button type='button' class='tj-chip' data-tj-cocher-cat='"+
+    pfEsc(cat)+"'>Cocher "+pfEsc(cat)+"</button></div>"+
+    tjEnteteHTML()+
+    liste.map(function(j){return tjLigneHTML(j,cat);}).join("")+
+    "</section>";}).join("");
+  if(TJ_FILTRES.cat==="toutes"&&sections.length>1)
+   html+="<p class='tj-note'>Un joueur qui a joué plusieurs "+
+    "catégories apparaît sous chacune : la case cochée est la "+
+    "même partout, et l'envoi groupé ne le compte qu'une fois.</p>";
+ }else{
+  html+="<section class='tj-section'>"+tjEnteteHTML()+
+   filtres.map(function(j){return tjLigneHTML(j,null);}).join("")+
+   "</section>";}
+ html+="</div>";
+ html+="<div class='card tj-card tj-envoi'>"+
+  "<h3>Envoi groupé aux joueurs cochés</h3>"+
+  "<label class='f' for='tjObjet'>Objet</label>"+
+  "<input type='text' id='tjObjet'"+
+  " placeholder='Ex. : prochains tournois à Carré Padel' value='"+
+  pfEsc(JOUEURS_STATE.objet)+"'>"+
+  "<label class='f' for='tjTexte' style='margin-top:14px'>"+
+  "Message</label>"+
+  "<textarea id='tjTexte' rows='5'"+
+  " placeholder='Écrivez votre message…'>"+
+  pfEsc(JOUEURS_STATE.texte)+"</textarea>"+
+  "<div class='chanrow' style='margin-top:16px'>"+
+  "<button class='actbtn' type='button' data-tj-canal='E-mail'>"+
+  "E-mail groupé (copie cachée)</button>"+
+  "<button class='actbtn' type='button' data-tj-canal='WhatsApp'>"+
+  "WhatsApp groupé</button>"+
+  "<button class='actbtn' type='button' data-tj-canal='SMS'>"+
+  "SMS groupé</button></div>"+
+  "<div id='tjApercu'></div>"+
+  "<p class='mut small' style='margin-top:12px'>E-mail toujours "+
+  "en copie cachée (Cci) : aucun destinataire ne voit les "+
+  "autres. WhatsApp n'ouvre pas d'envoi groupé depuis "+
+  "Padel+ : le bouton copie les numéros et le message, à "+
+  "coller dans votre liste de diffusion WhatsApp. Rien ne "+
+  "part sans votre clic dans votre application.</p></div>";
+ zone.innerHTML=html;
+ var ap=document.getElementById("tjApercu");
+ if(ap&&JOUEURS_STATE.prepare)
+  ap.innerHTML="<p class='comm-prepare'>✓ Brouillon "+
+   pfEsc(JOUEURS_STATE.prepare.canal)+" préparé le "+
+   convDateHeure(JOUEURS_STATE.prepare.at,true)+" pour "+
+   JOUEURS_STATE.prepare.nb+" destinataire"+
+   (JOUEURS_STATE.prepare.nb>1?"s":"")+
+   " — rien ne part sans votre clic sur Envoyer dans "+
+   "votre application.</p>";
+}
+function tJChipInconnu(nb){
+ var actif=TJ_FILTRES.genre==="inconnu";
+ return "<button type='button' class='tj-chip"+(actif?" on":"")+
+  "' data-tj-filtre='genre' data-tj-valeur='inconnu'"+
+  " aria-pressed='"+actif+"'>Genre ? <b>"+nb+"</b></button>";}
+function tjSelection(){
+ return tousJoueursData().filter(tjCoche);}
+function tjCopier(texte,libelle){
+ function fait(){toast(libelle+" : copié. Collez-le dans "+
+  "votre application ; rien n'a été envoyé.",6200);}
+ function secours(){
+  var ta=document.createElement("textarea");
+  ta.value=texte;ta.style.position="fixed";ta.style.opacity="0";
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand("copy");fait();}
+  catch(e){toast("Copie impossible ici : sélectionnez le "+
+   "texte dans l'aperçu et copiez-le à la main.",6200);}
+  ta.remove();}
+ if(navigator.clipboard&&navigator.clipboard.writeText)
+  navigator.clipboard.writeText(texte).then(fait,secours);
+ else secours();}
+function tjPreparer(canal){
+ var sel=tjSelection();
+ var objet=(document.getElementById("tjObjet")||{}).value||"";
+ var texte=(document.getElementById("tjTexte")||{}).value||"";
+ JOUEURS_STATE.objet=objet;JOUEURS_STATE.texte=texte;
+ if(!sel.length){
+  toast("Cochez d'abord au moins un joueur.");return;}
+ if(!texte.trim()){
+  toast("Écrivez d'abord votre message.");return;}
+ var ap=document.getElementById("tjApercu");
+ var sansAccord=sel.filter(function(j){
+  return !tjAccord(j);}).length;
+ var avert=sansAccord?"<p class='tj-avert'>"+sansAccord+
+  " joueur"+(sansAccord>1?"s":"")+" coché"+
+  (sansAccord>1?"s":"")+" sans accord dans la colonne "+
+  "Accord : vérifiez avant d'envoyer de la publicité.</p>":"";
+ if(canal==="E-mail"){
+  var mails=[],vus={};
+  sel.forEach(function(j){
+   if(j.email&&!vus[j.email.toLowerCase()]){
+    vus[j.email.toLowerCase()]=true;mails.push(j.email);}});
+  if(!mails.length){
+   toast("Aucun joueur coché n'a d'e-mail en fiche.");return;}
+  var corps=texte+"\n\n—\nVous recevez ce message en copie "+
+   "cachée (Cci) : aucun destinataire ne voit les autres. "+
+   "Vos coordonnées ne sont utilisées que pour les tournois "+
+   "de padel de Yann Hervé (RGPD).";
+  var lien="mailto:?bcc="+encodeURIComponent(mails.join(","))+
+   "&subject="+encodeURIComponent(objet)+
+   "&body="+encodeURIComponent(corps);
+  JOUEURS_STATE.prepare={canal:canal,at:Date.now(),nb:mails.length};
+  ap.innerHTML=avert+"<p class='comm-apercu'><b>Cci (copie "+
+   "cachée) :</b> "+mails.length+" joueur"+
+   (mails.length>1?"s":"")+"<br>"+
+   (objet?"<b>Objet :</b> "+pfEsc(objet)+"<br>":"")+
+   pfEsc(texte).replace(/\n/g,"<br>")+"</p>"+
+   "<a class='actbtn comm-envoyer' href='"+pfEsc(lien)+"'>"+
+   "Ouvrir le brouillon e-mail (Cci, "+mails.length+
+   " destinataire"+(mails.length>1?"s":"")+")</a> "+
+   "<button type='button' class='actbtn' data-tj-copier='emails'>"+
+   "Copier les e-mails</button>"+
+   "<p class='comm-prepare'>✓ Brouillon préparé le "+
+   convDateHeure(JOUEURS_STATE.prepare.at,true)+
+   " — rien ne part sans votre clic sur Envoyer dans "+
+   "votre messagerie.</p>";
+  window.__tjCopie={emails:mails.join(", ")};
+ }else if(canal==="SMS"){
+  var nums=[],vusN={};
+  sel.forEach(function(j){
+   var n=j.tel?commTelIntl(j.tel):"";
+   if(n&&!vusN[n]){vusN[n]=true;nums.push(n);}});
+  if(!nums.length){
+   toast("Aucun joueur coché n'a de téléphone en fiche.");return;}
+  var lienSms="sms:"+nums.join(",")+"?&body="+
+   encodeURIComponent((objet?objet+"\n":"")+texte);
+  JOUEURS_STATE.prepare={canal:canal,at:Date.now(),nb:nums.length};
+  ap.innerHTML=avert+"<p class='comm-apercu'><b>SMS groupé :</b> "+
+   nums.length+" joueur"+(nums.length>1?"s":"")+"<br>"+
+   pfEsc((objet?objet+"\n":"")+texte).replace(/\n/g,"<br>")+"</p>"+
+   "<a class='actbtn comm-envoyer' href='"+pfEsc(lienSms)+"'>"+
+   "Ouvrir le brouillon SMS ("+nums.length+" destinataire"+
+   (nums.length>1?"s":"")+")</a>"+
+   "<p class='comm-prepare'>✓ Brouillon préparé le "+
+   convDateHeure(JOUEURS_STATE.prepare.at,true)+
+   " — rien ne part sans votre clic sur Envoyer.</p>";
+ }else{
+  var wa=[],vusW={};
+  sel.forEach(function(j){
+   var n=j.tel?tjTelCle(j.tel):"";
+   if(n&&!vusW[n]){vusW[n]=true;
+    wa.push({nom:j.nom,tel:j.tel,intl:commTelIntl(j.tel)});}});
+  if(!wa.length){
+   toast("Aucun joueur coché n'a de téléphone en fiche.");return;}
+  var message=(objet?objet+"\n":"")+texte;
+  JOUEURS_STATE.prepare={canal:canal,at:Date.now(),nb:wa.length};
+  window.__tjCopie={
+   numeros:wa.map(function(x){return x.tel;}).join("\n"),
+   message:message};
+  ap.innerHTML=avert+"<p class='comm-apercu'><b>WhatsApp "+
+   "groupé :</b> "+wa.length+" joueur"+(wa.length>1?"s":"")+
+   ". WhatsApp n'ouvre pas d'envoi groupé depuis Padel+ : "+
+   "copiez les numéros pour votre liste de diffusion "+
+   "WhatsApp, puis le message.<br><br>"+
+   pfEsc(message).replace(/\n/g,"<br>")+"</p>"+
+   "<button type='button' class='actbtn' data-tj-copier='numeros'>"+
+   "Copier les "+wa.length+" numéros</button> "+
+   "<button type='button' class='actbtn' data-tj-copier='message'>"+
+   "Copier le message</button>"+
+   (wa.length===1?" <a class='actbtn comm-envoyer' target='_blank'"+
+    " rel='noopener' href='https://wa.me/"+
+    wa[0].intl.replace("+","")+"?text="+
+    encodeURIComponent(message)+"'>Ouvrir WhatsApp pour "+
+    pfEsc(fmtNom(wa[0].nom))+"</a>":"")+
+   "<p class='comm-prepare'>✓ Préparé le "+
+   convDateHeure(JOUEURS_STATE.prepare.at,true)+
+   " — rien n'a été envoyé.</p>";
+ }
+ saveState();}
+document.addEventListener("click",function(e){
+ var filtre=e.target.closest("[data-tj-filtre]");
+ if(filtre){
+  TJ_FILTRES[filtre.getAttribute("data-tj-filtre")]=
+   filtre.getAttribute("data-tj-valeur");
+  renderTousJoueurs();return;}
+ if(e.target.closest("[data-tj-accord-seul]")){
+  TJ_FILTRES.accordSeul=!TJ_FILTRES.accordSeul;
+  TJ_FILTRES.filtresOuverts=true;
+  renderTousJoueurs();return;}
+ var cocher=e.target.closest("[data-tj-cocher]");
+ if(cocher&&!cocher.disabled){
+  var mode=cocher.getAttribute("data-tj-cocher");
+  var joueurs=tousJoueursData();
+  if(mode==="aucun")JOUEURS_STATE.coches={};
+  else joueurs.filter(tjFiltre).forEach(function(j){
+   if(mode==="affiches"||tjAccord(j))
+    tjPoser(JOUEURS_STATE.coches,j,true);});
+  renderTousJoueurs();saveState();return;}
+ var cocherCat=e.target.closest("[data-tj-cocher-cat]");
+ if(cocherCat){
+  var cat=cocherCat.getAttribute("data-tj-cocher-cat");
+  tousJoueursData().filter(tjFiltre).forEach(function(j){
+   if(j.cats[cat])tjPoser(JOUEURS_STATE.coches,j,true);});
+  renderTousJoueurs();saveState();return;}
+ var detail=e.target.closest("[data-tj-detail]");
+ if(detail){
+  var id=detail.getAttribute("data-tj-detail");
+  TJ_FILTRES.ouverts[id]=!TJ_FILTRES.ouverts[id];
+  renderTousJoueurs();return;}
+ var canal=e.target.closest("[data-tj-canal]");
+ if(canal){tjPreparer(canal.getAttribute("data-tj-canal"));return;}
+ var copie=e.target.closest("[data-tj-copier]");
+ if(copie){
+  var quoi=copie.getAttribute("data-tj-copier");
+  var texteCopie=window.__tjCopie&&window.__tjCopie[quoi];
+  if(texteCopie)tjCopier(texteCopie,
+   quoi==="emails"?"Les e-mails":
+   quoi==="numeros"?"Les numéros WhatsApp":"Le message");
+  return;}
+ if(e.target.closest("[data-nav='tousjoueurs']"))
+  setTimeout(renderTousJoueurs,0);});
+document.addEventListener("change",function(e){
+ var dest=e.target.closest("[data-tj-dest]");
+ if(dest){
+  var id=dest.getAttribute("data-tj-dest");
+  var j=tousJoueursData().filter(function(x){
+   return x.id===id;})[0];
+  if(j)tjPoser(JOUEURS_STATE.coches,j,dest.checked);
+  renderTousJoueurs();saveState();return;}
+ var acc=e.target.closest("[data-tj-accord]");
+ if(acc){
+  var idA=acc.getAttribute("data-tj-accord");
+  var jA=tousJoueursData().filter(function(x){
+   return x.id===idA;})[0];
+  if(jA)tjPoser(JOUEURS_STATE.accords,jA,acc.checked);
+  renderTousJoueurs();saveState();
+  if(jA)toast(fmtNom(jA.nom)+" : accord "+
+   (acc.checked?"coché":"décoché")+
+   ", sauvegardé à l'instant.");return;}
+ if(e.target.classList&&
+  e.target.classList.contains("tj-filtres"))return;});
+document.addEventListener("input",function(e){
+ if(e.target.id==="tjRecherche"){
+  TJ_FILTRES.q=e.target.value;
+  var pos=e.target.selectionStart;
+  clearTimeout(window.__tjRechercheTimer);
+  window.__tjRechercheTimer=setTimeout(function(){
+   renderTousJoueurs();
+   var champ=document.getElementById("tjRecherche");
+   if(champ){champ.focus();
+    try{champ.setSelectionRange(pos,pos);}catch(err){}}},140);
+  return;}
+ if(e.target.id==="tjObjet"||e.target.id==="tjTexte"){
+  JOUEURS_STATE[e.target.id==="tjObjet"?"objet":"texte"]=
+   e.target.value;
+  saveState(true);}});
+document.addEventListener("toggle",function(e){
+ if(e.target.classList&&
+  e.target.classList.contains("tj-filtres"))
+  TJ_FILTRES.filtresOuverts=e.target.open;},true);
+renderTousJoueurs();
+
 renderTeams(document.getElementById("teamSearch").value);
 /* Présence dans Équipes, règle de Yann : point gris =
    rien fait, toucher le point gris quand la confirmation
@@ -16621,6 +17270,8 @@ function fieldEls(){
       sinon un même changement crée deux actions à annuler. */
    el.id.indexOf("convHeure-")===0||
    el.id==="commRecherche"||el.hasAttribute("data-comm-dest")||
+   el.id.indexOf("tj")===0||el.hasAttribute("data-tj-dest")||
+   el.hasAttribute("data-tj-accord")||
    el.id.indexOf("lim-")===0||
    el.classList.contains("settingToggle")||
    el.id==="supaEmail"||el.id==="supaPassword"||el.type==="password"||
@@ -16631,6 +17282,8 @@ function fieldEls(){
       sauvegardés ni polluer Annuler. */
    el.id==="mojaFichier"||el.id==="mojaColle"||
    el.type==="file"))&&
+   !el.hasAttribute("data-tj-dest")&&
+   !el.hasAttribute("data-tj-accord")&&
    !el.hasAttribute("data-eq-heure")&&
    !el.hasAttribute("data-pm-format")&&
    !el.hasAttribute("data-bm-format")&&
@@ -16689,6 +17342,7 @@ function collectState(){
  st.bracket=JSON.parse(JSON.stringify(BRACKET_STATE));
  st.convocation=JSON.parse(JSON.stringify(CONV_STATE));
  st.messagesGeneraux=JSON.parse(JSON.stringify(COMM_STATE));
+ st.tousJoueurs=JSON.parse(JSON.stringify(JOUEURS_STATE));
  st.navOpen={};
  document.querySelectorAll("[data-navsec]").forEach(function(el){
   st.navOpen[el.getAttribute("data-navsec")]=el.classList.contains("open");});
@@ -16754,6 +17408,8 @@ function comparableState(st){
  delete c.playerEdits;delete c.equipesActions;
  delete c.poolMatches;delete c.bracket;delete c.convocation;
  delete c.planning;delete c.teamNotes;delete c.messagesGeneraux;
+ if(c.tousJoueurs)c.tousJoueurs={coches:c.tousJoueurs.coches||{},
+  accords:c.tousJoueurs.accords||{}};
  delete c.socleReel;
  if(c.texts){["scoreTitle","scoreTeam0","scoreTeam1","scoreState",
   "scoreHistory","launchState","score-0-1","score-0-2","score-0-3",
@@ -16954,6 +17610,12 @@ function actionLabel(prev,next){
   if(JSON.stringify(bp.notes||{})!==JSON.stringify(bn.notes||{}))
    return "la note d'équipe";
   return "le tournoi";}
+ if(JSON.stringify((prev.tousJoueurs||{}).accords||{})!==
+    JSON.stringify((next.tousJoueurs||{}).accords||{}))
+  return "l'accord d'un joueur";
+ if(JSON.stringify((prev.tousJoueurs||{}).coches||{})!==
+    JSON.stringify((next.tousJoueurs||{}).coches||{}))
+  return "la sélection des joueurs";
  function txtChanged(id){
   return (prev.texts&&prev.texts[id])!==(next.texts&&next.texts[id]);}
  function btnChanged(id){
@@ -17490,6 +18152,8 @@ function applyState(st){
  renderConvocation();
  COMM_STATE=commNormalise(st.messagesGeneraux);
  renderComm();
+ JOUEURS_STATE=joueursNormalise(st.tousJoueurs);
+ if(typeof renderTousJoueurs==="function")renderTousJoueurs();
  renderTeams(document.getElementById("teamSearch").value);
  if(typeof renderEqActions==="function")renderEqActions();
  reconcileCreation();

@@ -10705,3 +10705,114 @@ body .indmoment-top{align-items:center}
 .pf-conv-heure .horloge-conv{font-size:19px}
 .tvcall .tvteam{display:flex;align-items:center;gap:10px}
 .tvcall .tvteam .horloge-conv{font-size:1em}
+
+/* ===== Version 46 — Tous les joueurs =====
+   Liste complète des joueurs des tournois de Yann, dans
+   Communication : recherche, Tous / Hommes / Femmes avec
+   compteurs, rangement par catégories participées (doublons
+   entre catégories acceptés), colonnes fixes Nom Prénom ·
+   Accord · Tournois · Club, alignées au pixel d'une ligne
+   et d'une catégorie à l'autre. Fond blanc, survol vert très
+   léger, noms jamais coupés. */
+.tj-compteurs{display:grid;grid-template-columns:repeat(4,1fr);
+ gap:10px;margin:0 0 14px}
+.tj-compteur{background:#ffffff;border:1px solid #c9d8e4;
+ border-radius:12px;padding:12px 16px;display:flex;
+ align-items:baseline;gap:9px;min-width:0}
+.tj-compteur b{font-size:27px;font-weight:800;color:#0a2540;
+ line-height:1}
+.tj-compteur span{font-size:13.5px;font-weight:600;color:#5a6b7d}
+.tj-card{padding:20px 22px;margin-bottom:16px}
+.tj-recherche{width:100%;box-sizing:border-box;min-height:48px;
+ padding:10px 16px;border:1.5px solid #c9d2dc;border-radius:10px;
+ background:#ffffff;color:#0a2540;font:inherit;font-size:16px}
+.tj-recherche:focus{outline:2px solid #14d8b4;outline-offset:1px;
+ border-color:#0aa887}
+.tj-barre{display:flex;flex-wrap:wrap;gap:10px 22px;
+ justify-content:space-between;margin-top:14px}
+.tj-groupe{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tj-chip{min-height:40px;padding:7px 16px;border-radius:999px;
+ border:1.5px solid #c9d2dc;background:#ffffff;color:#0a2540;
+ font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;
+ transition:background .15s,border-color .15s}
+.tj-chip b{color:#00705c;font-weight:800}
+.tj-chip:hover{background:#f2fdf9;border-color:#0aa887}
+.tj-chip.on{background:#0a2540;border-color:#0a2540;color:#ffffff}
+.tj-chip.on b{color:#14d8b4}
+.tj-chip:disabled{opacity:.45;cursor:default}
+.tj-chip.tj-raz{color:#a61f1f;border-color:#e0a3a3}
+.tj-cats{margin-top:12px;padding-top:14px;
+ border-top:1px solid #e3ebf2}
+.tj-filtres{margin-top:14px;border-top:1px solid #e3ebf2;
+ padding-top:6px}
+.tj-filtres summary{cursor:pointer;font-weight:700;
+ color:#0a2540;font-size:15px;padding:8px 2px;list-style:none}
+.tj-filtres summary::-webkit-details-marker{display:none}
+.tj-filtres summary::after{content:"›";float:right;
+ color:#0aa887;font-size:19px;line-height:1;
+ transition:transform .15s}
+.tj-filtres[open] summary::after{transform:rotate(90deg)}
+.tj-filtre-ligne{display:grid;grid-template-columns:150px 1fr;
+ gap:12px;align-items:center;padding:7px 0}
+.tj-filtre-ligne>span{font-size:14px;font-weight:700;
+ color:#33566f}
+.tj-actions{display:flex;flex-wrap:wrap;gap:10px 22px;
+ align-items:center;justify-content:space-between;
+ margin-top:14px;padding-top:14px;border-top:1px solid #e3ebf2}
+.tj-compte{margin:0;font-size:14.5px;color:#33566f}
+.tj-compte b{color:#00705c}
+.tj-section{margin-top:18px;border:1px solid #dbe4ec;
+ border-radius:12px;overflow:hidden;background:#ffffff}
+.tj-section-head{display:flex;align-items:center;gap:14px;
+ background:#0a2540;padding:10px 16px}
+.tj-section-head h3{margin:0;color:#ffffff;font-size:19px;
+ font-weight:800;min-width:64px}
+.tj-section-head span{color:#bcd2e4;font-size:13.5px;
+ font-weight:600;flex:1}
+.tj-section-head .tj-chip{min-height:34px;padding:4px 13px;
+ font-size:13.5px;background:transparent;border-color:#3d6284;
+ color:#ffffff}
+.tj-section-head .tj-chip:hover{background:rgba(20,216,180,.16);
+ border-color:#14d8b4}
+.tj-head,.tj-row{display:grid;align-items:center;
+ grid-template-columns:34px minmax(0,1.5fr) 82px 92px minmax(0,1fr);
+ column-gap:12px;padding:9px 16px}
+.tj-head{background:#eef4f9;border-bottom:1px solid #dbe4ec;
+ font-size:12.5px;font-weight:800;letter-spacing:.04em;
+ text-transform:uppercase;color:#33566f}
+.tj-head .tj-c{text-align:center}
+.tj-row{border-bottom:1px solid #eef2f5}
+.tj-row:last-child{border-bottom:0}
+.tj-row:hover{background:#f2fdf9}
+.tj-row.coche{background:#eef9f0}
+.tj-row input[type="checkbox"]{width:21px;height:21px;margin:0;
+ accent-color:#0aa887;cursor:pointer;justify-self:center}
+.tj-nomcell{min-width:0;display:flex;flex-direction:column;gap:1px}
+.tj-nom{background:none;border:0;padding:0;margin:0;text-align:left;
+ font:inherit;font-size:15.5px;font-weight:700;color:#0a2540;
+ cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.tj-nom:hover{color:#00705c;text-decoration:underline}
+.tj-contact{font-size:13px;color:#5a6b7d;overflow-wrap:anywhere}
+.tj-contact.tj-sans{color:#a61f1f}
+.tj-accordcell{display:flex;justify-content:center}
+.tj-nb{justify-self:center;min-width:34px;text-align:center;
+ background:#eef4f9;border:1px solid #d3e0ec;border-radius:999px;
+ padding:2px 9px;font-weight:800;color:#0a2540;font-size:14px}
+.tj-club{font-size:14px;font-weight:600;color:#33566f;
+ overflow-wrap:anywhere}
+.tj-detail{grid-column:2/6;padding:4px 0 6px;
+ border-top:1px dashed #dbe4ec;margin-top:6px}
+.tj-detail p{margin:2px 0;font-size:13.5px;color:#33566f}
+.tj-detail .tj-annule{color:#a61f1f}
+.tj-note{margin:12px 2px 0;font-size:13.5px;color:#5a6b7d}
+.tj-avert{margin:14px 0 0;padding:11px 14px;background:#fdf3e3;
+ border:1px solid #ecd9ae;border-radius:10px;color:#7a5a12;
+ font-size:14.5px;font-weight:600}
+.tj-envoi input[type="text"],.tj-envoi textarea{width:100%;
+ box-sizing:border-box}
+@media(max-width:900px){
+ .tj-compteurs{grid-template-columns:repeat(2,1fr)}
+ .tj-head,.tj-row{grid-template-columns:30px minmax(0,1.4fr)
+  64px 72px minmax(0,.9fr);column-gap:9px;padding:9px 12px}
+ .tj-filtre-ligne{grid-template-columns:1fr;gap:6px}
+ .tj-card{padding:16px 14px}}
