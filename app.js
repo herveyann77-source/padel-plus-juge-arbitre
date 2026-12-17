@@ -1063,13 +1063,20 @@ var OPT_POULES={
  24:[["6x4","6 poules de 4"]],
  32:[["8x4","8 poules de 4"]]};
 function tetesPour(n){return OPT_TETES[n]||OPT_TETES[16];}
-/* Toutes les formules possibles pour n équipes en poules :
-   toutes les répartitions en poules de 3 à 5 équipes, jamais
-   6, et au maximum 2 poules de 5 (règle de Yann). Générées,
-   pas une liste figée. La conseillée historique reste en
-   premier si elle respecte la règle ; ensuite les poules
-   égales (de 4 d'abord, puis 3, puis 5), puis les mélanges du
-   plus équilibré au moins équilibré. */
+/* Formules proposées pour n équipes en poules, simples comme
+   Yann les dit, dans son ordre : 1 poule de 3, 2 poules de 3,
+   1 poule de 4, 2 poules de 4, 3 poules de 4, 4 poules de 4,
+   1 poule de 5, 2 poules de 5 — prolongé de la même façon
+   pour les grands tournois (5 poules de 4, 6 poules de 4…).
+   Poules de 3 à 5 équipes, jamais 6, au maximum 2 poules
+   de 5. Quand une formule propre existe (toutes les poules
+   de la même taille), on ne montre qu'elle : aucun mélange
+   compliqué du type « 1 poule de 4 et 4 poules de 3 ».
+   Les combinaisons mixtes n'apparaissent que quand le nombre
+   d'équipes l'exige, et alors seulement les plus simples :
+   des poules presque égales (1 d'écart au maximum), écrites
+   en clair, par exemple « 1 poule de 4 et 1 poule de 3 ».
+   La conseillée reste en premier. */
 function formuleValeur(sizes){
  if(sizes.every(function(x){return x===sizes[0];}))
   return sizes.length+"x"+sizes[0];
@@ -1101,19 +1108,35 @@ function poulesPour(n){
    acc.push(p);rec(reste-p,p,acc);acc.pop();}})(n,5,[]);
  if(n>=3&&n<=5&&!parts.some(function(a){return a.length===1;}))
   parts.push([n]);
- var pref={4:0,3:1,5:2};
+ /* Liste simple de Yann : formules propres d'abord, mixtes
+    seulement si le nombre d'équipes l'exige. */
+ var propres=parts.filter(function(a){
+  return a.every(function(x){return x===a[0];});});
+ if(propres.length)parts=propres;
+ else parts=parts.filter(function(a){
+  return Math.max.apply(null,a)-Math.min.apply(null,a)<=1;});
+ /* Ordre de Yann pour les formules de sa liste, puis la même
+    logique prolongée : poules de 3, puis de 4, puis de 5.
+    Pour les mixtes : la plus proche de poules de 4 d'abord. */
+ var ordreYann=["1x3","2x3","1x4","2x4","3x4","4x4","1x5","2x5"];
+ var rang=function(a){
+  var i=ordreYann.indexOf(formuleValeur(a));
+  return i>=0?i:ordreYann.length;};
  parts.sort(function(a,b){
   var ha=a.every(function(x){return x===a[0];}),
       hb=b.every(function(x){return x===b[0];});
-  if(ha&&hb)return pref[a[0]]-pref[b[0]];
-  if(ha)return -1;if(hb)return 1;
-  var ea=Math.max.apply(null,a)-Math.min.apply(null,a),
-      eb=Math.max.apply(null,b)-Math.min.apply(null,b);
-  if(ea!==eb)return ea-eb;
+  if(ha&&hb){
+   if(rang(a)!==rang(b))return rang(a)-rang(b);
+   if(a[0]!==b[0])return a[0]-b[0];
+   return a.length-b.length;}
   var ma=a.reduce(function(x,y){return x+y;},0)/a.length,
       mb=b.reduce(function(x,y){return x+y;},0)/b.length;
   if(Math.abs(ma-4)!==Math.abs(mb-4))return Math.abs(ma-4)-Math.abs(mb-4);
   return a.length-b.length;});
+ /* Mixtes : deux choix simples au maximum, pas une longue
+    liste à déchiffrer. Avec le tableau direct, tout tient
+    en trois lignes visibles. */
+ if(!propres.length)parts=parts.slice(0,2);
  var out=parts.map(function(a){return [formuleValeur(a),formuleLabel(a)];});
  var hist=(OPT_POULES[n]||[])[0];
  var histTrouvee=hist?out.filter(function(f){
@@ -1127,7 +1150,16 @@ function poulesPour(n){
 function pouleLabel(n,v){
  if(v==="direct")return "Tableau direct";
  var o=poulesPour(n).filter(function(x){return x[0]===v;})[0];
- return o?o[1]:poulesPour(n)[0][1];}
+ if(o)return o[1];
+ /* Ancienne formule déjà sauvegardée, plus proposée dans la
+    liste simple : on l'écrit quand même en clair, sans la
+    remplacer par une autre dans l'affichage. */
+ if(v&&v.indexOf("x")>0){
+  var p=v.split("x");
+  return formuleLabel(Array(+p[0]||1).fill(+p[1]||4));}
+ if(v&&v.indexOf("+")>0)
+  return formuleLabel(v.split("+").map(Number));
+ return poulesPour(n)[0][1];}
 var OPT_TERRAINS=[["2","2","2 pistes"],["3","3","3 pistes"],["4","4","4 pistes"],
  ["5","5","5 pistes"],["6","6","6 pistes"],["8","8","8 pistes"]];
 /* Formats de match du guide compétition padel FFT 2027, vérifiés :
@@ -3184,7 +3216,7 @@ document.addEventListener("click",function(e){
   if(z)z.innerHTML=regBaremeTable(regBaremeCat);}});
 
 /* ================= Aide formule =================
-   Toutes les formules possibles pour le nombre d'équipes,
+   Les formules simples proposées pour le nombre d'équipes,
    triées avec le moins de matchs d'abord. Calculs exacts :
    matchs de poules + tableau final avec classement complet,
    fin estimée avec 8 % de marge. Un clic applique la formule
@@ -6179,7 +6211,7 @@ function renderChoixEquipes(n,tetesChoisi,pouleChoisie,meilleursChoisi){
   var pv=formules.some(function(f){return f[0]===pouleChoisie;})
    ?pouleChoisie:formules[0][0];
   /* Conseillée en premier, les deux suivantes, puis le bouton
-     « Autres formules » qui déplie la liste complète générée.
+     « Autres formules » qui déplie la liste simple complète.
      Si la formule choisie est plus bas, la liste reste dépliée. */
   var idxChoisi=formules.findIndex(function(f){return f[0]===pv;});
   if(idxChoisi>=3)FORMULES_OUVERTES=true;
