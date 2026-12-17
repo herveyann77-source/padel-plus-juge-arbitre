@@ -533,17 +533,41 @@ function matchHTML(m,label){
 function classementPoulesActif(){
  return typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
   BRACKET_STATE.format&&BRACKET_STATE.format.classementPoules===true;}
+function destinationQualifies(){
+ var f=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
+  ?bracketFormatNormalise(BRACKET_STATE.format):null;
+ if(f&&f.grandeFormule==="poules-poules")
+  return "la 2e phase de poules";
+ var taille=f&&typeof bracketTailleDepuisFormat==="function"
+  ?bracketTailleDepuisFormat(f):8;
+ return taille<=2?"la finale":taille<=4?"les demi-finales"
+  :taille<=8?"les quarts de finale"
+  :taille<=16?"les huitièmes de finale":"le tableau final";}
 function standingsTable(letter,compact){
  var lignes=poolStandings(letter);
  if(!lignes.length)return "<p class='mut'>Aucune poule constituée pour le moment.</p>";
+ /* Qualifiés et destination réels de la formule du tournoi :
+    jamais « Quarts de finale » quand la formule va en finale
+    directe, en demi-finales ou en 2e phase de poules. */
+ var fStand=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
+  ?bracketFormatNormalise(BRACKET_STATE.format):null;
+ var nbQual=fStand?fStand.qualifies:1;
+ var tailleStand=fStand&&typeof bracketTailleDepuisFormat==="function"
+  ?bracketTailleDepuisFormat(fStand):8;
+ var destStand=fStand&&fStand.grandeFormule==="poules-poules"
+  ?"2e phase de poules"
+  :tailleStand<=2?"Finale"
+  :tailleStand<=4?"Demi-finales"
+  :tailleStand<=8?"Quarts de finale"
+  :tailleStand<=16?"Huitièmes de finale":"Tableau final";
  return lignes.map(function(s,i){
-  var qual=i<1;
+  var qual=i<nbQual;
   return "<div class='standrow"+(qual?" qual":"")+"'>"+
    "<span class='rankball'>"+(i+1)+"</span>"+
    "<div><p class='standteam'>"+teamName(s.id)+"</p>"+
    "<p class='standmeta'><span>"+s.v+" victoire"+(s.v>1?"s":"")+" · "+s.d+" défaite"+(s.d>1?"s":"")+"</span>"+
    (compact?"":"<span>Sets "+(s.sets>0?"+":"")+s.sets+" · Jeux "+(s.jeux>0?"+":"")+s.jeux+"</span>")+
-   (qual?"<span class='chip t'>Quarts de finale</span>"
+   (qual?"<span class='chip t'>"+destStand+"</span>"
     :classementPoulesActif()
      ?"<span class='chip'>Matchs de classement</span>"
      :"<span class='chip'>Pas de classement des poules</span>")+
@@ -908,8 +932,14 @@ function mesClubsActions(t){
   else if(teams.length)
    actions.push({etat:"Tournoi passé, finale pas terminée "+
     "dans Padel+",etatClass:"encours",ouvrir:key,
-    ecran:"tirage",goLabel:"Ouvrir le tableau de ce tournoi",
-    goShort:"Tableau"});}
+    ecran:(bracket.format&&bracketFormatNormalise(bracket.format)
+     .grandeFormule==="poules-poules")?"poules":"tirage",
+    goLabel:(bracket.format&&bracketFormatNormalise(bracket.format)
+     .grandeFormule==="poules-poules")
+     ?"Ouvrir les poules de ce tournoi"
+     :"Ouvrir le tableau de ce tournoi",
+    goShort:(bracket.format&&bracketFormatNormalise(bracket.format)
+     .grandeFormule==="poules-poules")?"Poules":"Tableau"});}
  return actions;}
 function mesClubsHTML(){
  if(typeof CAL_TOURNOIS==="undefined")
@@ -972,7 +1002,7 @@ defScreen("afaire","Mes clubs","Mes clubs",
  "<section class='bureaupanel' role='tabpanel' data-bureau-panel='clubs'>"+
  "<div class='tlist' id='mesClubsZone'></div>"+
  "<button class='btn ghost fichesclubs' type='button' "+
- "data-go='indemnites'><span>Fiches des clubs : adresse, e-mail, "+
+ "data-go='indemnites' data-go-panel='clubs'><span>Fiches des clubs : adresse, e-mail, "+
  "indemnité, balles</span><span class='ficheschev' "+
  "aria-hidden='true'>›</span></button></section>");
 
@@ -1620,10 +1650,12 @@ function lpContexte(el){
       copierTexteLP(fmtNom(pD.nom),"Nom");}},
     {label:"Supprimer des destinataires",danger:true,
      fn:function(){
-      if(dest.getAttribute("aria-pressed")==="true")
+      if(dest.getAttribute("aria-pressed")==="true"){
        dest.click();
-      toast(fmtNom(pD.nom)+" retiré des destinataires "+
-       "de cette convocation.");}}]};}
+       toast(fmtNom(pD.nom)+" retiré des destinataires "+
+        "de cette convocation.");}
+      else toast(fmtNom(pD.nom)+
+       " n'est déjà plus dans les destinataires.");}}]};}
  var tournoiEl=el.closest(
   "[data-lp-tournoi],[data-cal-tournoi],[data-ind-fiche]");
  if(tournoiEl){
@@ -3357,8 +3389,7 @@ function planMatchHTML(m,suivant){
  else
   actions="<span class='plan-next'>Piste "+m.piste+
    (m.duree?" · durée "+Math.round(m.duree/60)+" min":"")+"</span>"+
-   (saisieMultiSets(m.format)
-    ?"<button type='button' class='plan-balles pm-balles"+
+   ("<button type='button' class='plan-balles pm-balles"+
      (m.balles?" donnees":"")+"' data-plan-balles='"+m.key+
      "' aria-pressed='"+!!m.balles+"' aria-label='"+m.label+
      " : balles neuves "+(m.balles?"données":"à donner")+
@@ -3374,7 +3405,7 @@ function planMatchHTML(m,suivant){
      "<path class='ballseam' d='M19.2 4.6 C15.2 7.5 15.2 16.5 19.2 19.4'></path>"+
      "<ellipse class='ballhi' cx='8.6' cy='7.4' rx='5.2' ry='3.6'"+
      " transform='rotate(-24 8.6 7.4)'></ellipse></g>"+
-     "</svg></span></button>":"");
+     "</svg></span></button>");
  if(deplacable)
   actions+="<button type='button' class='plan-move'"+
    " data-plan-move='"+m.key+"' aria-pressed='"+
@@ -4840,7 +4871,7 @@ function renderAideFormule(zoneId,prefix){
    "<div class='grid g3'>"+
    "<div><label class='f' for='"+prefix+"Equipes'>Équipes</label>"+
    selectHTML(prefix+"Equipes",OPT_EQUIPES,equipesDef,"Nombre d'équipes")+"</div>"+
-   "<div><label class='f' for='"+prefix+"Pistes'>Terrains</label>"+
+   "<div><label class='f' for='"+prefix+"Pistes'>Pistes</label>"+
    selectHTML(prefix+"Pistes",OPT_TERRAINS,pistesDef,"Nombre de terrains")+"</div>"+
    "<div><label class='f' for='"+prefix+"Duree'>Durée d'un match (min)</label>"+
    "<input type='number' min='15' max='120' step='5' id='"+prefix+"Duree' value='45'></div>"+
@@ -4912,6 +4943,7 @@ document.addEventListener("click",function(e){
   poule=b.getAttribute("data-poule"),q=b.getAttribute("data-q"),
   pistes=b.getAttribute("data-pistes"),debut=b.getAttribute("data-debut");
  setSeg("segEquipes",n);
+ setSeg("segGrandeFormule",poule==="direct"?"direct":"poules-tableau");
  renderChoixEquipes(n,ts,poule,0);
  if(+q>=1)setSeg("segQualifies",q);
  setSeg("segTerrains",pistes);
@@ -5020,20 +5052,33 @@ function majSupaZone(st){
    if(!ligne||!ligne.payload||!ligne.payload.state){
     toast("Aucune copie sur Supabase pour le moment.");return;}
    var quand=new Date(ligne.client_saved_at||ligne.payload.savedAt);
-   if(!window.confirm("Restaurer la copie Supabase du "+
+   confirmerAction({
+    titre:"Restaurer la copie Supabase ?",
+    texte:"Copie du "+
      quand.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+
-     " à "+fmtTime(quand)+" ? L'état actuel est gardé : « Annuler la dernière restauration » pourra revenir en arrière."))return;
-   supaAppliquer(ligne);renderSauvegardes();
-   toast("Copie Supabase restaurée.",5200);
+     " à "+fmtTime(quand)+". L'état actuel est gardé : "+
+     "« Annuler la dernière restauration » pourra revenir en arrière.",
+    oui:"Oui, restaurer cette copie",non:"Non, garder l'état actuel",
+    danger:false,
+    onOui:function(){
+     supaAppliquer(ligne);renderSauvegardes();
+     toast("Copie Supabase restaurée.",5200);}});
   }).catch(function(e){toast("Restauration impossible : "+e.message);});});
  document.getElementById("btnSupaCopies").addEventListener("click",supaListerCopies);
  document.getElementById("btnSupaDeconnecter").addEventListener("click",function(){
-  if(PadelPlusSupabase.statut().enAttente&&
-   !window.confirm("Une copie attend encore de partir sur Supabase. Déconnecter quand même ? Elle repartira à la prochaine connexion."))
-   return;
-  PadelPlusSupabase.deconnecter();
-  supaZoneSignature="";majSupaStatut(PadelPlusSupabase.statut());
-  toast("Déconnecté de Supabase. La sauvegarde sur cet iPad continue.");});}
+  function deconnecter(){
+   PadelPlusSupabase.deconnecter();
+   supaZoneSignature="";majSupaStatut(PadelPlusSupabase.statut());
+   toast("Déconnecté de Supabase. La sauvegarde sur cet iPad continue.");}
+  if(PadelPlusSupabase.statut().enAttente){
+   confirmerAction({
+    titre:"Déconnecter Supabase ?",
+    texte:"Une copie attend encore de partir sur Supabase. "+
+     "Elle repartira à la prochaine connexion.",
+    oui:"Oui, déconnecter",non:"Non, rester connecté",
+    danger:false,onOui:deconnecter});
+   return;}
+  deconnecter();});}
 function supaConnecter(){
  var emailEl=document.getElementById("supaEmail");
  var passEl=document.getElementById("supaPassword");
@@ -5080,9 +5125,15 @@ function supaListerCopies(){
      .then(function(ligne){
       if(!ligne||!ligne.payload||!ligne.payload.state){
        toast("Cette copie est introuvable.");return;}
-      if(!window.confirm("Restaurer cette copie datée ? L'état actuel est gardé."))return;
-      supaAppliquer(ligne);renderSauvegardes();
-      toast("Copie datée restaurée.",5200);
+      confirmerAction({
+       titre:"Restaurer cette copie datée ?",
+       texte:"L'état actuel est gardé : « Annuler la dernière "+
+        "restauration » pourra revenir en arrière.",
+       oui:"Oui, restaurer cette copie",
+       non:"Non, garder l'état actuel",danger:false,
+       onOui:function(){
+        supaAppliquer(ligne);renderSauvegardes();
+        toast("Copie datée restaurée.",5200);}});
      }).catch(function(e){toast("Restauration impossible : "+e.message);});});});
  }).catch(function(e){
   zone.innerHTML="<p class='mut small' style='margin-top:10px'>Copies illisibles : "+e.message+"</p>";});}
@@ -5203,17 +5254,22 @@ function renderSauvegardes(){
      data.empreinte!==empreinteEtat(JSON.stringify(st)))
      throw new Error("empreinte");
     var quandFichier=data.savedAt?new Date(data.savedAt):null;
-    if(!window.confirm("Restaurer ce fichier"+
-     (quandFichier&&!isNaN(quandFichier)?" du "+
-      quandFichier.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+
-      " à "+fmtTime(quandFichier):"")+
-     " ? L'état actuel est gardé : « Annuler la dernière restauration » pourra revenir en arrière."))
-     {fi.value="";return;}
-    snapshotAvantRestauration();
-    try{localStorage.setItem(AVANT_KEY,
-     JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
-    applyState(st);saveState();renderSauvegardes();
-    toast("Sauvegarde restaurée depuis le fichier. « Annuler la dernière restauration » peut revenir en arrière.",5600);
+    confirmerAction({
+     titre:"Restaurer ce fichier de sauvegarde ?",
+     texte:"Fichier"+
+      (quandFichier&&!isNaN(quandFichier)?" du "+
+       quandFichier.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+
+       " à "+fmtTime(quandFichier):"")+
+      ". L'état actuel est gardé : « Annuler la dernière "+
+      "restauration » pourra revenir en arrière.",
+     oui:"Oui, restaurer ce fichier",
+     non:"Non, garder l'état actuel",danger:false,
+     onOui:function(){
+      snapshotAvantRestauration();
+      try{localStorage.setItem(AVANT_KEY,
+       JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
+      applyState(st);saveState();renderSauvegardes();
+      toast("Sauvegarde restaurée depuis le fichier. « Annuler la dernière restauration » peut revenir en arrière.",5600);}});
    }catch(e){
     toast("Ce fichier n'est pas une sauvegarde Padel+ lisible. Rien n'a été changé.");}
    fi.value="";};
@@ -5234,12 +5290,22 @@ function renderSauvegardes(){
    var hist2=sauvegardesHistorique().slice().reverse();
    var copie=hist2[+btn.getAttribute("data-restaurer-copie")];
    if(!copie)return;
-   try{
-    try{localStorage.setItem(AVANT_KEY,
-     JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
-    applyState(JSON.parse(copie.stateStr));saveState();renderSauvegardes();
-    toast("Copie restaurée. « Annuler la dernière restauration » peut revenir en arrière.",5600);
-   }catch(e){toast("Cette copie n'a pas pu être restaurée. Rien n'a été changé.");}});});
+   var quandCopie=new Date(copie.at);
+   confirmerAction({
+    titre:"Restaurer cette copie ?",
+    texte:"Copie du "+
+     quandCopie.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+
+     " à "+fmtTime(quandCopie)+". L'état actuel est gardé : "+
+     "« Annuler la dernière restauration » pourra revenir en arrière.",
+    oui:"Oui, restaurer cette copie",
+    non:"Non, garder l'état actuel",danger:false,
+    onOui:function(){
+     try{
+      try{localStorage.setItem(AVANT_KEY,
+       JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
+      applyState(JSON.parse(copie.stateStr));saveState();renderSauvegardes();
+      toast("Copie restaurée. « Annuler la dernière restauration » peut revenir en arrière.",5600);
+     }catch(e){toast("Cette copie n'a pas pu être restaurée. Rien n'a été changé.");}}});});});
  supaZoneSignature="";majSupaStatut(window.PadelPlusSupabase?PadelPlusSupabase.statut():null);
 }
 
@@ -5574,10 +5640,20 @@ function tournoiLibelle(){
   " — "+dateFrLongue(t.date);}
 /* Paiements du tournoi : une ligne par joueur, équipe par
    équipe, exactement comme dans Équipes. Rien à ressaisir. */
+function ficheBucket(){
+ var key=clubsIndemState.fiche.tournoiKey;
+ if(!key||key===bucketActuelKey)return null;
+ if(typeof synchroniserBucket==="function")synchroniserBucket();
+ return (typeof TOURNOIS_DATA!=="undefined"&&TOURNOIS_DATA[key])||null;}
 function paiementsTournoi(){
  var rows=[];
- TEAMS.forEach(function(t){[0,1].forEach(function(idx){
-  var p=getPlayer(t,idx);
+ var bFiche=ficheBucket();
+ var teamsFiche=bFiche?(bFiche.teams||[]):TEAMS;
+ teamsFiche.forEach(function(t){[0,1].forEach(function(idx){
+  var p=bFiche
+   ?Object.assign(playerDefaults(t,idx),
+     (bFiche.playerEdits||{})[t.id+"-"+idx]||{})
+   :getPlayer(t,idx);
   var mode=p.mode==="CB"?"Carte":p.mode==="CB + Espèces"?"Carte + Espèces":(p.mode||"");
   rows.push({eq:t.id,nom:fmtNom(p.nom),paye:!!p.paye,
    mode:p.paye?mode:"À payer",
@@ -5586,6 +5662,27 @@ function paiementsTournoi(){
 /* Matchs où un tube neuf a été ouvert : chaque balle cochée
    pendant le tournoi compte pour un tube, déduit tout seul. */
 function matchsAvecTube(){
+ var bFiche=ficheBucket();
+ if(bFiche){
+  var listeB=[];
+  var poolB=bFiche.pool||{};
+  Object.keys(poolB).forEach(function(l){
+   var mB=(poolB[l]||{}).m||{};
+   Object.keys(mB).forEach(function(id){
+    if(mB[id]&&mB[id].balles)
+     listeB.push("Poule "+l+" · match "+id);});});
+  var pool2B=(bFiche.pool2||{}).state||{};
+  Object.keys(pool2B).forEach(function(l){
+   var m2=(pool2B[l]||{}).m||{};
+   Object.keys(m2).forEach(function(id){
+    if(m2[id]&&m2[id].balles)
+     listeB.push("2e phase · Poule "+l+" · match "+id);});});
+  var parB=((bFiche.bracket||{}).parTaille||{})
+   [(bFiche.bracket||{}).taille]||{};
+  Object.keys(parB).forEach(function(k){
+   if(parB[k]&&parB[k].balles)
+    listeB.push("Tableau final · "+k);});
+  return listeB;}
  var liste=[];
  poolLettres().forEach(function(l){
   var p=POOL_STATE[l];if(!p||!p.m)return;
@@ -6264,18 +6361,21 @@ function indCarteHTML(t){
   "</span>"+
   "<span class='indcat'>"+t.cat+"</span>"+
   genreBadge(t)+
+  /* Annulé / Dans le salaire : petite pastille au milieu,
+     à côté de la période, un seul libellé. Pas de gros
+     bouton à droite : les euros sont tout à droite. */
   "<span class='indmoment'>"+
   (t.moment?indEsc(momentFr(t.moment)):"")+
-  (annule?annuleBadge():"")+"</span>"+
+  (annule?"<span class='annule-badge'>Annulé</span>"
+   :salaire?"<span class='salaire-badge'>Dans le salaire</span>":"")+
+  "</span>"+
   "</button>"+
   (annule
    ?"<div class='indside indside-annule'>"+
-    "<span class='indzero'>0,00 €</span>"+
-    "<span class='indstatut annule'>Annulé</span></div>"
+    "<span class='indzero'>0,00 €</span></div>"
    :salaire
    ?"<div class='indside indside-salaire'>"+
     "<span class='indzero'>0,00 €</span>"+
-    "<span class='indstatut salaire'>Dans le salaire</span>"+
     caseException+"</div>"
    :"<div class='indside'>"+
   "<div class='indmontant'><label class='indsr' for='"+idm+
@@ -6597,6 +6697,13 @@ document.addEventListener("click",function(e){
   return;}
  var pb=e.target.closest("[data-ind-panel]");
  if(pb){indemOuverts.panel=pb.getAttribute("data-ind-panel");
+  if(indemOuverts.panel==="versement"){
+   var allocV=indAllocCache||allocationIndemnites();
+   var clubReste=Object.keys(allocV.parClub).map(function(k){
+    return allocV.parClub[k];}).filter(function(c){
+    return c.reste>0;}).sort(function(a,b2){
+    return b2.reste-a.reste;})[0];
+   if(clubReste)versementForm.club=clubReste.nom;}
   indemOuverts.menu=false;
   if(indemOuverts.panel==="infos")indemOuverts.infos=true;
   renderIndemnites();
@@ -6656,11 +6763,18 @@ document.addEventListener("click",function(e){
   var idSup=vsup.getAttribute("data-versement-supprimer");
   var avantSup=versementsListe().filter(function(v){
    return v.id===idSup;})[0];
-  indemnitesState.versements=versementsListe().filter(function(v){
-   return v.id!==idSup;});
-  renderIndemnites();saveState();
-  toast(avantSup?"Versement de "+fmtEuros(avantSup.montant)+" de "+
-   avantSup.club+" supprimé, sauvegardé.":"Versement supprimé.");
+  confirmerAction({
+   titre:"Supprimer ce versement ?",
+   texte:(avantSup?"Versement de "+fmtEuros(avantSup.montant)+
+    " de "+avantSup.club+". ":"")+
+    "Les totaux et le reste dû seront recalculés. "+
+    "Annuler en haut pourra défaire.",
+   oui:"Oui, supprimer le versement",non:"Non, garder le versement",
+   onOui:function(){
+    indemnitesState.versements=versementsListe().filter(function(v){
+     return v.id!==idSup;});
+    renderIndemnites();saveState();
+    toast("Versement supprimé, sauvegardé.");}});
   return;}
  if(e.target.closest("[data-ind-exception]"))return;
  var b=e.target.closest("[data-ind-statut]");
@@ -7191,7 +7305,13 @@ document.addEventListener("click",function(e){
  var nav=e.target.closest("[data-nav]");if(nav){show(nav.getAttribute("data-nav"));return;}
  var go=e.target.closest("[data-go]");
  if(go){show(go.getAttribute("data-go"));
-  if(go.getAttribute("data-go")==="afaire"){setBureauTab("clubs");updateWorkTools();}}
+  if(go.getAttribute("data-go")==="afaire"){setBureauTab("clubs");updateWorkTools();}
+  var goPanel=go.getAttribute("data-go-panel");
+  if(goPanel&&typeof indemOuverts!=="undefined"){
+   indemOuverts.panel=goPanel;indemOuverts.menu=false;
+   renderIndemnites();
+   var panGo=document.getElementById("indPanel");
+   if(panGo)panGo.scrollIntoView({block:"start"});}}
 });
 document.getElementById("burger").addEventListener("click",function(){
  document.querySelector(".app").classList.remove("menu-hidden");
@@ -8546,7 +8666,7 @@ function renderTeams(filter){
    attendu+" équipes sont là, elles sont rangées toutes "+
    "seules : têtes de série, puis poules en serpentin.</p>"+
    (EQ_STATE.extra.length?
-    "<div class='orgcols'><section class='orgcol col-attente'>"+
+    "<div class='orgcols orgcols-1'><section class='orgcol col-attente'>"+
     "<div class='orghead'><h3>En attente</h3>"+
     "<div class='orgheadsub'><span>"+EQ_STATE.extra.length+
     " équipe"+(EQ_STATE.extra.length>1?"s":"")+"</span>"+
@@ -8571,7 +8691,7 @@ function renderTeams(filter){
   "<span><span class='convicon'>"+convEnveloppeSVG()+
   "</span>Confirmé par mail — touchez l'enveloppe le jour J</span>"+
   "<span><span class='convpoint vert'></span>Présent</span></p>"+
-  (formatDirect?directHTML():"<div class='orgcols'>"+
+  (formatDirect?directHTML():"<div class='orgcols orgcols-"+Math.min(5,Math.max(1,colonnes.length))+"'>"+
   colonnes.map(function(col){
    return "<section class='orgcol "+col.cls+"' aria-label='"+col.titre+", "+
     col.ids.length+" équipes, convocation à "+col.heure+"'>"+
@@ -8608,7 +8728,7 @@ function renderTeams(filter){
      "</span><span class='tprankline'><span class='tprank'>"+
      x.r2+"</span></span></span></span>"+
      "<span class='teampay paytodo'><span class='paytodo'>0/2</span>"+
-     "<span class='paymode'>· 50 € à payer</span></span>"+
+     "<span class='paymode'>· à payer</span></span>"+
      "</article>";}).join("")+
    "</section>":"");
  fitTeamNames();}
@@ -10076,7 +10196,9 @@ function openPlayerModal(t,idx,fromBtn){
   pfEsc(pfInitiales(p.nom))+"</div><div>"+
   "<h3 class='pf-name' id='teamModalTitle'>"+pfEsc(fmtNom(p.nom))+"</h3>"+
   "<div class='pf-meta'>"+
-  "<span id='pfMetaAge'><b>"+p.age+" ans</b> · "+pfCategorie(p.age)+"</span>"+
+   "<span id='pfMetaAge'>"+(p.age===""||p.age==null
+   ?"<b>Âge à renseigner</b>"
+   :"<b>"+p.age+" ans</b> · "+pfCategorie(p.age))+"</span>"+
   "<span>Classement <b id='pfMetaRank'>"+p.rank+"</b></span>"+
   "<span>Équipe <b id='pfMetaPoids'>"+t.poids+"</b></span>"+
   "<span>avec <b>"+pfEsc(fmtNom(partner.nom))+"</b></span>"+
@@ -10210,14 +10332,29 @@ function openPlayerModal(t,idx,fromBtn){
   "<p class='pf-note' style='margin:12px 0'>Le remplaçant prend sa "+
   "place dans l'équipe, avec "+pfEsc(fmtNom(partner.nom))+". "+
   "Vous pourrez annuler avec le bouton Annuler en haut de la page.</p>"+
-  "<div class='pf-row'><label class='pf-rlab' for='pfReplaceSel'>"+
-  "Liste d'attente</label>"+
-  "<select class='pf-select' id='pfReplaceSel'>"+
-  "<option value='Karim Haddad|640'>Karim HADDAD · classement 640</option>"+
-  "<option value='Benoît Leroy|720'>Benoît LEROY · classement 720</option>"+
-  "</select>"+
-  "<button type='button' class='pf-partner' id='pfReplaceGo'>"+
-  "Confirmer le remplacement</button></div>"+
+  (function(){
+   var attente=[];
+   (EQ_STATE.extra||[]).forEach(function(x){
+    attente.push({nom:x.p1,rank:x.r1});
+    attente.push({nom:x.p2,rank:x.r2});});
+   return "<div class='pf-row'><label class='pf-rlab' "+
+    "for='pfReplaceSel'>Liste d'attente</label>"+
+    (attente.length
+     ?"<select class='pf-select' id='pfReplaceSel'>"+
+      attente.map(function(a){
+       return "<option value='"+pfEsc(a.nom)+"|"+(+a.rank||0)+"'>"+
+        pfEsc(fmtNom(a.nom))+" · classement "+(+a.rank||0)+
+        "</option>";}).join("")+"</select>"
+     :"<span>Aucune équipe en attente dans ce tournoi.</span>")+
+    "</div>"+
+    "<div class='pf-row'><label class='pf-rlab' "+
+    "for='pfReplaceNom'>Ou nouveau joueur</label>"+
+    "<input class='pf-select' id='pfReplaceNom' "+
+    "placeholder='Prénom NOM'>"+
+    "<input class='pf-select' id='pfReplaceRank' type='number' "+
+    "min='1' placeholder='Classement' style='max-width:130px'>"+
+    "<button type='button' class='pf-partner' id='pfReplaceGo'>"+
+    "Confirmer le remplacement</button></div>";})()+
   "</div></details></div>"+
   "<details class='pf-fold'><summary>Palmarès"+
   "<span class='pf-badge info'>"+pfPalmares(p).length+"</span>"+
@@ -10521,10 +10658,18 @@ document.getElementById("teamModalBody").addEventListener("click",
    e.target.closest("#pfReplaceBtn")
     .setAttribute("aria-expanded",!zone.hidden);
    if(!zone.hidden)
-    document.getElementById("pfReplaceSel").focus();
+    (document.getElementById("pfReplaceSel")||
+     document.getElementById("pfReplaceNom")).focus();
    return;}
   if(e.target.closest("#pfReplaceGo")){
-   var sel=document.getElementById("pfReplaceSel").value.split("|");
+   var nomLibre=(document.getElementById("pfReplaceNom").value||"").trim();
+   var selEl=document.getElementById("pfReplaceSel");
+   var sel=nomLibre
+    ?[nomLibre,document.getElementById("pfReplaceRank").value||0]
+    :(selEl?selEl.value.split("|"):null);
+   if(!sel||!sel[0]){
+    toast("Choisissez un joueur en attente ou écrivez le nom du remplaçant.");
+    return;}
    var ancien=getPlayer(t,idx).nom;
    var partenaire=getPlayer(t,1-idx);
    if(partenaire.payScope==="equipe"&&partenaire.payPar===ancien){
@@ -11493,8 +11638,10 @@ function poolCard(letter,phase){
    :terminee
    ?(nbQ>=2
      ?"1. <b>"+teamPlain(premier.id)+"</b> et 2. <b>"+
-      teamPlain(deuxieme.id)+"</b> sont qualifiés pour les quarts de finale."
-     :"1. <b>"+teamPlain(premier.id)+"</b> est qualifié pour les quarts de finale.")
+      teamPlain(deuxieme.id)+"</b> sont qualifiés pour "+
+      destinationQualifies()+"."
+     :"1. <b>"+teamPlain(premier.id)+"</b> est qualifié pour "+
+      destinationQualifies()+".")
    :joues===0?"Aucun match joué pour le moment."
    :joues+" match"+(joues>1?"s":"")+" joué"+(joues>1?"s":"")+
     " sur "+slots.length+".")+"</p></div>"+
@@ -11854,22 +12001,26 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
     :abandon?"par abandon, score "+scoreGagnant+" au moment de l'arrêt"
     :scoreGagnant)+
    (formatChange?". Format changé en "+formatChange:"")+
-   ". Classement recalculé"+
-   (prochain?", prochain match à lancer : M"+prochain.num:"")+
-   ".",5200);}
+". Classement recalculé.",5200);}
  zone.addEventListener("click",function(e){
   var btn=e.target.closest("[data-pm-action]");
   if(!btn||btn.disabled)return;
   var letter=currentPool,action=btn.getAttribute("data-pm-action");
   var st=poolCtx().state[letter];
   if(action==="reset"){
+   confirmerAction({
+    titre:"Recommencer la poule "+letter+" à zéro ?",
+    texte:"Tous les scores, chronomètres, pistes et balles de "+
+     "cette poule repartent à zéro. Annuler en haut pourra défaire.",
+    oui:"Oui, recommencer la poule",non:"Non, garder la poule",
+    onOui:function(){
    poolCtx().state[letter]=poolDefaultState()[letter];
    poolSelWinner=null;poolAutreOpen=null;poolChangerOpen=null;poolPisteOpen=null;poolScoreOpen=null;poolAbandonOpen=null;poolLancerOpen=null;
    poolScoreOpen=null;poolAbandonOpen=null;poolLancerOpen=null;
    refreshPool();saveState();
    toast("Poule "+letter+" recommencée à zéro : les matchs "+
     "sont de nouveau dans l'ordre, prêts à lancer. Annuler, "+
-    "en haut, revient en arrière.",5200);
+    "en haut, revient en arrière.",5200);}});
    return;}
   if(action==="changer"){
    poolChangerOpen=poolChangerOpen===letter?null:letter;
@@ -12126,9 +12277,6 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
     ", format "+st.m[id].format+
     " : échauffement 5 minutes en décompte, puis le "+
     "chronomètre du match monte tout seul."+
-    (suivantL?" Prochain match à lancer : M"+suivantL.num+
-     ", "+teamPlain(suivantL.a)+" contre "+
-     teamPlain(suivantL.b)+".":"")+
     " Sauvegardé à l'instant.",5200);
    });
    return;}
@@ -13705,7 +13853,7 @@ function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon){
    poolWoScoreGagnant(patch.format)+" au classement"
    :abandon?"par abandon, score "+scoreGagnant+
     " au moment de l'arrêt":scoreGagnant)+"."+
-  (r.def.finale?" Vainqueur du tournoi !"
+  (r.def.finale?" Vainqueur du tournoi."
    :suivant?" Il avance en "+suivant.label.toLowerCase()+".":"")+
   " Le perdant part en matchs de classement.",5200);}
 document.getElementById("screen-tirage").addEventListener("click",
@@ -13739,6 +13887,12 @@ document.getElementById("screen-tirage").addEventListener("click",
     reinitialiserMatchTableau(idR);});
    return;}
   if(action==="reset"){
+   confirmerAction({
+    titre:"Recommencer le tableau final à zéro ?",
+    texte:"Tous les scores du tableau repartent à zéro. "+
+     "Annuler en haut pourra défaire.",
+    oui:"Oui, recommencer le tableau",non:"Non, garder le tableau",
+    onOui:function(){
    BRACKET_STATE.parTaille[BRACKET_STATE.taille]={};
    if(BRACKET_STATE.placements)
     delete BRACKET_STATE.placements[BRACKET_STATE.taille];
@@ -13746,7 +13900,7 @@ document.getElementById("screen-tirage").addEventListener("click",
    if(typeof refreshPool==="function")refreshPool();
    saveState();
    toast("Tableau recommencé à zéro. Annuler, en haut, revient "+
-    "en arrière.",5200);return;}
+    "en arrière.",5200);}});return;}
   var id=btn.getAttribute("data-match");
   var r=bmResolved(id).r;
   if(!r)return;
@@ -14326,7 +14480,7 @@ async function dfJouer(paires){
    if(!dfState||dfState.token!==token)return;
    /* Aspirée vers la bouche du tube… */
    dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — "+
-    "elle est aspirée !";
+    "elle est aspirée.";
    await dfAnim(actor,[
     {transform:"translate("+(g.cx+sens*g.r*.18)+"px,"+
      (g.cy-g.r*.52)+"px) scale("+sc+
@@ -14734,7 +14888,10 @@ function reinitialiserMatchPoule(letter,id,phase){
  var ctx=poolCtx(phase||1);
  var s=resolvePool(letter,ctx.pools,ctx.state).filter(function(x){
   return x.id===id;})[0];
- if(!s||s.etat!=="encours")return;
+ if(!s)return;
+ if(s.etat!=="encours"){
+  toast("Rien à supprimer : ce match n'a pas encore de score.");
+  return;}
  ctx.state[letter].m[id]={etat:"attente",score:null,wo:false,
   abandon:false,winner:null,balles:false,lanceA:null,duree:null,
   piste:null,a:null,b:null,format:null,finiA:null};
@@ -14830,6 +14987,9 @@ function ouvrirParamsTournoi(){
  var formatVal=t.formatMatch||
   (formatDef?matchFormatCode(formatDef.value):"D2");
  var commences=tpMatchsCommences();
+ var grandeTp=bracketFormatNormalise(
+  bracketFormatTournoi(t)).grandeFormule;
+ var avecPoulesTp=grandeTp==="poules-tableau";
  function row(lab,inner){
   return "<div class='tp-row'><span class='tp-lab'>"+lab+
    "</span><div>"+inner+"</div></div>";}
@@ -14862,16 +15022,16 @@ function ouvrirParamsTournoi(){
    t.date+"' aria-label='Jour du tournoi'>")+
   row("Période",tpSegHTML("moment",
    ["Matinée","Journée","Soirée"],t.moment))+
-  row("Qualifiés par poule",tpSegHTML("qualifies",
+  (avecPoulesTp?row("Qualifiés par poule",tpSegHTML("qualifies",
    [["1","1er seulement"],["2","1er et 2e"]],
-   String(t.qualifies||segValue("segQualifies")||"1")))+
-  row("Meilleurs seconds qualifiés",tpSegHTML("meilleursSeconds",
+   String(t.qualifies||segValue("segQualifies")||"1"))):"")+
+  (avecPoulesTp?row("Meilleurs seconds qualifiés",tpSegHTML("meilleursSeconds",
    [0,1,2,4].filter(function(v){
      return v<=Math.max(nbPoules(
       bracketFormatTournoi(t).poules),1);})
     .map(function(v){return[String(v),v===0?"Aucun":String(v)];}),
    String(t.meilleursSeconds!=null&&t.meilleursSeconds!==""
-    ?t.meilleursSeconds:segValue("segMeilleurs")||"0")))+
+    ?t.meilleursSeconds:segValue("segMeilleurs")||"0"))):"")+
   ((+t.meilleursSeconds||+segValue("segMeilleurs")||0)>0
    ?row("Départage des meilleurs seconds",
      tpSegHTML("meilleursMode",[["goal","Au goal-average"],
@@ -14886,10 +15046,10 @@ function ouvrirParamsTournoi(){
         t.meilleursFormat||segValue("segDepartageFormat")||"stb"))
      :"")
    :"")+
-  row("Matchs de classement des poules",
+  (avecPoulesTp?row("Matchs de classement des poules",
    tpSegHTML("matchsClassement",
     [["oui","Oui"],["non","Non"]],
-    t.matchsClassement==="oui"?"oui":"non"))+
+    t.matchsClassement==="oui"?"oui":"non")):"")+
   row("Format de match par défaut",tpSelectHTML("formatMatch",
    OPT_MATCH,formatVal,"Format de match par défaut"))+
   row("Joueurs Moja","<button type='button' class='match-reset' "+
@@ -14910,16 +15070,15 @@ function tpAppliquer(champ,valeur){
  if(champ==="club"&&valeur==="Tennis Padel Ozoir")
   valeur="Tennis & Padel Ozoir";
  t[champ]=valeur;
- if(champ==="pistes"){t.terrains=valeur;setSeg("segTerrains",valeur);}
- if(champ==="cat")setSeg("segCat",valeur);
- if(champ==="genre")setSeg("segSexe",
-  valeur==="Hommes"?"Messieurs":valeur);
- if(champ==="moment")setSeg("segMoment",valeur);
- if(champ==="qualifies")setSeg("segQualifies",valeur);
- if(champ==="matchsClassement")setSeg("segClassement",valeur);
- if(champ==="meilleursSeconds")setSeg("segMeilleurs",valeur);
- if(champ==="meilleursMode")setSeg("segDepartage",valeur);
- if(champ==="meilleursFormat")setSeg("segDepartageFormat",valeur);
+ if(champ==="pistes")t.terrains=valeur;
+
+
+
+
+
+
+
+
  if(champ==="heureDebut"){
   var hd=document.getElementById("heureDebut");
   if(hd)hd.value=valeur;}
@@ -14930,10 +15089,7 @@ function tpAppliquer(champ,valeur){
   var lieu=document.getElementById("lieu");
   if(lieu)Array.prototype.forEach.call(lieu.options,function(o){
    if(o.value.indexOf(valeur)===0)lieu.value=o.value;});}
- if(champ==="formatMatch"){
-  ["formatMatch","defFormat"].forEach(function(id){
-   var el=document.getElementById(id);
-   if(el)el.value=valeur;});}
+ 
  /* Clé stable : elle ne change jamais quand Yann corrige
     club, catégorie, genre, date ou période. Compartiment,
     équipes, scores, paiements et indemnités restent attachés
@@ -15061,8 +15217,8 @@ function classementFinalData(){
   var score=r.st&&r.st.wo?" par WO":
    r.st&&r.st.score?" "+r.st.score:"";
   if(r.etat==="termine"&&r.winner){
-   poser(x,r.winner,"connu",r.def.label+" gagné"+score);
-   poser(y,r.loser,"connu",r.def.label+" perdu"+score);}
+   poser(x,r.winner,"connu",r.def.label+" : gagné"+score);
+   poser(y,r.loser,"connu",r.def.label+" : perdu"+score);}
   else if(r.a&&r.b){
    var detail=(r.etat==="encours"?"Match en cours : ":"À jouer : ")+
     r.a.plain+" contre "+r.b.plain;
@@ -15629,8 +15785,12 @@ function convRelancerHTML(t){
   (sans.length?"<div class='convgrid'>"+sans.map(function(cle){
    return convDestHTML("relance",cle,convMetaJoueur(cle));
   }).join("")+"</div>"
-  :"<p class='convnote' style='font-size:16px'>Tout le monde "+
-   "a confirmé. Rien à relancer.</p>")+
+  :"<p class='convnote' style='font-size:16px'>"+
+   (Object.keys(CONV_STATE.envois||{}).length
+    ?"Tout le monde a confirmé. Rien à relancer."
+    :"Aucune convocation envoyée pour le moment : "+
+     "envoyez d'abord les convocations, la relance viendra ensuite.")+
+   "</p>")+
   "<details class='convapercu'><summary>Aperçu de la relance"+
   "</summary><div class='convmail'>"+
   "<p class='convde'><b>De :</b> "+convDe()+"<br>"+
@@ -15640,7 +15800,7 @@ function convRelancerHTML(t){
   "<p>Bonjour,</p><p>Nous n'avons pas encore reçu votre "+
   "confirmation pour le "+convTitreTournoi(t)+" du "+
   (t?tdDateComplete(t).toLowerCase():"date à choisir")+
-  ". Merci de confirmer en touchant le bouton ci-dessous.</p>"+
+  ". Merci de confirmer en répondant à cet e-mail.</p>"+
   "<button type='button' class='convconfirm' disabled>"+
   "Je confirme mon inscription</button>"+
   "<p class='mut small'>Aperçu : ce bouton n'est pas encore "+
@@ -15660,9 +15820,10 @@ function convResultatsHTML(t){
   "<span class='convcount'>"+nbJoueurs+" joueurs, en copie cachée</span>"+
   "</div>"+convBadgeHTML(envoi,"Envoyés")+
   "<div class='convbody'>"+
-  "<p class='convnote' style='font-size:16px'>Chaque joueur "+
-  "reçoit son classement final, ses matchs et ses points. "+
-  "Choisissez un joueur pour voir son message.</p>"+
+  "<p class='convnote' style='font-size:16px'>Tous les joueurs "+
+  "reçoivent le même message, en copie cachée, avec le "+
+  "classement final du tournoi. Choisissez un joueur pour "+
+  "voir l'aperçu.</p>"+
   "<div class='convadd'><label for='convResultatJoueur'>"+
   "Aperçu pour</label><select id='convResultatJoueur' "+
   "data-conv-resultat-joueur>"+
@@ -15680,9 +15841,7 @@ function convResultatsHTML(t){
   "<b>Objet :</b> Vos résultats — "+convTitreTournoi(t)+"</p>"+
   "<p>Bonjour "+fmtPrenom(p.nom)+",</p>"+
   "<p>Merci pour votre participation au "+convTitreTournoi(t)+
-  ". Votre équipe ("+fmtNom(p.nom)+" / "+fmtNom(p.partnerNom)+
-  ") termine le tournoi avec ses résultats de poule et de "+
-  "tableau final, joints à ce message.</p>"+
+  ". Le classement final du tournoi est joint à ce message.</p>"+
   "<p class='convgdpr'>Vos données sont utilisées uniquement "+
   "pour l'organisation de ce tournoi, conformément au RGPD. "+
   "Suppression sur simple demande auprès du juge-arbitre.</p>"+
@@ -16286,20 +16445,18 @@ setInterval(function(){
    tvShowPool(lettresTV[(i+1)%lettresTV.length]);}}
  var duree=tvCurrent==="poules"?17:10;
  if(tvElapsed>=duree){
-  var j=TV_ORDER.indexOf(tvCurrent);
-  tvShow(TV_ORDER[(j+1)%TV_ORDER.length]);}
+  /* Rotation sur les seuls écrans de la formule : pas de
+     « Poules » en tableau direct, pas de « Finale » en
+     poules puis poules. */
+  var ordreTV=TV_ORDER.filter(function(nom){
+   var b=document.querySelector("[data-tvtab='"+nom+"']");
+   return b&&!b.hidden;});
+  if(!ordreTV.length)ordreTV=["convocations"];
+  var j=ordreTV.indexOf(tvCurrent);
+  tvShow(ordreTV[(j+1)%ordreTV.length]);}
 },1000);
 
 
-var _bx=document.getElementById("btnExcel");if(_bx)_bx.addEventListener("click",function(){toast("Export « Tableau 20 équipes » prêt.");});
-var _bb=document.getElementById("btnBilan");if(_bb)_bb.addEventListener("click",function(){toast("Bilan du club prêt à envoyer.");});
-var _bc=document.getElementById("btnCloture");if(_bc)_bc.addEventListener("click",function(){
- this.textContent="Tournoi clôturé";this.disabled=true;
- document.getElementById("clotureState").textContent="Tournoi clôturé. Il apparaît dans « Mes clubs », paiement en attente jusqu'à réception.";
- toast("Tournoi clôturé — visible dans « Mes clubs » avec son état de paiement.");});
-var _ba=document.getElementById("btnArchive");if(_ba)_ba.addEventListener("click",function(){
- this.textContent="Tournoi archivé";this.disabled=true;
- toast("Tournoi archivé, historique des joueurs mis à jour.");});
 
 
 /* ================= Sauvegarde immédiate à la seconde =================
@@ -17075,8 +17232,7 @@ function applyState(st){
     directement dans un de ses écrans (Équipes, Poules, Tableau final,
     Planning). Sinon, aucun tournoi sélectionné : sous
     Tournois, seuls Nouveau tournoi et Mes tournois apparaissent. */
- openTournoiKey=st.openTournoi&&calTournoiByKey(st.openTournoi)&&
-  TOURNOI_TABS.indexOf(st.screen)>=0
+ openTournoiKey=st.openTournoi&&calTournoiByKey(st.openTournoi)
   ?st.openTournoi:null;
  renderCalendar();
  renderMesTournois();
@@ -17417,8 +17573,21 @@ function hideFloatMenu(){
  clearTimeout(floatTimer);
  el.classList.remove("show");
 }
+function panneauOuvertFloat(){
+ var ids=["eqActionsPanel","tdOverlay","caOverlay","teamOverlay",
+  "confirmOverlay","lpOverlay","noteOverlay","presenceOverlay",
+  "resetOverlay","tpOverlay","bmOverlay","planOverlay"];
+ for(var i=0;i<ids.length;i++){
+  var el=document.getElementById(ids[i]);
+  if(el&&!el.hidden&&el.checkVisibility&&el.checkVisibility())
+   return true;}
+ return false;}
 function showFloatMenu(duree){
  var el=floatEl();if(!el||!openTournoiKey)return;
+ /* Un panneau ouvert (Actions des Équipes, fiche, fenêtre) garde
+    ses boutons : le menu flottant ne vient jamais voler le clic
+    destiné au bouton du bas du panneau. */
+ if(panneauOuvertFloat()){hideFloatMenu();return;}
  el.classList.add("show");
  clearTimeout(floatTimer);
  if(duree)floatTimer=setTimeout(hideFloatMenu,duree);

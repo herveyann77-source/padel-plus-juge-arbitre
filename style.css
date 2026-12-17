@@ -10370,3 +10370,75 @@ body .indtot .indsub{font-size:12.5px;line-height:1.35;
  body .indtot .indlab:before{width:8px;height:8px}
  body .indtot .kpi{font-size:17px}
  body .indtot .indsub{font-size:10.5px}}
+
+
+/* ===== Version 39 — tour complet des boutons (17 décembre 2026) =====
+   Corrections scopées, aucun écran validé redessiné. */
+/* Équipes : autant de colonnes que de groupes réels (2 poules =
+   2 colonnes larges), au lieu de 5 colonnes forcées qui écrasaient
+   les noms jusqu'à les couper. À 700 px, 3 colonnes maximum. */
+.orgcols.orgcols-1{grid-template-columns:minmax(0,1fr)}
+.orgcols.orgcols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.orgcols.orgcols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.orgcols.orgcols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.orgcols.orgcols-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:1023px){
+ .orgcols.orgcols-4,.orgcols.orgcols-5{
+  grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){
+ .orgcols.orgcols-2,.orgcols.orgcols-3,.orgcols.orgcols-4,
+ .orgcols.orgcols-5{grid-template-columns:minmax(0,1fr)}}
+/* État vide lisible partout : le texte turquoise quasi blanc sur
+   fond clair (Poules, Tableau, Convocation, Vue Joueur…) devient
+   le même bleu-gris lisible que sur Équipes. */
+.eq-vide{color:#44637c;border-color:#a9c0d4;background:#f7fbfd}
+/* Menu de gauche : « Communication » en entier, flèche comprise,
+   même avec une police de remplacement plus large. */
+#nav .navbtn.main .nt{font-size:16.5px}
+#nav .navtoggle{width:38px;flex:none}
+/* Convocation à 700 px (écran partagé) : l'en-tête de groupe passe
+   sur deux lignes — titre, joueurs et heure, puis Carte,
+   Destinataires et Envoyer — au lieu de pousser Envoyer hors de
+   l'écran. À 1180 px, rien ne change. */
+@media(max-width:860px){
+ #screen-convocations .convhead-cols{
+  grid-template-columns:10px minmax(0,1fr) auto 104px;
+  grid-template-rows:auto auto;column-gap:10px;row-gap:8px}
+ #screen-convocations .convhead-cols .convdot{grid-column:1;grid-row:1}
+ #screen-convocations .convhead-cols h3{grid-column:2;grid-row:1}
+ #screen-convocations .convhead-cols .convcount{grid-column:3;grid-row:1}
+ #screen-convocations .convhead-cols .convheure{grid-column:4;grid-row:1}
+ #screen-convocations .convhead-cols .convcartebtn{
+  grid-column:2;grid-row:2;width:100%}
+ #screen-convocations .convhead-cols .convouvrir{
+  grid-column:3;grid-row:2}
+ #screen-convocations .convhead-cols .convenvoyerbtn{
+  grid-column:4;grid-row:2;width:100%}}
+
+/* Mes indemnités, annulé / dans le salaire (choix Yann
+   17/12 soir) : petite pastille au milieu, aucun gros bouton
+   à droite, euros tout à droite, alignés d'une ligne à
+   l'autre. */
+.salaire-badge{display:inline-flex;align-items:center;flex:none;
+ background:#0a2540;color:#ffffff;border-radius:999px;
+ padding:2px 10px;margin-left:10px;font-size:13px;font-weight:800;
+ letter-spacing:.02em;line-height:1.35;vertical-align:middle;
+ white-space:nowrap}
+body .indcard.annule .indmoment .annule-badge{margin-left:10px}
+body .indzero{grid-column:7/9;justify-self:end;text-align:right;
+ font-variant-numeric:tabular-nums}
+@media(min-width:901px){
+ body .indcard.salaire{grid-template-columns:64px 212px 50px 44px
+  190px minmax(0,1fr) 80px 80px;column-gap:7px}
+ body .indcard.annule .indmoment,
+ body .indcard.salaire .indmoment{justify-self:start;text-align:left}}
+@media(max-width:900px){
+ body .indside-annule,body .indside-salaire{display:flex;
+  align-items:center;gap:10px;flex-wrap:wrap}
+ body .indside-annule .indzero,body .indside-salaire .indzero{
+  flex:1;text-align:right}
+ body .indcard.annule .indmoment .annule-badge,
+ body .indcard.salaire .indmoment .salaire-badge{margin-left:8px}}
+@media(min-width:901px){
+ body .indcard.annule{grid-template-columns:64px 226px 50px 44px
+  152px minmax(0,1fr) 80px 80px;column-gap:7px}}
