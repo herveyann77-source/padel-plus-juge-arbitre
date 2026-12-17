@@ -9734,3 +9734,75 @@ body #screens #screen-creation details.fold:hover{
 /* Import Moja : le bouton de validation reste accessible,
    le menu flottant du bas ne le recouvre pas. */
 .moja-apercu{padding-bottom:96px}
+
+/* Tournoi annulé (17/12) : visible au Calendrier et dans
+   Mes tournois, grisé, catégorie barrée, pastille « Annulé »
+   rouge. Le tournoi reste ouvrable, rien n'est supprimé.
+   Survol : fond inchangé, seule la cellule sélectionnable
+   réagit (règle Yann). */
+.annule-badge{display:inline-flex;align-items:center;flex:none;
+ background:#b91c1c;color:#ffffff;border-radius:999px;
+ padding:2px 10px;font-size:13px;font-weight:800;
+ letter-spacing:.02em;line-height:1.35;vertical-align:middle}
+.calpill.annule{background:#6b7a89!important;filter:saturate(.35)}
+.calpill.annule .calcat{text-decoration:line-through;
+ text-decoration-thickness:2px}
+.calpill.annule img.clublogo{filter:grayscale(1);opacity:.75}
+.calpill.annule .annule-badge{font-size:12px;padding:1px 8px}
+body #screens .mtrow{grid-template-columns:minmax(0,1fr) auto 20px}
+.mtopen{display:grid;grid-template-columns:132px minmax(0,1fr) auto;
+ gap:16px;align-items:center;min-width:0;width:100%;
+ background:none;border:0;padding:0;margin:0;text-align:left;
+ cursor:pointer;color:inherit;font:inherit}
+.mtopen:focus-visible{outline:3px solid var(--turq2);
+ outline-offset:2px;border-radius:8px}
+.mtrow.annule{background:#eef1f4;border-left-color:#6b7a89}
+.mtrow.annule .mtdate{background:#6b7a89}
+.mtrow.annule .mtcatnom{text-decoration:line-through;
+ text-decoration-thickness:2px}
+.mtrow.annule .mtclub img.clublogo{filter:grayscale(1);opacity:.75}
+.mtrow.annule .mtclubname,.mtrow.annule .mtsub{color:#5a6b7a}
+.mtcat .annule-badge{margin-left:12px;font-size:14px}
+.mtannule-btn{flex:none;background:#ffffff;color:#5a6b7a;
+ border:1.5px solid #c3d4e2;border-radius:999px;
+ padding:9px 14px;font:inherit;font-size:14px;font-weight:700;
+ cursor:pointer;white-space:nowrap}
+.mtannule-btn:hover{background:#fdf0f0;color:#8a1f1f;
+ border-color:#b91c1c;
+ box-shadow:0 3px 10px rgba(10,37,64,.14)}
+.mtannule-btn.est-annule{color:#0a2540;border-color:#9db4c6}
+.mtannule-btn.est-annule:hover{background:#f2fdf9;
+ border-color:var(--turq2)}
+.mtannule-btn.armed{background:#b91c1c;color:#ffffff;
+ border-color:#b91c1c}
+.mtannule-btn.armed:hover{background:#991b1b}
+.mtannule-btn:focus-visible{outline:3px solid var(--turq2);
+ outline-offset:2px}
+.td-annule-banner{margin:0 0 12px;background:#fdecec;
+ border:1.5px solid #e5a3a3;color:#7a1f1f;border-radius:10px;
+ padding:10px 14px;font-size:15.5px;font-weight:800}
+.td-actions .actbtn.td-annule{color:#5a6b7a;
+ border-color:#c3d4e2}
+.td-actions .actbtn.td-annule:hover{background:#fdf0f0;
+ color:#8a1f1f;border-color:#b91c1c}
+.td-actions .actbtn.td-annule.est-annule{color:#0a2540;
+ border-color:#9db4c6}
+.td-actions .actbtn.td-annule.armed{background:#b91c1c;
+ color:#ffffff;border-color:#b91c1c}
+.openbar .annule-badge{margin-left:10px}
+#navTournoiName .annule-badge{margin-left:8px;font-size:12px;
+ padding:1px 8px}
+@media(max-width:1024px){
+ body #screens .mtrow{grid-template-columns:minmax(0,1fr) auto 18px;
+  gap:10px;align-items:start}
+ .mtopen{grid-template-columns:104px minmax(0,1fr);
+  gap:6px 12px;align-items:start}
+ .mtopen .mtdate{grid-row:1/span 2;align-self:stretch;
+  display:flex;flex-direction:column;justify-content:center}
+ .mtopen .mtclub{grid-column:2}
+ .mtannule-btn{padding:8px 10px;font-size:13px;margin-top:4px}
+ .mtchev{margin-top:14px}
+}
+@media(max-width:680px){
+ .calpill.annule .annule-badge{font-size:10.5px;padding:0 6px}
+}

@@ -1011,6 +1011,58 @@ function tournoiDetailFor(key){
    sauvegarder de nouveau, donc pas d'entrée vide dans l'état. */
 function tournoiDetailRead(key){
  return tournoiDetails.byId[key]||{link:"",courts:""};}
+/* Tournoi annulé : un simple repère dans la fiche du tournoi
+   (tournoiDetails, sauvegardé comme le reste). Le tournoi reste
+   au Calendrier et dans Mes tournois, avec ses équipes, ses
+   scores et ses paiements : rien n'est supprimé, et retirer
+   l'annulation remet tout comme avant. */
+function tournoiAnnule(t){
+ return !!(t&&tournoiDetailRead(calTournoiKey(t)).annule);}
+function annuleBadge(){
+ return "<span class='annule-badge'>Annulé</span>";}
+var annuleArmedKey=null,annuleArmedTimer=null;
+function annuleDesarmer(){
+ annuleArmedKey=null;
+ if(annuleArmedTimer){clearTimeout(annuleArmedTimer);
+  annuleArmedTimer=null;}}
+/* Marquer / démarquer annulé, avec confirmation en deux clics :
+   le premier arme le bouton (« Confirmer… »), le second applique.
+   Sauvegardé à l'instant ; Annuler en haut peut défaire. */
+function basculerAnnule(key){
+ var t=calTournoiByKey(key);if(!t)return false;
+ if(annuleArmedKey!==key){
+  annuleArmedKey=key;
+  clearTimeout(annuleArmedTimer);
+  annuleArmedTimer=setTimeout(function(){
+   annuleArmedKey=null;
+   if(typeof renderMesTournois==="function")renderMesTournois();
+   if(tdOpenKey)renderTournoiDetail();},7000);
+  toast(tournoiAnnule(t)
+   ?"Cliquez encore sur « Confirmer » pour retirer "+
+    "l'annulation de ce tournoi."
+   :"Cliquez encore sur « Confirmer » pour marquer ce tournoi "+
+    "comme annulé. Ses équipes et ses données seront conservées.",
+   5600);
+  return false;}
+ annuleDesarmer();
+ var detail=tournoiDetailFor(key);
+ var annule=!detail.annule;
+ if(annule)detail.annule=true;else delete detail.annule;
+ renderCalendar();
+ renderMesTournois();
+ renderOpenTournoi();
+ if(tdOpenKey===key)renderTournoiDetail();
+ toast(annule
+  ?"Tournoi annulé : "+tournoiNom(t)+", "+
+   tdDateComplete(t).toLowerCase()+
+   ". Il reste au Calendrier et dans Mes tournois, données "+
+   "conservées — sauvegardé à l'instant, Annuler en haut peut défaire."
+  :"Annulation retirée : "+tournoiNom(t)+", "+
+   tdDateComplete(t).toLowerCase()+
+   ". Le tournoi est rétabli — sauvegardé à l'instant, "+
+   "Annuler en haut peut défaire.",6200);
+ saveState();
+ return true;}
 /* Aujourd'hui : la vraie date du jour de l'appareil. */
 function dateAujourdhuiISO(){
  var d=new Date();
@@ -1042,17 +1094,20 @@ function calTexte(){
   var jour=CAL_JOURS[(d.getDay()+6)%7];
   var detail=calDetail(t);
   return jour.charAt(0).toUpperCase()+jour.slice(1)+" "+(+p[2])+" "+
-   CAL_MOIS[calMonth]+" : "+t.cat+(detail?" "+detail:"")+" — "+t.club;});
+   CAL_MOIS[calMonth]+" : "+t.cat+(detail?" "+detail:"")+" — "+t.club+
+   (tournoiAnnule(t)?" — ANNULÉ":"");});
  return titre+"\nPadel+\n\n"+
   (lignes.length?lignes.join("\n"):"Aucun tournoi ce mois-ci.");}
 function renderCalendar(){
  var grid=document.getElementById("calGrid");if(!grid)return;
  var titre=CAL_MOIS[calMonth]+" "+calYear;
  document.getElementById("calTitle").textContent=titre;
- var nb=calTournoisDuMois().length;
+ var duMois=calTournoisDuMois(),nb=duMois.length;
+ var nbAnnules=duMois.filter(tournoiAnnule).length;
  document.getElementById("calCount").textContent=
-  nb===0?"Aucun tournoi ce mois-ci":
-  nb===1?"1 tournoi ce mois-ci":nb+" tournois ce mois-ci";
+  (nb===0?"Aucun tournoi ce mois-ci":
+  nb===1?"1 tournoi ce mois-ci":nb+" tournois ce mois-ci")+
+  (nbAnnules?" · "+nbAnnules+(nbAnnules===1?" annulé":" annulés"):"");
  var dow=CAL_JOURS.map(function(j){
   return "<div class='caldow'><span class='full'>"+
    j.charAt(0).toUpperCase()+j.slice(1)+"</span><span class='short'>"+
@@ -1099,18 +1154,22 @@ function renderCalendar(){
    " aria-label='Ajouter un tournoi le "+jourLabel+"'"+
    " title='Ajouter un tournoi le "+jourLabel+"'>+</button></span>"+
    duJour.map(function(t){
-    var detail=calDetail(t);
-    var nom=t.cat+(detail?" "+detail:"")+" — "+t.club;
+    var detail=calDetail(t),annule=tournoiAnnule(t);
+    var nom=t.cat+(detail?" "+detail:"")+" — "+t.club+
+     (annule?", annulé":"");
     return "<button type='button' class='calpill "+CLUB_TINTS[t.club]+
-     (autreMois?" other":"")+"' data-cal-tournoi='"+calTournoiKey(t)+"'"+
+     (autreMois?" other":"")+(annule?" annule":"")+
+     "' data-cal-tournoi='"+calTournoiKey(t)+"'"+
      " title='Voir la fiche du tournoi : "+nom+"'"+
      " aria-label='Voir la fiche du tournoi "+nom+"'>"+
-     "<span class='l1'>"+clubLogo(t.club)+t.cat+
+     "<span class='l1'>"+clubLogo(t.club)+
+     "<span class='calcat'>"+t.cat+"</span>"+
      genreBadge(t,"genre-cal")+
      (t.heureDebut?"<span class='lheure'>"+calHeureTxt(t.heureDebut)+
       "</span>":"")+"</span>"+
-     (t.moment?"<span class='l2row'><span class='lmoment'>"+
-      momentFr(t.moment)+"</span></span>":"")+
+     ((t.moment||annule)?"<span class='l2row'>"+
+      (t.moment?"<span class='lmoment'>"+momentFr(t.moment)+
+       "</span>":"")+(annule?annuleBadge():"")+"</span>":"")+
      "</button>";}).join("")+"</div>";}
  grid.innerHTML=html;
  var texte=calTexte();
@@ -1525,8 +1584,11 @@ function renderMesTournois(){
  var nbT=document.getElementById("mtNbTermines");
  if(nbT)nbT.textContent=termines.length;
  var count=document.getElementById("mesTournoisCount");
+ var nbAnnulesListe=list.filter(tournoiAnnule).length;
   count.textContent=list.length+
-  (onglet==="termines"?" tournois terminés":" tournois à venir");
+  (onglet==="termines"?" tournois terminés":" tournois à venir")+
+  (nbAnnulesListe?" · "+nbAnnulesListe+
+   (nbAnnulesListe===1?" annulé":" annulés"):"");
  var html="",moisEnCours="";
  list.forEach(function(t){
   var p=t.date.split("-"),d=new Date(+p[0],+p[1]-1,+p[2],12);
@@ -1535,24 +1597,38 @@ function renderMesTournois(){
    moisEnCours=mois;
    html+="<p class='mtmonth'>"+mois.charAt(0).toUpperCase()+mois.slice(1)+"</p>";}
   var key=calTournoiKey(t),ouvert=key===openTournoiKey;
+  var annule=tournoiAnnule(t),arme=annuleArmedKey===key;
   var jour=CAL_JOURS[(d.getDay()+6)%7];
   var sous=tournoiSousTitre(t);
-  html+="<button type='button' class='mtrow "+(CLUB_TINTS[t.club]||"")+
+  html+="<div class='mtrow "+(CLUB_TINTS[t.club]||"")+
    (t.date<CAL_TODAY?" passe":"")+(t.date===CAL_TODAY?" aujourdhui":"")+
-   (ouvert?" ouvert":"")+"' data-open-tournoi='"+key+"'"+
+   (ouvert?" ouvert":"")+(annule?" annule":"")+"'>"+
+   "<button type='button' class='mtopen' data-open-tournoi='"+key+"'"+
    (ouvert?" aria-current='true'":"")+
-   " aria-label='Ouvrir le tournoi "+tournoiNom(t)+", "+tdDateComplete(t).toLowerCase()+"'>"+
+   " aria-label='Ouvrir le tournoi "+tournoiNom(t)+", "+
+   tdDateComplete(t).toLowerCase()+(annule?", annulé":"")+"'>"+
    "<span class='mtdate'><span class='j'>"+
    jour.charAt(0).toUpperCase()+jour.slice(1)+"</span>"+
    "<span class='d'>"+(+p[2])+"</span>"+
    "<span class='m'>"+CAL_MOIS[+p[1]-1]+" "+p[0]+"</span></span>"+
-   "<span class='mtmain'><span class='mtcat'>"+t.cat+genreBadge(t)+
+   "<span class='mtmain'><span class='mtcat'>"+
+   "<span class='mtcatnom'>"+t.cat+"</span>"+genreBadge(t)+
+   (annule?annuleBadge():"")+
    (ouvert?"<span class='mtouvert'>Ouvert</span>":"")+"</span>"+
    (sous?"<span class='mtsub' style='display:block'>"+sous+"</span>":"")+
    "</span>"+
    "<span class='mtclub'>"+clubLogo(t.club)+
    "<span class='mtclubname'>"+t.club+"</span></span>"+
-   "<span class='mtchev' aria-hidden='true'>›</span></button>";});
+   "</button>"+
+   "<button type='button' class='mtannule-btn"+
+   (annule?" est-annule":"")+(arme?" armed":"")+
+   "' data-mt-annule='"+key+"' aria-pressed='"+annule+"'"+
+   " aria-label='"+(annule
+    ?"Retirer l'annulation du tournoi "+tournoiNom(t)
+    :"Marquer le tournoi "+tournoiNom(t)+" comme annulé")+"'>"+
+   (arme?"Confirmer ?":annule?"Rétablir":"Marquer annulé")+
+   "</button>"+
+   "<span class='mtchev' aria-hidden='true'>›</span></div>";});
  zone.innerHTML=html||(onglet==="termines"
   ?"<p class='mut'>Aucun tournoi terminé pour le moment.</p>"
   :"<p class='mut'>Aucun tournoi à venir. Créez-en un dans Nouveau tournoi.</p>");
@@ -1580,7 +1656,7 @@ function renderOpenTournoi(){
    document.getElementById("navTournoiLogo").innerHTML=
     clubLogo(t.club);
    document.getElementById("navTournoiName").innerHTML=
-    t.cat+genreBadge(t);
+    t.cat+genreBadge(t)+(tournoiAnnule(t)?annuleBadge():"");
    document.getElementById("navTournoiDate").textContent=
     tdDateComplete(t)+(t.moment?" · "+momentFr(t.moment):"");}}
  var retour=document.getElementById("navRetourTournois");
@@ -1597,6 +1673,7 @@ function renderOpenTournoi(){
    bar.getAttribute("data-openbar-title")+"</h2>"+
    "<p class='openbar-tournoi'><span class='openbar-name'>"+
    t.cat+genreBadge(t)+"</span>"+
+   (tournoiAnnule(t)?annuleBadge():"")+
    (sous?"<span class='openbar-date'> · "+sous+"</span>":"")+
    "</p></div>"+
    "<button class='tp-openbtn' type='button' data-tp-open "+
@@ -6038,6 +6115,17 @@ function renderTournoiDetail(){
  /* Un tournoi ajouté à la main (ou créé dans Nouveau tournoi)
     se modifie et se supprime depuis sa fiche. Les tournois
     venus de Moja, eux, restent tels quels ici. */
+ var annule=tournoiAnnule(t),arme=annuleArmedKey===tdOpenKey;
+ document.getElementById("tdAnnuleBanner").hidden=!annule;
+ var btnAnnule=document.getElementById("tdAnnule");
+ btnAnnule.classList.toggle("armed",arme);
+ btnAnnule.classList.toggle("est-annule",annule);
+ btnAnnule.setAttribute("aria-pressed",annule?"true":"false");
+ btnAnnule.textContent=arme
+  ?(annule?"Confirmer le rétablissement"
+    :"Confirmer : tournoi annulé")
+  :(annule?"Retirer l'annulation"
+    :"Marquer ce tournoi comme annulé");
  var modifiable=!!t.created;
  document.getElementById("tdEdit").hidden=!modifiable;
  var del=document.getElementById("tdDelete");
@@ -6085,6 +6173,9 @@ document.getElementById("tdOverlay").addEventListener("click",function(e){
   e.preventDefault();
   toast("Collez d'abord le lien d'inscription Ten'Up de ce tournoi.");
   document.getElementById("tdLink").focus();return;}
+ if(e.target.closest("#tdAnnule")&&tdOpenKey){
+  basculerAnnule(tdOpenKey);
+  renderTournoiDetail();return;}
  if(e.target.closest("#tdCopy")){tdCopyInfos();return;}
  if(e.target.closest("#tdPrepare")){tdPrepare();return;}
  if(e.target.closest("#tdEdit")&&tdOpenKey){
@@ -6136,6 +6227,7 @@ function tdTexteWhatsApp(t){
   tdDateComplete(t)+(t.moment&&/\d+\s*h\s*\d+/.test(t.moment)?" · "+momentFr(t.moment):""),
   t.club,
   "Juge-arbitre : Yann HERVÉ"];
+ if(tournoiAnnule(t))lignes.splice(3,0,"Tournoi annulé");
  if(tournoiDetails.phone)
   lignes.push("Téléphone du juge-arbitre : "+tournoiDetails.phone);
  if(detail.courts)
@@ -6675,6 +6767,10 @@ document.addEventListener("click",function(e){
  var ongletBtn=e.target.closest("[data-mt-onglet]");
  if(ongletBtn){
   mesTournoisOnglet=ongletBtn.getAttribute("data-mt-onglet");
+  renderMesTournois();return;}
+ var annuleBtn=e.target.closest("[data-mt-annule]");
+ if(annuleBtn){
+  basculerAnnule(annuleBtn.getAttribute("data-mt-annule"));
   renderMesTournois();return;}
  var row=e.target.closest("[data-open-tournoi]");
  if(!row)return;
@@ -14735,8 +14831,16 @@ function actionLabel(prev,next){
   return "le déplacement d'un match dans le Planning";
  if(JSON.stringify(prev.tournoiDetails||{})!==JSON.stringify(next.tournoiDetails||{})){
   var pp=(prev.tournoiDetails||{}).phone||"",np=(next.tournoiDetails||{}).phone||"";
-  return pp!==np?"le numéro du juge-arbitre":
-   "les paramètres du tournoi";}
+  if(pp!==np)return "le numéro du juge-arbitre";
+  var byP=(prev.tournoiDetails||{}).byId||{},
+      byN=(next.tournoiDetails||{}).byId||{},annuleChange=null;
+  Object.keys(byP).concat(Object.keys(byN)).forEach(function(k){
+   var a=!!(byP[k]&&byP[k].annule),b=!!(byN[k]&&byN[k].annule);
+   if(a!==b)annuleChange=b;});
+  if(annuleChange!==null)
+   return annuleChange?"l'annulation du tournoi"
+    :"le rétablissement du tournoi";
+  return "les paramètres du tournoi";}
  if(JSON.stringify(prev.indemnites||{})!==JSON.stringify(next.indemnites||{})){
   if(JSON.stringify((prev.indemnites||{}).versements||[])!==
      JSON.stringify((next.indemnites||{}).versements||[]))
