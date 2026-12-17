@@ -1761,6 +1761,8 @@ defScreen("tirage","Tournois","Tableau final",
  ["Le tableau est construit automatiquement selon le format du tournoi : équipes, têtes de série, poules et qualifiés",
   "Les têtes de série entrent directement dans le tableau final, les qualifiés des poules les rejoignent",
   "Tête de série n°1 placée en bas du tableau","Tête de série n°2 placée en haut du tableau",
+  "Nombre de têtes de série du tableau final selon le guide FFT 2027 : la moitié des places du tour d'entrée de la meilleure équipe (quarts de finale : 4, huitièmes : 8), les suivantes placées par chapeaux 3-4, 5 à 8, 9 à 16",
+  "En tableau final direct, même avec « 0 · Aucune » tête de série exemptée des poules, les meilleures équipes au poids sont les têtes de série du tableau et sont placées selon leur poids",
   "Deux équipes d'une même poule ne se rencontrent pas avant la finale",
   "Matchs de classement des perdants du tableau final ; pour les équipes de poule, seulement si vous choisissez Oui dans Nouveau tournoi (Non par défaut)"].map(function(r){
    return "<div class='check'><span class='tick'>✓</span><div><b>"+r+"</b></div></div>";}).join("")+
@@ -6742,9 +6744,14 @@ function updateCreation(){
  var resume=document.getElementById("qualifResume");
  if(resume){
   if(direct){
+   var nbTSD=bracketNbTS(+segValue("segEquipes")||0,true);
    resume.textContent="Tableau final direct : tableau de "+
-    segValue("segEquipes")+" équipes, sans poules, "+
-    segValue("segTetes")+" têtes de série.";
+    segValue("segEquipes")+" équipes, sans poules. "+
+    "Placement selon le poids des équipes : "+nbTSD+
+    " têtes de série dans le tableau, TS2 en haut, TS1 en bas"+
+    (nbTSD>=4?", TS3 et TS4 dans les moitiés opposées":"")+
+    (nbTSD>=8?", TS5 à TS8 dans des huitièmes différents":"")+
+    ".";
   }else if(grande==="poules-poules"){
    var enP2=(+segValue("segEquipes")||0)-(+segValue("segTetes")||0);
    resume.textContent="Poules puis poules : "+
@@ -6773,7 +6780,8 @@ function updateCreation(){
  var debut=debutEl&&debutEl.value
   ?debutEl.value.replace(":"," h ").replace(/^0/,""):"";
  document.getElementById("creationDetail").textContent=segValue("segEquipes")+" équipes, "+
-  segValue("segTetes")+" têtes de série, "+
+  (direct?bracketNbTS(+segValue("segEquipes")||0,true)
+   :segValue("segTetes"))+" têtes de série, "+
   segValue("segTerrains")+" pistes"+
   (debut?", début à "+debut:"")+", "+
   (direct?"tableau final direct, sans poules"
@@ -7131,11 +7139,39 @@ function renderTeams(filter){
  var formatDirect=typeof BRACKET_STATE!=="undefined"&&
   BRACKET_STATE&&BRACKET_STATE.format&&
   BRACKET_STATE.format.direct;
- var colonnes=formatDirect
-  ?[{cls:"col-ts",titre:"Équipes — tableau direct",
-     heure:heureCol("TS","9 h 00"),
-     ids:TEAMS.map(function(t){return t.id;}),
-     badge:function(id){return "n°"+id;}}]
+ /* Tableau direct : deux lignes visuelles pour 8 équipes,
+    les têtes de série du tableau (guide FFT) 1 à 4 sur la
+    première ligne, 5 à 8 sur la deuxième, cartes côte à
+    côte, 4 par ligne. Même règle aux autres tailles :
+    lignes de 4 dans l'ordre du poids, badges TS puis n°. */
+ var nbTSDirect=formatDirect&&typeof bracketNbTS==="function"
+  ?bracketNbTS(TEAMS.length,true):0;
+ function directHTML(){
+  var ids=TEAMS.map(function(t){return t.id;});
+  var lignes=[];
+  for(var i=0;i<ids.length;i+=4)lignes.push(ids.slice(i,i+4));
+  return "<section class='orgcol col-ts orgdirect' "+
+   "aria-label='Équipes, tableau direct, "+TEAMS.length+
+   " équipes, convocation à "+heureCol("TS","9 h 00")+"'>"+
+   "<div class='orghead'><h3>Équipes — tableau direct</h3>"+
+   "<div class='orgheadsub'><span>"+TEAMS.length+" équipes</span>"+
+   "<span class='orgheure'>◷ "+heureCol("TS","9 h 00")+
+   "</span></div></div>"+
+   lignes.map(function(ligne,li){
+    var queTS=ligne.every(function(id){return id<=nbTSDirect;});
+    return "<div class='orgdirect-ligne"+(queTS?" ligne-ts":"")+"'>"+
+     (queTS&&li===0
+      ?"<h4 class='orgdirect-lab'>Têtes de série</h4>":"")+
+     "<div class='orgdirect-cartes'>"+
+     ligne.map(function(id){
+      var badge=id<=nbTSDirect?"TS"+id:"n°"+id;
+      var html=teamRowHTML(id,badge,f);
+      if(id<=nbTSDirect)
+       html=html.replace("class='teamrow","class='teamrow est-ts");
+      return html;}).join("")+
+     "</div></div>";}).join("")+
+   "</section>";}
+ var colonnes=formatDirect?[]
   :[{cls:"col-ts",titre:"Têtes de série",
    heure:heureTS(),
    ids:ORG_TS,badge:function(id,i){return "TS"+(i+1);}}]
@@ -7178,7 +7214,7 @@ function renderTeams(filter){
   "<span><span class='convicon'>"+convEnveloppeSVG()+
   "</span>Convoqué — touchez l'enveloppe le jour J</span>"+
   "<span><span class='convpoint vert'></span>Présent</span></p>"+
-  "<div class='orgcols'>"+
+  (formatDirect?directHTML():"<div class='orgcols'>"+
   colonnes.map(function(col){
    return "<section class='orgcol "+col.cls+"' aria-label='"+col.titre+", "+
     col.ids.length+" équipes, convocation à "+col.heure+"'>"+
@@ -7187,10 +7223,12 @@ function renderTeams(filter){
     "<span class='orgheure'>◷ "+col.heure+"</span></div></div>"+
     col.ids.map(function(id,i){
      return teamRowHTML(id,col.badge(id,i),f);}).join("")+
-    "</section>";}).join("")+
-  /* Équipes ajoutées : en attente, à droite, hors poules. */
+    "</section>";}).join("")+"</div>")+
+  /* Équipes ajoutées : en attente, hors poules / tableau. */
   (EQ_STATE.extra.length?
-   "<section class='orgcol col-attente' aria-label='Équipes en "+
+   "<section class='orgcol col-attente"+
+   (formatDirect?" orgdirect-attente":"")+
+   "' aria-label='Équipes en "+
    "attente, "+EQ_STATE.extra.length+" équipes'>"+
    "<div class='orghead'><h3>En attente</h3>"+
    "<div class='orgheadsub'><span>"+EQ_STATE.extra.length+
@@ -7214,8 +7252,7 @@ function renderTeams(filter){
      "<span class='teampay paytodo'><span class='paytodo'>0/2</span>"+
      "<span class='paymode'>· 50 € à payer</span></span>"+
      "</article>";}).join("")+
-   "</section>":"")+
-  "</div>";
+   "</section>":"");
  fitTeamNames();}
 renderTeams("");
 /* Rotation de l'iPad, menu masqué ou affiché, police arrivée :
@@ -10835,6 +10872,28 @@ function bracketDefaultState(){
 var BRACKET_STATE=bracketDefaultState();
 var BRACKET_DEFAULT_JSON=JSON.stringify(BRACKET_STATE);
 var bmOpen=null;
+/* Nombre de têtes de série du tableau final, guide de la
+   compétition padel FFT 2027, chapitre I, « Constitution des
+   tableaux » : la moitié des places du tour auquel la paire
+   la mieux classée est admise (demi-finales : 2, quarts de
+   finale : 4, huitièmes : 8…), au maximum la moitié de
+   l'effectif du tableau. Toutes les paires sont ordonnées
+   de 1 à N par poids et placées selon cet ordre : TS1 en bas
+   du tableau, TS2 en haut, les suivantes par chapeaux
+   (3-4, puis 5 à 8, puis 9 à 16…). Ce nombre ne dépend donc
+   pas du choix « Nombre de têtes de série » de Nouveau
+   tournoi, qui dit seulement combien d'équipes sont
+   exemptées des poules : en tableau final direct, même avec
+   « 0 · Aucune », les meilleures équipes au poids sont les
+   têtes de série du tableau et sont placées comme telles.
+   Tableau direct de 24 par vagues : les 4 meilleures entrent
+   en quarts de finale, donc 4 têtes de série. */
+function bracketNbTS(B,direct){
+ if(B<4)return Math.floor(B/2);
+ if(direct&&B===24)return 4;
+ var S=1;while(S<B)S*=2;
+ if(B===S)return B/2;
+ return Math.min(Math.floor(B/2),S/4);}
 /* Ordre des têtes de série dans l'arbre : TS2 en haut,
    TS1 en bas, TS3 et TS4 dans les moitiés opposées. */
 function bracketFavoris(n){
@@ -10846,7 +10905,7 @@ function bracketFavoris(n){
  return out;}
 function bracketEntrant(B,seed){
  var f=BRACKET_STATE.format||BRACKET_FORMAT_DEMO;
- var nbTS=Math.min(f.tetes||0,B);
+ var nbTS=bracketNbTS(B,f.direct);
  /* Équipes réelles du tournoi ouvert : têtes de série = les
     premières au poids ; qualifiés = le classement réel des
     poules (1ers, puis 2es si qualifiés, puis meilleurs
@@ -10854,7 +10913,8 @@ function bracketEntrant(B,seed){
  if(TEAMS.length){
   var teamId=null,badge="";
   if(f.direct){
-   if(seed<=TEAMS.length){teamId=seed;badge="n°"+seed;}
+   if(seed<=TEAMS.length){teamId=seed;
+    badge=seed<=nbTS?"TS"+seed:"n°"+seed;}
   }else if(seed<=f.tetes){
    teamId=seed;badge="TS"+seed;
   }else{
@@ -10897,7 +10957,7 @@ function bracketEntrant(B,seed){
   if(teamId){
    var t=T(teamId);
    return{key:"t"+seed,teamId:teamId,seed:seed,
-    ts:seed<=f.tetes,badge:badge,
+    ts:seed<=nbTS||seed<=f.tetes,badge:badge,
     lignes:[fmtNomPoule(t.p1),fmtNomPoule(t.p2)],
     plain:teamPlain(teamId)};}
  }
@@ -10934,11 +10994,16 @@ function bracketDefs(B){
      classement : places 21-24, 17-20, 13-16, 9-12, 5-8, 3-4.
      Chemins équilibrés : le n°1 et le n°2 ne peuvent se
      rencontrer qu'en finale. */
+  /* Quarts de haut en bas : TS2 en haut, TS1 en bas,
+     TS3 et TS4 dans les moitiés opposées (guide FFT 2027).
+     Chaque chemin garde ses entrées par vagues équilibrées :
+     5 à 8 au 4e tour, 9 à 12 au 3e, 13 à 16 au 2e, dans des
+     quarts tous différents. */
   var chemins=[
-   {quart:1,entrent:[8,9,16],tour1:[17,24]},
-   {quart:4,entrent:[5,12,13],tour1:[20,21]},
+   {quart:2,entrent:[7,10,15],tour1:[18,23]},
    {quart:3,entrent:[6,11,14],tour1:[19,22]},
-   {quart:2,entrent:[7,10,15],tour1:[18,23]}];
+   {quart:4,entrent:[5,12,13],tour1:[20,21]},
+   {quart:1,entrent:[8,9,16],tour1:[17,24]}];
   var titres=["1er tour","2e tour","3e tour","4e tour","Quarts",
    "Demi-finales","Finale"];
   function srcM(type,def){return{type:type,match:def.id,
@@ -11722,7 +11787,8 @@ function bracketPlacementManuel(B){
 function bracketReglesTirage(B,graines){
  var alertes=[],slots=bracketEmplacements(B);
  var f=BRACKET_STATE.format||BRACKET_FORMAT_DEMO;
- var nbTS=Math.min(f.tetes||0,B);
+ var nbTS=Math.max(bracketNbTS(B,f.direct),
+  Math.min(f.tetes||0,B));
  var parMatch={},ordreMatchs=[];
  slots.forEach(function(s,i){
   if(!parMatch[s.defId]){
@@ -11756,7 +11822,7 @@ function bracketReglesTirage(B,graines){
    var defId=slots[idx].defId;
    return ordreMatchs.indexOf(defId)<ordreMatchs.length/2
     ?0:1;}
-  [[1,2],[3,4],[5,6]].forEach(function(paire){
+  [[1,2],[3,4],[5,6],[7,8]].forEach(function(paire){
    if(paire[1]>nbTS)return;
    var m1=moitie(paire[0]),m2=moitie(paire[1]);
    if(m1!=null&&m1===m2)
