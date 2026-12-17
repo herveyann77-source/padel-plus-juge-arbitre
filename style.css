@@ -10669,3 +10669,39 @@ body .indmoment-top{align-items:center}
  body .indside-salaire{display:flex;flex-direction:column;
   align-items:flex-end;gap:5px;width:100%}
  body .indside-salaire .indzero{flex:none}}
+
+/* ===== Version 45 — petite horloge de convocation =====
+   Même réveil rouge que l'ancienne application de Yann,
+   devant chaque heure de convocation : en-têtes Équipes
+   (têtes de série, poules, tableau direct), page
+   Convocation, panneau Heures de convocation, fiche
+   joueur, Vue TV. Taille relative au texte, centrée sur
+   la ligne, jamais de décalage d'alignement. */
+.horloge-conv{display:inline-flex;flex:none;align-items:center;
+ justify-content:center;line-height:0}
+.horloge-conv svg{width:1.32em;height:1.32em;display:block}
+.orgheadsub .orgheure{display:inline-flex;align-items:center;
+ gap:6px}
+#screen-convocations .convhead-cols .convheure{
+ display:flex;align-items:center;gap:7px;width:100%}
+#screen-convocations .convhead-cols .convheure
+ .horloge-conv{font-size:19px}
+#screen-convocations .convhead-cols .convheure
+ input[type=time]{flex:1;min-width:0;width:auto}
+/* Colonne heure élargie de la place de l'horloge, les
+   autres colonnes et l'alignement entre groupes inchangés. */
+#screen-convocations .convhead-cols{
+ grid-template-columns:10px minmax(132px,168px)
+  minmax(92px,128px) 132px minmax(6px,1fr) 96px 150px 116px}
+@media(max-width:860px){
+ #screen-convocations .convhead-cols{
+  grid-template-columns:10px minmax(0,1fr) auto 132px}}
+.eq-heure .eq-heure-champ{display:flex;align-items:center;
+ gap:8px}
+.eq-heure .eq-heure-champ .horloge-conv{font-size:20px}
+.eq-heure .eq-heure-champ input[type=time]{flex:1;min-width:0;
+ width:auto}
+.pf-conv-heure{display:inline-flex;align-items:center;gap:7px}
+.pf-conv-heure .horloge-conv{font-size:19px}
+.tvcall .tvteam{display:flex;align-items:center;gap:10px}
+.tvcall .tvteam .horloge-conv{font-size:1em}

@@ -644,6 +644,18 @@ function genreSymbole(cls){
    "<circle cx='33' cy='8.6' r='4.7'/>"+
    "<path d='M33 13.3 V20.2 M29.8 16.8 h6.4'/></svg>";
  return "<span class='genre-point'>?</span>";}
+/* Petite horloge rouge de convocation, comme dans l'ancienne
+   application de Yann : réveil à cloches devant chaque heure
+   de convocation, partout où elle s'affiche. */
+function horlogeConvSVG(){
+ return "<span class='horloge-conv' aria-hidden='true'>"+
+  "<svg viewBox='0 0 24 24' fill='none'>"+
+  "<path d='M5.2 3.4a3.4 3.4 0 0 1 2.5 5.2L5 6.2a3.4 3.4 0 0 1 .2-2.8z' fill='#e23b3b'/>"+
+  "<path d='M18.8 3.4a3.4 3.4 0 0 0-2.5 5.2L19 6.2a3.4 3.4 0 0 0-.2-2.8z' fill='#e23b3b'/>"+
+  "<path d='M7 18.6 5.4 21M17 18.6 18.6 21' stroke='#e23b3b' stroke-width='2' stroke-linecap='round'/>"+
+  "<circle cx='12' cy='13' r='7.4' fill='#ffffff' stroke='#e23b3b' stroke-width='2.1'/>"+
+  "<path d='M12 9.2V13l2.7 1.8' stroke='#0a2540' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/>"+
+  "</svg></span>";}
 function genreBadge(o,extra){
  if(!o||o.groupe)return "";
  var g=o.genre||"",cls,mot;
@@ -1980,8 +1992,18 @@ async function genererCarte(spec){
    ctx.fillStyle="#0a2540";
    ctx.font="900 "+(String(g.valeur).length>8?40:58)+
     "px Arial, sans-serif";
-   ctx.fillText(carteTronquer(ctx,g.valeur,bw2-36),
-    gx+bw2/2,y+128);
+   var valeurTxt=carteTronquer(ctx,g.valeur,bw2-36);
+   if(g.label==="Votre convocation"){
+    /* Même petite horloge rouge que dans l'application,
+       dessinée à gauche de la grande heure, l'ensemble
+       centré dans la case. */
+    var largTxt=ctx.measureText(valeurTxt).width;
+    var totalH=54+16+largTxt;
+    carteHorloge(ctx,gx+bw2/2-totalH/2+27,y+108,27);
+    ctx.textAlign="left";
+    ctx.fillText(valeurTxt,gx+bw2/2-totalH/2+70,y+128);
+    ctx.textAlign="center";}
+   else ctx.fillText(valeurTxt,gx+bw2/2,y+128);
    ctx.textAlign="left";}
   y+=168+34;}
  /* Lignes du calendrier : date, logo du club, tournoi, état. */
@@ -2148,6 +2170,31 @@ function carteSpecCalendrier(){
   texte:tournois.length?"":"Aucun tournoi ce mois-ci.",
   bouton:"Voir les tournois et s'inscrire",
   partageTexte:"Calendrier des tournois — "+nomMois};}
+/* Petite horloge rouge dessinée sur la carte image, même
+   réveil que horlogeConvSVG dans l'application. */
+function carteHorloge(ctx,cx,cy,r){
+ ctx.save();
+ ctx.fillStyle="#e23b3b";
+ [[-1,-1],[1,-1]].forEach(function(sg){
+  ctx.beginPath();
+  ctx.ellipse(cx+sg[0]*r*.78,cy-r*.92,r*.42,r*.30,
+   sg[0]*.7,0,Math.PI*2);
+  ctx.fill();});
+ ctx.strokeStyle="#e23b3b";ctx.lineWidth=r*.16;
+ ctx.lineCap="round";
+ ctx.beginPath();
+ ctx.moveTo(cx-r*.62,cy+r*.78);ctx.lineTo(cx-r*.88,cy+r*1.12);
+ ctx.moveTo(cx+r*.62,cy+r*.78);ctx.lineTo(cx+r*.88,cy+r*1.12);
+ ctx.stroke();
+ ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);
+ ctx.fillStyle="#ffffff";ctx.fill();
+ ctx.lineWidth=r*.17;ctx.stroke();
+ ctx.strokeStyle="#0a2540";ctx.lineWidth=r*.15;
+ ctx.lineJoin="round";
+ ctx.beginPath();
+ ctx.moveTo(cx,cy-r*.52);ctx.lineTo(cx,cy);
+ ctx.lineTo(cx+r*.38,cy+r*.26);ctx.stroke();
+ ctx.restore();}
 function carteSpecTournoi(type,bloc){
  var t=convTournoi();
  var titre=t?t.cat+(t.genre?" "+t.genre:""):"Tournoi";
@@ -4261,7 +4308,8 @@ function renderTV(){
   ?"<p class='tvnote'>Tournoi annulé : aucune convocation.</p>"
   :blocs.length?blocs.map(function(bl){
    return "<div class='tvcall'><p class='tvstage'>"+bl.titre+
-    "</p><p class='tvteam'>Convocation à "+
+    "</p><p class='tvteam'>"+horlogeConvSVG()+
+    "Convocation à "+
     convHeureFr(convHeure(t,bl.id))+"</p></div>";}).join("")
   :"<p class='tvnote'>Aucune convocation à afficher.</p>";
  var fTV=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
@@ -8668,7 +8716,7 @@ function renderTeams(filter){
    " équipes, convocation à "+heureAffichee+"'>"+
    "<div class='orghead'><h3>Équipes — tableau direct</h3>"+
    "<div class='orgheadsub'><span>"+TEAMS.length+" équipes</span>"+
-   "<span class='orgheure'>◷ "+heureAffichee+
+   "<span class='orgheure'>"+horlogeConvSVG()+heureAffichee+
    "</span></div></div>"+groupesHTML+
    "</section>";}
  var colonnes=formatDirect?[]
@@ -8720,7 +8768,7 @@ function renderTeams(filter){
     col.ids.length+" équipes, convocation à "+col.heure+"'>"+
     "<div class='orghead'><h3>"+col.titre+"</h3>"+
     "<div class='orgheadsub'><span>"+col.ids.length+" équipes</span>"+
-    "<span class='orgheure'>◷ "+col.heure+"</span></div></div>"+
+    "<span class='orgheure'>"+horlogeConvSVG()+col.heure+"</span></div></div>"+
     col.ids.map(function(id,i){
      return teamRowHTML(id,col.badge(id,i),f);}).join("")+
     "</section>";}).join("")+"</div>")+
@@ -8803,8 +8851,9 @@ function eqHeureChamp(bloc,titre,couleur,valeur){
   "<span class='eq-heure-titre'><span class='eq-dot'"+
   " style='background:"+couleur+"' aria-hidden='true'></span>"+
   titre+"</span>"+
+  "<span class='eq-heure-champ'>"+horlogeConvSVG()+
   "<input type='time' data-eq-heure='"+bloc+"' value='"+valeur+
-  "' aria-label='Heure de convocation "+titre+"'></label>";}
+  "' aria-label='Heure de convocation "+titre+"'></span></label>";}
 /* Groupes de convocation réels, selon la formule du
    tournoi ouvert — jamais de groupe imaginaire :
    - tableau final direct, tout le monde à la même heure :
@@ -15590,7 +15639,7 @@ function pfConvHTML(t,idx){
  var envoi=CONV_STATE.envois[cle],
   confirmation=CONV_STATE.confirmations[cle];
  return "<div class='pf-row'><span class='pf-rlab'>Convocation</span>"+
-  "<b>"+heure+"</b><span>"+pfEsc(orgPlace(t.id))+"</span></div>"+
+  "<b class='pf-conv-heure'>"+horlogeConvSVG()+heure+"</b><span>"+pfEsc(orgPlace(t.id))+"</span></div>"+
   "<div class='pf-row'><span class='pf-rlab'>État</span>"+
   "<span class='pf-conv-etat'>"+convPointHTML(cle,false)+
   convEtatLabel(cle)+"</span></div>"+
@@ -15711,7 +15760,7 @@ function convBlocHTML(t,bloc){
   "<span class='convcount' id='convCount-"+bloc.id+"'>"+
   (nb===cles.length?nb+" joueurs"
    :nb+" sur "+cles.length+" joueurs")+"</span>"+
-  "<label class='convheure'>"+
+  "<label class='convheure'>"+horlogeConvSVG()+
   "<input type='time' id='convHeure-"+bloc.id+
   "' data-conv-heure='"+bloc.id+"' value='"+
   convHeure(t,bloc.id)+"' aria-label='Heure de convocation "+
