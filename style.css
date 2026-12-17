@@ -10578,3 +10578,75 @@ body .indmain img.clublogo.lesigny{width:38px;height:38px;
 @media(max-width:900px){
  body .indmain img.clublogo.lesigny{width:44px;height:44px;
   max-width:44px}}
+
+/* Version 43 : Mes indemnités, plus de doublon
+   « À calculer € À calculer » (Yann 18/12). Montant pas
+   encore connu : une seule case « À calculer € », qui
+   occupe les colonnes montant + statut. Bord gauche =
+   colonne montant, bord droit = bord droit des statuts
+   et des 0,00 €, même hauteur que les autres cases.
+   Toucher la case saisit le montant ; dès qu'il est
+   connu, la ligne repasse en montant € + statut. */
+body .indmontant-acalculer{display:flex;align-items:center;
+ gap:2px;height:44px;min-height:44px;padding:0 16px 0 6px;
+ background:#eef2f6;border:1px solid #ccd9e4;
+ border-radius:999px;box-sizing:border-box;cursor:text;
+ transition:background .15s,border-color .15s}
+body .indmontant-acalculer:hover{background:#e3ecf4;
+ border-color:#a9c0d4}
+body .indmontant-acalculer:focus-within{
+ outline:2px solid var(--turq2);outline-offset:1px;
+ background:#ffffff}
+body .indside .indmontant-acalculer input[type=number]{
+ flex:1 1 auto;width:auto;min-width:0;min-height:0;height:100%;
+ padding:0 2px;background:transparent;border:0;
+ border-radius:999px;text-align:center;font-size:15.5px;
+ font-weight:800;color:#33566f;box-shadow:none}
+body .indside .indmontant-acalculer input[type=number]:focus{
+ outline:none}
+body .indside .indmontant-acalculer
+ input[type=number]::placeholder{font-size:15.5px;
+ font-weight:800;color:#33566f;opacity:1}
+body .indmontant-acalculer .eur{flex:none;font-size:15.5px;
+ font-weight:800;color:#33566f}
+@media(min-width:901px){
+ body .indmontant-acalculer{grid-column:7/9;
+  justify-self:stretch;width:100%}}
+@media(max-width:900px){
+ body .indside-acalculer{display:flex;width:100%}
+ body .indmontant-acalculer{flex:1 1 auto;width:100%}}
+
+/* Version 43 (suite, Yann 18/12) : tournoi annulé sans
+   Journée / Soirée, et pastilles « Annulé » / « Dans le
+   salaire » centrées et alignées dans Mes indemnités :
+   même largeur, même hauteur, texte centré, centrées en
+   largeur dans leur colonne fixe et en hauteur dans leur
+   ligne, donc même axe x et même axe y d'une ligne à
+   l'autre. La colonne période reste réservée, vide pour
+   un annulé, pour que rien ne se décale. */
+body .indcard.annule .indmoment .annule-badge,
+body .indcard.salaire .indmoment .salaire-badge{
+ width:118px;height:24px;min-height:24px;padding:0 9px;
+ justify-self:center;align-self:center;
+ justify-content:center;text-align:center;
+ font-size:12.5px;line-height:1;box-sizing:border-box}
+body .indmoment-top{align-items:center}
+
+/* Pastilles centrées en hauteur dans la cellule (80 px) :
+   la ligne période + pastille est au milieu, comme le
+   0,00 €. « Dans le salaire » : la case d'exception est
+   sous le 0,00 €, alignée à droite, même hauteur totale
+   que les autres cellules. */
+@media(min-width:901px){
+ body .indcard.annule .indmoment,
+ body .indcard.salaire .indmoment{justify-content:center}
+ body .indside-salaire{grid-column:7/9;display:flex;
+  flex-direction:column;align-items:flex-end;
+  justify-content:center;gap:5px;height:55px;
+  align-self:center}
+ body .indside-salaire .indzero{grid-column:auto}
+ body .indside-salaire .ind-exception{justify-self:end}}
+@media(max-width:900px){
+ body .indside-salaire{display:flex;flex-direction:column;
+  align-items:flex-end;gap:5px;width:100%}
+ body .indside-salaire .indzero{flex:none}}

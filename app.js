@@ -1817,7 +1817,7 @@ function renderCalendar(){
      (t.heureDebut?"<span class='lheure'>"+calHeureTxt(t.heureDebut)+
       "</span>":"")+"</span>"+
      ((t.moment||annule)?"<span class='l2row'>"+
-      (t.moment?"<span class='lmoment'>"+momentFr(t.moment)+
+      (t.moment&&!annule?"<span class='lmoment'>"+momentFr(t.moment)+
        "</span>":"")+(annule?annuleBadge():"")+"</span>":"")+
      "</button>";}).join("")+"</div>";}
  grid.innerHTML=html;
@@ -2628,7 +2628,10 @@ function momentFr(m){
 function tournoiSousTitre(t){
  var parts=[];
  if(t.date===CAL_TODAY)parts.push("<span class='auj'>Aujourd'hui</span>");
- if(t.moment)parts.push(momentFr(t.moment));
+ /* Tournoi annulé : plus de Journée / Soirée (Yann 18/12),
+    la pastille Annulé dit tout. La période reste dans la
+    fiche, modifiable, et revient si le tournoi est rétabli. */
+ if(t.moment&&!tournoiAnnule(t))parts.push(momentFr(t.moment));
  if(t.heureDebut)parts.push("Début à "+t.heureDebut.replace(":"," h ").replace(/^0/,""));
  if(t.convocation)parts.push("Convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""));
  return parts.join(" · ");}
@@ -6365,22 +6368,43 @@ function indCarteHTML(t){
   genreBadge(t)+
   "</button>"+
   /* Période et pastille Annulé / Dans le salaire : colonnes
-     fixes, alignées au pixel d'une ligne à l'autre. La case
-     d'exception Lésigny vit sous la période, dans la même
-     cellule : la carte garde la même hauteur que les autres.
-     Hors du bouton principal : case à cocher cliquable. */
+     fixes, alignées au pixel d'une ligne à l'autre, pastille
+     centrée en hauteur dans la cellule. Pour « Dans le
+     salaire », la case d'exception vit sous le 0,00 €, à
+     droite : sinon elle pousse la pastille vers le haut.
+     Exception cochée (indemnité normale) : la case reste
+     sous la période. Hors du bouton principal : cliquable. */
   "<span class='indmoment'><span class='indmoment-top'>"+
+  /* Annulé : pas de Journée / Soirée, colonne période vide
+     gardée pour que la pastille reste sur le même axe que
+     « Dans le salaire ». */
   "<span class='indperiod'>"+
-  (t.moment?indEsc(momentFr(t.moment)):"")+"</span>"+
+  (t.moment&&!annule?indEsc(momentFr(t.moment)):"")+"</span>"+
   (annule?"<span class='annule-badge'>Annulé</span>"
    :salaire?"<span class='salaire-badge'>Dans le salaire</span>":"")+
-  "</span>"+caseException+"</span>"+
+  "</span>"+(salaire?"":caseException)+"</span>"+
   (annule
    ?"<div class='indside indside-annule'>"+
     "<span class='indzero'>0,00 €</span></div>"
    :salaire
    ?"<div class='indside indside-salaire'>"+
-    "<span class='indzero'>0,00 €</span></div>"
+    "<span class='indzero'>0,00 €</span>"+caseException+"</div>"
+   /* Montant pas encore connu : un seul affichage
+      « À calculer € », jamais le doublon case montant
+      « À calculer » + € + statut « À calculer ». La case
+      unique occupe les colonnes montant + statut, bord
+      droit aligné avec les statuts et les 0,00 €. Toucher
+      la case saisit le montant ; dès qu'il est connu, la
+      ligne repasse en montant € + statut (À envoyer…). */
+   :!ind.connu
+   ?"<div class='indside indside-acalculer'>"+
+    "<div class='indmontant indmontant-acalculer'>"+
+    "<label class='indsr' for='"+idm+"'>Indemnité (€)</label>"+
+    "<input type='number' min='0' step='0.5' value='' "+
+    "placeholder='À calculer' data-ind-montant='"+key+"' id='"+idm+
+    "' aria-label='Indemnité à calculer, saisir le montant en euros, "+
+    t.cat+", "+indEsc(t.club)+"'>"+
+    "<span class='eur' aria-hidden='true'>€</span></div></div>"
    :"<div class='indside'>"+
   "<div class='indmontant'><label class='indsr' for='"+idm+
   "'>Indemnité (€)</label>"+
