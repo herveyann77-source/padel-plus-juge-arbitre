@@ -2313,7 +2313,7 @@ input[type=time]::-webkit-date-and-time-value{text-align:left}
  background:rgba(247,249,251,.97);border:1.5px solid var(--col);
  border-radius:16px;padding:8px;min-width:0;
  box-shadow:0 8px 20px rgba(4,20,38,.30)}
-.orgcol.col-ts{--col:#14d8b4;--coltxt:#04231c}
+.orgcol.col-ts{--col:#14d8b4;--coltxt:#04231c;background:#ffffff}
 .orgcol.col-a{--col:#1b6fd1}
 .orgcol.col-b{--col:#6d4fc2}
 .orgcol.col-c{--col:#0e7a3d}
@@ -9851,14 +9851,15 @@ body #screens .mtrow{grid-template-columns:minmax(0,1fr) auto 20px}
 
 /* Équipes, tableau direct : lignes de 4 cartes côte à côte.
    8 équipes = 2 lignes, TS1 à TS4 puis n°5 à n°8. Ligne des
-   têtes de série teintée turquoise très pâle, badges TS
+   têtes de série blanche à contour turquoise, badges TS
    turquoise, badges n° bleu nuit. Fond des blocs inchangé
    au survol, seule la carte choisie change. */
 .orgdirect{display:flex;flex-direction:column;gap:9px;height:auto;flex:none}
 .orgdirect .orghead{margin-bottom:0}
 .orgdirect-ligne{flex:none;border:1px solid #d7e3ee;border-radius:11px;
  padding:8px;background:#ffffff}
-.orgdirect-ligne.ligne-ts{border-color:#14d8b4;background:#e9fbf6}
+.orgdirect-ligne.ligne-ts{border-color:#14d8b4;background:#ffffff;
+ box-shadow:inset 0 0 0 1px rgba(20,216,180,.55)}
 .orgdirect-lab{font-size:13px;font-weight:800;color:#00705c;
  letter-spacing:.04em;text-transform:uppercase;margin:1px 2px 7px}
 .orgdirect-cartes{display:grid;
@@ -9866,6 +9867,15 @@ body #screens .mtrow{grid-template-columns:minmax(0,1fr) auto 20px}
 .orgdirect-cartes .teamrow{margin-bottom:0;height:100%;flex:none}
 .orgdirect .teamrow:not(.est-ts) .teambadge{
  background:#0a2540;color:#ffffff}
+/* Version 44, demande Yann 18/12 : fond du bloc têtes
+   de série blanc, plus de vert pâle. La distinction reste
+   nette par le contour turquoise du bloc et des cartes TS,
+   le titre « Têtes de série » et les pastilles TS
+   turquoise, face aux pastilles n° bleu nuit. Aucune
+   largeur de bordure ne change : alignement intact. */
+.orgdirect .teamrow.est-ts,
+.orgcols .orgcol.col-ts .teamrow{border-color:#0aa887;
+ box-shadow:inset 0 0 0 1px rgba(20,216,180,.45)}
 .orgdirect-attente{display:grid;margin-top:9px;
  grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .orgdirect-attente .orghead{grid-column:1/-1;margin-bottom:0}
@@ -9905,6 +9915,15 @@ body #screens .mtrow{grid-template-columns:minmax(0,1fr) auto 20px}
    Offert/Avoir. Il ne se confond ni avec le fond ni avec
    le contour. Même règle pour les noms des têtes de série
    dans Poules. */
+/* Version 44, confirmation Yann 18/12 : bloc têtes de
+   série blanc, survol des cartes Équipes en vert très
+   léger #f2fdf9, exactement comme les n°5 à n°8. Plus
+   de vert sur vert puisque le fond pâle a disparu ; le
+   contour garde la couleur du bloc (turquoise pour les
+   TS, couleur de poule sinon), et la ligne joueur au
+   survol reste bleu-gris #e2ecf5 à contour turquoise. */
+body #screens #screen-equipes .teamrow:hover{
+ background-color:#f2fdf9}
 body #screens .teamplayers .tpnamebtn:hover,
 body #screens .tsnamebtn:hover{
  background:#e2ecf5;border-radius:8px;
@@ -9942,8 +9961,8 @@ body #screens #screen-tirage details.fold:hover{
 /* Équipes, tableau direct de plus de 8 équipes : présentation
    verticale demandée par Yann. Colonnes de 4 cartes empilées
    dans l'ordre du poids (12 équipes = TS1 à TS4, n°5 à n°8,
-   n°9 à n°12), colonne des têtes de série teintée turquoise
-   très pâle comme la ligne validée jusqu'à 8. Le fond des
+   n°9 à n°12), colonne des têtes de série blanche à contour
+   turquoise comme la ligne validée jusqu'à 8. Le fond des
    colonnes ne change pas au survol, seule la carte choisie
    change, comme partout. Écran partagé : 2 colonnes, puis 1. */
 .orgdirect-colonnes{display:grid;gap:9px;align-items:start;
@@ -9951,7 +9970,7 @@ body #screens #screen-tirage details.fold:hover{
 .orgdirect-colonne{border:1px solid #d7e3ee;border-radius:11px;
  padding:8px;background:#ffffff;min-width:0}
 .orgdirect-colonne.colonne-ts{border-color:#14d8b4;
- background:#e9fbf6}
+ background:#ffffff;box-shadow:inset 0 0 0 1px rgba(20,216,180,.55)}
 .orgdirect-colonne .orgdirect-lab{color:#5b6b7c}
 .orgdirect-colonne.colonne-ts .orgdirect-lab{color:#00705c}
 .orgdirect-pile{display:flex;flex-direction:column;gap:8px}
