@@ -9323,3 +9323,7 @@ body .indstatut.aenvoyer:hover{background:#fbdede}
 body .indpill2.attente{background:#e8eef6;color:#0a2540}
 body .indpill2.attente:before{background:#14d8b4}
 body .indpill2.aenvoyer,body .indpill2.attente{font-size:12px}
+
+/* Copie Supabase en retard : pastille persistante, non bloquante */
+.supa-retard{position:fixed;left:16px;bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:71;background:linear-gradient(90deg,#9a5b00,#c47a00);color:#fff;font-weight:700;font-size:13.5px;border-radius:999px;padding:9px 16px;box-shadow:0 10px 26px rgba(10,44,74,.30);pointer-events:none;max-width:92vw}
+.supa-retard[hidden]{display:none}

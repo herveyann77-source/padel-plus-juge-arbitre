@@ -3257,10 +3257,141 @@ document.addEventListener("click",function(e){
 /* ================= Mes sauvegardes =================
    Sauvegarde instantanée à chaque action, copies locales
    horodatées restaurables, export et import de fichier.
-   Libellés honnêtes : dans cette maquette, tout reste sur
-   cet appareil, il n'y a pas de cloud. */
+   La copie Supabase part en plus, automatiquement, dès
+   que Yann est connecté une fois depuis l'icône. */
 function sauvegardesHistorique(){
  try{return JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");}catch(e){return [];}}
+
+/* ================= Copie Supabase =================
+   Connexion une fois depuis l'icône, puis chaque sauvegarde
+   locale part en copie. Le mot de passe n'est jamais gardé :
+   il sert à la connexion puis le champ est effacé. */
+var supaZoneSignature="";
+function supaHeure(ts){
+ var d=new Date(ts);
+ return d.getHours()+" h "+("0"+d.getMinutes()).slice(-2);}
+function supaStatutTexte(st){
+ if(!st||!st.branche)return "Copie Supabase non branchée.";
+ if(st.conflit)return "La copie Supabase vient d'un autre appareil. Choisissez ci-dessous : rien n'a été remplacé.";
+ if(!st.connecte)return "Non connecté : la copie ne part pas encore. Connectez-vous une fois, depuis l'icône de l'écran d'accueil.";
+ if(st.retard)return "En retard : la copie attend depuis "+supaHeure(st.depuis||Date.now())+
+  ". La sauvegarde sur cet iPad est à jour."+(st.derniereErreur?" ("+st.derniereErreur+")":"");
+ if(st.enAttente)return "Copie en attente d'envoi…";
+ if(st.dernierEnvoiOk)return "À jour : dernière copie envoyée à "+supaHeure(st.dernierEnvoiOk)+".";
+ return "Connecté. La copie partira à votre prochaine action.";}
+function majSupaStatut(st){
+ var retard=document.getElementById("supaRetard");
+ if(retard)retard.hidden=!(st&&st.retard);
+ var ligne=document.getElementById("supaStatut");
+ if(ligne)ligne.textContent=supaStatutTexte(st);
+ majSupaZone(st);}
+function majSupaZone(st){
+ var zone=document.getElementById("supaZone");if(!zone)return;
+ if(!window.PadelPlusSupabase){zone.innerHTML="";return;}
+ st=st||PadelPlusSupabase.statut();
+ var actif=document.activeElement;
+ if(actif&&(actif.id==="supaEmail"||actif.id==="supaPassword"))return;
+ var signature=[st.connecte,st.email,!!st.conflit,st.enAttente].join("|");
+ if(signature===supaZoneSignature&&zone.innerHTML)return;
+ supaZoneSignature=signature;
+ if(st.conflit){
+  zone.innerHTML=
+   "<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:10px'>"+
+   "<button type='button' class='btn' id='btnSupaGarderIpad'>Garder cet iPad</button>"+
+   "<button type='button' class='btn ghost' id='btnSupaPrendreCopie'>Prendre la copie Supabase</button></div>";
+  document.getElementById("btnSupaGarderIpad").addEventListener("click",function(){
+   PadelPlusSupabase.resoudreConflit("local").then(function(){
+    supaZoneSignature="";majSupaStatut(PadelPlusSupabase.statut());
+    toast("Copie de cet iPad gardée : elle part sur Supabase.");});});
+  document.getElementById("btnSupaPrendreCopie").addEventListener("click",function(){
+   PadelPlusSupabase.resoudreConflit("supabase").then(function(ligne){
+    if(ligne&&ligne.payload&&ligne.payload.state)supaAppliquer(ligne);
+    supaZoneSignature="";renderSauvegardes();});});
+  return;}
+ if(!st.connecte){
+  zone.innerHTML=
+   "<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:end'>"+
+   "<label class='f' style='display:flex;flex-direction:column;gap:4px'>E-mail<input type='email' id='supaEmail' value='yann.padel@icloud.com' autocomplete='username' style='min-width:260px'></label>"+
+   "<label class='f' style='display:flex;flex-direction:column;gap:4px'>Mot de passe<input type='password' id='supaPassword' autocomplete='current-password' style='min-width:220px'></label>"+
+   "<button type='button' class='btn' id='btnSupaConnecter'>Connecter</button></div>"+
+   "<p class='mut small' style='margin-top:8px'>Le mot de passe créé sur Supabase. Il n'est pas gardé dans Padel+.</p>";
+  document.getElementById("btnSupaConnecter").addEventListener("click",supaConnecter);
+  return;}
+ zone.innerHTML=
+  "<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:10px'>"+
+  "<button type='button' class='btn' id='btnSupaEnvoyer'>Envoyer maintenant</button>"+
+  "<button type='button' class='btn ghost' id='btnSupaRestaurer'>Restaurer la dernière copie</button>"+
+  "<button type='button' class='btn ghost' id='btnSupaCopies'>Copies datées Supabase</button>"+
+  "<button type='button' class='btn ghost' id='btnSupaDeconnecter'>Déconnecter</button></div>"+
+  "<div id='supaCopiesZone'></div>";
+ document.getElementById("btnSupaEnvoyer").addEventListener("click",function(){
+  var st2=collectState();
+  PadelPlusSupabase.apresSauvegardeLocale(
+   {v:1,savedAt:new Date().toISOString(),state:st2},JSON.stringify(st2));
+  PadelPlusSupabase.synchroniser().then(function(ok){
+   supaZoneSignature="";majSupaStatut(PadelPlusSupabase.statut());
+   toast(ok?"Copie envoyée sur Supabase.":"Copie pas encore partie : elle attend et repartira toute seule.");});});
+ document.getElementById("btnSupaRestaurer").addEventListener("click",function(){
+  PadelPlusSupabase.recupererDernier().then(function(ligne){
+   if(!ligne||!ligne.payload||!ligne.payload.state){
+    toast("Aucune copie sur Supabase pour le moment.");return;}
+   var quand=new Date(ligne.client_saved_at||ligne.payload.savedAt);
+   if(!window.confirm("Restaurer la copie Supabase du "+
+     quand.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+
+     " à "+fmtTime(quand)+" ? L'état actuel est gardé : « Annuler la dernière restauration » pourra revenir en arrière."))return;
+   supaAppliquer(ligne);renderSauvegardes();
+   toast("Copie Supabase restaurée.",5200);
+  }).catch(function(e){toast("Restauration impossible : "+e.message);});});
+ document.getElementById("btnSupaCopies").addEventListener("click",supaListerCopies);
+ document.getElementById("btnSupaDeconnecter").addEventListener("click",function(){
+  PadelPlusSupabase.deconnecter();
+  supaZoneSignature="";majSupaStatut(PadelPlusSupabase.statut());
+  toast("Déconnecté de Supabase. La sauvegarde sur cet iPad continue.");});}
+function supaConnecter(){
+ var emailEl=document.getElementById("supaEmail");
+ var passEl=document.getElementById("supaPassword");
+ var email=emailEl?emailEl.value:"",pass=passEl?passEl.value:"";
+ if(passEl)passEl.value="";
+ if(!pass){toast("Tapez le mot de passe créé sur Supabase.");return;}
+ PadelPlusSupabase.connecter(email,pass).then(function(){
+  var st=collectState();
+  PadelPlusSupabase.apresSauvegardeLocale(
+   {v:1,savedAt:new Date().toISOString(),state:st},JSON.stringify(st));
+  supaZoneSignature="";majSupaStatut(PadelPlusSupabase.statut());
+  var statut=PadelPlusSupabase.statut();
+  toast(statut.conflit?"Connecté. La copie vient d'un autre appareil : choisissez ci-dessous."
+   :"Connecté à Supabase : la copie part toute seule à chaque action.",5600);
+ }).catch(function(e){
+  toast("Connexion refusée : vérifiez l'e-mail et le mot de passe. ("+e.message+")",5600);});}
+function supaAppliquer(ligne){
+ try{localStorage.setItem(AVANT_KEY,
+  JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
+ applyState(ligne.payload.state);saveState();}
+function supaListerCopies(){
+ var zone=document.getElementById("supaCopiesZone");if(!zone)return;
+ zone.innerHTML="<p class='mut small' style='margin-top:10px'>Lecture des copies…</p>";
+ PadelPlusSupabase.listerCopies().then(function(copies){
+  if(!copies||!copies.length){
+   zone.innerHTML="<p class='mut small' style='margin-top:10px'>Aucune copie datée pour le moment.</p>";return;}
+  zone.innerHTML=copies.map(function(c){
+   var d=new Date(c.client_saved_at);
+   return "<div class='queue-item'><span><b>"+
+    d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+
+    " à "+fmtTime(d)+"</b></span>"+
+    "<button type='button' class='actbtn' data-supa-copie='"+c.emplacement+
+    "'>Restaurer cette copie</button></div>";}).join("");
+  zone.querySelectorAll("[data-supa-copie]").forEach(function(btn){
+   btn.addEventListener("click",function(){
+    PadelPlusSupabase.recupererCopie(btn.getAttribute("data-supa-copie"))
+     .then(function(ligne){
+      if(!ligne||!ligne.payload||!ligne.payload.state){
+       toast("Cette copie est introuvable.");return;}
+      if(!window.confirm("Restaurer cette copie datée ? L'état actuel est gardé."))return;
+      supaAppliquer(ligne);renderSauvegardes();
+      toast("Copie datée restaurée.",5200);
+     }).catch(function(e){toast("Restauration impossible : "+e.message);});});});
+ }).catch(function(e){
+  zone.innerHTML="<p class='mut small' style='margin-top:10px'>Copies illisibles : "+e.message+"</p>";});}
 function renderSauvegardes(){
  var zone=document.getElementById("sauvegardesZone");if(!zone)return;
  var hist=sauvegardesHistorique().slice().reverse();
@@ -3272,7 +3403,9 @@ function renderSauvegardes(){
   "<p class='mut small'>Dernière sauvegarde : "+derniere+". Une copie de secours de l'état précédent est gardée aussi.</p></div></div>"+
   "<div class='check'><span class='tick'>✓</span><div><b>Copies locales horodatées</b>"+
   "<p class='mut small'>"+hist.length+" copie"+(hist.length>1?"s":"")+" sur cet appareil, restaurable"+(hist.length>1?"s":"")+" ci-dessous. "+
-  "Dans cette maquette, rien ne part dans un cloud : tout reste sur cet appareil.</p></div></div>"+
+  "En plus, une copie part automatiquement sur Supabase dès que vous êtes connecté ci-dessous.</p></div></div>"+
+  "<div class='check'><span class='tick'>✓</span><div><b>Copie Supabase automatique</b>"+
+  "<p class='mut small' id='supaStatut'>Vérification…</p><div id='supaZone'></div></div></div>"+
   "<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:14px'>"+
   "<button type='button' class='btn' id='btnExportSave'>Exporter un fichier de sauvegarde</button>"+
   "<button type='button' class='btn ghost' id='btnImportSave'>Restaurer un fichier</button>"+
@@ -3300,9 +3433,9 @@ function renderSauvegardes(){
   "<li>En cas de doute, Annuler en haut défait la dernière action, une par une.</li></ul>"+
   "</div></details>"+
   "<details class='fold'><summary>Synchronisation entre appareils</summary><div class='foldbody'>"+
-  "<p class='mut' style='line-height:1.6'>Pas encore dans cette maquette : il n'y a pas de compte ni de cloud ici, "+
-  "donc rien ne se synchronise tout seul. Pour passer d'un appareil à l'autre, exportez un fichier de sauvegarde "+
-  "ici et restaurez-le sur l'autre appareil. La vraie synchronisation viendra avec les comptes Padel+.</p>"+
+  "<p class='mut' style='line-height:1.6'>Connectez-vous une fois ci-dessus, depuis l'icône de l'écran d'accueil : "+
+  "chaque action part ensuite en copie sur Supabase, toute seule. Sans réseau, la copie attend sur l'iPad et repart "+
+  "dès que le réseau revient. Si la copie vient d'un autre appareil, Padel+ vous demande avant de remplacer quoi que ce soit.</p>"+
   "</div></details>"+
   "<details class='fold'><summary>Changer d'appareil · récupérer, transférer</summary><div class='foldbody'>"+
   "<p class='mut' style='line-height:1.6'>1. Sur l'ancien appareil : « Exporter un fichier de sauvegarde ». "+
@@ -3386,6 +3519,7 @@ function renderSauvegardes(){
     applyState(JSON.parse(copie.stateStr));saveState();renderSauvegardes();
     toast("Copie restaurée. « Annuler la dernière restauration » peut revenir en arrière.",5600);
    }catch(e){toast("Cette copie n'a pas pu être restaurée. Rien n'a été changé.");}});});
+ supaZoneSignature="";majSupaStatut(window.PadelPlusSupabase?PadelPlusSupabase.statut():null);
 }
 
 /* ================= Mes indemnités et Mes clubs =================
@@ -12457,6 +12591,7 @@ function fieldEls(){
       sinon un même changement crée deux actions à annuler. */
    el.id.indexOf("convHeure-")===0||
    el.id==="commRecherche"||el.hasAttribute("data-comm-dest")||
+   el.id==="supaEmail"||el.id==="supaPassword"||el.type==="password"||
    el.id.indexOf("eqAdd")===0||
    el.id.indexOf("eqBase")===0))&&
    !el.hasAttribute("data-eq-heure")&&
@@ -12959,6 +13094,8 @@ function saveState(fromInput){
   var wasFailed=saveFailed;saveFailed=false;
   updateSaveIndicator();
   showSavePill();
+  if(window.PadelPlusSupabase)
+   PadelPlusSupabase.apresSauvegardeLocale(JSON.parse(payload),stateStr);
   if(wasFailed)toast("Sauvegarde rétablie : tout est de nouveau protégé.");
  }catch(e){
   if(!saveFailed)toast("Sauvegarde impossible sur cet appareil. Vérifiez l’espace disponible ou la navigation privée.");
@@ -13458,3 +13595,6 @@ window.addEventListener("pagehide",saveIfChanged);
 document.addEventListener("visibilitychange",function(){
  if(document.visibilityState==="hidden")saveIfChanged();});
 setInterval(updateSaveIndicator,1000);
+
+/* Copie Supabase : statut, alerte de retard, conflit éventuel */
+if(window.PadelPlusSupabase)PadelPlusSupabase.configurer({onStatus:majSupaStatut});

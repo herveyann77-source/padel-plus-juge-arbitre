@@ -1,0 +1,487 @@
+/* Padel+ juge-arbitre — copie automatique Supabase
+   Principe : la sauvegarde locale reste la première, instantanée, hors-ligne.
+   Après chaque sauvegarde locale, l'état complet part en copie Supabase.
+   Sans réseau, la copie attend dans une file persistante sur l'appareil et
+   repart toute seule au retour du réseau. Aucune bibliothèque externe :
+   fetch direct vers l'API REST et l'API d'authentification de Supabase.
+   La clé publique (publishable) peut vivre dans le code : seule, elle ne
+   donne accès à aucune ligne. Le mot de passe n'est jamais conservé :
+   seule la session (jeton renouvelable) reste sur l'appareil. */
+(function (global) {
+  "use strict";
+
+  var TABLE = "padel_plus_juge_arbitre_sauvegardes";
+  var FILE_KEY = "padelplus-supabase-file-v1";
+  var META_KEY = "padelplus-supabase-meta-v1";
+  var SESSION_KEY = "padelplus-supabase-session-v1";
+  var RETARD_MS = 2 * 60 * 1000;        /* alerte si copie vieille de +2 min */
+  var HISTORIQUE_MS = 10 * 60 * 1000;   /* copie datée au plus toutes les 10 min */
+  var HISTORIQUE_MAX = 50;              /* copies datées conservées côté Supabase */
+  var ATTENTE_MAX_MS = 5000;            /* envoi forcé après 5 s d'actions en rafale */
+
+  var config = {
+    url: "https://ceqvwchvmmmshhguekkl.supabase.co",
+    clePublique: "sb_publishable_jr30cCyA_q0W78ukQMLjVQ_zsGt9OiF",
+    delaiMs: 1200,           /* regroupement des actions en rafale */
+    onStatus: null           /* fonction(statut) pour l'écran Mes sauvegardes */
+  };
+
+  var envoiEnCours = false;
+  var minuteur = null;
+  var minuteurRetard = null;
+  var echecs = 0;
+  var pauseConflit = false;
+  var conflitInfo = null;
+
+  function stockage() {
+    try { return global.localStorage; } catch (e) { return null; }
+  }
+  function lireJSON(cle, defaut) {
+    var s = stockage(); if (!s) return defaut;
+    try {
+      var brut = s.getItem(cle);
+      return brut ? JSON.parse(brut) : defaut;
+    } catch (e) { return defaut; }
+  }
+  function ecrireJSON(cle, valeur) {
+    var s = stockage(); if (!s) return;
+    try {
+      if (valeur === null) s.removeItem(cle);
+      else s.setItem(cle, JSON.stringify(valeur));
+    } catch (e) { /* la sauvegarde locale principale reste la protection */ }
+  }
+
+  function meta() {
+    var m = lireJSON(META_KEY, null);
+    if (!m || typeof m !== "object") m = {};
+    if (!m.appareil) {
+      m.appareil = "appareil-" + Math.random().toString(36).slice(2, 10) +
+        "-" + Date.now().toString(36);
+    }
+    if (typeof m.revision !== "number") m.revision = 0;
+    return m;
+  }
+  function sauverMeta(m) { ecrireJSON(META_KEY, m); }
+
+  /* Empreinte de contrôle (détection de changement, pas de la sécurité). */
+  function empreinte(texte) {
+    var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0; i < texte.length; i++) {
+      var c = texte.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761);
+      h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^
+      Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^
+      Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16) + "-" + (h1 >>> 0).toString(16) +
+      "-" + texte.length;
+  }
+
+  function branche() {
+    return /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(config.url || "") &&
+      /^(sb_publishable_|eyJ)/.test(config.clePublique || "");
+  }
+  function session() { return lireJSON(SESSION_KEY, null); }
+
+  function statut() {
+    var m = meta();
+    var file = lireJSON(FILE_KEY, null);
+    var enAttente = !!file;
+    var reference = m.dernierEnvoiOk || (file && file.depuis) || null;
+    var retard = !!(enAttente && reference &&
+      Date.now() - reference > RETARD_MS);
+    return {
+      branche: branche(),
+      connecte: !!session(),
+      email: (session() && session().email) || null,
+      enAttente: enAttente,
+      depuis: file ? file.depuis : null,
+      dernierEnvoiOk: m.dernierEnvoiOk || null,
+      derniereErreur: m.derniereErreur || null,
+      retard: retard,
+      conflit: pauseConflit ? conflitInfo : null
+    };
+  }
+  function signaler() {
+    if (typeof config.onStatus === "function") {
+      try { config.onStatus(statut()); } catch (e) {}
+    }
+  }
+
+  function fetchDelai(url, options) {
+    var controleur = typeof AbortController !== "undefined"
+      ? new AbortController() : null;
+    var minuteurLocal = null;
+    if (controleur) {
+      options = options || {};
+      options.signal = controleur.signal;
+      minuteurLocal = setTimeout(function () { controleur.abort(); }, 15000);
+    }
+    return global.fetch(url, options).then(function (r) {
+      if (minuteurLocal) clearTimeout(minuteurLocal);
+      return r;
+    }, function (e) {
+      if (minuteurLocal) clearTimeout(minuteurLocal);
+      throw e;
+    });
+  }
+
+  function erreurLisible(reponse, corps) {
+    var message = "";
+    try {
+      var j = JSON.parse(corps || "{}");
+      message = j.message || j.msg || j.error_description || j.error || "";
+    } catch (e) {}
+    if (/invalid login credentials/i.test(message))
+      return "e-mail ou mot de passe refusé";
+    if (reponse.status === 401 || reponse.status === 403)
+      return "connexion Supabase refusée ou expirée";
+    if (reponse.status === 404)
+      return "table Supabase introuvable (projet en pause ou table absente)";
+    if (reponse.status >= 500)
+      return "Supabase ne répond pas pour le moment";
+    return message || ("erreur Supabase " + reponse.status);
+  }
+
+  function sauverSession(donnees, email) {
+    if (!donnees || !donnees.access_token) return null;
+    var s = {
+      accessToken: donnees.access_token,
+      refreshToken: donnees.refresh_token || null,
+      expireA: donnees.expires_at
+        ? donnees.expires_at * 1000
+        : Date.now() + (donnees.expires_in || 3600) * 1000,
+      email: email || (donnees.user && donnees.user.email) || null,
+      userId: donnees.user && donnees.user.id ? donnees.user.id : null
+    };
+    ecrireJSON(SESSION_KEY, s);
+    return s;
+  }
+
+  function appelAuth(chemin, corps) {
+    return fetchDelai(config.url + "/auth/v1/" + chemin, {
+      method: "POST",
+      headers: {
+        "apikey": config.clePublique,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(corps)
+    }).then(function (r) {
+      return r.text().then(function (texte) {
+        if (!r.ok) throw new Error(erreurLisible(r, texte));
+        return texte ? JSON.parse(texte) : {};
+      });
+    });
+  }
+
+  /* Connexion une fois, depuis l'icône de l'écran d'accueil.
+     Le mot de passe sert à cet appel puis est oublié. */
+  function connecter(email, motDePasse) {
+    if (!branche()) return Promise.reject(new Error("copie Supabase non branchée"));
+    return appelAuth("token?grant_type=password", {
+      email: String(email || "").trim(),
+      password: String(motDePasse || "")
+    }).then(function (donnees) {
+      var s = sauverSession(donnees, String(email || "").trim());
+      signaler();
+      return verifierConflit().then(function () {
+        planifier(0);
+        return s;
+      });
+    });
+  }
+
+  function deconnecter() {
+    ecrireJSON(SESSION_KEY, null);
+    signaler();
+  }
+
+  function sessionValide() {
+    var s = session();
+    if (!s) return Promise.reject(new Error("non connecté à Supabase"));
+    if (s.expireA - Date.now() > 60000) return Promise.resolve(s);
+    if (!s.refreshToken) {
+      ecrireJSON(SESSION_KEY, null);
+      return Promise.reject(new Error("session Supabase expirée, reconnectez-vous"));
+    }
+    return appelAuth("token?grant_type=refresh_token", {
+      refresh_token: s.refreshToken
+    }).then(function (donnees) {
+      return sauverSession(donnees, s.email);
+    }, function (e) {
+      ecrireJSON(SESSION_KEY, null);
+      signaler();
+      throw e;
+    });
+  }
+
+  function appelTable(chemin, options) {
+    return sessionValide().then(function (s) {
+      options = options || {};
+      options.headers = options.headers || {};
+      options.headers["apikey"] = config.clePublique;
+      options.headers["Authorization"] = "Bearer " + s.accessToken;
+      if (options.body) options.headers["Content-Type"] = "application/json";
+      return fetchDelai(config.url + "/rest/v1/" + chemin, options);
+    }).then(function (r) {
+      return r.text().then(function (texte) {
+        if (!r.ok) throw new Error(erreurLisible(r, texte));
+        return texte ? JSON.parse(texte) : null;
+      });
+    });
+  }
+
+  function ligneDepuisFile(file, emplacement) {
+    return {
+      emplacement: emplacement,
+      payload: file.payload,
+      revision: file.revision,
+      empreinte: file.empreinte,
+      appareil: meta().appareil,
+      client_saved_at: file.payload.savedAt
+    };
+  }
+
+  function envoyerHistorique(file) {
+    var m = meta();
+    var maintenant = Date.now();
+    if (m.dernierHistorique &&
+        maintenant - m.dernierHistorique < HISTORIQUE_MS) {
+      return Promise.resolve(false);
+    }
+    var emplacement = "copie-" +
+      new Date(file.payload.savedAt).toISOString().replace(/[:.]/g, "-") +
+      "-r" + file.revision;
+    return appelTable(TABLE, {
+      method: "POST",
+      headers: { "Prefer": "return=minimal" },
+      body: JSON.stringify(ligneDepuisFile(file, emplacement))
+    }).then(function () {
+      m = meta();
+      m.dernierHistorique = maintenant;
+      sauverMeta(m);
+      return elaguerHistorique();
+    }).then(function () { return true; });
+  }
+
+  function elaguerHistorique() {
+    return appelTable(TABLE +
+      "?select=emplacement&emplacement=like.copie-*&order=created_at.desc" +
+      "&offset=" + HISTORIQUE_MAX + "&limit=100", { method: "GET" })
+      .then(function (lignes) {
+        if (!lignes || !lignes.length) return null;
+        var liste = lignes.map(function (l) {
+          return '"' + String(l.emplacement).replace(/"/g, "") + '"';
+        }).join(",");
+        return appelTable(TABLE + "?emplacement=in.(" +
+          encodeURIComponent(liste) + ")", {
+          method: "DELETE",
+          headers: { "Prefer": "return=minimal" }
+        });
+      }).catch(function () { return null; });
+  }
+
+  function planifier(delai) {
+    if (minuteur) clearTimeout(minuteur);
+    minuteur = setTimeout(function () {
+      minuteur = null;
+      synchroniser();
+    }, Math.max(0, delai || 0));
+  }
+
+  /* Appelé par saveState() après chaque sauvegarde locale réussie.
+     payload = {v:1, savedAt, state} exactement comme le fichier exporté. */
+  function apresSauvegardeLocale(payload, stateStr) {
+    if (!branche() || !payload || !payload.state) return;
+    var texte = stateStr || JSON.stringify(payload.state);
+    var emp = empreinte(texte);
+    var m = meta();
+    var file = lireJSON(FILE_KEY, null);
+    if (!file && m.derniereEmpreinteOk === emp) return;
+    if (file && file.empreinte === emp) return;
+    m.revision += 1;
+    sauverMeta(m);
+    ecrireJSON(FILE_KEY, {
+      payload: payload,
+      empreinte: emp,
+      revision: m.revision,
+      depuis: file ? file.depuis : Date.now()
+    });
+    signaler();
+    var attente = Date.now() - (file ? file.depuis : Date.now());
+    planifier(attente > ATTENTE_MAX_MS ? 0 : config.delaiMs);
+  }
+
+  function synchroniser() {
+    if (!branche() || envoiEnCours || pauseConflit) return Promise.resolve(false);
+    var file = lireJSON(FILE_KEY, null);
+    if (!file) { signaler(); return Promise.resolve(false); }
+    if (!session()) { signaler(); return Promise.resolve(false); }
+    if (global.navigator && global.navigator.onLine === false) {
+      signaler();
+      return Promise.resolve(false);
+    }
+    envoiEnCours = true;
+    var revisionEnvoyee = file.revision;
+    return appelTable(TABLE + "?on_conflict=user_id,emplacement", {
+      method: "POST",
+      headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify(ligneDepuisFile(file, "dernier"))
+    }).then(function () {
+      return envoyerHistorique(file).catch(function () { return false; });
+    }).then(function () {
+      var m = meta();
+      m.dernierEnvoiOk = Date.now();
+      m.derniereEmpreinteOk = file.empreinte;
+      m.derniereErreur = null;
+      sauverMeta(m);
+      echecs = 0;
+      var fileActuelle = lireJSON(FILE_KEY, null);
+      if (fileActuelle && fileActuelle.revision === revisionEnvoyee) {
+        ecrireJSON(FILE_KEY, null);
+      }
+      envoiEnCours = false;
+      signaler();
+      if (lireJSON(FILE_KEY, null)) planifier(0);
+      return true;
+    }).catch(function (e) {
+      envoiEnCours = false;
+      echecs += 1;
+      var m = meta();
+      m.derniereErreur = String(e && e.message || e);
+      sauverMeta(m);
+      signaler();
+      var delais = [5000, 15000, 30000, 60000, 120000];
+      planifier(delais[Math.min(echecs - 1, delais.length - 1)]);
+      return false;
+    });
+  }
+
+  function recupererDernier() {
+    return appelTable(TABLE +
+      "?select=payload,revision,empreinte,appareil,client_saved_at,updated_at" +
+      "&emplacement=eq.dernier&limit=1", { method: "GET" })
+      .then(function (lignes) {
+        return lignes && lignes.length ? lignes[0] : null;
+      });
+  }
+
+  function listerCopies() {
+    return appelTable(TABLE +
+      "?select=emplacement,revision,empreinte,appareil,client_saved_at,created_at" +
+      "&emplacement=like.copie-*&order=created_at.desc&limit=20",
+      { method: "GET" });
+  }
+
+  function recupererCopie(emplacement) {
+    return appelTable(TABLE +
+      "?select=payload,revision,empreinte,appareil,client_saved_at,updated_at" +
+      "&emplacement=eq." + encodeURIComponent(emplacement) + "&limit=1",
+      { method: "GET" })
+      .then(function (lignes) {
+        return lignes && lignes.length ? lignes[0] : null;
+      });
+  }
+
+  /* À la connexion et au démarrage : si la copie Supabase vient d'un autre
+     appareil et diffère de l'état local en attente, on met l'envoi en pause
+     et on laisse Yann choisir. Rien n'est écrasé tout seul. */
+  function verifierConflit() {
+    if (!branche() || !session()) return Promise.resolve(null);
+    return appelTable(TABLE +
+      "?select=revision,empreinte,appareil,client_saved_at,updated_at" +
+      "&emplacement=eq.dernier&limit=1", { method: "GET" })
+      .then(function (lignes) {
+        var distant = lignes && lignes.length ? lignes[0] : null;
+        if (!distant) return null;
+        var m = meta();
+        var file = lireJSON(FILE_KEY, null);
+        if (distant.appareil !== m.appareil &&
+            distant.empreinte !== m.derniereEmpreinteOk &&
+            (!file || file.empreinte !== distant.empreinte)) {
+          pauseConflit = true;
+          conflitInfo = distant;
+          signaler();
+          return distant;
+        }
+        if (distant.empreinte === m.derniereEmpreinteOk) {
+          m.dernierEnvoiOk = m.dernierEnvoiOk || Date.now();
+          sauverMeta(m);
+        }
+        return null;
+      }).catch(function () { return null; });
+  }
+
+  function resoudreConflit(choix) {
+    if (choix === "local") {
+      pauseConflit = false;
+      conflitInfo = null;
+      signaler();
+      return synchroniser();
+    }
+    if (choix === "supabase") {
+      return recupererDernier().then(function (ligne) {
+        pauseConflit = false;
+        conflitInfo = null;
+        if (ligne) {
+          var m = meta();
+          m.derniereEmpreinteOk = ligne.empreinte;
+          m.revision = Math.max(m.revision, ligne.revision || 0);
+          sauverMeta(m);
+          ecrireJSON(FILE_KEY, null);
+        }
+        signaler();
+        return ligne;
+      });
+    }
+    return Promise.resolve(null);
+  }
+
+  function configurer(options) {
+    options = options || {};
+    if (typeof options.url === "string")
+      config.url = options.url.replace(/\/+$/, "");
+    if (typeof options.clePublique === "string")
+      config.clePublique = options.clePublique.trim();
+    if (typeof options.delaiMs === "number") config.delaiMs = options.delaiMs;
+    if (typeof options.onStatus === "function")
+      config.onStatus = options.onStatus;
+    signaler();
+    if (branche() && session()) {
+      verifierConflit().then(function () { planifier(0); });
+    }
+    if (minuteurRetard) clearInterval(minuteurRetard);
+    minuteurRetard = setInterval(signaler, 30000);
+    return statut();
+  }
+
+  if (typeof global.addEventListener === "function") {
+    global.addEventListener("online", function () { planifier(0); });
+    global.addEventListener("focus", function () { planifier(0); });
+    if (global.document && global.document.addEventListener) {
+      global.document.addEventListener("visibilitychange", function () {
+        if (!global.document.hidden) planifier(0);
+      });
+    }
+  }
+
+  var api = {
+    configurer: configurer,
+    connecter: connecter,
+    deconnecter: deconnecter,
+    apresSauvegardeLocale: apresSauvegardeLocale,
+    synchroniser: synchroniser,
+    statut: statut,
+    recupererDernier: recupererDernier,
+    listerCopies: listerCopies,
+    recupererCopie: recupererCopie,
+    verifierConflit: verifierConflit,
+    resoudreConflit: resoudreConflit,
+    _empreinte: empreinte
+  };
+
+  global.PadelPlusSupabase = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
