@@ -9542,3 +9542,115 @@ body #screen-afaire .tblock:hover .tblock-date{
 .sauv-resume.alerte{color:#b3261e;font-weight:800}
 .sauv-chev{font-size:20px;color:#0aa887}
 #sauvegardesCorps{padding:0 18px 16px}
+
+/* ================= Version 24 : correctifs d'audit =================
+   Bloc final volontaire : il gagne la cascade sans réécrire
+   l'historique. Écrans validés Poules/Tableau non touchés. */
+
+/* En-têtes : bandeau bleu nuit réduit, cohérent partout */
+.photohero{margin-bottom:16px}
+.photohero .titlebar{padding:18px 24px;border-bottom-width:4px}
+.photohero h2{font-size:clamp(30px,3.6vw,40px);margin-top:4px}
+.photohero .phkick{font-size:14px}
+.photohero .phsub{font-size:16.5px;margin-top:5px}
+.photohero img.clublogo{height:64px}
+.tv .tvhead .inner{padding:18px 24px;border-bottom-width:4px}
+.tv .tvhead img.clublogo{height:72px}
+.phone .phero .ptitlebar{padding:16px 20px;border-bottom-width:4px}
+
+/* Menu déplié : il défile, bas toujours accessible */
+.side{overflow-y:auto;scrollbar-gutter:stable}
+.side .sidefoot{margin-top:auto;padding-top:14px}
+
+/* Présentation étiquetée, honnête */
+.presentation-note{background:#eef4fa;border:1px solid #c9deee;
+ border-left:4px solid var(--turq);border-radius:10px;
+ padding:11px 15px;font-size:15.5px;font-weight:700;
+ color:#123a5e;margin:0 0 16px;line-height:1.45}
+.setetat{flex:none;width:34px;height:34px;border-radius:50%;
+ display:grid;place-items:center;background:#e6f7f1;
+ color:#0e7a3d;font-weight:900;font-size:17px}
+
+/* Calendrier : pastille genre jamais coupée, chip qui tient */
+.calpill{overflow:visible}
+.calpill .l1{flex-wrap:wrap;white-space:normal;row-gap:2px}
+.calpill .l1 .genre{flex:none;margin-left:0}
+.calpill .lheure{margin-left:0}
+.caltoday{white-space:nowrap;flex:none}
+@media(max-width:820px){
+ .calpill{padding:4px 3px}
+ .calpill .l1{font-size:12.5px;gap:3px}
+ .calpill img.clublogo{display:none}
+ .calpill .l2,.calpill .lmoment{font-size:11px}
+ .caltoday{padding:0 12px;font-size:15px}
+}
+
+/* Noms jamais coupés : classement, messages, convocation */
+.cf-names b,.openbar-tournoi,.convenvoye,
+#screen-convocations .convenvoye,
+#screen-convocations .convhead-cols h3,
+.eq-paycol h4,.worktool .wtsub{
+ white-space:normal;overflow:visible;text-overflow:clip;
+ overflow-wrap:break-word}
+.convenvoye{height:auto;min-height:38px;padding-top:7px;
+ padding-bottom:7px;line-height:1.35}
+#screen-convocations .convenvoye{height:auto;min-height:38px;
+ align-items:center}
+
+/* Indemnités : couleurs cohérentes, En attente bleu nuit clair */
+body .indtot .card.attente .indlab:before{background:#2f6fb2}
+body .indtot .card.attente .kpi{color:#1d4e79}
+body .indtot .card.acalculer .indlab:before{background:#8fa8bc}
+body .indtot .card.acalculer .kpi{color:#33566f}
+body .indpill2.attente{background:#e3eef8;color:#1d4e79}
+body .indpill2.attente:before{background:#2f6fb2}
+body .indpill2.acalculer{background:#eef2f6;color:#33566f}
+body .indpill2.acalculer:before{background:#8fa8bc}
+body .indstatut.attente{background:#e3eef8;color:#1d4e79;
+ border-color:#b9d2ea}
+body .indstatut.attente:hover{background:#d4e6f4}
+body .indstatut.acalculer{background:#eef2f6;color:#33566f;
+ border-color:#ccd9e4}
+body .indtot{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+
+/* Nouveau tournoi : Créer toujours visible en bas */
+#screen-creation .creation-sticky{position:sticky;bottom:12px;
+ z-index:20;box-shadow:0 10px 28px rgba(6,28,46,.20)}
+
+/* Aide formule : tableau qui tient en split */
+.aide-table{min-width:0;width:100%}
+.bareme-wrap{overflow-x:auto}
+@media(max-width:820px){
+ .aide-table{font-size:13.5px}
+ .aide-table th,.aide-table td{padding-left:6px;padding-right:6px}
+}
+
+/* Vue TV : onglets et Finale jamais coupés */
+.tvtabs,.tvpoolnav{flex-wrap:wrap}
+.tvtabs button,.tvpoolnav button{flex:1 1 120px;min-width:0;
+ white-space:normal;line-height:1.25}
+.tvattente{color:#cfe2ef;font-size:18px;font-weight:700;
+ line-height:1.5;margin:8px 0}
+.tvfinal .tvteam{overflow-wrap:break-word}
+
+/* Poules E à H : couleurs sobres, même famille */
+body .pooltab.pE,body .eqcol.pE,body .planrow.pE{--pool:#7c5cbf}
+body .pooltab.pF,body .eqcol.pF,body .planrow.pF{--pool:#b25b8f}
+body .pooltab.pG,body .eqcol.pG,body .planrow.pG{--pool:#5b8f3e}
+body .pooltab.pH,body .eqcol.pH,body .planrow.pH{--pool:#8f6b3e}
+
+/* Split 700 : pas de doublon titre, sauvegarde lisible */
+@media(max-width:820px){
+ .openbar-title{white-space:normal}
+ .photohero .titlebar{padding:14px 16px}
+ .photohero h2{font-size:28px}
+ .indtot .kpi{font-size:25px}
+}
+
+/* Calendrier : « Aujourd'hui » dans la case, jamais coupé */
+.calnum{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.calnum .aujourdhui{white-space:normal;line-height:1.15}
+.calpill img.clublogo{height:18px;max-width:24px}
+@media(max-width:820px){
+ .calnum .aujourdhui{display:inline;font-size:10.5px}
+}
