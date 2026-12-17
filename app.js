@@ -138,6 +138,12 @@ function poolCtx(phase){
 var ORG_TS=[];
 var ORG_POOLS={A:[],B:[],C:[],D:[]};
 function orgPlace(id){
+ /* Tableau direct : pas de poule, l'équipe est TS ou n°. */
+ if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
+    BRACKET_STATE.format&&BRACKET_STATE.format.direct){
+  var nbTS=typeof bracketNbTS==="function"
+   ?bracketNbTS(BRACKET_STATE.format.equipes,true):0;
+  return id<=nbTS?"Tête de série n°"+id:"Équipe n°"+id;}
  var i=ORG_TS.indexOf(id);
  if(i>=0)return"Tête de série n°"+(i+1);
  var lettre=Object.keys(ORG_POOLS).filter(function(l){
@@ -1651,12 +1657,34 @@ function renderMesTournois(){
    par le nom du tournoi sélectionné, Équipes, Poules, Tableau
    final, Planning, Classement final, Convocation, et le retour
    vers Mes tournois pour sortir. */
+/* Menu selon le réel : Poules seulement s'il y a de vraies
+   poules ; tableau direct = « Tableau final direct ». */
+function formatTournoiOuvert(t){
+ if(t&&typeof bracketFormatTournoi==="function")
+  return bracketFormatTournoi(t);
+ if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
+    BRACKET_STATE.format)
+  return bracketFormatNormalise(BRACKET_STATE.format);
+ return null;}
+function poulesReellesTournoi(t){
+ var f=formatTournoiOuvert(t);
+ if(!f||f.direct)return false;
+ return (typeof taillesPoules==="function"&&
+   taillesPoules(f.poules).length>0)||
+  (typeof poolLettres==="function"&&poolLettres().length>0);}
+function libelleTableauTournoi(t){
+ var f=formatTournoiOuvert(t);
+ return f&&f.direct?"Tableau final direct":"Tableau final";}
 function renderOpenTournoi(){
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  if(!t)openTournoiKey=null;
  TOURNOI_TABS.forEach(function(id){
   var item=document.querySelector(".subitem[data-nav='"+id+"']");
-  if(item)item.hidden=!t;});
+  if(item){
+   item.hidden=!t||(id==="poules"&&!poulesReellesTournoi(t));
+   if(id==="tirage"){
+    var lab=item.querySelector("span");
+    if(lab)lab.textContent=libelleTableauTournoi(t);}}});
  ["calendrier","creation","mestournois"].forEach(function(id){
   var item=document.querySelector(
    ".subitem[data-nav='"+id+"']:not(.navretour)");
@@ -1680,9 +1708,12 @@ function renderOpenTournoi(){
    t.heureDebut?"début à "+t.heureDebut.replace(":"," h ").replace(/^0/,""):"",
    t.convocation?"convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""):""]
    .filter(Boolean).join(" · ");
+  var titreBar=bar.getAttribute("data-openbar-title")==="Tableau final"
+   ?libelleTableauTournoi(t)
+   :bar.getAttribute("data-openbar-title");
   bar.innerHTML=
    "<div class='openbar-main'><h2 class='openbar-title'>"+
-   bar.getAttribute("data-openbar-title")+"</h2>"+
+   titreBar+"</h2>"+
    "<p class='openbar-tournoi'><span class='openbar-name'>"+
    t.cat+genreBadge(t)+"</span>"+
    (tournoiAnnule(t)?annuleBadge():"")+
@@ -5781,6 +5812,9 @@ function currentBureauTab(){
 function screenLabel(id){
  if(id==="score"||id==="jourj")id="poules";
  if(id==="import")id="equipes";
+ if(id==="tirage"&&typeof libelleTableauTournoi==="function")
+  return libelleTableauTournoi(
+   openTournoiKey?calTournoiByKey(openTournoiKey):null);
  var s=SCREENS.filter(function(x){return x.id===id;})[0];
  return s?s.label:id;}
 function retourLabel(entry){
@@ -5821,6 +5855,9 @@ function show(id){
     pour un tournoi sélectionné : sans tournoi sélectionné, on revient à
     Mes tournois. */
  if(TOURNOI_TABS.indexOf(id)>=0&&!openTournoiKey)id="mestournois";
+ if(id==="poules"&&openTournoiKey&&
+    !poulesReellesTournoi(calTournoiByKey(openTournoiKey)))
+  id="tirage";
  var idx=SCREENS.findIndex(function(s){return s.id===id;});
  if(idx<0)idx=0;
  if(navReady&&!goingBack&&SCREENS[current].id!==SCREENS[idx].id){
@@ -5839,7 +5876,8 @@ function show(id){
   var on=el.getAttribute("data-nav")===SCREENS[idx].id;
   el.classList.toggle("on",on);
   if(on)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
- document.getElementById("topchip").textContent=SCREENS[idx].label;
+ document.getElementById("topchip").textContent=
+  screenLabel(SCREENS[idx].id);
  document.getElementById("side").classList.remove("open");
  document.getElementById("overlay").classList.remove("show");
  /* Arrivée en haut de page, d'un coup, sans défilement doux :
@@ -7139,42 +7177,79 @@ function renderTeams(filter){
  var formatDirect=typeof BRACKET_STATE!=="undefined"&&
   BRACKET_STATE&&BRACKET_STATE.format&&
   BRACKET_STATE.format.direct;
- /* Tableau direct : deux lignes visuelles pour 8 équipes,
+ /* Tableau direct, règle de Yann : jusqu'à 8 équipes,
+    présentation horizontale validée, deux lignes visuelles,
     les têtes de série du tableau (guide FFT) 1 à 4 sur la
     première ligne, 5 à 8 sur la deuxième, cartes côte à
-    côte, 4 par ligne. Même règle aux autres tailles :
-    lignes de 4 dans l'ordre du poids, badges TS puis n°. */
+    côte, 4 par ligne. Au-delà de 8 équipes, présentation
+    verticale : des colonnes de 4 équipes empilées dans
+    l'ordre du poids (12 équipes = TS1 à TS4, n°5 à n°8,
+    n°9 à n°12), badges TS puis n°. Au-delà de 16, on garde
+    4 colonnes au maximum pour que les noms restent entiers,
+    les colonnes grandissent en hauteur. */
  var nbTSDirect=formatDirect&&typeof bracketNbTS==="function"
   ?bracketNbTS(TEAMS.length,true):0;
  function directHTML(){
   var ids=TEAMS.map(function(t){return t.id;});
+  var vertical=ids.length>8;
+  var parGroupe=vertical&&ids.length>16
+   ?Math.ceil(ids.length/4):4;
   var lignes=[];
-  for(var i=0;i<ids.length;i+=4)lignes.push(ids.slice(i,i+4));
-  return "<section class='orgcol col-ts orgdirect' "+
+  for(var i=0;i<ids.length;i+=parGroupe)
+   lignes.push(ids.slice(i,i+parGroupe));
+  /* Heure réelle : une seule pour tout le monde, ou du
+     premier au dernier tour si l'arrivée est échelonnée. */
+  var infoConv=typeof convGroupesReels==="function"
+   ?convGroupesReels():null;
+  var heuresConv=infoConv?infoConv.groupes.map(function(g){
+   return heureCol(g.id,"9 h 00");}):[heureCol("TOUS","9 h 00")];
+  var heureAffichee=heuresConv[0]===
+   heuresConv[heuresConv.length-1]?heuresConv[0]
+   :heuresConv[0]+" → "+heuresConv[heuresConv.length-1];
+  function carteDirect(id){
+   var badge=id<=nbTSDirect?"TS"+id:"n°"+id;
+   var html=teamRowHTML(id,badge,f);
+   if(id<=nbTSDirect)
+    html=html.replace("class='teamrow","class='teamrow est-ts");
+   return html;}
+  function titreGroupe(groupe){
+   var premier=groupe[0],dernier=groupe[groupe.length-1];
+   function nom(id){return id<=nbTSDirect?"TS"+id:"n°"+id;}
+   return premier===dernier?nom(premier)
+    :nom(premier)+" à "+nom(dernier);}
+  var groupesHTML=vertical
+   ?"<div class='orgdirect-colonnes' style='--direct-cols:"+
+    lignes.length+"'>"+
+    lignes.map(function(colonne){
+     var queTS=colonne.every(function(id){
+      return id<=nbTSDirect;});
+     return "<div class='orgdirect-colonne"+
+      (queTS?" colonne-ts":"")+"'>"+
+      "<h4 class='orgdirect-lab'>"+titreGroupe(colonne)+
+      "</h4><div class='orgdirect-pile'>"+
+      colonne.map(carteDirect).join("")+
+      "</div></div>";}).join("")+"</div>"
+   :lignes.map(function(ligne,li){
+     var queTS=ligne.every(function(id){return id<=nbTSDirect;});
+     return "<div class='orgdirect-ligne"+(queTS?" ligne-ts":"")+"'>"+
+      (queTS&&li===0
+       ?"<h4 class='orgdirect-lab'>Têtes de série</h4>":"")+
+      "<div class='orgdirect-cartes'>"+
+      ligne.map(carteDirect).join("")+
+      "</div></div>";}).join("");
+  return "<section class='orgcol col-ts orgdirect"+
+   (vertical?" orgdirect-vertical":"")+"' "+
    "aria-label='Équipes, tableau direct, "+TEAMS.length+
-   " équipes, convocation à "+heureCol("TS","9 h 00")+"'>"+
+   " équipes, convocation à "+heureAffichee+"'>"+
    "<div class='orghead'><h3>Équipes — tableau direct</h3>"+
    "<div class='orgheadsub'><span>"+TEAMS.length+" équipes</span>"+
-   "<span class='orgheure'>◷ "+heureCol("TS","9 h 00")+
-   "</span></div></div>"+
-   lignes.map(function(ligne,li){
-    var queTS=ligne.every(function(id){return id<=nbTSDirect;});
-    return "<div class='orgdirect-ligne"+(queTS?" ligne-ts":"")+"'>"+
-     (queTS&&li===0
-      ?"<h4 class='orgdirect-lab'>Têtes de série</h4>":"")+
-     "<div class='orgdirect-cartes'>"+
-     ligne.map(function(id){
-      var badge=id<=nbTSDirect?"TS"+id:"n°"+id;
-      var html=teamRowHTML(id,badge,f);
-      if(id<=nbTSDirect)
-       html=html.replace("class='teamrow","class='teamrow est-ts");
-      return html;}).join("")+
-     "</div></div>";}).join("")+
+   "<span class='orgheure'>◷ "+heureAffichee+
+   "</span></div></div>"+groupesHTML+
    "</section>";}
  var colonnes=formatDirect?[]
-  :[{cls:"col-ts",titre:"Têtes de série",
+  :(ORG_TS.length?[{cls:"col-ts",titre:"Têtes de série",
    heure:heureTS(),
-   ids:ORG_TS,badge:function(id,i){return "TS"+(i+1);}}]
+   ids:ORG_TS,badge:function(id,i){return "TS"+(i+1);}}]:[])
   .concat(Object.keys(ORG_POOLS).filter(function(lettre){
    return ORG_POOLS[lettre].length;}).map(function(lettre){
    return{cls:"col-"+lettre.toLowerCase(),titre:"Poule "+lettre,
@@ -7210,9 +7285,9 @@ function renderTeams(filter){
  zone.innerHTML=
   (f&&!trouvees?"<p class='orgnone'>Aucun joueur trouvé. Essayez un autre prénom ou un autre nom.</p>":"")+
   "<p class='convlegende'>"+
-  "<span><span class='convpoint gris'></span>Pas encore convoqué</span>"+
+  "<span><span class='convpoint gris'></span>Rien fait</span>"+
   "<span><span class='convicon'>"+convEnveloppeSVG()+
-  "</span>Convoqué — touchez l'enveloppe le jour J</span>"+
+  "</span>Confirmé par mail — touchez l'enveloppe le jour J</span>"+
   "<span><span class='convpoint vert'></span>Présent</span></p>"+
   (formatDirect?directHTML():"<div class='orgcols'>"+
   colonnes.map(function(col){
@@ -7304,39 +7379,165 @@ function eqHeureChamp(bloc,titre,couleur,valeur){
   titre+"</span>"+
   "<input type='time' data-eq-heure='"+bloc+"' value='"+valeur+
   "' aria-label='Heure de convocation "+titre+"'></label>";}
+/* Groupes de convocation réels, selon la formule du
+   tournoi ouvert — jamais de groupe imaginaire :
+   - tableau final direct, tout le monde à la même heure :
+     un seul groupe, « Toutes les équipes » ;
+   - tableau direct échelonné : un groupe par tour
+     d'entrée (Tour 1, Tour 2…), chacun son créneau ;
+     le 24 par vagues est échelonné par nature (5 tours) ;
+   - poules : les têtes de série exemptées s'il y en a,
+     puis les poules réellement constituées, seulement
+     celles-là. */
+function convFormatReel(){
+ if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
+    BRACKET_STATE.format)
+  return bracketFormatNormalise(BRACKET_STATE.format);
+ return formatTournoiActuel();}
+function convRangeLabel(ids){
+ var trie=ids.slice().sort(function(a,b){return a-b;});
+ if(!trie.length)return "";
+ if(trie.length===1)return "n°"+trie[0];
+ return "n°"+trie[0]+" à "+trie[trie.length-1];}
+function convToursDirect(f){
+ var cols={},ordre=[];
+ try{bracketDefs(f.equipes).principal.forEach(function(d){
+  [d.a,d.b].forEach(function(src){
+   if(src&&src.type==="entrant"){
+    if(!cols[d.col]){
+     cols[d.col]={col:d.col,titreTour:d.colTitle,ids:[]};
+     ordre.push(cols[d.col]);}
+    if(cols[d.col].ids.indexOf(src.seed)<0)
+     cols[d.col].ids.push(src.seed);}});});}catch(e){}
+ ordre.sort(function(a,b){return a.col-b.col;});
+ var vagues=typeof bracketVagues24==="function"&&
+  bracketVagues24(f.equipes);
+ var couleurs=["#33566f","#1b6fd1","#6d4fc2","#c2185b",
+  "#14d8b4","#0e7a3d"];
+ return ordre.map(function(c,i){
+  var ids=c.ids.slice().sort(function(a,b){return a-b;});
+  var nom=(c.titreTour||"").toLowerCase()
+   .replace(" de finale","");
+  if(/tour$/.test(nom)||nom==="tour préliminaire")nom="";
+  return{id:vagues?(i<4?"V"+(i+1):"TS"):"T"+(i+1),
+   titre:"Tour "+(i+1)+" — "+(i>0&&nom?nom+", ":"")+
+    convRangeLabel(ids)+(i>0?" entrent":""),
+   couleur:couleurs[i%couleurs.length],ids:ids};});}
+function convDirectEchelonne(f,tours){
+ if(!tours||tours.length<2)return false;
+ var h=typeof CONV_STATE!=="undefined"&&CONV_STATE
+  ?CONV_STATE.heures:null;
+ if(h&&typeof h.directEchelonne==="boolean")
+  return h.directEchelonne;
+ return typeof bracketVagues24==="function"&&
+  bracketVagues24(f.equipes);}
+function convGroupesReels(){
+ var f=convFormatReel();
+ if(f.direct){
+  var tours=convToursDirect(f);
+  var tous=TEAMS.length?TEAMS.map(function(t){return t.id;})
+   :Array.from({length:f.equipes},function(_,i){return i+1;});
+  if(convDirectEchelonne(f,tours))
+   return{format:f,direct:true,echelonne:true,tours:tours,
+    groupes:tours.map(function(tr){
+     return{id:tr.id,titre:tr.titre,couleur:tr.couleur,
+      ids:tr.ids.filter(function(id){
+       return tous.indexOf(id)>=0;})};})
+     .filter(function(g){return g.ids.length;})};
+  return{format:f,direct:true,echelonne:false,tours:tours,
+   groupes:[{id:"TOUS",titre:"Toutes les équipes",
+    couleur:"#0aa887",ids:tous}]};}
+ var lettres=poolLettres();
+ if(!lettres.length)
+  lettres=taillesPoules(f.poules).map(function(_,i){
+   return "ABCDEFGH"[i];});
+ var couleursPoules={A:"#1b6fd1",B:"#6d4fc2",C:"#0e7a3d",
+  D:"#c2185b",E:"#0e7490",F:"#b45309",G:"#4d7c0f",
+  H:"#7c2d12"};
+ var groupes=[];
+ var nbTS=ORG_TS.length||f.tetes||0;
+ if(nbTS>0){
+  var deux=CONV_STATE.heures&&
+   CONV_STATE.heures.tsDeuxGroupes&&nbTS>=4;
+  var idsTS=ORG_TS.length?ORG_TS.slice()
+   :Array.from({length:nbTS},function(_,i){return i+1;});
+  if(deux){
+   groupes.push({id:"TS1",titre:"Têtes de série 1–2",
+    couleur:"#14d8b4",ids:idsTS.slice(0,2)});
+   groupes.push({id:"TS2",titre:"Têtes de série 3–4",
+    couleur:"#0aa887",ids:idsTS.slice(2)});}
+  else groupes.push({id:"TS",titre:"Têtes de série",
+   couleur:"#14d8b4",ids:idsTS});}
+ lettres.forEach(function(l){
+  groupes.push({id:l,titre:"Poule "+l,
+   couleur:couleursPoules[l]||"#33475c",
+   ids:(POOLS[l]||[]).slice()});});
+ /* Aucune équipe constituée oubliée, même si d'anciennes
+    données ne la rangent nulle part. */
+ if(TEAMS.length){
+  var vus={};
+  groupes.forEach(function(g){
+   g.ids.forEach(function(id){vus[id]=true;});});
+  var oubliees=TEAMS.map(function(t){return t.id;})
+   .filter(function(id){return !vus[id];});
+  if(oubliees.length)
+   groupes.push({id:"AUTRES",titre:"Équipes à placer",
+    couleur:"#8aa5b8",ids:oubliees});}
+ return{format:f,direct:false,echelonne:false,tours:[],
+  groupes:groupes};}
 function eqHeuresHTML(){
  var t=convTournoi();
- var deux=!!(CONV_STATE.heures&&CONV_STATE.heures.tsDeuxGroupes);
- var lettresEq=poolLettres();
- var heuresPoules=lettresEq.map(function(l){
-  return convHeure(t,l);});
- var commune=heuresPoules.every(function(h){
-  return h===heuresPoules[0];})?heuresPoules[0]:"";
- var champs="";
- if(deux){
-  champs+=eqHeureChamp("TS1","TS1–TS2","#0aa887",
-   convHeure(t,"TS1"));
-  champs+=eqHeureChamp("TS2","TS3–TS4","#0b8f73",
-   convHeure(t,"TS2"));
+ var info=convGroupesReels();
+ var champs="",bascule="",note="";
+ if(info.direct){
+  if(info.tours.length>=2){
+   function choix(mode,libelle,actif){
+    return "<button type='button' class='eq-toggle' "+
+     "data-eq-direct-mode='"+mode+"' aria-pressed='"+actif+
+     "'><span class='eq-toggle-dot' aria-hidden='true'>"+
+     (actif?"✓":"")+"</span>"+libelle+"</button> ";}
+   bascule=choix("meme","Tout le monde à la même heure",
+     !info.echelonne)+
+    choix("echelonne","Arrivée échelonnée, tour par tour",
+     info.echelonne);}
+  note=info.echelonne
+   ?"Un créneau par tour d'entrée : à vous de choisir "+
+    "chaque heure. La page Convocation suit à l'instant."
+   :"Tableau direct : tout le monde convoqué à la même "+
+    "heure. La page Convocation suit à l'instant.";
+  champs=info.groupes.map(function(g){
+   return eqHeureChamp(g.id,g.titre,g.couleur,
+    convHeure(t,g.id));}).join("");
  }else{
-  champs+=eqHeureChamp("TS","Têtes de série","#0aa887",
-   convHeure(t,"TS"));}
- champs+=eqHeureChamp("TOUTES","Toutes les poules d'un coup",
-  "#33475c",commune);
- var couleursPoules={A:"#1b6fd1",B:"#6d4fc2",C:"#0e7a3d",
-  D:"#c2185b",E:"#0e7490",F:"#b45309",G:"#4d7c0f",H:"#7c2d12"};
- champs+=lettresEq.map(function(l){
-   return eqHeureChamp(l,"Poule "+l,couleursPoules[l]||"#33475c",
-    convHeure(t,l));
-  }).join("");
+  var poules=info.groupes.filter(function(g){
+   return /^[A-H]$/.test(g.id);});
+  var nbTS=ORG_TS.length||info.format.tetes||0;
+  if(nbTS>=4){
+   var deux=!!(CONV_STATE.heures&&
+    CONV_STATE.heures.tsDeuxGroupes);
+   bascule="<button type='button' class='eq-toggle' "+
+    "data-eq-ts2 aria-pressed='"+deux+"'>"+
+    "<span class='eq-toggle-dot' aria-hidden='true'>"+
+    (deux?"✓":"")+"</span>"+
+    "Les têtes de série en 2 groupes (TS1–TS2, TS3–TS4)"+
+    "</button>";}
+  note="Une heure par groupe réel : les en-têtes des "+
+   "colonnes ici et la page Convocation suivent à l'instant.";
+  info.groupes.forEach(function(g){
+   /* Raccourci seulement s'il y a plusieurs vraies poules,
+      juste avant la première poule. */
+   if(poules.length>=2&&g.id===poules[0].id){
+    var heuresPoules=poules.map(function(p){
+     return convHeure(t,p.id);});
+    var commune=heuresPoules.every(function(h){
+     return h===heuresPoules[0];})?heuresPoules[0]:"";
+    champs+=eqHeureChamp("TOUTES",
+     "Toutes les poules d'un coup","#33475c",commune);}
+   champs+=eqHeureChamp(g.id,g.titre,g.couleur,
+    convHeure(t,g.id));});
+ }
  return eqVueHead("Heures de convocation")+
-  "<p class='eq-note'>Une heure par groupe : les en-têtes des "+
-  "colonnes ici et la page Convocation suivent à l'instant.</p>"+
-  "<button type='button' class='eq-toggle' data-eq-ts2 "+
-  "aria-pressed='"+deux+"'>"+
-  "<span class='eq-toggle-dot' aria-hidden='true'>"+
-  (deux?"✓":"")+"</span>"+
-  "Les têtes de série en 2 groupes (TS1–TS2, TS3–TS4)</button>"+
+  "<p class='eq-note'>"+note+"</p>"+bascule+
   "<div class='eq-heures'>"+champs+"</div>";}
 /* Paiement rapide : tous les joueurs, Prénom NOM, un toucher
    fait tourner En ligne → Espèces → Carte → À payer, un
@@ -7382,12 +7583,31 @@ function eqPaiementHTML(){
  TEAMS.forEach(function(t){
   [0,1].forEach(function(idx){
    if(getPlayer(t,idx).paye)nbPaye++;});});
- var colonnes=[{titre:"Têtes de série",ids:ORG_TS,
-   badge:function(id,i){return "TS"+(i+1);}}]
-  .concat(Object.keys(ORG_POOLS).filter(function(l){
-   return ORG_POOLS[l].length;}).map(function(l){
-   return{titre:"Poule "+l,ids:ORG_POOLS[l],
-    badge:function(id){return String(id);}};}));
+ var infoPay=convGroupesReels();
+ var nbTSPay=infoPay.direct
+  ?bracketNbTS(infoPay.format.equipes,true):0;
+ function badgePay(g){
+  return function(id){
+   if(g.id==="TS"||g.id==="TS1"||g.id==="TS2")
+    return "TS"+(ORG_TS.indexOf(id)+1);
+   if(infoPay.direct)
+    return id<=nbTSPay?"TS"+id:"n°"+id;
+   return String(id);};}
+ var colonnes=[];
+ infoPay.groupes.forEach(function(g){
+  var ids=g.ids.filter(function(id){return T(id);});
+  if(!ids.length)return;
+  /* Un seul gros groupe (direct, même heure) : lignes de 4,
+     comme l'écran Équipes, plutôt qu'une colonne sans fin. */
+  if(infoPay.groupes.length===1&&ids.length>4){
+   for(var i=0;i<ids.length;i+=4){
+    var part=ids.slice(i,i+4);
+    colonnes.push({titre:(part.every(function(id){
+      return id<=nbTSPay;})?"TS":"n°")+
+      part[0]+" à "+part[part.length-1],
+     ids:part,badge:badgePay(g)});}}
+  else colonnes.push({titre:g.titre,ids:ids,
+   badge:badgePay(g)});});
  return eqVueHead("Paiement rapide")+
   "<p class='eq-note'>Touchez le moyen de paiement pour le "+
   "faire tourner : En ligne → Espèces → Carte → À payer. "+
@@ -7445,7 +7665,7 @@ function eqToutLeMondeHTML(){
  return eqVueHead("Tout le monde d'un coup")+
   "<p class='eq-note'>Un seul toucher pour les "+
   (TEAMS.length*2)+" joueurs. "+
-  "Confirmés suppose convoqués, arrivés suppose les deux. "+
+  "Confirmés = enveloppe, arrivés = point vert présent. "+
   "Annuler, en haut, peut défaire.</p>"+
   gros("convoques","Tous convoqués",c.convoques)+
   gros("confirmes","Tous confirmés",c.confirmes)+
@@ -8217,6 +8437,29 @@ document.getElementById("eqActionsPanel")
   var vue=e.target.closest("[data-eq-vue]");
   if(vue){renderEqActions(vue.getAttribute("data-eq-vue"));
    return;}
+  var modeDirect=e.target.closest("[data-eq-direct-mode]");
+  if(modeDirect){
+   var infoMode=convGroupesReels();
+   var echelonne=modeDirect.getAttribute(
+    "data-eq-direct-mode")==="echelonne";
+   CONV_STATE.heures.directEchelonne=echelonne;
+   if(echelonne){
+    /* Chaque tour part de l'heure commune, puis Yann
+       ajuste chaque créneau. */
+    var heureCommune=convHeure(convTournoi(),"TOUS");
+    infoMode.tours.forEach(function(tr){
+     if(!CONV_STATE.heures[tr.id])
+      CONV_STATE.heures[tr.id]=heureCommune;});
+   }else if(infoMode.tours.length){
+    CONV_STATE.heures.TOUS=convHeure(convTournoi(),
+     infoMode.tours[0].id);}
+   renderEqActions("heures");eqApresChangement();
+   toast(echelonne
+    ?"Arrivée échelonnée : un créneau par tour, à vous "+
+     "de choisir chaque heure. Sauvegardé à l'instant."
+    :"Tout le monde à la même heure : un seul créneau. "+
+     "Sauvegardé à l'instant.",5200);
+   return;}
   if(e.target.closest("[data-eq-ts2]")){
    var deux=!(CONV_STATE.heures&&
     CONV_STATE.heures.tsDeuxGroupes);
@@ -8424,15 +8667,19 @@ document.addEventListener("change",function(e){
  if(!champ||!champ.value)return;
  var bloc=champ.getAttribute("data-eq-heure");
  var titre;
+ var infoChamp=convGroupesReels();
+ var lettresReelles=infoChamp.groupes
+  .filter(function(g){return /^[A-H]$/.test(g.id);})
+  .map(function(g){return g.id;});
  if(bloc==="TOUTES"){
-  poolLettres().forEach(function(l){
+  lettresReelles.forEach(function(l){
    CONV_STATE.heures[l]=champ.value;});
   titre="Toutes les poules";
  }else{
   CONV_STATE.heures[bloc]=champ.value;
-  titre=bloc==="TS"?"Têtes de série"
-   :bloc==="TS1"?"TS1–TS2":bloc==="TS2"?"TS3–TS4"
-   :"Poule "+bloc;}
+  var groupeChamp=infoChamp.groupes.filter(function(g){
+   return g.id===bloc;})[0];
+  titre=groupeChamp?groupeChamp.titre:bloc;}
  /* Les autres champs d'heure du panneau suivent sans le
     refermer : toutes les poules, et le champ commun. */
  var t=convTournoi();
@@ -8440,10 +8687,10 @@ document.addEventListener("change",function(e){
   function(input){
    var b=input.getAttribute("data-eq-heure");
    if(b==="TOUTES"){
-    var hs=poolLettres().map(function(l){
+    var hs=lettresReelles.map(function(l){
      return convHeure(t,l);});
-    input.value=hs.every(function(h){return h===hs[0];})
-     ?hs[0]:"";
+    input.value=hs.length&&hs.every(function(h){
+     return h===hs[0];})?hs[0]:"";
    }else input.value=convHeure(t,b);});
  renderTeams(document.getElementById("teamSearch").value);
  if(typeof renderConvocation==="function")renderConvocation();
@@ -8964,22 +9211,24 @@ document.getElementById("teamModalBody").addEventListener("click",
    pfRefreshCard();
    if(typeof renderConvocation==="function")renderConvocation();
    saveState();pfSavedNote();
-   toast(fmtNom(getPlayer(t,idx).nom)+" : confirmation "+
-    "simulée à l'instant. L'enveloppe reste dans Équipes : "+
-    "le point vert viendra le jour J, quand il sera présent. "+
-    "Sauvegardé ; Annuler, en haut, peut défaire.",5600);
+   renderTeams(document.getElementById("teamSearch").value);
+   toast(fmtNom(getPlayer(t,idx).nom)+" : confirmé, "+
+    "enveloppe dans Équipes. Le jour J, touchez l'enveloppe : "+
+    "point vert, présent. Sauvegardé ; Annuler peut défaire.",5600);
    return;}
   if(e.target.closest("[data-pf-remettre-attente]")){
    var cleAtt=t.id+"-"+idx;
    delete CONV_STATE.confirmations[cleAtt];
+   delete CONV_STATE.presences[cleAtt];
    setPlayerEdit(t,idx,"statut","En attente");
    var zoneAtt=document.getElementById("pfConvZone");
    if(zoneAtt)zoneAtt.innerHTML=pfConvHTML(t,idx);
    pfRefreshCard();
    if(typeof renderConvocation==="function")renderConvocation();
    saveState();pfSavedNote();
+   renderTeams(document.getElementById("teamSearch").value);
    toast(fmtNom(getPlayer(t,idx).nom)+" : remis en attente "+
-    "de confirmation. Sauvegardé.",5200);
+    "de confirmation, point gris. Sauvegardé.",5200);
    return;}
   if(e.target.closest("[data-partner]")){
    openPlayerModal(t,1-idx,null);return;}
@@ -9965,7 +10214,7 @@ function poolCard(letter,phase){
    :joues===0?"Aucun match joué pour le moment."
    :joues+" match"+(joues>1?"s":"")+" joué"+(joues>1?"s":"")+
     " sur "+slots.length+".")+"</p></div>"+
-  (terminee&&ctx.phase===1&&!poulesPuisPoules()&&poolLettres().length&&poolLettres().every(function(l){
+  (terminee&&ctx.phase===1&&tirageQuartsPossible()&&poolLettres().length&&poolLettres().every(function(l){
     var sl=resolvePool(l);
     return sl.length>0&&sl.every(function(x){
      return x.etat==="termine";});})
@@ -11130,11 +11379,14 @@ function bracketDefs(B){
     label:count>1?meta.sing+" n°"+i:meta.sing,
     shortLabel:count>1?meta.short+" n°"+i:meta.short,
     colTitle:meta.col,finale:key==="f"};
-   if(B===8&&bracketFormatDemo()&&key==="q"){
-    /* Tournoi sélectionné : TS2 en haut, TS1 en bas,
-       premiers de poule en face des têtes de série. */
+   if(B===8&&key==="q"&&tirageQuartsPossible()){
+    /* Quarts réels : TS2 en haut, TS1 en bas, TS3/TS4 dans
+       les moitiés opposées, adversaires 5 à 8 en face.
+       Avant le tirage validé : placement fixe du guide. */
+    var fQ=bracketFormatNormalise(BRACKET_STATE.format);
     var paires=(tiragePairesValides(BRACKET_STATE.tirage)
-     ||[[2,8],[4,6],[3,7],[1,5]])[i-1];
+     ||(fQ.direct?[[2,7],[3,6],[4,5],[1,8]]
+       :[[2,8],[4,6],[3,7],[1,5]]))[i-1];
     def.a=srcEntrant(paires[0]);def.b=srcEntrant(paires[1]);}
    else if(B===24&&key==="pre"){
     var favPre=bracketFavoris(8)[i-1],pos=17-favPre;
@@ -11523,7 +11775,9 @@ function bracketCardHTML(r){
   (r.def.finale?" finale":"")+"' data-bm-id='"+r.def.id+
   "' aria-label='"+r.def.label+"'>"+
   "<div class='bm-head'><span class='bm-label' title='"+
-  r.def.label+"'>"+(r.def.shortLabel||r.def.label)+
+  r.def.label+"'>"+(r.def.round==="q"
+   ?r.def.label.replace("Quart de finale","Quart")
+   :(r.def.shortLabel||r.def.label))+
   "</span>"+(r.etat==="termine"?"":matchFormatBadgeHTML(r.st.format,r.def))+
   etat+meta+"</div>"+
   bracketRowHTML(r,"a")+bracketRowHTML(r,"b")+piedMulti+"</article>";}
@@ -11575,8 +11829,11 @@ function renderBracket(){
  if(!zone)return;
  if(!TEAMS.length){
   zone.innerHTML="<p class='eq-vide'>Aucune équipe constituée "+
-   "dans ce tournoi pour le moment.<br>Le tableau final "+
-   "apparaîtra dès que les équipes seront rangées.</p>";
+   "dans ce tournoi pour le moment.<br>Le "+
+   libelleTableauTournoi(
+    openTournoiKey?calTournoiByKey(openTournoiKey):null)
+    .toLowerCase()+
+   " apparaîtra dès que les équipes seront rangées.</p>";
   return;}
  if(poulesPuisPoules()){
   zone.innerHTML="<p class='eq-vide'>Poules puis poules : pas de "+
@@ -11602,10 +11859,10 @@ function renderBracket(){
     taille classique, choix de l'animation caché plié
     (Le vase par défaut). Après validation, le cadre
     disparaît entièrement : le tableau seul. */
- var tirageValide=(B===8&&bracketFormatDemo())
+ var tirageValide=tirageQuartsPossible()
   ?tiragePairesValides(BRACKET_STATE.tirage):null;
  var html="";
- if(B===8&&bracketFormatDemo()&&!tirageValide){
+ if(tirageQuartsPossible()&&!tirageValide){
   var parT=BRACKET_STATE.parTaille[8]||{};
   var matchsCommences=Object.keys(parT).some(function(id){
    return parT[id]&&(parT[id].etat==="encours"||
@@ -11616,8 +11873,10 @@ function renderBracket(){
    "<b>Tirage au sort des quarts de finale</b>"+
    "<span>"+(matchsCommences
     ?"Pas encore validé : les quarts ci-dessous sont "+
-     "l'exemple en cours."
-    :"Pas encore fait.")+"</span></div>"+
+     "le placement en cours."
+    :"TS1 et TS2 placées, TS3 et TS4 tirées dans les "+
+     "moitiés opposées, puis les adversaires 5 à 8.")+
+    "</span></div>"+
    "<button type='button' class='bm-animpli'"+
    " data-bm-action='tirage-animation-pli' aria-expanded='"+
    bmAnimOuvert+"' aria-label='Choisir l’animation du "+
@@ -12419,8 +12678,40 @@ function tiragePairesValides(t){
  if(premiers!=="5,6,7,8")return null;
  return p;}
 function tirageOrigine(seed){
- return seed<=4?"Tête de série n°"+seed
-  :"1er de la poule "+"ABCD"[seed-5];}
+ if(seed<=4)return "Tête de série n°"+seed;
+ var f=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
+  ?bracketFormatNormalise(BRACKET_STATE.format):null;
+ if(f&&f.direct)return "Équipe n°"+seed;
+ var badge=bracketEntrant(8,seed).badge||"";
+ var m=badge.match(/^(\d+)(er|e)\s+([A-H])$/);
+ if(m)return m[1]+m[2]+" de la poule "+m[3];
+ return "Qualifiée des poules";}
+/* Tirage filmé des quarts, réel : tableau direct de 8
+   équipes, ou poules avec 4 têtes de série exemptées et
+   4 qualifiés. TS1 en bas et TS2 en haut placées d'office,
+   TS3 et TS4 tirées au sort dans les moitiés opposées,
+   puis les équipes 5 à 8 tirées comme adversaires. */
+function tirageQuartsPossible(){
+ if(typeof BRACKET_STATE==="undefined"||!BRACKET_STATE||
+    !BRACKET_STATE.format||!TEAMS.length)return false;
+ var f=bracketFormatNormalise(BRACKET_STATE.format);
+ if(bracketTailleDepuisFormat(f)!==8)return false;
+ if(f.direct)return f.equipes===8;
+ return f.tetes===4&&f.grandeFormule!=="poules-poules";}
+function tirageDirect(){
+ var f=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
+  ?bracketFormatNormalise(BRACKET_STATE.format):null;
+ return !!(f&&f.direct);}
+function tirageTextes(){
+ var direct=tirageDirect();
+ return{
+  sous:direct
+   ?"Quarts de finale — tableau final direct, 8 équipes"
+   :"Quarts de finale — 4 têtes de série, qualifiés des poules",
+  adversaires:direct?"les équipes n°5 à 8":"les qualifiés des poules",
+  etape:function(seed){
+   return seed<=4?"tête de série"
+    :direct?"équipe n°"+seed:"qualifié des poules";}};}
 var dfState=null;
 function dfEl(id){return document.getElementById(id);}
 /* Animation choisie par Yann, sauvegardée avec le tableau :
@@ -12488,8 +12779,7 @@ function dfBuild(){
   "<div class='df-head'><div>"+
   "<p class='df-kicker'>Padel+ · Tableau final</p>"+
   "<h2 class='df-title'>Tirage au sort</h2>"+
-  "<p class='df-sub'>Quarts de finale — 4 têtes de série, "+
-  "1er de chaque poule</p></div>"+
+  "<p class='df-sub' id='dfSub'>Quarts de finale</p></div>"+
   "<p class='df-step' id='dfStep'>Le tirage commence</p></div>"+
   "<div class='df-tree' id='dfTree' aria-live='polite'></div>"+
   "<div class='df-stage' id='dfStage'>"+
@@ -12668,10 +12958,13 @@ async function dfJouer(paires){
  dfEl("dfFermer").hidden=true;
  dfEl("dfValider").hidden=true;
  dfEl("dfWarn").hidden=true;
+ var textesFilm=tirageTextes();
+ var dfSub=dfEl("dfSub");
+ if(dfSub)dfSub.textContent=textesFilm.sous;
  dfEl("dfRules").innerHTML="<b>TS2 en haut, TS1 en bas</b> "+
   "— placées d'office. <b>TS3 et TS4</b> tirées au sort dans les "+
-  "moitiés opposées, puis les <b>1ers de poule</b> en face des "+
-  "têtes de série.";
+  "moitiés opposées, puis <b>"+textesFilm.adversaires+
+  "</b> tirées comme adversaires.";
  dfEl("dfStep").textContent="Le tirage commence";
  /* Annonce en très grand dès la première image : on voit
     immédiatement que le film a démarré. */
@@ -12701,7 +12994,7 @@ async function dfJouer(paires){
   var etape=etapes[n],seed=etape.seed;
   var e=bracketEntrant(8,seed);
   dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — "+
-   (seed<=4?"tête de série":"1er de poule");
+   textesFilm.etape(seed);
   var actor=dfEl("dfActor"),mouth=dfMouth(),centre=dfCentre();
   var sc=mouth.scale;
   var haut=dfEl("dfHalfHaut"),bas=dfEl("dfHalfBas"),
@@ -12955,7 +13248,8 @@ function dfFin(token){
    "film : rien n'a changé dans le tableau."
   :"<b>Les 4 quarts sont tirés.</b> "+
    "TS2 en haut, TS1 en bas, TS3 et TS4 dans les moitiés "+
-   "opposées, un 1er de poule en face de chaque tête de série. "+
+   "opposées, "+tirageTextes().adversaires+
+   " en face des têtes de série. "+
    "Rien n'est figé avant votre validation.";
  var par=BRACKET_STATE.parTaille[8]||{};
  var commence=!relecture&&Object.keys(par).some(function(id){
@@ -13094,7 +13388,10 @@ function demanderPresenceAvantLancement(teamIds,label,fn){
     ov.hidden=true;presenceLancementFn=null;
     if(typeof CONV_STATE!=="undefined"&&CONV_STATE){
      if(!CONV_STATE.presences)CONV_STATE.presences={};
+     if(!CONV_STATE.confirmations)CONV_STATE.confirmations={};
      cles.forEach(function(cle){
+      if(!CONV_STATE.confirmations[cle])
+       CONV_STATE.confirmations[cle]=Date.now();
       CONV_STATE.presences[cle]=Date.now();});}
     if(typeof renderTeams==="function"){
      var rech=document.getElementById("teamSearch");
@@ -13701,6 +13998,16 @@ function convHeure(t,bloc){
   return CONV_STATE.heures.TS;
  if(bloc==="TS"&&CONV_STATE.heures.TS1)
   return CONV_STATE.heures.TS1;
+ /* Tableau direct, même heure : l'heure déjà choisie dans
+    l'ancien panneau (champ Têtes de série) est reprise,
+    sinon celle du premier tour échelonné. */
+ if(bloc==="TOUS"){
+  if(CONV_STATE.heures.V1)return CONV_STATE.heures.V1;
+  if(CONV_STATE.heures.T1)return CONV_STATE.heures.T1;
+  if(CONV_STATE.heures.TS)return CONV_STATE.heures.TS;}
+ /* Tour échelonné sans créneau propre : l'heure commune. */
+ if(/^T[0-9]+$/.test(bloc)&&CONV_STATE.heures.TOUS)
+  return CONV_STATE.heures.TOUS;
  return convHeureDefaut(t,bloc);}
 function convHeureFr(h){
  return String(h||"").replace(":"," h ").replace(/^0/,"");}
@@ -13715,39 +14022,14 @@ function convClesEquipes(ids){
 /* Les blocs : les têtes de série, puis une poule par bloc.
    Personne n'est oublié : 8 + 4 × 8 = les 40 joueurs. */
 function convBlocs(){
- if(typeof bracketVagues24==="function"&&
-    bracketVagues24(BRACKET_STATE.taille)&&TEAMS.length){
-  /* Une vague = une heure de convocation : 1er tour d'abord,
-     les 4 meilleures en dernier, pour les quarts. */
-  var vagues=[
-   ["V1","1er tour — n°17 à 24",[17,18,19,20,21,22,23,24]],
-   ["V2","2e tour — n°13 à 16 entrent",[13,14,15,16]],
-   ["V3","3e tour — n°9 à 12 entrent",[9,10,11,12]],
-   ["V4","4e tour — n°5 à 8 entrent",[5,6,7,8]],
-   ["TS","Quarts — n°1 à 4 entrent",[1,2,3,4]]];
-  return vagues.map(function(v,i){
-   return{id:v[0],titre:v[1],
-    couleur:["#33566f","#1b6fd1","#6d4fc2","#c2185b",
-     "#14d8b4"][i],
-    cles:convClesEquipes(v[2].filter(function(id){
-     return TEAMS.some(function(t){return t.id===id;});}))};});}
- /* Têtes de série en 2 groupes, si Yann l'a choisi dans
-    Actions : TS1–TS2 et TS3–TS4, chacune son heure. */
- var deux=CONV_STATE.heures&&CONV_STATE.heures.tsDeuxGroupes;
- var ts=deux?[
-  {id:"TS1",titre:"Têtes de série 1–2",couleur:"#14d8b4",
-   cles:convClesEquipes(ORG_TS.slice(0,2))},
-  {id:"TS2",titre:"Têtes de série 3–4",couleur:"#0aa887",
-   cles:convClesEquipes(ORG_TS.slice(2))}]
- :[{id:"TS",titre:"Têtes de série",couleur:"#14d8b4",
-   cles:convClesEquipes(ORG_TS)}];
- return ts
-  .concat(Object.keys(POOLS).filter(function(l){
-   return POOLS[l]&&POOLS[l].length;}).map(function(l){
-   return{id:l,titre:"Poule "+l,
-    couleur:{A:"#2f9bff",B:"#6a3fb5",C:"#1e7d46",
-     D:"#b02a5e",E:"#e07b1f"}[l]||"#33566f",
-    cles:convClesEquipes(POOLS[l])};}));}
+ /* Les mêmes groupes réels que le panneau Heures de
+    convocation : direct = un seul groupe ou un par tour,
+    poules = TS exemptées s'il y en a + vraies poules. */
+ return convGroupesReels().groupes.map(function(g){
+  return{id:g.id,titre:g.titre,couleur:g.couleur,
+   cles:convClesEquipes(g.ids.filter(function(id){
+    return TEAMS.some(function(eq){return eq.id===id;});}))};})
+  .filter(function(b){return b.cles.length;});}
 function convClesBloc(bloc){
  var ajoutes=(CONV_STATE.ajoutes[bloc.id]||[])
   .filter(function(c){return bloc.cles.indexOf(c)<0&&
@@ -13755,23 +14037,25 @@ function convClesBloc(bloc){
  return bloc.cles.concat(ajoutes);}
 function convCoche(blocId,cle){
  return !CONV_STATE.decoches[blocId+":"+cle];}
-/* Point gris = pas encore convoqué. Petite enveloppe =
-   convoqué. Clic sur l'enveloppe le jour J = point vert,
-   présent. La confirmation par e-mail reste dans la fiche. */
+/* Règle de Yann, présence en 3 temps :
+   point gris = rien fait (même si la convocation est
+   partie, tant que le joueur n'a pas répondu) ;
+   enveloppe = le joueur a confirmé par mail ;
+   jour J, clic sur l'enveloppe = point vert, présent. */
 function convEtat(cle){
  if(typeof CONV_STATE==="undefined"||!CONV_STATE)return "gris";
  if(CONV_STATE.presences&&CONV_STATE.presences[cle])
   return "vert";
- if(CONV_STATE.envois&&CONV_STATE.envois[cle])
+ if(CONV_STATE.confirmations&&CONV_STATE.confirmations[cle])
   return "enveloppe";
  return "gris";}
 function convEtatLabel(cle){
  var e=convEtat(cle);
  if(e==="vert")return "Présent";
- if(e==="enveloppe")return "Convoqué"+
-  (CONV_STATE.confirmations[cle]
-   ?", confirmé":", en attente de confirmation");
- return "Pas encore convoqué";}
+ if(e==="enveloppe")return "Confirmé par mail";
+ if(CONV_STATE.envois&&CONV_STATE.envois[cle])
+  return "En attente de confirmation";
+ return "Rien fait";}
 function convEnveloppeSVG(){
  return "<svg viewBox='0 0 24 24' fill='none' "+
   "stroke='currentColor' stroke-width='2.2' "+
@@ -13783,18 +14067,27 @@ function convPointHTML(cle,cliquable){
  var nom=p?fmtNom(p.nom):"";
  if(e==="enveloppe"){
   if(!cliquable)return "<span class='convicon' title='"+
-   "Convoqué'>"+convEnveloppeSVG()+"</span>";
+   "Confirmé par mail'>"+convEnveloppeSVG()+"</span>";
   return "<button type='button' class='convicon' "+
    "data-conv-presence='"+cle+"' aria-label='Pointer "+
-   nom+" présent' title='Convoqué — touchez l&#39;enveloppe "+
-   "le jour J pour le pointer présent'>"+
+   nom+" présent' title='Confirmé par mail — touchez "+
+   "l&#39;enveloppe le jour J pour le pointer présent'>"+
    convEnveloppeSVG()+"</button>";}
  if(e==="vert"&&cliquable)
   return "<button type='button' class='convicon vert' "+
    "data-conv-presence='"+cle+"' aria-label='"+nom+
-   " est présent, touchez pour remettre convoqué' "+
+   " est présent, touchez pour remettre l&#39;enveloppe' "+
    "title='Présent'><span class='convpoint vert' "+
    "aria-hidden='true'></span></button>";
+ /* Point gris cliquable dans Équipes : la réponse par mail
+    est arrivée, un toucher pose l'enveloppe. */
+ if(cliquable)
+  return "<button type='button' class='convicon gris' "+
+   "data-conv-confirmer='"+cle+"' aria-label='Marquer "+
+   nom+" confirmé par mail' title='Rien fait — touchez "+
+   "quand la confirmation par mail est arrivée'>"+
+   "<span class='convpoint gris' aria-hidden='true'>"+
+   "</span></button>";
  return "<span class='convicon "+e+"' title='"+
   convEtatLabel(cle)+"'><span class='convpoint "+e+
   "' aria-hidden='true'></span></span>";}
@@ -13818,13 +14111,10 @@ function convPointPresentHTML(cle){
    "aria-label='Présent'></span>"
   :"<span class='convpoint vide' aria-hidden='true'></span>";}
 function convBlocIdPourEquipe(id){
- var iTS=ORG_TS.indexOf(id);
- if(iTS>=0){
-  if(CONV_STATE.heures&&CONV_STATE.heures.tsDeuxGroupes)
-   return iTS<2?"TS1":"TS2";
-  return "TS";}
- return Object.keys(POOLS).filter(function(l){
-  return POOLS[l].indexOf(id)>=0;})[0]||"A";}
+ var groupes=convGroupesReels().groupes;
+ var groupe=groupes.filter(function(g){
+  return g.ids.indexOf(id)>=0;})[0];
+ return groupe?groupe.id:(groupes[0]?groupes[0].id:"TOUS");}
 function convSansReponse(){
  var out=[];
  TEAMS.forEach(function(eq){
@@ -13868,7 +14158,8 @@ function pfConvHTML(t,idx){
   (confirmation
     ?"<button type='button' class='pf-simuler' "+
      "data-pf-remettre-attente>Remettre en attente</button>"
-    :"")+
+    :"<button type='button' class='pf-simuler' "+
+     "data-pf-simuler-confirmation>Marquer confirmé</button>")+
   "</div>";}
 function convNbCoches(bloc){
  return convClesBloc(bloc).filter(function(c){
@@ -14213,7 +14504,9 @@ document.getElementById("screen-convocations")
   if(testConv){
    var tTest=convTournoi();
    var blocsTest=TEAMS.length?convBlocs():[];
-   var blocTest=blocsTest[0]||{id:"A",titre:"Poule A"};
+   var blocTest=blocsTest[0]||
+    convGroupesReels().groupes[0]||
+    {id:"TOUS",titre:"Toutes les équipes"};
    var heureTest=convHeureFr(convHeure(tTest,blocTest.id));
    var objetTest="[TEST] Convocation — "+
     convTitreTournoi(tTest)+", "+
@@ -14569,11 +14862,29 @@ document.addEventListener("input",function(e){
   lab.hidden=!!q&&pfSansAccents(nom).indexOf(q)<0;});});
 renderComm();
 renderTeams(document.getElementById("teamSearch").value);
-/* Jour J, dans Équipes : toucher l'enveloppe d'un joueur le
-   pointe présent, point vert partout, Poules comprises.
-   Nouveau toucher sur le point vert : retour à l'enveloppe.
-   Sauvegardé à l'instant, Annuler en haut peut défaire. */
+/* Présence dans Équipes, règle de Yann : point gris =
+   rien fait, toucher le point gris quand la confirmation
+   par mail est arrivée pose l'enveloppe ; jour J, toucher
+   l'enveloppe pointe présent, point vert partout, Poules
+   comprises ; nouveau toucher sur le point vert : retour
+   à l'enveloppe. Sauvegardé à l'instant, Annuler défait. */
 document.addEventListener("click",function(e){
+ var bConf=e.target.closest("[data-conv-confirmer]");
+ if(bConf){
+  e.preventDefault();e.stopPropagation();
+  var cleConf=bConf.getAttribute("data-conv-confirmer");
+  var joueurConf=convJoueur(cleConf);
+  CONV_STATE.confirmations[cleConf]=Date.now();
+  var partsConf=cleConf.split("-");
+  setPlayerEdit(T(+partsConf[0]),+partsConf[1],
+   "statut","Confirmé");
+  renderTeams(document.getElementById("teamSearch").value);
+  if(typeof renderConvocation==="function")renderConvocation();
+  saveState();
+  toast(fmtNom(joueurConf.nom)+" : confirmé par mail, "+
+   "enveloppe posée. Le jour J, touchez l'enveloppe : "+
+   "point vert, présent. Sauvegardé à l'instant.",5200);
+  return;}
  var b=e.target.closest("[data-conv-presence]");
  if(!b)return;
  e.preventDefault();e.stopPropagation();
@@ -14581,7 +14892,10 @@ document.addEventListener("click",function(e){
  var joueur=convJoueur(cle);
  var present=!!CONV_STATE.presences[cle];
  if(present)delete CONV_STATE.presences[cle];
- else CONV_STATE.presences[cle]=Date.now();
+ else{
+  if(!CONV_STATE.confirmations[cle])
+   CONV_STATE.confirmations[cle]=Date.now();
+  CONV_STATE.presences[cle]=Date.now();}
  renderTeams(document.getElementById("teamSearch").value);
  if(typeof refreshPool==="function")refreshPool();
  renderConvocation();
@@ -15749,8 +16063,13 @@ function updateFloatMenu(){
  if(!dispo)el.classList.remove("show");
  var ecran=document.querySelector(".screen.on");
  var id=ecran?ecran.id.replace("screen-",""):"";
+ var tFloat=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  el.querySelectorAll("[data-nav]").forEach(function(b){
-  var on=b.getAttribute("data-nav")===id;
+  var navId=b.getAttribute("data-nav");
+  b.hidden=navId==="poules"&&!poulesReellesTournoi(tFloat);
+  if(navId==="tirage")
+   b.textContent=libelleTableauTournoi(tFloat);
+  var on=navId===id;
   b.classList.toggle("on",on);
   if(on)b.setAttribute("aria-current","page");
   else b.removeAttribute("aria-current");});
