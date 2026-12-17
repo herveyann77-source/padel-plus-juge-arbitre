@@ -10442,3 +10442,77 @@ body .indzero{grid-column:7/9;justify-self:end;text-align:right;
 @media(min-width:901px){
  body .indcard.annule{grid-template-columns:64px 226px 50px 44px
   152px minmax(0,1fr) 80px 80px;column-gap:7px}}
+
+/* Version 40 : Mes indemnités, alignement au pixel.
+   Une seule grille pour toutes les lignes — normale, annulée,
+   dans le salaire : logo, date, catégorie, genre, période et
+   pastille Annulé / Dans le salaire tombent toujours dans les
+   mêmes colonnes fixes. Catégorie jamais barrée : la pastille
+   Annulé dit déjà tout. Chaque cellule a exactement la même
+   hauteur ; la case « Indemnité pour ce tournoi » de Lésigny
+   est intégrée sous la période, sans agrandir la cellule. */
+body .inddate-jour,body .inddate-an{display:block;white-space:nowrap}
+body .inddate-an{font-size:13px;color:var(--mut);font-weight:700}
+body .indcard:hover .inddate{transform:none}
+@media(min-width:901px){
+ body .indcard,body .indcard.annule,body .indcard.salaire{
+  grid-template-columns:54px 169px 46px 34px 191px
+  minmax(0,1fr) 120px 114px;column-gap:6px;
+  height:80px;padding:8px 14px;align-items:center}
+ body .indmain{grid-column:1/5;column-gap:6px;min-height:0;
+  align-self:stretch;align-items:start;padding-top:5px}
+ body .indmain img.clublogo{height:38px;max-width:54px}
+ body .inddate{font-size:14px;height:34px;line-height:17px}
+ body .inddate .auj,body .inddate .indavenir{line-height:17px}
+ body .indcat{font-size:19px;text-decoration:none}
+ body .indcard.annule .indcat{text-decoration:none}
+ body .indmain>.genre{justify-self:center}
+ body .indmoment{grid-column:5;justify-self:stretch;
+  align-self:center;height:55px;display:flex;
+  flex-direction:column;justify-content:flex-start;gap:5px;
+  padding-top:0;text-align:left;min-width:0}
+ body .indmoment-top{display:grid;
+  grid-template-columns:62px 124px;column-gap:6px;
+  align-items:center;height:24px}
+ body .indperiod{font-size:14px;font-weight:700;
+  color:#33566f;white-space:nowrap}
+ body .indcard.annule .indperiod{color:#5a6b7a}
+ body .indcard.annule .indmoment .annule-badge,
+ body .indcard.salaire .indmoment .salaire-badge{margin-left:0;
+  justify-self:start;font-size:12.5px;padding:2px 9px}
+ body .ind-exception{grid-column:auto;justify-self:start;
+  min-height:26px;padding:2px 6px 2px 2px;font-size:12px;
+  gap:5px}
+ body .ind-exception input[type=checkbox]{
+  width:19px;height:19px}
+ body .indmontant{grid-column:7;justify-content:flex-end}
+ body .indside input[type=number]{width:100px}
+ body .indside input[type=number]::placeholder{font-size:13.5px}
+ body .indstatut{grid-column:8;width:114px;min-width:0;
+  font-size:14.5px;padding:8px}
+ body .indzero{grid-column:7/9;justify-self:end}}
+@media(max-width:900px){
+ body .indcard,body .indcard.annule,body .indcard.salaire{
+  height:172px;padding:10px 12px;align-content:center;
+  row-gap:8px}
+ body .indmain{grid-template-columns:64px minmax(0,1fr)
+  48px 40px;grid-template-areas:"logo date date badge"
+  "logo cat cat cat";column-gap:10px}
+ body .indcat{text-decoration:none}
+ body .indcard.annule .indcat{text-decoration:none}
+ body .indmoment{grid-area:auto;grid-column:1;width:100%;
+  justify-self:start;display:flex;
+  align-items:center;gap:14px;min-height:26px;text-align:left}
+ body .indmoment-top{display:grid;
+  grid-template-columns:62px 124px;column-gap:6px;
+  align-items:center;height:24px}
+ body .indperiod{font-size:14px;font-weight:700;
+  color:#33566f;white-space:nowrap}
+ body .indcard.annule .indperiod{color:#5a6b7a}
+ body .indcard.annule .indmoment .annule-badge,
+ body .indcard.salaire .indmoment .salaire-badge{margin-left:0;
+  justify-self:start;font-size:12.5px;padding:2px 9px}
+ body .ind-exception{flex:none;min-height:26px;
+  padding:2px 6px 2px 2px;font-size:12.5px;gap:6px}
+ body .ind-exception input[type=checkbox]{
+  width:20px;height:20px}}

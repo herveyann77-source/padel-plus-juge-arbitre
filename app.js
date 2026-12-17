@@ -6355,28 +6355,35 @@ function indCarteHTML(t){
    :"Ouvrir la fiche et le bilan : "+t.cat+
     (t.genre?" "+t.genre:"")+", "+indEsc(t.club)+", "+dateLab)+"'>"+
   "<span class='indlogo'>"+clubLogo(t.club)+"</span>"+
-  "<span class='inddate'>"+dateLab+
-  (t.date===CAL_TODAY?"<span class='auj'>Aujourd'hui</span>":"")+
-  (t.date>CAL_TODAY?"<span class='indavenir'>à venir</span>":"")+
-  "</span>"+
+  /* Date sur deux lignes, toujours : jour et mois, puis
+     année (et à venir / Aujourd'hui). Même hauteur, même
+     colonne, aucune date coupée ni qui déborde. */
+  "<span class='inddate'><span class='inddate-jour'>"+
+  jour.charAt(0).toUpperCase()+jour.slice(1)+" "+(+p[2])+
+  " "+CAL_MOIS[+p[1]-1]+"</span>"+
+  "<span class='inddate-an'>"+p[0]+
+  (t.date===CAL_TODAY?" · Aujourd'hui":"")+
+  (t.date>CAL_TODAY?" · à venir":"")+"</span></span>"+
   "<span class='indcat'>"+t.cat+"</span>"+
   genreBadge(t)+
-  /* Annulé / Dans le salaire : petite pastille au milieu,
-     à côté de la période, un seul libellé. Pas de gros
-     bouton à droite : les euros sont tout à droite. */
-  "<span class='indmoment'>"+
-  (t.moment?indEsc(momentFr(t.moment)):"")+
+  "</button>"+
+  /* Période et pastille Annulé / Dans le salaire : colonnes
+     fixes, alignées au pixel d'une ligne à l'autre. La case
+     d'exception Lésigny vit sous la période, dans la même
+     cellule : la carte garde la même hauteur que les autres.
+     Hors du bouton principal : case à cocher cliquable. */
+  "<span class='indmoment'><span class='indmoment-top'>"+
+  "<span class='indperiod'>"+
+  (t.moment?indEsc(momentFr(t.moment)):"")+"</span>"+
   (annule?"<span class='annule-badge'>Annulé</span>"
    :salaire?"<span class='salaire-badge'>Dans le salaire</span>":"")+
-  "</span>"+
-  "</button>"+
+  "</span>"+caseException+"</span>"+
   (annule
    ?"<div class='indside indside-annule'>"+
     "<span class='indzero'>0,00 €</span></div>"
    :salaire
    ?"<div class='indside indside-salaire'>"+
-    "<span class='indzero'>0,00 €</span>"+
-    caseException+"</div>"
+    "<span class='indzero'>0,00 €</span></div>"
    :"<div class='indside'>"+
   "<div class='indmontant'><label class='indsr' for='"+idm+
   "'>Indemnité (€)</label>"+
@@ -6398,7 +6405,6 @@ function indCarteHTML(t){
   "'>"+(alloc.statut==="partiel"
    ?"Partiel<span class='reste'>reste "+fmtEuros(alloc.reste)+"</span>"
    :st.label)+"</button>"+
-  caseException+
   "</div>")+"</article>";}
 /* Bilan du mois par club : pas de logos répétés au milieu de
    chaque mois. L'en-tête du mois porte un bouton fin
