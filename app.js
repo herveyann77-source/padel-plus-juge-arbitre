@@ -2724,21 +2724,18 @@ function renderMesTournois(){
    "<span class='m'>"+CAL_MOIS[+p[1]-1]+" "+p[0]+"</span></span>"+
    "<span class='mtmain'><span class='mtcat'>"+
    "<span class='mtcatnom'>"+t.cat+"</span>"+genreBadge(t)+
-   (annule?annuleBadge():"")+
    (ouvert?"<span class='mtouvert'>Ouvert</span>":"")+"</span>"+
    (sous?"<span class='mtsub' style='display:block'>"+sous+"</span>":"")+
    "</span>"+
+   /* Pastille Annulé au milieu de la cellule (Yann 18/12) :
+      colonne centrale fixe, toujours réservée même vide, donc
+      centrée et alignée d'une ligne à l'autre, club inchangé. */
+   "<span class='mtannule'>"+(annule?annuleBadge():"")+"</span>"+
    "<span class='mtclub'>"+clubLogo(t.club)+
    "<span class='mtclubname'>"+t.club+"</span></span>"+
    "</button>"+
-   "<button type='button' class='mtannule-btn"+
-   (annule?" est-annule":"")+
-   "' data-mt-annule='"+key+"' aria-pressed='"+annule+"'"+
-   " aria-label='"+(annule
-    ?"Rétablir le tournoi "+tournoiNom(t)
-    :"Annuler le tournoi "+tournoiNom(t))+"'>"+
-   (annule?"Rétablir":"Annuler")+
-   "</button>"+
+   /* Pas de bouton Annuler/Rétablir sur la ligne (Yann 18/12) :
+      l'appui long suffit, il propose Annuler / Rétablir. */
    "<span class='mtchev' aria-hidden='true'>›</span></div>";
   }).join("");
   return "<details class='mtmonthbloc' data-mt-mois='"+cleEtat+"'"+
@@ -8250,10 +8247,6 @@ document.addEventListener("click",function(e){
  var ongletBtn=e.target.closest("[data-mt-onglet]");
  if(ongletBtn){
   mesTournoisOnglet=ongletBtn.getAttribute("data-mt-onglet");
-  renderMesTournois();return;}
- var annuleBtn=e.target.closest("[data-mt-annule]");
- if(annuleBtn){
-  basculerAnnule(annuleBtn.getAttribute("data-mt-annule"));
   renderMesTournois();return;}
  var row=e.target.closest("[data-open-tournoi]");
  if(!row)return;
