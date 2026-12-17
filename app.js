@@ -1209,9 +1209,9 @@ var OPT_EQUIPES=[["5","5","5 équipes"],["6","6","6 équipes"],["8","8","8 équi
 /* Nombre de têtes de série possibles selon le nombre d'équipes,
    choix visible en un clic. Le premier nombre après la liste est
    celui pré-sélectionné, le plus logique. */
-var OPT_TETES={5:[[1,2],2],6:[[2,4],2],8:[[2,4],4],10:[[2,4,5],4],
- 12:[[3,4,6],4],16:[[4,6,8],8],20:[[4,5,8,10],4],24:[[6,8,12],8],
- 32:[[8,16],16]};
+var OPT_TETES={5:[[0,1,2],2],6:[[0,2,4],2],8:[[0,2,4],4],10:[[0,2,4,5],4],
+ 12:[[0,3,4,6],4],16:[[0,4,6,8],8],20:[[0,4,5,8,10],4],24:[[0,6,8,12],8],
+ 32:[[0,8,16],16]};
 /* Formules de poules possibles selon le nombre d'équipes EN
    POULES : les têtes de série entrent directement dans le
    tableau final, elles ne jouent pas les poules. Exemple de
@@ -1286,9 +1286,9 @@ function poulesPour(n){
     seulement si le nombre d'équipes l'exige. */
  var propres=parts.filter(function(a){
   return a.every(function(x){return x===a[0];});});
- if(propres.length)parts=propres;
- else parts=parts.filter(function(a){
-  return Math.max.apply(null,a)-Math.min.apply(null,a)<=1;});
+ /* Large éventail au choix de Yann : toutes les répartitions
+    en poules de 3 à 5, libellés simples, aucune imposée.
+    La conseillée reste première, le reste suit. */
  /* Ordre de Yann pour les formules de sa liste, puis la même
     logique prolongée : poules de 3, puis de 4, puis de 5.
     Pour les mixtes : la plus proche de poules de 4 d'abord. */
@@ -1310,7 +1310,6 @@ function poulesPour(n){
  /* Mixtes : deux choix simples au maximum, pas une longue
     liste à déchiffrer. Avec le tableau direct, tout tient
     en trois lignes visibles. */
- if(!propres.length)parts=parts.slice(0,2);
  var out=parts.map(function(a){return [formuleValeur(a),formuleLabel(a)];});
  var hist=(OPT_POULES[n]||[])[0];
  var histTrouvee=hist?out.filter(function(f){
@@ -1399,7 +1398,12 @@ defScreen("creation","Tournois","Nouveau tournoi",
   selectHTML("formatMatch",OPT_MATCH,"D2",
    "Format du match, guide compétition padel FFT 2027"))+
  "</div>"+
- crowA("Formules proposées","<div class='seg formules' id='segPoules'></div>")+
+ crowA("Grande formule",segHTML("segGrandeFormule",
+  [["poules-tableau","Poules puis tableau final"],
+   ["poules-poules","Poules puis poules"],
+   ["direct","Tableau final direct"]],"poules-tableau"))+
+ crowA("Formules de poules au choix","<div class='seg formules' id='segPoules'></div>",
+  "rowFormulesPoules")+
  crowA("Qualifiés par poule",
   segHTML("segQualifies",[["1","1er seulement"],["2","1er et 2e"]],"1"),
   "rowQualifies")+
@@ -6581,7 +6585,7 @@ function setSeg(id,v){
   b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");});
 }
 var CREATION_SEGS=["segCat","segSexe","segMoment","segEquipes",
- "segTetes","segPoules","segQualifies","segMeilleurs","segDepartage",
+ "segTetes","segGrandeFormule","segPoules","segQualifies","segMeilleurs","segDepartage",
  "segDepartageFormat","segClassement",
  "segTerrains"];
 document.getElementById("segMoment").setAttribute("role","group");
@@ -6604,11 +6608,11 @@ function renderChoixEquipes(n,tetesChoisi,pouleChoisie,meilleursChoisi){
  if(zoneT){
   zoneT.innerHTML=tetes[0].map(function(v){
    return "<button type='button' data-v='"+v+"' aria-pressed='"+(v===tv)+"'"+
-    (v===tv?" class='on'":"")+">"+v+"</button>";}).join("");}
+    (v===tv?" class='on'":"")+">"+(v===0?"0 · Aucune":v)+"</button>";}).join("");}
  /* Les têtes de série ne jouent pas les poules : les formules
     proposées portent sur les équipes restantes. 20 équipes et
     4 têtes de série donnent 16 équipes en poules, 4 poules de 4. */
- var formules=poulesPour(n-tv).concat([["direct","Tableau direct"]]),
+ var formules=poulesPour(n-tv),
      zoneP=document.getElementById("segPoules");
  if(zoneP){
   var pv=formules.some(function(f){return f[0]===pouleChoisie;})
@@ -6618,22 +6622,18 @@ function renderChoixEquipes(n,tetesChoisi,pouleChoisie,meilleursChoisi){
      Si la formule choisie est plus bas, la liste reste dépliée. */
   var idxChoisi=formules.findIndex(function(f){return f[0]===pv;});
   if(idxChoisi>=3)FORMULES_OUVERTES=true;
-  var visibles=FORMULES_OUVERTES?formules:formules.slice(0,3);
+  var visibles=formules;
   zoneP.innerHTML=visibles.map(function(f){
    var i=formules.indexOf(f);
    var cls=(i===0?"conseillee":"")+(f[0]===pv?(i===0?" on":"on"):"");
    return "<button type='button' data-v='"+f[0]+"' aria-pressed='"+
     (f[0]===pv)+"'"+(cls?" class='"+cls+"'":"")+"><span>"+f[1]+"</span>"+
     (i===0?"<span class='conseilleebadge'>Conseillée</span>":"")+
-    "</button>";}).join("")+
-   (formules.length>3
-    ?"<button type='button' class='autresformules' data-autres-formules "+
-     "aria-expanded='"+FORMULES_OUVERTES+"'><span>"+
-     (FORMULES_OUVERTES?"Réduire les formules"
-      :"Autres formules ("+(formules.length-3)+" de plus)")+
-     "</span><span aria-hidden='true'>"+
-     (FORMULES_OUVERTES?"▴":"▾")+"</span></button>":"");}
- var direct=segValue("segPoules")==="direct";
+    "</button>";}).join("");}
+ var grande=segValue("segGrandeFormule")||"poules-tableau";
+ var direct=grande==="direct";
+ var rowFP=document.getElementById("rowFormulesPoules");
+ if(rowFP)rowFP.hidden=direct;
  /* Qualifiés et meilleurs seconds : si le 1er et le 2e de chaque
     poule sont déjà qualifiés, il n'y a pas de meilleur second à
     ajouter. Si seul le 1er est qualifié, on peut ajouter les
@@ -6659,7 +6659,7 @@ function renderChoixEquipes(n,tetesChoisi,pouleChoisie,meilleursChoisi){
  if(mNote)mNote.hidden=direct||qualifies<2;
  ["rowQualifies","rowMeilleurs","rowClassement"].forEach(function(id){
   var row=document.getElementById(id);
-  if(row)row.hidden=direct;});
+  if(row)row.hidden=direct||grande==="poules-poules";});
 }
 function reconcileCreation(){updateCreation();}
 function updateCreation(){
@@ -6680,13 +6680,19 @@ function updateCreation(){
  var fm=document.getElementById("formatMatch");
  var code=fm?matchFormatCode(fm.value):"D2";
  if(fm&&fm.value!==code)fm.value=code;
- var direct=segValue("segPoules")==="direct";
+ var grande=segValue("segGrandeFormule")||"poules-tableau";
+ var direct=grande==="direct";
  var resume=document.getElementById("qualifResume");
  if(resume){
   if(direct){
-   resume.textContent="Tableau direct : tableau de "+
+   resume.textContent="Tableau final direct : tableau de "+
     segValue("segEquipes")+" équipes, sans poules, "+
     segValue("segTetes")+" têtes de série.";
+  }else if(grande==="poules-poules"){
+   var enP2=(+segValue("segEquipes")||0)-(+segValue("segTetes")||0);
+   resume.textContent="Poules puis poules : "+
+    pouleLabel(enP2,segValue("segPoules"))+" ("+enP2+
+    " équipes en poules), puis nouvelles poules selon le classement.";
   }else{
    var nb=nbPoules(segValue("segPoules")),
        parPoule=+segValue("segQualifies")||1,
@@ -6713,8 +6719,9 @@ function updateCreation(){
   segValue("segTetes")+" têtes de série, "+
   segValue("segTerrains")+" pistes"+
   (debut?", début à "+debut:"")+", "+
-  (direct?"tableau direct, sans poules"
-   :pouleLabel((+segValue("segEquipes")||0)-
+  (direct?"tableau final direct, sans poules"
+   :(grande==="poules-poules"?"poules puis poules, ":"")+
+    pouleLabel((+segValue("segEquipes")||0)-
      (+segValue("segTetes")||0),segValue("segPoules")))+
   ", matchs en "+code+".";
 }
@@ -6727,7 +6734,7 @@ CREATION_SEGS.forEach(function(id){
   updateCreation();
   /* Format mis en place : le tableau final se reconstruit tout
      seul, sans aucun choix de taille à faire dans le tableau. */
-  if(["segCat","segEquipes","segTetes","segPoules",
+  if(["segCat","segEquipes","segTetes","segGrandeFormule","segPoules",
       "segQualifies","segMeilleurs","segDepartage",
       "segDepartageFormat","segClassement"].indexOf(id)>=0&&
      typeof bracketSyncDepuisCreation==="function")
@@ -6779,12 +6786,13 @@ document.getElementById("btnCreateTournoi").addEventListener("click",function(){
    tournoiNom(existant)+", "+tdDateComplete(existant).toLowerCase()+
    ". Il est ouvert, sans doublon.",5200);
   saveState();return;}
- var direct=segValue("segPoules")==="direct";
+ var grande=segValue("segGrandeFormule")||"poules-tableau";
+ var direct=grande==="direct";
  var t={id:tournoiNouvelId("cree"),date:date,cat:cat,genre:genre,moment:moment,
   club:club,homologation:"",inscrits:0,tenupObligatoire:false,
   created:true,
   heureDebut:document.getElementById("heureDebut").value,
-  format:direct?"Tableau direct":"Poules + tableau final",
+  format:direct?"Tableau final direct":grande==="poules-poules"?"Poules puis poules":"Poules puis tableau final",grandeFormule:grande,
   formatMatch:matchFormatCode(document.getElementById("formatMatch").value),
   equipes:segValue("segEquipes"),tetes:segValue("segTetes"),
   poules:direct?"":segValue("segPoules"),
@@ -10448,7 +10456,8 @@ function bracketFormatNormalise(f){
    ?f.meilleursMode:"goal",
   meilleursFormat:["stb","set4","set6","set9"]
    .indexOf(f.meilleursFormat)>=0?f.meilleursFormat:"stb",
-  direct:!!f.direct,
+  direct:!!f.direct||f.grandeFormule==="direct",
+  grandeFormule:["poules-tableau","poules-poules","direct"].indexOf(f.grandeFormule)>=0?f.grandeFormule:(f.direct?"direct":"poules-tableau"),
   /* Classement des poules : Non par défaut, Oui seulement
      si Yann l'a choisi dans Nouveau tournoi. */
   classementPoules:f.classementPoules===true};}
@@ -10599,7 +10608,7 @@ function bracketFormatCreation(){
   meilleurs:+segValue("segMeilleurs"),
   meilleursMode:segValue("segDepartage"),
   meilleursFormat:segValue("segDepartageFormat"),
-  direct:segValue("segPoules")==="direct",
+  direct:segValue("segGrandeFormule")==="direct",grandeFormule:segValue("segGrandeFormule"),
   classementPoules:segValue("segClassement")==="oui"});}
 function bracketFormatTournoi(t){
  if(t&&!t.equipes){
@@ -10614,7 +10623,7 @@ function bracketFormatTournoi(t){
   meilleurs:+t.meilleursSeconds,
   meilleursMode:t.meilleursMode,
   meilleursFormat:t.meilleursFormat,
-  direct:t.format==="Tableau direct"||!t.poules,
+  direct:t.format==="Tableau final direct"||t.format==="Tableau direct"||!t.poules,grandeFormule:t.grandeFormule,
   classementPoules:t.matchsClassement==="oui"});
  return bracketFormatNormalise({cat:"P250",equipes:20,tetes:4,poules:"4x4",qualifies:1,meilleurs:0,direct:false,classementPoules:false});}
 function bracketSyncFormat(f){
@@ -12136,6 +12145,22 @@ function dfBuild(){
   "<img class='df-bg df-bg-vase' src='"+IMG_12+"' alt=''>"+
   "<img class='df-bg df-bg-sphere' src='"+IMG_13+"' alt=''>"+
   "<div class='df-veil'></div>"+
+  "<div class='df-rays' aria-hidden='true'></div>"+
+  "<div class='df-particles' aria-hidden='true'>"+
+  Array.from({length:42},function(_,i){return "<i style='left:"+((i*37)%100)+"%;top:"+((i*53)%100)+"%;--d:"+(5+(i%7))+"s;--s:"+(2+(i%4))+"px;animation-delay:-"+(i*.31).toFixed(2)+"s'></i>";}).join("")+"</div>"+
+  "<div class='df-vase' id='dfVase' aria-hidden='true'>"+
+  "<svg viewBox='0 0 420 560' preserveAspectRatio='xMidYMid meet'>"+
+  "<defs><linearGradient id='dfGlass' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#9fd8e8' stop-opacity='.28'/><stop offset='.28' stop-color='#ffffff' stop-opacity='.08'/><stop offset='.55' stop-color='#7df0d6' stop-opacity='.12'/><stop offset='1' stop-color='#9fd8e8' stop-opacity='.30'/></linearGradient>"+
+  "<radialGradient id='dfBallG' cx='.35' cy='.3' r='.85'><stop offset='0' stop-color='#f4ffb8'/><stop offset='.55' stop-color='#cdea45'/><stop offset='1' stop-color='#7fae12'/></radialGradient></defs>"+
+  "<ellipse cx='210' cy='532' rx='150' ry='18' fill='rgba(0,0,0,.45)'/>"+
+  "<path d='M118 92 C118 150 74 196 66 286 C58 386 112 486 210 486 C308 486 362 386 354 286 C346 196 302 150 302 92 Z' fill='url(#dfGlass)' stroke='rgba(220,255,246,.75)' stroke-width='3'/>"+
+  "<ellipse cx='210' cy='92' rx='92' ry='20' fill='rgba(10,37,64,.35)' stroke='rgba(220,255,246,.9)' stroke-width='3'/>"+
+  "<ellipse cx='210' cy='92' rx='72' ry='13' fill='rgba(4,18,31,.55)'/>"+
+  [150,210,270,120,180,245,305,155,225,285].map(function(x,i){var y=390-(i%3)*62-(i>6?42:0);return "<g><circle cx='"+x+"' cy='"+y+"' r='34' fill='url(#dfBallG)'/><path d='M"+(x-30)+" "+(y-16)+" Q "+x+" "+y+" "+(x-30)+" "+(y+18)+" M"+(x+30)+" "+(y-16)+" Q "+x+" "+y+" "+(x+30)+" "+(y+18)+"' fill='none' stroke='rgba(255,255,255,.85)' stroke-width='3'/></g>";}).join("")+
+  "<path d='M104 150 C86 240 92 360 132 440' fill='none' stroke='rgba(255,255,255,.55)' stroke-width='10' stroke-linecap='round'/>"+
+  "<rect x='138' y='486' width='144' height='18' rx='9' fill='rgba(20,216,180,.55)'/>"+
+  "</svg></div>"+
+  "<div class='df-burst' id='dfBurst' aria-hidden='true'></div>"+
   "<div class='df-sphere' id='dfSphere' aria-hidden='true'>"+
   [38,44,50,56,62].map(function(x,i){
    return "<span class='df-jet' style='left:"+x+"%;--jr:"+
@@ -12242,31 +12267,31 @@ function dfAnim(el,frames,ms,easing){
     le film continue, aucune étape ne reste bloquée. */
  return Promise.race([a.finished.catch(function(){}),
   new Promise(function(r){setTimeout(r,ms+300);})]);}
-function dfMouth(){
- var W=window.innerWidth,H=window.innerHeight;
- var s=Math.max(W/1920,H/1280);
- var ox=W<=820?(W-1920*s)*0.18:0;
- var oy=(H-1280*s)/2;
- return{x:ox+470*s,y:oy+128*s,scale:Math.min(1.12,Math.max(.55,190*s/118))};}
-function dfCentre(){
- var W=window.innerWidth,H=window.innerHeight;
- return W<=820?{x:W/2,y:H*0.30}:{x:Math.min(W*0.30,520),y:H*0.44};}
-/* Géométrie de la sphère dans sa photo 1920×1280 : centre
-   (472,590), rayon 355, tube centré sur 472, bouche du tube
-   en haut de la sphère vers y=235. Même calcul de recadrage
-   que le vase, pour que les boules animées soient exactement
-   dans la sphère de la photo, sur iPad comme sur téléphone. */
+function dfSceneGeom(){
+ var W=window.innerWidth,H=window.innerHeight,mobile=W<=820;
+ var cx=mobile?W/2:W*0.27,cy=mobile?H*0.36:H*0.55;
+ var vaseH=mobile?Math.min(H*0.42,W*0.78):Math.min(H*0.64,W*0.52);
+ var vaseW=vaseH*0.75;
+ var sphereD=mobile?Math.min(H*0.38,W*0.72):Math.min(H*0.52,W*0.40);
+ return{W:W,H:H,mobile:mobile,cx:cx,cy:cy,vaseW:vaseW,vaseH:vaseH,
+  vaseTop:cy-vaseH/2,mouthY:cy-vaseH/2+vaseH*0.165,
+  sphereD:sphereD,scale:Math.min(1.25,Math.max(.62,vaseH/560))};}
+function dfPlaceScene(){
+ var g=dfSceneGeom(),v=dfEl("dfVase");
+ if(v){v.style.left=(g.cx-g.vaseW/2)+"px";v.style.top=g.vaseTop+"px";
+  v.style.width=g.vaseW+"px";v.style.height=g.vaseH+"px";}
+ return g;}
+function dfMouth(){var g=dfPlaceScene();
+ return{x:g.cx,y:g.mouthY,scale:g.scale};}
+function dfCentre(){var g=dfSceneGeom();
+ return{x:g.cx,y:g.mobile?g.cy:g.cy-10};}
 function dfSphereGeom(){
- var W=window.innerWidth,H=window.innerHeight;
- var s=Math.max(W/1920,H/1280);
- var ox=W<=820?(W-1920*s)*0.13:0;
- var oy=(H-1280*s)/2;
- var cx=ox+472*s,cy=oy+590*s,r=355*s;
- var sc=Math.min(1.15,Math.max(.55,(r*0.40)/118));
- var centre=W<=820?{x:W/2,y:H*0.30}
-  :{x:cx+r*0.62,y:Math.min(H*0.47,cy)};
- return{cx:cx,cy:cy,r:r,sc:sc,centre:centre,
-  tubeX:cx,tubeTop:oy+26*s,tubeBase:oy+250*s,tubeW:96*s,s:s};}
+ var g=dfSceneGeom(),r=g.sphereD/2;
+ return{cx:g.cx,cy:g.cy,r:r,
+  sc:Math.min(1.2,Math.max(.62,g.sphereD/520)),
+  centre:{x:g.cx,y:g.cy-6},tubeX:g.cx,
+  tubeTop:Math.max(205,g.cy-r-Math.min(86,g.H*0.10)),tubeBase:g.cy-r+18,
+  tubeW:Math.max(54,r*0.34),s:g.scale};}
 function dfSpherePlace(){
  var g=dfSphereGeom(),scene=dfEl("dfSphere"),
   tube=dfEl("dfTube"),ramp=dfEl("dfRamp");
@@ -12310,11 +12335,22 @@ function dfResetActeur(garderMinis){
   var x=dfEl(id);if(x){x.style.transform="";x.style.opacity="0";}});
  var opening=dfEl("dfOpening");
  if(opening)opening.hidden=true;}
+function dfBurst(x,y,n){
+ var b=dfEl("dfBurst");if(!b)return;b.innerHTML="";
+ for(var i=0;i<(n||36);i++){var s=document.createElement("i");
+  var a=(Math.PI*2*i)/(n||36)+Math.random()*.3,d=90+Math.random()*190;
+  s.style.left=x+"px";s.style.top=y+"px";
+  s.style.background=["#14d8b4","#fff3c4","#cdea45","#ffffff"][i%4];
+  b.appendChild(s);
+  s.animate([{transform:"translate(-50%,-50%) scale(1)",opacity:1},
+   {transform:"translate("+(Math.cos(a)*d)+"px,"+(Math.sin(a)*d+70)+"px) scale(.2) rotate(540deg)",opacity:0}],
+   {duration:950+Math.random()*450,easing:"cubic-bezier(.2,.7,.3,1)"});}
+ setTimeout(function(){b.innerHTML="";},1600);}
 async function dfJouer(paires){
  var token=++dfState.token;
  dfState.paires=paires;dfState.remplis={};
  dfResetActeur();
- if(dfState.animation==="sphere")dfSpherePlace();
+ dfPlaceScene();if(dfState.animation==="sphere")dfSpherePlace();
  dfEl("dfTree").innerHTML=dfTreeHTML(paires,{});
  dfEl("dfPasser").hidden=false;
  dfEl("dfRevoir").hidden=true;
@@ -12536,6 +12572,7 @@ async function dfJouer(paires){
     "rotateX(0deg) scale(1)"}],
    780,"cubic-bezier(.3,.7,.25,1)");
   if(!dfState||dfState.token!==token)return;
+  dfBurst(centre.x,centre.y,42);
   /* 6. On lit les noms, lumière douce derrière le papier. */
   await dfWait(560,token);
   if(!dfState||dfState.token!==token)return;
@@ -12661,7 +12698,7 @@ function dfOuvrir(paires,mode){
  film.classList.toggle("anim-sphere",animation==="sphere");
  film.classList.toggle("anim-vase",animation!=="sphere");
  film.hidden=false;film.classList.add("on");
- if(animation==="sphere")dfSpherePlace();
+ dfPlaceScene();if(animation==="sphere")dfSpherePlace();
  document.body.style.overflow="hidden";
  /* Première image peinte tout de suite, avant toute attente :
     annonce en très grand, arbre, étape. */
@@ -12684,8 +12721,8 @@ document.addEventListener("keydown",function(e){
 dfBuild();
 window.addEventListener("resize",function(){
  var film=dfEl("drawFilm");
- if(film&&!film.hidden&&dfState&&dfState.animation==="sphere")
-  dfSpherePlace();});
+ if(film&&!film.hidden&&dfState){dfPlaceScene();
+  if(dfState.animation==="sphere")dfSpherePlace();}});
 
 /* ---------- Réinitialiser un match lancé, partout ----------
    Poules, Tableau final, Planning : même geste, même
@@ -14330,7 +14367,7 @@ var TEXT_IDS=["importState","creationResume",
  "creationDetail","confCount","waitCount","playerConfirmState",
  "clotureState","pendingList"];
 var BTN_IDS=["btnPlayerConfirm","btnCloture","btnArchive"];
-var SEG_IDS=["segCat","segSexe","segMoment","segEquipes","segTetes","segPoules","segQualifies","segMeilleurs","segDepartage","segDepartageFormat","segClassement","segTerrains","poolTabs"];
+var SEG_IDS=["segCat","segSexe","segMoment","segEquipes","segTetes","segGrandeFormule","segPoules","segQualifies","segMeilleurs","segDepartage","segDepartageFormat","segClassement","segTerrains","poolTabs"];
 function fieldEls(){
  return Array.prototype.filter.call(
   document.querySelectorAll("#screens input,#screens select,#screens textarea"),
