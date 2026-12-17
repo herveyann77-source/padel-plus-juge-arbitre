@@ -10540,3 +10540,41 @@ body .indcard.salaire .indmoment .salaire-badge{
  .mtopen .mtannule{grid-column:3;grid-row:1}
  body #screens .mtopen .mtclub{grid-column:2/4;grid-row:2;
   justify-self:start}}
+
+/* Version 42 : logo du club aligné au pixel sur toutes les
+   lignes (Yann 18/12). Mes tournois : colonne logo de largeur
+   fixe, logo centré dans sa boîte, nom du club toujours au
+   même x d'une ligne à l'autre — avant, la largeur du logo et
+   la longueur du nom décalaient tout. Mes indemnités : même
+   boîte logo fixe partout. Les logos gardent leurs proportions
+   (object-fit:contain), jamais déformés ni coupés. */
+body #screens .mtopen .mtclub{display:grid;
+ grid-template-columns:96px minmax(0,1fr);column-gap:12px;
+ align-items:center;justify-self:stretch;min-width:0}
+body #screens .mtclub img.clublogo{width:96px;height:42px;
+ max-width:96px;object-fit:contain;justify-self:center}
+body #screens .mtclubname{text-align:left;white-space:nowrap}
+body .indlogo{width:54px;height:38px;flex:none}
+body .indmain img.clublogo{width:54px;height:38px;max-width:54px;
+ object-fit:contain}
+@media(max-width:1024px){
+ body #screens .mtopen .mtclub{grid-template-columns:80px
+  minmax(0,1fr);column-gap:10px;width:100%}
+ body #screens .mtclub img.clublogo{width:80px;height:34px;
+  max-width:80px}}
+@media(max-width:900px){
+ body .indlogo{width:64px;height:44px}
+ body .indmain img.clublogo{width:64px;height:44px;max-width:64px}}
+/* Dans les lignes, Lésigny reste rond mais à la même hauteur
+   que les autres logos, centré dans la même boîte : plus
+   d'agrandissement qui déborde sur le nom (Yann 18/12). */
+body #screens .mtclub img.clublogo.lesigny{width:42px;height:42px;
+ max-width:42px;scale:1;object-fit:cover}
+body .indmain img.clublogo.lesigny{width:38px;height:38px;
+ max-width:38px;scale:1;object-fit:cover;justify-self:center}
+@media(max-width:1024px){
+ body #screens .mtclub img.clublogo.lesigny{width:34px;height:34px;
+  max-width:34px}}
+@media(max-width:900px){
+ body .indmain img.clublogo.lesigny{width:44px;height:44px;
+  max-width:44px}}
