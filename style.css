@@ -10044,3 +10044,92 @@ body .indcard{grid-template-columns:80px 214px 62px 58px 88px minmax(0,1fr) 140p
 body .indside input[type=number]{width:112px}
 body .indside input[type=number]::placeholder{font-size:15px}
 @media(max-width:900px){body .indcard{grid-template-columns:minmax(0,1fr)}}
+
+/* Version 34 : mois dépliables dans Mes tournois, même logique
+   que Mes indemnités (mois en cours ouvert, autres fermés).
+   Pastille originale : mini-calendrier bleu nuit, anneaux
+   turquoise, mois abrégé + année, petite balle turquoise pâle
+   dans le coin. Toute la barre du mois se touche pour déplier ;
+   au survol, seule la barre choisie change, le fond reste. */
+.mois-pastille{position:relative;flex:none;width:58px;height:58px;
+ margin-top:5px;border-radius:15px;color:#ffffff;
+ background:linear-gradient(150deg,#123a63,#0a2540 62%);
+ box-shadow:0 5px 14px rgba(10,37,64,.22),
+  inset 0 0 0 1.5px rgba(20,216,180,.45);
+ display:flex;flex-direction:column;align-items:center;
+ justify-content:center;line-height:1.08}
+.mois-pastille::before,.mois-pastille::after{content:"";
+ position:absolute;top:-6px;width:6px;height:13px;border-radius:4px;
+ background:#14d8b4;box-shadow:0 1px 3px rgba(10,37,64,.30)}
+.mois-pastille::before{left:13px}
+.mois-pastille::after{right:13px}
+.mois-pastille b{font-size:16px;font-weight:800;letter-spacing:.05em}
+.mois-pastille small{font-size:11.5px;font-weight:700;color:#8fe8d4;
+ letter-spacing:.08em}
+.mois-pastille i{position:absolute;right:-7px;bottom:-7px;
+ width:24px;height:24px;border-radius:50%;
+ background:radial-gradient(circle at 34% 30%,#eafff8,#9ff0dc 58%,#14d8b4);
+ box-shadow:0 2px 6px rgba(10,37,64,.25),
+  inset 0 0 0 1.5px rgba(10,37,64,.14)}
+.mois-pastille i::after{content:"";position:absolute;inset:3px -3px;
+ border-left:2px solid rgba(10,37,64,.28);border-radius:50%}
+.mois-chev{flex:none;width:38px;height:38px;border-radius:50%;
+ display:inline-flex;align-items:center;justify-content:center;
+ font-size:24px;font-weight:800;line-height:1;color:#00705c;
+ background:#e9fbf6;box-shadow:inset 0 0 0 1.5px #9fe0d2;
+ transition:transform .2s ease,background .2s ease}
+details[open]>summary .mois-chev{transform:rotate(90deg);
+ background:#14d8b4;color:#06382c;box-shadow:none}
+@media(prefers-reduced-motion:reduce){.mois-chev{transition:none}}
+#screen-mestournois .mtlist{gap:14px}
+details.mtmonthbloc{min-width:0}
+details.mtmonthbloc>summary.mtmonthhead{display:flex;
+ align-items:center;gap:16px;min-height:76px;padding:9px 16px 9px 14px;
+ background:#ffffff;border:1.5px solid #b9cbda;border-radius:17px;
+ box-shadow:0 2px 10px rgba(10,37,64,.07);cursor:pointer;
+ list-style:none;transition:border-color .18s ease,
+ box-shadow .18s ease,background .18s ease}
+details.mtmonthbloc>summary.mtmonthhead::-webkit-details-marker{
+ display:none}
+details.mtmonthbloc>summary.mtmonthhead:hover{background:#f2fdf9;
+ border-color:#0aa887;box-shadow:0 8px 20px rgba(10,37,64,.14)}
+details.mtmonthbloc>summary.mtmonthhead:focus-visible{
+ outline:3px solid var(--turq2);outline-offset:2px}
+details.mtmonthbloc[open]>summary.mtmonthhead{
+ border-color:#0aa887;background:#f7fefb}
+.mtmonth-txt{display:flex;flex-direction:column;gap:2px;min-width:0;
+ margin-right:auto}
+.mtmonth-name{font-size:21px;font-weight:800;color:#0a2540;
+ line-height:1.12;white-space:nowrap}
+.mtmonth-count{font-size:14.5px;font-weight:650;color:#5d7d95;
+ line-height:1.2}
+.mtmonth-courant,.mtmonth-annules{flex:none;border-radius:999px;
+ padding:6px 13px;font-size:13.5px;font-weight:800;white-space:nowrap}
+.mtmonth-courant{background:#dcf7ee;color:#056b54;
+ box-shadow:inset 0 0 0 1.5px #8fe0cb}
+.mtmonth-annules{background:#fdecec;color:#a61f1f;
+ box-shadow:inset 0 0 0 1.5px #f0b4b4}
+.mtmonthrows{display:flex;flex-direction:column;gap:10px;
+ padding:11px 0 2px}
+/* Mes indemnités : même pastille, même flèche ronde. */
+details.indmonth>summary{gap:15px}
+details.indmonth>summary .mois-chev{margin-left:2px}
+@media(max-width:760px){
+ .mois-pastille{width:50px;height:50px;border-radius:13px}
+ .mois-pastille b{font-size:14px}
+ .mois-pastille small{font-size:10.5px}
+ .mois-pastille i{width:20px;height:20px;right:-6px;bottom:-6px}
+ details.mtmonthbloc>summary.mtmonthhead{gap:12px;min-height:68px;
+  padding:8px 12px}
+ .mtmonth-name{font-size:18.5px}
+ .mtmonth-courant{display:none}
+ .mtmonth-annules{padding:5px 10px;font-size:12.5px}
+ .mois-chev{width:34px;height:34px;font-size:22px}}
+/* Mes indemnités en 1180 px : les colonnes fixes tenaient à
+   peine et la pastille de statut dépassait à droite depuis
+   l'élargissement de la case montant. Colonnes resserrées
+   sous 1280 px, alignement et « À calculer » en entier gardés. */
+@media(min-width:901px) and (max-width:1280px){
+ body .indcard{grid-template-columns:64px 220px 50px 50px 72px
+  minmax(0,1fr) 140px 130px;column-gap:7px}
+ body .indmain img.clublogo{max-width:62px}}

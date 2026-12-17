@@ -1574,6 +1574,23 @@ function tournoiSousTitre(t){
  if(t.heureDebut)parts.push("Début à "+t.heureDebut.replace(":"," h ").replace(/^0/,""));
  if(t.convocation)parts.push("Convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""));
  return parts.join(" · ");}
+/* Mois dépliables : le mois en cours arrive ouvert, les autres
+   fermés. Le choix de Yann (ouvrir / fermer un mois) est gardé
+   pendant la session, onglet par onglet, pour qu'un nouvel
+   affichage (annuler un tournoi, changer d'onglet) ne le défasse
+   pas. Si le mois en cours n'a aucun tournoi dans l'onglet, le
+   premier mois affiché s'ouvre : jamais un écran tout fermé. */
+var mesTournoisMoisOuverts={};
+/* Pastille originale des mois : un mini-calendrier bleu nuit,
+   anneaux turquoise en haut, mois en abrégé et année, petite
+   balle de padel turquoise pâle dans le coin. Même pastille
+   dans Mes tournois et Mes indemnités. */
+function moisPastilleHTML(cle){
+ var abrev=["JAN","FÉV","MAR","AVR","MAI","JUIN","JUIL","AOÛT",
+  "SEPT","OCT","NOV","DÉC"];
+ var p=String(cle||"").split("-");
+ return "<span class='mois-pastille' aria-hidden='true'><i></i>"+
+  "<b>"+(abrev[+p[1]-1]||"")+"</b><small>"+(p[0]||"")+"</small></span>";}
 function renderMesTournois(){
  var zone=document.getElementById("mesTournoisList");if(!zone)return;
  var ordreMoment={"Matinée":0,"Journée":1,"Soirée":2};
@@ -1607,18 +1624,35 @@ function renderMesTournois(){
   (onglet==="termines"?" tournois terminés":" tournois à venir")+
   (nbAnnulesListe?" · "+nbAnnulesListe+
    (nbAnnulesListe===1?" annulé":" annulés"):"");
- var html="",moisEnCours="";
+ var groupes=[],parGroupe={};
  list.forEach(function(t){
+  var cle=t.date.slice(0,7);
+  if(!parGroupe[cle]){parGroupe[cle]={cle:cle,items:[]};
+   groupes.push(parGroupe[cle]);}
+  parGroupe[cle].items.push(t);});
+ var cleCourante=CAL_TODAY.slice(0,7);
+ var cleDefaut=parGroupe[cleCourante]?cleCourante:
+  (groupes.length?groupes[0].cle:null);
+ /* Le mois du tournoi sélectionné s'ouvre toujours : en revenant
+    dans Mes tournois, Yann retrouve son tournoi, pas un mois fermé. */
+ list.forEach(function(t){
+  if(calTournoiKey(t)===openTournoiKey)
+   mesTournoisMoisOuverts[onglet+":"+t.date.slice(0,7)]=true;});
+ var html=groupes.map(function(g){
+  var p=g.cle.split("-");
+  var nomMois=CAL_MOIS[+p[1]-1];
+  nomMois=nomMois.charAt(0).toUpperCase()+nomMois.slice(1)+" "+p[0];
+  var cleEtat=onglet+":"+g.cle;
+  var ouvert=cleEtat in mesTournoisMoisOuverts
+   ?mesTournoisMoisOuverts[cleEtat]:g.cle===cleDefaut;
+  var nbAnnules=g.items.filter(tournoiAnnule).length;
+  var lignes=g.items.map(function(t){
   var p=t.date.split("-"),d=new Date(+p[0],+p[1]-1,+p[2],12);
-  var mois=CAL_MOIS[+p[1]-1]+" "+p[0];
-  if(mois!==moisEnCours){
-   moisEnCours=mois;
-   html+="<p class='mtmonth'>"+mois.charAt(0).toUpperCase()+mois.slice(1)+"</p>";}
   var key=calTournoiKey(t),ouvert=key===openTournoiKey;
   var annule=tournoiAnnule(t);
   var jour=CAL_JOURS[(d.getDay()+6)%7];
   var sous=tournoiSousTitre(t);
-  html+="<div class='mtrow "+(CLUB_TINTS[t.club]||"")+
+  return "<div class='mtrow "+(CLUB_TINTS[t.club]||"")+
    (t.date<CAL_TODAY?" passe":"")+(t.date===CAL_TODAY?" aujourdhui":"")+
    (ouvert?" ouvert":"")+(annule?" annule":"")+"'>"+
    "<button type='button' class='mtopen' data-open-tournoi='"+key+"'"+
@@ -1646,7 +1680,25 @@ function renderMesTournois(){
     :"Annuler le tournoi "+tournoiNom(t))+"'>"+
    (annule?"Rétablir":"Annuler")+
    "</button>"+
-   "<span class='mtchev' aria-hidden='true'>›</span></div>";});
+   "<span class='mtchev' aria-hidden='true'>›</span></div>";
+  }).join("");
+  return "<details class='mtmonthbloc' data-mt-mois='"+cleEtat+"'"+
+   (ouvert?" open":"")+">"+
+   "<summary class='mtmonthhead' aria-label='"+nomMois+", "+
+   g.items.length+" tournoi"+(g.items.length>1?"s":"")+
+   " : déplier ou replier le mois'>"+
+   moisPastilleHTML(g.cle)+
+   "<span class='mtmonth-txt'><span class='mtmonth-name'>"+
+   nomMois+"</span>"+
+   "<span class='mtmonth-count'>"+g.items.length+" tournoi"+
+   (g.items.length>1?"s":"")+"</span></span>"+
+   (g.cle===cleCourante
+    ?"<span class='mtmonth-courant'>Mois en cours</span>":"")+
+   (nbAnnules?"<span class='mtmonth-annules'>"+nbAnnules+
+    (nbAnnules===1?" annulé":" annulés")+"</span>":"")+
+   "<span class='mois-chev' aria-hidden='true'>›</span></summary>"+
+   "<div class='mtmonthrows'>"+lignes+"</div></details>";
+ }).join("");
  zone.innerHTML=html||(onglet==="termines"
   ?"<p class='mut'>Aucun tournoi terminé pour le moment.</p>"
   :"<p class='mut'>Aucun tournoi à venir. Créez-en un dans Nouveau tournoi.</p>");
@@ -5348,6 +5400,17 @@ function renderIndemnites(){
   var cle=t.date.slice(0,7);
   if(!parMois[cle]){parMois[cle]={cle:cle,items:[]};mois.push(parMois[cle]);}
   parMois[cle].items.push(t);});
+ /* Même logique que Mes tournois : mois en cours ouvert, les
+    autres fermés ; si le mois en cours n'a aucun tournoi, le
+    prochain mois à venir s'ouvre (à défaut le plus récent). */
+ var cleCouranteIndem=CAL_TODAY.slice(0,7);
+ var cleDefautIndem=null;
+ mois.forEach(function(m){
+  if(m.cle===cleCouranteIndem)cleDefautIndem=m.cle;});
+ if(!cleDefautIndem){
+  var futurs=mois.filter(function(m){return m.cle>cleCouranteIndem;});
+  cleDefautIndem=futurs.length?futurs[0].cle:
+   (mois.length?mois[mois.length-1].cle:null);}
  var moisHTML="<div class='indmonths'>"+mois.map(function(m){
   var p=m.cle.split("-");
   var nom=CAL_MOIS[+p[1]-1];
@@ -5375,9 +5438,10 @@ function renderIndemnites(){
     nbACalculer+"</span>":"");
   var cleOuvert="mois-"+m.cle;
   var ouvert=cleOuvert in indemOuverts
-   ?indemOuverts[cleOuvert]:m.cle===CAL_TODAY.slice(0,7);
+   ?indemOuverts[cleOuvert]:m.cle===cleDefautIndem;
   return "<details class='indmonth' data-indem-fold='"+cleOuvert+"'"+
    (ouvert?" open":"")+"><summary>"+
+   moisPastilleHTML(m.cle)+
    "<span><span class='indmonth-name'>"+nom+"</span> "+
    "<span class='indmonth-count'>· "+m.items.length+
    " tournoi"+(m.items.length>1?"s":"")+"</span></span>"+
@@ -5385,7 +5449,7 @@ function renderIndemnites(){
    "<span class='indmonth-total'><b>"+fmtEuros(total)+"</b>"+
    "<span>total connu du mois</span></span>"+
    boutonBilanMoisHTML(m,nom)+
-   "<span class='indmonth-chev' aria-hidden='true'>›</span>"+
+   "<span class='indmonth-chev mois-chev' aria-hidden='true'>›</span>"+
    "</summary>"+
    detailBilanMoisHTML(m,alloc,nom)+
    "<div class='indcards'>"+
@@ -5400,6 +5464,8 @@ document.addEventListener("toggle",function(e){
   clubsIndemOuverts[d.getAttribute("data-club-fold")]=d.open;
  if(d&&d.getAttribute&&d.getAttribute("data-indem-fold"))
   indemOuverts[d.getAttribute("data-indem-fold")]=d.open;
+ if(d&&d.getAttribute&&d.getAttribute("data-mt-mois"))
+  mesTournoisMoisOuverts[d.getAttribute("data-mt-mois")]=d.open;
 },true);
 document.addEventListener("click",function(e){
  var bb=e.target.closest("[data-bilan-mois]");
