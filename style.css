@@ -9015,3 +9015,311 @@ body .tvtitle .genre.mixte svg,body .ptitlebar .genre.mixte svg{
  body .genre.genre-cal svg{width:11px;height:11px}
  body .genre.genre-cal.mixte svg{width:20px;height:11px}
 }
+
+/* Survol souris partout, toutes les pages, demande Yann 17/12 : chaque élément cliquable
+   s'identifie au passage — relief (soulèvement + ombre), fond
+   vert très léger #f2fdf9 sur les cases claires, case rouge
+   qui devient rouge. Partout, fiche joueur comprise : le bloc
+   « finesse » avait annulé transform/ombre sur la fiche, ce
+   bloc-ci, en fin de fichier, les rétablit. Les cases déjà
+   colorées (turquoise, navy, vert) gardent leur couleur et
+   s'éclaircissent, comme avant. Noms, scores et balles ne
+   bougent pas (alignement) : teinte ou anneau seulement. */
+body button,body a[href],body summary,body select,
+ body input,body textarea,body [role="button"]{
+  transition:transform .16s ease,box-shadow .16s ease,
+   background-color .16s ease,border-color .16s ease,
+   color .16s ease,filter .16s ease}
+ /* Relief général : tout ce qui se clique se soulève */
+ body button:not(:disabled):not(.off):not(.tpnamebtn):not(.tsnamebtn):not(.pm-team):not(.bm-equipebtn):not(.pm-scorebtn):not(.bm-scorebtn):not(.plan-scorebtn):not(.pm-balles):not(.bm-balles):not(.plan-balles):not(.navbtn):not(.subitem):not(.hidemenu):not(.navtoggle):hover,
+ body a[href]:not(.off):hover,
+ body summary:hover,
+ body [role="button"]:hover{
+  transform:translateY(-2px);
+  box-shadow:0 8px 18px rgba(10,37,64,.20)}
+ /* Fond vert extrêmement léger sur tout élément cliquable
+    clair, toutes les pages. Les cases déjà colorées ou
+    sélectionnées gardent leur couleur (exclusions), les
+    exceptions fines plus bas priment. */
+ body button:not(:disabled):not(.off):not(.on):not(.sel):not(.active):not(.choisie):not(.ouvert):not([aria-pressed="true"]):not(.btn):not(.nextbtn):not(.pf-cbtn):not(.pf-closebtn):not(.pf-replace):not(.pm-lancer):not(.bm-lancer):not(.plan-lancer):not(.pm-scorebtn):not(.bm-scorebtn):not(.plan-scorebtn):not(.pm-balles):not(.bm-balles):not(.plan-balles):not(.navbtn):not(.subitem):not(.hidemenu):not(.navtoggle):not(.calpill):not(.pb-drawbtn):not(.eq-grosbtn):not(.df-btn):not(.td-primary):not(.td-danger):not(.pf-payreset):not(.danger):hover,
+ body a[href]:not(.off):not(.pf-cbtn):not(.actbtn):hover,
+ body [role="button"]:hover{
+  background-color:#f2fdf9}
+ /* Cartes et lignes blanches, toutes les pages : même fond
+    vert extrêmement léger + relief, sans bouger le contenu.
+    Les cartes colorées (terminé bleu-gris, vainqueur, finale,
+    sélectionnées) sont exclues et gardent leur code couleur. */
+ body .card:hover,body .mtrow:hover,body .trow:hover,
+ body .indcard:hover,body .clubband:hover,
+ body button.card:hover,body .tcard2:hover,
+ body .teamrow:hover,body .tscard:hover,body .moneycard:hover,
+ body .eq-payteam:hover,body .standrow:not(.qual):hover,
+ body .bilanrow:hover,body .clubrow:hover,
+ body .pmatch:not(.termine):not(.encours):not(.suivant):hover,
+ body .bm-card:not(.termine):not(.finale):hover,
+ body .plan-match:not(.termine):not(.encours):hover,
+ body details.fold:hover,body details.pf-fold:hover{
+  background-color:#f2fdf9;
+  box-shadow:0 8px 20px rgba(10,37,64,.16)}
+ body .card,body .mtrow,body .indcard,body .tcard2,
+ body .teamrow,body .pmatch,body .bm-card,body .plan-match,
+ body details.fold{
+  transition:box-shadow .16s ease,background-color .16s ease,
+   border-color .16s ease}
+ /* Lignes de tableaux blanches : teinte sans relief */
+ body table tbody tr:hover td{background-color:#f2fdf9}
+ body table.pooltable tbody tr.qualifie-1:hover td,
+ body table.pooltable tbody tr.qualifie-2:hover td{
+  background-color:#e2f6f0}
+ /* Pas de soulèvement : menu de gauche (son propre effet),
+    noms de joueurs, scores, balles, cases du calendrier */
+ body .side button:hover,body .tpnamebtn:hover,
+ body .tsnamebtn:hover,body button.pm-team:hover,
+ body .bm-equipebtn:hover,body .pm-scorebtn:hover,
+ body .bm-scorebtn:hover,body .plan-scorebtn:hover,
+ body .pm-balles:hover,body .bm-balles:hover,
+ body .plan-balles:hover,body .calday:hover{
+  transform:none}
+ body .side button:hover{box-shadow:none}
+ /* Noms cliquables : fond vert très léger, sans bouger */
+ body .tpnamebtn:hover,body .tsnamebtn:hover,
+ body button.pm-team:hover,body .bm-equipebtn:hover{
+  background:#f2fdf9;border-radius:8px;box-shadow:none;
+  color:#00705c}
+ /* Scores et balles : anneau turquoise, couleurs du score
+    (vert vainqueur / blanc perdant) inchangées */
+ body .pm-scorebtn:hover,body .bm-scorebtn:hover,
+ body .plan-scorebtn:hover,body .pm-balles:hover,
+ body .bm-balles:hover,body .plan-balles:hover{
+  box-shadow:0 0 0 2px #14d8b4,0 4px 10px rgba(10,37,64,.18)}
+ /* Cases claires : fond vert très léger, bord turquoise */
+ body summary:hover{background:#f2fdf9;border-radius:10px}
+ body .btn.ghost:hover,body .actbtn:hover,
+ body .seg button:not(.on):hover,body .subbtn:hover,
+ body .eq-menuitem:hover,body .eq-grosbtn:not(.primaire):not(.danger):hover,
+ body .eq-retour:hover,body .eq-toggle:hover,
+ body .eq-paymode:hover,body .eq-payprix:hover,
+ body .mttabs button:not(.on):hover,
+ body .bureautab:hover,body .calviewseg button:hover{
+  background:#f2fdf9;border-color:#0aa887}
+ body select:hover,body textarea:hover,
+ body input:not([type="checkbox"]):not([type="radio"]):hover{
+  background-color:#f2fdf9;border-color:#0aa887}
+ /* Fiche joueur : champs, plis, choix, contact, partenaire */
+ body .pf-field:hover{background:#f2fdf9;border-color:#0aa887;
+  transform:translateY(-2px);
+  box-shadow:0 8px 18px rgba(10,37,64,.16)}
+ body details.pf-fold:hover{border-color:#0aa887;
+  box-shadow:0 8px 18px rgba(10,37,64,.14)}
+ body details.pf-fold>summary:hover{background:#f2fdf9}
+ body .pf-copy:hover,body .pf-partner:hover,
+ body .pf-cbtn.mail:hover,body .pf-choice:not(.on):hover{
+  background:#f2fdf9;border-color:#0aa887}
+ body .pf-choice.on:hover{filter:brightness(1.07)}
+ body .pf-cbtn:hover{filter:brightness(1.10)}
+ body .pf-closebtn:hover{background:#17456e}
+ /* Cases rouges : elles deviennent rouges, texte blanc */
+ body .pf-replace:hover{background:#c62828;border-color:#c62828;
+  color:#ffffff;box-shadow:0 10px 22px rgba(166,31,31,.35)}
+ body .pf-payreset:hover{background:#c62828;border-color:#c62828;
+  color:#ffffff}
+ body .eq-menuitem.danger:hover{background:#c62828;color:#ffffff}
+ body .eq-menuitem.danger:hover b,
+ body .eq-menuitem.danger:hover small,
+ body .eq-menuitem.danger:hover .eq-chev{color:#ffffff}
+ body .td-actions .actbtn.td-danger:hover{background:#c62828;
+  border-color:#c62828;color:#ffffff}
+ body .eq-grosbtn.danger:hover{background:#d32f2f}
+ /* Lignes et cartes cliquables : vert très léger + relief */
+ body .mtrow:hover,body .trow:hover,body .indcard:hover,
+ body .clubband:hover,body button.card:hover{
+  background:#f2fdf9}
+ body table.pooltable tbody tr[data-pool-team]:hover td{
+  background:#f2fdf9}
+@media(prefers-reduced-motion:reduce){
+ body button:hover,body a[href]:hover,body summary:hover,
+ body .pf-field:hover{transform:none}
+}
+
+/* Poules, matchs terminés, demande Yann 17/12 : plus de petit
+   trait vert / parenthèse à gauche du rond numéro du vainqueur
+   (c'était le bord gauche du cadre). La case vainqueur est
+   simplement coloriée en vert très léger, sans cadre. Bordure
+   transparente de même épaisseur : aucun décalage d'alignement. */
+#screen-poules .pmatch.termine .pm-line .pm-row.gagnante,
+#screen-poules .pmatch.multi.termine .pm-row.gagnante{
+ background:#eef9f0;border:1px solid transparent;box-shadow:none}
+#screen-poules .pmatch.termine .pm-team.gagnante{
+ background:transparent;border:0;box-shadow:none}
+
+/* Messages généraux : destinataires — groupes en un clic,
+   recherche par nom, cases à cocher, colonnes alignées. */
+.comm-groupes{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.comm-groupe{min-height:40px;padding:7px 16px;border-radius:999px;
+ border:1.5px solid #c9d2dc;background:#ffffff;color:#0a2540;
+ font:inherit;font-size:14.5px;font-weight:700;cursor:pointer}
+.comm-groupe span{color:#00705c;font-weight:800}
+.comm-groupe:disabled{opacity:.45;cursor:default}
+.comm-groupe.comm-raz{color:#a61f1f;border-color:#e0a3a3}
+#commRecherche{width:100%;box-sizing:border-box;min-height:46px;
+ padding:9px 14px;border:1.5px solid #c9d2dc;border-radius:10px;
+ background:#ffffff;color:#0a2540;font:inherit;font-size:16px}
+.comm-compte{margin:10px 2px 8px;font-size:14.5px;color:#33566f}
+.comm-compte b{color:#00705c}
+.comm-liste{max-height:336px;overflow:auto;border:1px solid #dbe4ec;
+ border-radius:12px;background:#ffffff}
+.comm-joueur{display:grid;align-items:center;column-gap:12px;
+ grid-template-columns:28px minmax(0,1.1fr) 150px minmax(0,1.4fr);
+ padding:8px 14px;cursor:pointer;border-bottom:1px solid #eef2f5}
+.comm-joueur:last-child{border-bottom:0}
+.comm-joueur[hidden]{display:none}
+.comm-joueur:hover{background:#f2fdf9}
+.comm-joueur.coche{background:#eef9f0}
+.comm-joueur input[type="checkbox"]{width:21px;height:21px;
+ margin:0;accent-color:#0aa887;cursor:pointer}
+.comm-nom{font-weight:700;color:#0a2540;font-size:15.5px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.comm-groupe-lab{color:#5a6b7d;font-size:13.5px;font-weight:600;
+ white-space:nowrap}
+.comm-contact{color:#5a6b7d;font-size:13.5px;white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis}
+.comm-apercu{margin:16px 0 12px;padding:14px 16px;
+ background:#f7f9fb;border:1px solid #dbe4ec;border-radius:12px;
+ color:#122c47;font-size:15px;line-height:1.5}
+.comm-envoyer{display:inline-flex;align-items:center;
+ text-decoration:none}
+.comm-prepare{margin:12px 2px 0;color:#0e7a3d;font-weight:700;
+ font-size:14.5px}
+@media(max-width:760px){
+ .comm-joueur{grid-template-columns:28px minmax(0,1fr) auto}
+ .comm-contact{display:none}}
+
+/* Titres des fenêtres, demande Yann 17/12 : bandeau bleu navy
+   plein bord, texte blanc, filet turquoise dessous. Même
+   bandeau partout : Ajouter un tournoi, fiche tournoi, fiche
+   joueur, Lancer / Score / Changer d'équipe, note d'équipe,
+   présence, réinitialiser, outils ⚡ Actions. */
+.ca-panel{border-top:0}
+.ca-top{margin:-14px calc(-1*clamp(18px,4vw,30px)) 18px;
+ padding:16px clamp(18px,4vw,30px) 14px;background:#0a2540;
+ border-bottom:3px solid #14d8b4;border-radius:16px 16px 0 0}
+.ca-title{color:#ffffff}
+.ca-date{color:#7df0d6}
+.ca-close{background:rgba(255,255,255,.14);color:#ffffff}
+.ca-close:hover{background:rgba(255,255,255,.26)}
+.td-panel{border-top:0}
+.td-top{margin:-10px calc(-1*clamp(18px,4vw,26px)) 0;
+ padding:10px clamp(18px,4vw,26px) 0;background:#0a2540;
+ border-radius:12px 12px 0 0}
+.td-back{color:#7df0d6}
+.td-close{background:rgba(255,255,255,.14);color:#ffffff}
+.td-close:hover{background:rgba(255,255,255,.26)}
+.td-head{margin:0 calc(-1*clamp(18px,4vw,26px)) 16px;
+ padding:4px clamp(18px,4vw,26px) 16px;background:#0a2540;
+ border-bottom:3px solid #14d8b4}
+.td-head img.clublogo{background:#ffffff;padding:4px;
+ border-radius:8px}
+.td-club{color:#9fd8cb}
+.td-title{color:#ffffff}
+.td-date{color:#cfe2ef}
+.td-date b{color:#ffffff}
+.pf-head{background:#0a2540;border-bottom:3px solid #14d8b4}
+.bm-panel h3{margin:-26px -28px 18px;
+ padding:18px 72px 16px 28px;background:#0a2540;color:#ffffff;
+ border-bottom:3px solid #14d8b4;border-radius:20px 20px 0 0}
+.bm-close{background:rgba(255,255,255,.14);color:#ffffff}
+.bm-close:hover{background:rgba(255,255,255,.26)}
+.reset-panel h3{margin:-26px -28px 18px;
+ padding:18px 28px 16px;background:#0a2540;color:#ffffff;
+ border-bottom:3px solid #14d8b4;border-radius:20px 20px 0 0}
+#screen-equipes .eq-vue-head{margin:-18px -18px 14px;
+ padding:14px 18px 12px;background:#0a2540;
+ border-bottom:3px solid #14d8b4;border-radius:14px 14px 0 0}
+#screen-equipes .eq-vue-head h3{color:#ffffff}
+@media(max-width:680px){
+ .ca-top{margin:-12px -16px 16px;padding:14px 16px 12px;
+  border-radius:14px 14px 0 0}}
+
+/* Calendrier, demande Yann 17/12 : plus de légende du bas,
+   logo du club bien plus grand dans les cases jour, on le
+   voit vraiment. */
+.callegend{display:none}
+.calpill img.clublogo{height:38px;max-width:52px;background:#ffffff;
+ padding:2px;border-radius:7px;object-fit:contain}
+.calday.has2 .calpill img.clublogo,
+.calday.hasmany .calpill img.clublogo{height:32px;max-width:46px}
+@media(max-width:680px){
+ .calpill img.clublogo{display:block;height:28px;max-width:40px}}
+/* Survol cartes : même fond vert très léger, spécificité
+   renforcée pour passer devant les fonds blancs des écrans. */
+body #screens .card:hover,body #screens .mtrow:hover,
+body #screens .trow:hover,body #screens .indcard:hover,
+body #screens .clubband:hover,body #screens button.card:hover,
+body #screens .tcard2:hover,body #screens .teamrow:hover,
+body #screens .tscard:hover,body #screens .moneycard:hover,
+body #screens .eq-payteam:hover,
+body #screens .standrow:not(.qual):hover,
+body #screens .bilanrow:hover,body #screens .clubrow:hover,
+body #screens .pmatch:not(.termine):not(.encours):not(.suivant):hover,
+body #screens .bm-card:not(.termine):not(.finale):hover,
+body #screens .plan-match:not(.termine):not(.encours):hover,
+body #screens details.fold:hover{
+ background-color:#f2fdf9;
+ box-shadow:0 8px 20px rgba(10,37,64,.16)}
+.calpill{padding:6px}
+.calpill .l1{gap:3px}
+.calpill img.clublogo{height:34px;max-width:46px;flex:none}
+
+/* Autres formules : bouton dépliant, bordure pointillée */
+#screen-creation .seg.formules button.autresformules{
+ border:1.5px dashed #14d8b4;background:#fff;color:#0a2540;
+ font-weight:700;justify-content:space-between}
+#screen-creation .seg.formules button.autresformules:hover{
+ background:#f2fdf9}
+
+/* Barrage des meilleurs seconds, avant le tableau */
+.bar-bloc{background:#fff;border:1px solid #d7e6f2;border-radius:14px;
+ padding:14px 16px;margin:0 0 14px;box-shadow:0 2px 10px rgba(10,37,64,.05)}
+.bar-bloc h3{margin:0 0 10px;font-size:18px;color:#0a2540}
+.bar-format{margin:0 0 10px;color:#5b6b7c;font-size:14px}
+.bar-ligne{display:flex;align-items:center;gap:12px;padding:8px 10px;
+ border:1px solid #e3edf5;border-radius:10px;margin-bottom:6px}
+.bar-ligne.qual{background:#eef9f0;border-color:#bfe6c8}
+.bar-poule{flex:0 0 92px;font-weight:700;color:#0a2540;font-size:13px}
+.bar-noms{flex:1;font-weight:600;color:#16324f}
+.bar-stats{color:#5b6b7c;font-size:13px;white-space:nowrap}
+.bar-badge{color:#1d7a3a;font-weight:800;white-space:nowrap}
+.bar-match{display:flex;align-items:stretch;gap:10px;margin-bottom:8px}
+.bar-cote{flex:1;display:flex;align-items:center;gap:12px;text-align:left;
+ background:#fff;border:1px solid #d7e6f2;border-radius:10px;
+ padding:10px 12px;cursor:pointer;font:inherit}
+.bar-cote:hover{background:#f2fdf9}
+.bar-cote.gagne{background:#eef9f0;border-color:#2e9e57;
+ box-shadow:inset 0 0 0 1px #2e9e57}
+.bar-vs{align-self:center;color:#5b6b7c;font-size:13px}
+.bar-reset{align-self:center;background:none;border:none;color:#8a97a5;
+ font-size:12px;cursor:pointer;text-decoration:underline}
+.bar-btn{margin-top:8px;background:#0a2540;color:#fff;border:none;
+ border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer}
+.bar-btn:hover{background:#123a63}
+
+/* Mes indemnités : au survol d'une ligne, la date grossit
+   légèrement ; statuts À envoyer / En attente écrits plus
+   petits ; En attente refait classe, bleu nuit clair,
+   fini le jaune. */
+body .inddate{transform-origin:left center;
+ transition:transform .18s ease,color .18s ease}
+body .indcard:hover .inddate{transform:scale(1.09);color:#0a2540}
+body .indstatut.aenvoyer,body .indstatut.attente{
+ font-size:12.5px;font-weight:700;letter-spacing:.02em;
+ padding:7px 14px;min-height:36px}
+body .indstatut.attente{background:#e8eef6;color:#0a2540;
+ box-shadow:inset 0 0 0 1.5px #b9c9dd}
+body .indstatut.attente:hover{background:#dbe6f2}
+body .indstatut.aenvoyer:hover{background:#fbdede}
+@media(prefers-reduced-motion:reduce){
+ body .inddate{transition:none}
+ body .indcard:hover .inddate{transform:none}}
+body .indpill2.attente{background:#e8eef6;color:#0a2540}
+body .indpill2.attente:before{background:#14d8b4}
+body .indpill2.aenvoyer,body .indpill2.attente{font-size:12px}
