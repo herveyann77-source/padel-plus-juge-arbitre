@@ -1798,6 +1798,414 @@ function renderCalendar(){
    CAL_MOIS[calMonth].charAt(0).toUpperCase()+CAL_MOIS[calMonth].slice(1)+
    " "+calYear)+"&body="+encodeURIComponent(texte);
 }
+/* ===== Cartes image pour les envois aux joueurs (v38) =====
+   Présentation validée par Yann : photo, logo Padel+, logo et
+   couleur du club, grand titre, bouton dessiné, signature.
+   Une photo différente par type d'envoi, même cadre partout.
+   Padel+ fabrique l'image 1080×1350 sur l'appareil et Yann la
+   partage vers WhatsApp ou Mail en un geste ; rien ne part
+   sans son clic dans la feuille de partage. Le bouton dessiné
+   sur l'image n'est pas cliquable : le vrai « Je confirme »
+   demandera un lien, chantier séparé déjà connu. */
+var CARTE_CLUBS={
+ "Carré Padel":{accent:"#7b2ff7",accent2:"#a855f7",kicker:"#c9a7ff",sombre:true},
+ "Aldea Padel":{accent:"#5c8a00",accent2:"#8fbf1f",kicker:"#d8f79a",sombre:true},
+ "Coquelicot Padel":{accent:"#0e7490",accent2:"#14d8b4",kicker:"#9ff0dc",sombre:true},
+ "USC Lésigny":{accent:"#1d5fa8",accent2:"#2f8fd0",kicker:"#a8d4f5",sombre:false,rond:true},
+ "Tennis Padel Ozoir":{accent:"#c33d21",accent2:"#e86a4a",kicker:"#ffb59d",sombre:false},
+ "Tennis & Padel Ozoir":{accent:"#c33d21",accent2:"#e86a4a",kicker:"#ffb59d",sombre:false}};
+function carteClub(club){
+ return CARTE_CLUBS[club]||{accent:"#00b894",accent2:"#14d8b4",
+  kicker:"#2ee6c8",sombre:false};}
+function carteImg(src){
+ return new Promise(function(res){
+  var im=new Image();
+  im.onload=function(){res(im);};
+  im.onerror=function(){res(null);};
+  im.src=src;});}
+function carteRond(ctx,x,y,w,h,r){
+ ctx.beginPath();
+ ctx.moveTo(x+r,y);
+ ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+ ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);
+ ctx.closePath();}
+function carteCover(ctx,im,x,y,w,h,focusY){
+ if(!im){ctx.fillStyle="#07182e";ctx.fillRect(x,y,w,h);return;}
+ var s=Math.max(w/im.width,h/im.height);
+ var dw=im.width*s,dh=im.height*s;
+ ctx.drawImage(im,x+(w-dw)/2,
+  y+(h-dh)*(focusY===undefined?.38:focusY),dw,dh);}
+function carteContenir(ctx,im,x,y,w,h){
+ if(!im)return;
+ var s=Math.min(w/im.width,h/im.height);
+ var dw=im.width*s,dh=im.height*s;
+ ctx.drawImage(im,x+(w-dw)/2,y+(h-dh)/2,dw,dh);}
+function carteTexte(ctx,texte,x,y,maxW,ligneH,maxLignes){
+ var mots=String(texte||"").split(/\s+/).filter(Boolean);
+ var lignes=[],courante="";
+ mots.forEach(function(mot){
+  var essai=courante?courante+" "+mot:mot;
+  if(ctx.measureText(essai).width>maxW&&courante){
+   lignes.push(courante);courante=mot;}
+  else courante=essai;});
+ if(courante)lignes.push(courante);
+ if(maxLignes&&lignes.length>maxLignes){
+  lignes=lignes.slice(0,maxLignes);
+  lignes[maxLignes-1]=lignes[maxLignes-1].replace(/\s+\S*$/,"")+"…";}
+ lignes.forEach(function(l,i){ctx.fillText(l,x,y+i*ligneH);});
+ return y+lignes.length*ligneH;}
+function carteTronquer(ctx,texte,maxW){
+ texte=String(texte||"");
+ if(ctx.measureText(texte).width<=maxW)return texte;
+ while(texte.length>4&&
+  ctx.measureText(texte+"…").width>maxW)
+  texte=texte.slice(0,-1);
+ return texte+"…";}
+async function genererCarte(spec){
+ var W=1080,H=1350,canvas=document.createElement("canvas");
+ canvas.width=W;canvas.height=H;
+ var ctx=canvas.getContext("2d");
+ var club=carteClub(spec.club);
+ var accent=spec.accent||club.accent;
+ var accent2=spec.accent2||club.accent2;
+ var kicker=spec.kickerCouleur||club.kicker;
+ ctx.fillStyle="#ffffff";ctx.fillRect(0,0,W,H);
+ ctx.save();carteRond(ctx,0,0,W,H,44);ctx.clip();
+ /* Photo d'en-tête, voile bleu nuit en bas pour le titre. */
+ var photo=await carteImg(spec.photo);
+ ctx.save();ctx.beginPath();ctx.rect(0,0,W,430);ctx.clip();
+ carteCover(ctx,photo,0,0,W,430,.38);ctx.restore();
+ var voile=ctx.createLinearGradient(0,0,0,430);
+ voile.addColorStop(0,"rgba(7,24,46,.18)");
+ voile.addColorStop(.38,"rgba(7,24,46,0)");
+ voile.addColorStop(1,"rgba(7,24,46,.88)");
+ ctx.fillStyle=voile;ctx.fillRect(0,0,W,430);
+ /* Logo Padel+ à gauche, logo exact du club à droite. */
+ var logoPadel=await carteImg(IMG_11);
+ ctx.save();
+ ctx.shadowColor="rgba(0,0,0,.35)";ctx.shadowBlur=24;
+ ctx.shadowOffsetY=10;
+ carteRond(ctx,32,34,324,108,20);
+ ctx.fillStyle="rgba(7,24,46,.78)";ctx.fill();
+ ctx.shadowColor="transparent";
+ carteContenir(ctx,logoPadel,48,44,292,88);
+ ctx.restore();
+ if(spec.club&&CLUB_LOGOS[spec.club]){
+  var logoClub=await carteImg(CLUB_LOGOS[spec.club][0]);
+  ctx.save();
+  ctx.shadowColor="rgba(0,0,0,.35)";ctx.shadowBlur=24;
+  ctx.shadowOffsetY=10;
+  if(club.rond){
+   ctx.beginPath();ctx.arc(W-40-56,34+56,56,0,Math.PI*2);
+   ctx.fillStyle="#ffffff";ctx.fill();ctx.clip();
+   carteCover(ctx,logoClub,W-40-112,34,112,112,.5);}
+  else{
+   var bw=logoClub?Math.max(150,Math.min(300,
+    Math.round(92*logoClub.width/logoClub.height)+36)):280;
+   var bh=112;
+   carteRond(ctx,W-40-bw,34,bw,bh,20);
+   ctx.fillStyle=club.sombre?"#050505":"#ffffff";ctx.fill();
+   ctx.shadowColor="transparent";
+   carteContenir(ctx,logoClub,W-40-bw+16,44,bw-32,bh-20);}
+  ctx.restore();}
+ /* Titre sur la photo. */
+ ctx.textBaseline="alphabetic";
+ ctx.fillStyle=kicker;
+ ctx.font="800 25px Arial, sans-serif";
+ try{ctx.letterSpacing="4px";}catch(e){}
+ ctx.fillText(String(spec.kicker||"").toUpperCase(),56,300);
+ try{ctx.letterSpacing="0px";}catch(e){}
+ ctx.fillStyle="#ffffff";
+ var tailleTitre=68;
+ ctx.font="900 "+tailleTitre+"px Arial, sans-serif";
+ while(tailleTitre>40&&
+  ctx.measureText(spec.titre||"").width>968){
+  tailleTitre-=4;
+  ctx.font="900 "+tailleTitre+"px Arial, sans-serif";}
+ var titre=carteTronquer(ctx,spec.titre,968);
+ ctx.fillText(titre,56,368);
+ if(spec.sous){
+  ctx.fillStyle="#d9f6f0";
+  ctx.font="600 30px Arial, sans-serif";
+  ctx.fillText(carteTronquer(ctx,spec.sous,968),56,408);}
+ /* Filet couleur du club. */
+ var filet=ctx.createLinearGradient(0,0,W,0);
+ filet.addColorStop(0,accent);filet.addColorStop(1,accent2);
+ ctx.fillStyle=filet;ctx.fillRect(0,430,W,12);
+ var y=492;
+ /* Grandes cases (heure de convocation, début, format). */
+ if(spec.grandes&&spec.grandes.length){
+  var n=spec.grandes.length,bw2=(968-(n-1)*24)/n;
+  for(var gi=0;gi<n;gi++){
+   var g=spec.grandes[gi],gx=56+gi*(bw2+24);
+   carteRond(ctx,gx,y,bw2,168,26);
+   ctx.fillStyle="#eef6fb";ctx.fill();
+   ctx.textAlign="center";
+   ctx.fillStyle="#5b7a93";
+   ctx.font="900 22px Arial, sans-serif";
+   ctx.fillText(String(g.label||"").toUpperCase(),
+    gx+bw2/2,y+52);
+   ctx.fillStyle="#0a2540";
+   ctx.font="900 "+(String(g.valeur).length>8?40:58)+
+    "px Arial, sans-serif";
+   ctx.fillText(carteTronquer(ctx,g.valeur,bw2-36),
+    gx+bw2/2,y+128);
+   ctx.textAlign="left";}
+  y+=168+34;}
+ /* Lignes du calendrier : date, logo du club, tournoi, état. */
+ if(spec.lignes&&spec.lignes.length){
+  var rh=Math.min(112,Math.floor(586/spec.lignes.length));
+  var petit=rh<100;
+  for(var li=0;li<spec.lignes.length;li++){
+   var l=spec.lignes[li];
+   if(li>0){
+    ctx.fillStyle="#e3ebf2";ctx.fillRect(56,y-6,968,2);}
+   carteRond(ctx,56,y+4,118,rh-14,18);
+   ctx.fillStyle="#eef6fb";ctx.fill();
+   ctx.textAlign="center";
+   ctx.fillStyle="#0a2540";
+   ctx.font="900 "+(petit?38:46)+"px Arial, sans-serif";
+   ctx.fillText(l.jour,115,y+(petit?42:58));
+   ctx.fillStyle="#5b7a93";
+   ctx.font="800 "+(petit?17:20)+"px Arial, sans-serif";
+   ctx.fillText(String(l.jourNom||"").toUpperCase(),115,
+    y+(petit?66:86));
+   ctx.textAlign="left";
+   var lc=carteClub(l.club);
+   if(l.club&&CLUB_LOGOS[l.club]){
+    var mini=await carteImg(CLUB_LOGOS[l.club][0]);
+    if(lc.rond){
+     ctx.save();
+     ctx.beginPath();ctx.arc(198+36,y+rh/2,petit?30:36,0,
+      Math.PI*2);
+     ctx.clip();carteCover(ctx,mini,198,y+rh/2-(petit?30:36),
+      petit?60:72,petit?60:72,.5);
+     ctx.restore();}
+    else{
+     if(lc.sombre){
+      carteRond(ctx,198,y+rh/2-36,104,72,14);
+      ctx.fillStyle="#050505";ctx.fill();}
+     carteContenir(ctx,mini,202,y+rh/2-32,96,64);}}
+   ctx.fillStyle="#0a2540";
+   ctx.font="800 "+(petit?30:34)+"px Arial, sans-serif";
+   ctx.fillText(carteTronquer(ctx,l.principal,560),330,
+    y+(petit?40:50));
+   ctx.fillStyle="#5b7a93";
+   ctx.font="600 "+(petit?23:25)+"px Arial, sans-serif";
+   ctx.fillText(carteTronquer(ctx,l.secondaire,560),330,
+    y+(petit?70:86));
+   if(l.pastille){
+    ctx.font="900 21px Arial, sans-serif";
+    var pw=ctx.measureText(l.pastille).width+36;
+    carteRond(ctx,W-56-pw,y+rh/2-23,pw,46,23);
+    ctx.fillStyle=l.annule?"#fdecec":"#e8fbf6";ctx.fill();
+    ctx.fillStyle=l.annule?"#c62828":"#067a63";
+    ctx.textAlign="center";
+    ctx.fillText(l.pastille,W-56-pw/2,y+rh/2+7);
+    ctx.textAlign="left";}
+   y+=rh;}
+  y+=8;}
+ /* Podium des résultats, noms réels seulement. */
+ if(spec.podium&&spec.podium.length){
+  spec.podium.forEach(function(p){
+   carteRond(ctx,56,y,968,118,26);
+   ctx.fillStyle=p.n===1?"#fff7dd":"#eef6fb";ctx.fill();
+   if(p.n===1){
+    ctx.strokeStyle="#f2c94c";ctx.lineWidth=3;ctx.stroke();}
+   ctx.beginPath();ctx.arc(56+64,y+59,38,0,Math.PI*2);
+   ctx.fillStyle=p.n===1?"#e9a800":"#0a2540";ctx.fill();
+   ctx.fillStyle="#ffffff";ctx.textAlign="center";
+   ctx.font="900 36px Arial, sans-serif";
+   ctx.fillText(String(p.n),120,y+72);
+   ctx.textAlign="left";
+   ctx.fillStyle="#0a2540";
+   ctx.font="800 34px Arial, sans-serif";
+   ctx.fillText(p.label,176,y+52);
+   ctx.fillStyle="#5b7a93";
+   ctx.font="600 27px Arial, sans-serif";
+   ctx.fillText(carteTronquer(ctx,p.noms,800),176,y+92);
+   y+=136;});
+  y+=6;}
+ /* Texte du message. */
+ if(spec.texte){
+  ctx.fillStyle="#24455f";
+  ctx.font="400 32px Arial, sans-serif";
+  String(spec.texte).split(/\n{2,}/).forEach(function(par){
+   y=carteTexte(ctx,par,56,y+36,968,46,7)+22;});
+  y+=4;}
+ /* Bouton dessiné, couleur du club (non cliquable). */
+ var by=spec.bouton2?H-332:H-238;
+ if(spec.bouton){
+  var bg=ctx.createLinearGradient(56,0,W-56,0);
+  bg.addColorStop(0,accent);bg.addColorStop(1,accent2);
+  ctx.save();
+  ctx.shadowColor="rgba(10,37,64,.22)";ctx.shadowBlur=30;
+  ctx.shadowOffsetY=14;
+  carteRond(ctx,56,by,968,96,48);
+  ctx.fillStyle=bg;ctx.fill();ctx.restore();
+  ctx.fillStyle="#ffffff";ctx.textAlign="center";
+  ctx.font="900 34px Arial, sans-serif";
+  ctx.fillText(carteTronquer(ctx,spec.bouton,900),W/2,by+61);
+  ctx.textAlign="left";}
+ if(spec.bouton2){
+  carteRond(ctx,56,by+112,968,72,36);
+  ctx.fillStyle="#eef6fb";ctx.fill();
+  ctx.fillStyle="#0a2540";ctx.textAlign="center";
+  ctx.font="800 28px Arial, sans-serif";
+  ctx.fillText(carteTronquer(ctx,spec.bouton2,900),W/2,by+158);
+  ctx.textAlign="left";}
+ /* Signature. */
+ ctx.fillStyle="#5b7a93";
+ ctx.font="700 24px Arial, sans-serif";
+ ctx.fillText("Yann HERVÉ · Juge-arbitre",56,H-44);
+ ctx.textAlign="right";
+ ctx.fillText("Padel+",W-56,H-44);
+ ctx.textAlign="left";
+ ctx.restore();
+ return canvas;}
+async function partagerCarte(spec,nomFichier){
+ try{
+  var canvas=await genererCarte(spec);
+  var blob=await new Promise(function(res){
+   canvas.toBlob(res,"image/png");});
+  if(!blob)throw new Error("image");
+  var fichier=new File([blob],nomFichier,{type:"image/png"});
+  if(navigator.canShare&&navigator.canShare({files:[fichier]})){
+   await navigator.share({files:[fichier],
+    title:spec.titre,text:spec.partageTexte||spec.titre});
+   toast("Carte image partagée. Le bouton dessiné sur l'image "+
+    "n'est pas cliquable.",6000);
+   return;}
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=nomFichier;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+  toast("Carte image téléchargée sur cet appareil : partagez-la "+
+   "vers WhatsApp ou Mail. Rien n'a été envoyé.",7000);
+ }catch(e){
+  if(e&&e.name==="AbortError")return;
+  toast("Carte image impossible sur cet appareil. "+
+   "Rien n'a été envoyé.",6000);}}
+function carteSpecCalendrier(){
+ var mois=CAL_MOIS[calMonth];
+ var nomMois=mois.charAt(0).toUpperCase()+mois.slice(1)+
+  " "+calYear;
+ var tournois=calTournoisDuMois();
+ var lignes=tournois.slice(0,7).map(function(t){
+  var p=t.date.split("-"),
+   d=new Date(+p[0],+p[1]-1,+p[2],12);
+  var detail=[t.genre,momentFr(t.moment),
+   t.heureDebut?"début "+calHeureTxt(t.heureDebut):""]
+   .filter(Boolean).join(" · ");
+  return{jour:String(+p[2]),
+   jourNom:CAL_JOURS[(d.getDay()+6)%7].slice(0,3)+".",
+   club:t.club,
+   principal:t.cat+(detail?" · "+detail:""),
+   secondaire:t.club,
+   pastille:tournoiAnnule(t)?"Annulé":"À venir",
+   annule:tournoiAnnule(t)};});
+ if(tournois.length>7)
+  lignes.push({jour:"+",jourNom:"",club:"",
+   principal:"Et "+(tournois.length-7)+" autres tournois",
+   secondaire:"Ce mois-ci, dans le calendrier Padel+",
+   pastille:""});
+ return{photo:IMG_8,kicker:"Calendrier des tournois",
+  titre:nomMois,sous:"Tous vos prochains rendez-vous padel",
+  club:"",lignes:lignes,
+  texte:tournois.length?"":"Aucun tournoi ce mois-ci.",
+  bouton:"Voir les tournois et s'inscrire",
+  partageTexte:"Calendrier des tournois — "+nomMois};}
+function carteSpecTournoi(type,bloc){
+ var t=convTournoi();
+ var titre=t?t.cat+(t.genre?" "+t.genre:""):"Tournoi";
+ var sous=t?tdDateComplete(t)+
+  (t.moment?" · "+momentFr(t.moment):"")+" · "+t.club:"";
+ if(type==="resultats"){
+  var data=typeof classementFinalData==="function"
+   ?classementFinalData():null;
+  var labels=["Vainqueurs","Finalistes","Troisième place"];
+  var podium=[];
+  if(data)data.rows.slice(0,3).forEach(function(r,i){
+   if(r.team&&r.etat==="connu")
+    podium.push({n:i+1,label:labels[i],
+     noms:r.team.plain});});
+  return{photo:IMG_7,kicker:"Résultats",titre:titre,
+   sous:sous,club:t?t.club:"",podium:podium,
+   texte:podium.length
+    ?"Merci à toutes les équipes pour cette belle journée "+
+     "de padel"+(t?" à "+t.club:"")+"."
+    :"Le classement final sera communiqué dès la fin du "+
+     "tournoi. Merci à toutes les équipes.",
+   bouton:"Voir le classement complet",
+   partageTexte:"Résultats — "+titre};}
+ if(type==="libre"){
+  return{photo:IMG_9,kicker:"Message du juge-arbitre",
+   titre:CONV_STATE.libreObjet.trim()||titre,sous:sous,
+   club:t?t.club:"",
+   texte:CONV_STATE.libreTexte.trim(),
+   bouton:"Répondre à Yann",
+   partageTexte:CONV_STATE.libreObjet.trim()||titre};}
+ var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
+ var relance=type==="relance";
+ return{photo:IMG_6,
+  kicker:relance?"Relance":"Convocation",titre:titre,
+  sous:sous,club:t?t.club:"",
+  grandes:[{label:"Votre convocation",valeur:heure},
+   {label:"Club",valeur:t?t.club:""}],
+  texte:relance
+   ?"Bonjour,\n\nNous n'avons pas encore reçu votre "+
+    "confirmation pour ce tournoi. Merci de confirmer "+
+    "votre inscription en répondant à l'e-mail de "+
+    "convocation."
+   :"Bonjour,\n\nVous êtes convoqué à "+heure+
+    (t?" à "+t.club:"")+
+    (bloc?" ("+bloc.titre.toLowerCase()+")":"")+
+    ". Merci de confirmer votre inscription en répondant "+
+    "à l'e-mail de convocation. "+
+    (typeof convNoteFormule==="function"
+     ?convNoteFormule():""),
+  bouton:"Je confirme mon inscription",
+  bouton2:"Une question ? Répondre à Yann",
+  partageTexte:(relance?"Relance":"Convocation")+" — "+
+   titre+" · "+heure};}
+document.addEventListener("click",function(e){
+ var info=e.target.closest(".indmonth-info");
+ if(info&&!info.classList.contains("vide")){
+  e.preventDefault();e.stopPropagation();
+  var deja=info.classList.contains("on");
+  document.querySelectorAll(".indmonth-info.on")
+   .forEach(function(x){x.classList.remove("on");});
+  if(!deja)info.classList.add("on");
+  return;}
+ if(!e.target.closest(".indmonth-info"))
+  document.querySelectorAll(".indmonth-info.on")
+   .forEach(function(x){x.classList.remove("on");});
+ var btn=e.target.closest("[data-carte]");
+ if(!btn)return;
+ var type=btn.getAttribute("data-carte");
+ if(type==="calendrier"){
+  partagerCarte(carteSpecCalendrier(),
+   "calendrier-"+calYear+"-"+
+   String(calMonth+1).padStart(2,"0")+".png");
+  return;}
+ var t=convTournoi();
+ if(t&&tournoiAnnule(t)&&type!=="libre"){
+  toast("Tournoi annulé : aucune carte à envoyer. "+
+   "Le message libre reste possible.");
+  return;}
+ if(type==="libre"&&(!CONV_STATE.libreObjet.trim()||
+    !CONV_STATE.libreTexte.trim())){
+  toast("Écrivez d'abord l'objet et le message.");
+  return;}
+ var bloc=null;
+ if(type.indexOf("conv:")===0){
+  var bid=type.slice(5);
+  bloc=convBlocs().filter(function(b){
+   return b.id===bid;})[0]||{id:bid,titre:"Toutes les équipes"};
+  type="convocation";}
+ partagerCarte(carteSpecTournoi(type,bloc),
+  "carte-"+type+".png");});
 defScreen("calendrier","Tournois","Calendrier",
  photoHero("","Calendrier","")+
  "<div class='calwrap' id='calWrap'>"+
@@ -1817,14 +2225,18 @@ defScreen("calendrier","Tournois","Calendrier",
  "<div class='calgrid' id='calGrid' aria-label='Calendrier du mois'></div>"+
  "</div>"+
  "<div class='calshare' id='calShare'><h3>Envoyer ce calendrier aux joueurs</h3>"+
- "<p>Le texte du mois affiché, prêt à coller. Rien ne part sans votre clic.</p>"+
+ "<p>La carte image du mois : photo, logo Padel+, logo de chaque "+
+ "club. Partagez-la vers WhatsApp ou Mail en un geste. "+
+ "Rien ne part sans votre clic.</p>"+
  "<div class='calsharebtns'>"+
- "<button class='btn' type='button' id='calCopy'>Copier pour WhatsApp</button>"+
+ "<button class='btn' type='button' data-carte='calendrier'>"+
+ "Partager la carte image</button>"+
+ "<button class='btn ghost' type='button' id='calCopy'>Copier le texte</button>"+
  "<a class='btn ghost' id='calWhatsApp' href='#' target='_blank' rel='noopener'>WhatsApp</a>"+
  "<a class='btn ghost' id='calMail' href='#'>Envoyer par mail</a>"+
  "</div>"+
  "<p class='calstatus' id='calStatus' role='status'></p>"+
- "<div class='calpreview'><label for='calPreview'>Texte prêt à coller</label>"+
+ "<div class='calpreview'><label for='calPreview'>Texte, si besoin</label>"+
  "<textarea id='calPreview' readonly></textarea></div>"+
  "</div>");
 
@@ -5987,12 +6399,12 @@ function renderIndemnites(){
  totaux.recu+=avanceTotale;
  var versementsTotal=versementsListe().reduce(function(n,v){
   return n+v.montant;},0);
- var sousTitres={acalculer:"Montant pas encore saisi ni calculé",
-  aenvoyer:"Fiches pas encore envoyées aux clubs",
-  attente:"Fiches envoyées, argent pas encore reçu",
+ var sousTitres={acalculer:"Montant non saisi",
+  aenvoyer:"Fiches non envoyées",
+  attente:"Fiches envoyées, en attente",
   partiel:"Versé "+fmtEuros(versePartiel)+" sur "+
-   fmtEuros(duPartiel)+" — reste dû ci-dessus",
-  recu:"Argent déjà sur le compte"+
+   fmtEuros(duPartiel),
+  recu:"Sur le compte"+
    (versementsTotal>0?" · dont "+fmtEuros(versementsTotal)+
     " de versements de clubs":"")+
    (avanceTotale>0?" · avance "+fmtEuros(avanceTotale):"")};
@@ -6117,22 +6529,36 @@ function renderIndemnites(){
     (nbAnnules===1?" annulé":" annulés")+" · 0,00 €</span>":"")+
    (nbSalaire?"<span class='indpill2 salaire'>"+nbSalaire+
     " dans le salaire · 0,00 €</span>":"");
+  /* Détail du mois (à calculer / annulés / dans le salaire /
+     statuts) : plus dans la barre, qui garde toujours la même
+     hauteur et le même format. Une petite icône, le détail
+     apparaît au survol de la souris et disparaît quand elle
+     part ; au toucher, un appui l'ouvre, un autre le ferme. */
+  var infoMois=pills
+   ?"<span class='indmonth-info' tabindex='0' role='button' "+
+    "aria-label='Détail du mois "+nom+"' title='Détail du mois'>"+
+    "<span class='indmonth-info-ico' aria-hidden='true'>i</span>"+
+    "<span class='indmonth-pop' role='tooltip'>"+pills+
+    "</span></span>"
+   :"<span class='indmonth-info vide' aria-hidden='true'></span>";
   var cleOuvert="mois-"+m.cle;
   var ouvert=cleOuvert in indemOuverts
    ?indemOuverts[cleOuvert]:m.cle===cleDefautIndem;
   return "<details class='indmonth' data-indem-fold='"+cleOuvert+"'"+
    (ouvert?" open":"")+"><summary>"+
    moisPastilleHTML(m.cle)+
-   "<span><span class='indmonth-name'>"+nom+"</span> "+
+   "<span class='indmonth-title'><span class='indmonth-name'>"+
+   nom+"</span> "+
    "<span class='indmonth-count'>· "+m.items.length+
    " tournoi"+(m.items.length>1?"s":"")+"</span></span>"+
-   "<span class='indmonth-pills'>"+pills+"</span>"+
+   infoMois+
    "<span class='indmonth-total'><b>"+fmtEuros(total)+"</b>"+
    "<span>total connu du mois</span></span>"+
    (m.items.some(function(t){
      var a2=alloc.parKey[calTournoiKey(t)];
      return !a2.annule&&!a2.salaire;})
-    ?boutonBilanMoisHTML(m,nom):"")+
+    ?boutonBilanMoisHTML(m,nom)
+    :"<span class='indmonth-bilan-vide' aria-hidden='true'></span>")+
    "<span class='indmonth-chev mois-chev' aria-hidden='true'>›</span>"+
    "</summary>"+
    detailBilanMoisHTML(m,alloc,nom)+
@@ -15111,6 +15537,9 @@ function convBlocHTML(t,bloc){
   "' data-conv-heure='"+bloc.id+"' value='"+
   convHeure(t,bloc.id)+"' aria-label='Heure de convocation "+
   bloc.titre+"'></label>"+
+  "<button type='button' class='btn ghost convcartebtn' "+
+  "data-carte='conv:"+bloc.id+"' aria-label='Partager la carte "+
+  "image de convocation — "+bloc.titre+"'>Carte</button>"+
   convOuvrirHTML(bloc.id,ouvert)+
   "<button type='button' class='btn convenvoyerbtn' "+
   "data-conv-envoyer='"+bloc.id+"'"+(nb?"":" disabled")+
@@ -15184,6 +15613,9 @@ function convRelancerHTML(t){
   "aria-hidden='true'></span><h3>Joueurs sans réponse</h3>"+
   "<span class='convcount'>"+(nb===sans.length
    ?nb+" joueurs":nb+" sur "+sans.length+" joueurs")+"</span>"+
+  "<button type='button' class='btn ghost convcartebtn' "+
+  "data-carte='relance' aria-label='Partager la carte image "+
+  "de relance'>Carte</button>"+
   convOuvrirHTML("relance",ouvert)+
   "<button type='button' class='btn convenvoyerbtn' "+
   "data-conv-envoyer='relance'"+(nb?"":" disabled")+
@@ -15256,6 +15688,8 @@ function convResultatsHTML(t){
   "Suppression sur simple demande auprès du juge-arbitre.</p>"+
   "</div></div>"+
   "<div class='convenvoyer'>"+
+  "<button type='button' class='btn ghost' data-carte='resultats'>"+
+  "Partager la carte image</button>"+
   "<button type='button' class='btn' "+
   "data-conv-envoyer='resultats'>"+(envoi?"Renvoyer":"Envoyer")+
   " les résultats aux "+nbJoueurs+" joueurs</button>"+
@@ -15288,6 +15722,8 @@ function convLibreHTML(t){
   "placeholder='Écrivez votre message…'>"+
   convEsc(CONV_STATE.libreTexte)+"</textarea>"+
   "<div class='convenvoyer'>"+
+  "<button type='button' class='btn ghost' data-carte='libre'>"+
+  "Partager la carte image</button>"+
   "<button type='button' class='btn' "+
   "data-conv-envoyer='libre'>"+(envoi?"Renvoyer":"Envoyer")+
   " le message</button>"+
