@@ -1034,10 +1034,102 @@ var CREATED_TOURNOIS=[];
    n'est pas « Annuler ce tournoi » : il ne reste aucune ligne.
    Annuler en haut, juste après, peut le remettre. */
 function tournoiSupprimeKey(key){
- return !!(tournoiDetails.supprimes&&tournoiDetails.supprimes[key]);}
+ if(tournoiDetails.supprimes&&tournoiDetails.supprimes[key])
+  return true;
+ /* Ancien format : après un changement de date/catégorie dans
+    Paramètres, la suppression a pu être rangée sous la nouvelle
+    clé, avec l'origine dans params._base. Elle doit rester
+    supprimée sous sa clé stable d'origine. */
+ var byId=tournoiDetails.byId||{};
+ return Object.keys(byId).some(function(k){
+  var d=byId[k];
+  return d&&d.params&&d.params._base===key&&
+   tournoiDetails.supprimes&&tournoiDetails.supprimes[k];});}
+/* Champs d'identité d'un tournoi, modifiables par Yann partout
+   (fiche Calendrier, Paramètres du tournoi) : club, catégorie,
+   genre, date, période, heure. La correction est rangée dans
+   tournoiDetails.byId[clé stable].params, sauvegardée à
+   l'instant et copiée sur Supabase comme le reste. La clé ne
+   change JAMAIS quand on corrige : équipes, scores, paiements,
+   indemnités, annulation et compartiment suivent tout seuls. */
+var TOURNOI_CHAMPS_IDENTITE=["cat","genre","club","date","moment",
+ "heureDebut","pistes","terrains","qualifies","matchsClassement",
+ "formatMatch","meilleursSeconds","meilleursMode",
+ "meilleursFormat","equipes","tetes","poules"];
+function tournoiParamsPourCle(key){
+ var byId=(typeof tournoiDetails!=="undefined"&&
+  tournoiDetails.byId)||{};
+ if(byId[key]&&byId[key].params)return byId[key].params;
+ /* Ancien format : params rangés sous la clé après changement,
+    origine dans _base. */
+ var trouve=null;
+ Object.keys(byId).forEach(function(k){
+  var d=byId[k];
+  if(!trouve&&d&&d.params&&d.params._base===key)
+   trouve=d.params;});
+ return trouve;}
+/* Anciennes sauvegardes : un changement de date/catégorie dans
+   Paramètres déplaçait la clé du tournoi. On ramène tout sous
+   la clé stable d'origine, sans rien perdre : fiche, annulation,
+   suppression, indemnité, compartiment équipes/scores. */
+function migrerClesTournoisAnciennes(st){
+ var alias={};
+ Object.keys(tournoiDetails.byId||{}).forEach(function(k){
+  var d=tournoiDetails.byId[k];
+  if(d&&d.params&&d.params._base&&d.params._base!==k)
+   alias[k]=d.params._base;});
+ Object.keys(alias).forEach(function(k){
+  var base=alias[k],src=tournoiDetails.byId[k];
+  var dst=tournoiDetails.byId[base]||
+   (tournoiDetails.byId[base]={link:"",courts:""});
+  Object.keys(src).forEach(function(f){
+   if(f==="params"){
+    dst.params={};
+    var ancien=(tournoiDetails.byId[base].params)||{};
+    Object.keys(ancien).forEach(function(x){
+     dst.params[x]=ancien[x];});
+    Object.keys(src.params).forEach(function(x){
+     dst.params[x]=src.params[x];});
+   }else if(src[f]&&!dst[f])dst[f]=src[f];});
+  delete tournoiDetails.byId[k];
+  if(tournoiDetails.supprimes&&tournoiDetails.supprimes[k]){
+   tournoiDetails.supprimes[base]=true;
+   delete tournoiDetails.supprimes[k];}
+  if(typeof indemnitesState!=="undefined"&&
+     indemnitesState.byKey&&indemnitesState.byKey[k]){
+   if(!indemnitesState.byKey[base])
+    indemnitesState.byKey[base]=indemnitesState.byKey[k];
+   delete indemnitesState.byKey[k];}
+  if(st&&st.tournoisData&&st.tournoisData[k]){
+   if(!st.tournoisData[base])
+    st.tournoisData[base]=st.tournoisData[k];
+   delete st.tournoisData[k];}
+  if(st&&st.openTournoi===k)st.openTournoi=base;
+  if(st&&Array.isArray(st.mojaDone))
+   st.mojaDone=st.mojaDone.map(function(id){
+    return id===k?base:id;});
+  if(typeof clubsIndemState!=="undefined"&&
+     clubsIndemState.fiche&&
+     clubsIndemState.fiche.tournoiKey===k)
+   clubsIndemState.fiche.tournoiKey=base;});}
 function rebuildTournois(){
- CAL_TOURNOIS=CAL_BASE.concat(CREATED_TOURNOIS).filter(function(t){
-  return !tournoiSupprimeKey(calTournoiKey(t));});}
+ function preparer(orig,base){
+  var t={};
+  Object.keys(orig).forEach(function(k){t[k]=orig[k];});
+  /* Clé stable : pour un tournoi Moja, son identité d'origine
+     date|catégorie, même si Yann corrige ensuite la date ou la
+     catégorie. Les anciennes sauvegardes gardent donc leurs
+     compartiments et indemnités à la même clé. */
+  if(base&&!t.id)t.id=orig.date+"|"+orig.cat;
+  var params=tournoiParamsPourCle(calTournoiKey(t));
+  if(params)TOURNOI_CHAMPS_IDENTITE.forEach(function(k){
+   if(params[k]!=null)t[k]=params[k];});
+  return t;}
+ CAL_TOURNOIS=CAL_BASE.map(function(t){return preparer(t,true);})
+  .concat(CREATED_TOURNOIS.map(function(t){
+   return preparer(t,false);}))
+  .filter(function(t){
+   return !tournoiSupprimeKey(calTournoiKey(t));});}
 function calTournoiKey(t){return t.id||(t.date+"|"+t.cat);}
 function calTournoiByKey(key){
  return CAL_TOURNOIS.filter(function(t){return calTournoiKey(t)===key;})[0]||null;}
@@ -1048,6 +1140,7 @@ function calTournoiByKey(key){
    tant que ce n'est pas saisi, la fiche dit « À renseigner ».
    Sauvegardé à l'instant, comme tout le reste (collectState). */
 var tournoiDetails={phone:"",byId:{},supprimes:{}};
+rebuildTournois();
 function tournoiDetailFor(key){
  if(!tournoiDetails.byId[key])tournoiDetails.byId[key]={link:"",courts:""};
  return tournoiDetails.byId[key];}
@@ -1392,6 +1485,8 @@ function lpOptionsTournoi(key){
       tournoiNom(ouvert)+", "+
       tdDateComplete(ouvert).toLowerCase()+".");
      saveState();}},
+   {label:"Modifier ce tournoi",fn:function(){
+     openCalEdit(key);}},
    {label:"Copier les infos du tournoi",fn:function(){
      copierTexteLP(tdTexteWhatsApp(t),
       "Infos du tournoi");}},
@@ -6908,9 +7003,9 @@ function renderTournoiDetail(){
   :t.inscrits===1?"1 inscrit, d'après Moja"
   :t.inscrits+" inscrits, d'après Moja";
  document.getElementById("tdTenupRow").hidden=!t.tenupObligatoire;
- /* Un tournoi ajouté à la main (ou créé dans Nouveau tournoi)
-    se modifie et se supprime depuis sa fiche. Les tournois
-    venus de Moja, eux, restent tels quels ici. */
+ /* Tout tournoi se modifie depuis sa fiche, Moja compris :
+    club, catégorie, genre, date et période. Yann a la main
+    partout, sans jamais perdre équipes ni données. */
  var annule=tournoiAnnule(t);
  document.getElementById("tdAnnuleBanner").hidden=!annule;
  var btnAnnule=document.getElementById("tdAnnule");
@@ -6918,8 +7013,7 @@ function renderTournoiDetail(){
  btnAnnule.setAttribute("aria-pressed",annule?"true":"false");
  btnAnnule.textContent=annule?"Rétablir ce tournoi"
   :"Annuler ce tournoi";
- var modifiable=!!t.created;
- document.getElementById("tdEdit").hidden=!modifiable;
+ document.getElementById("tdEdit").hidden=false;
  /* Supprimer définitivement : possible pour tout tournoi,
     Moja compris (doublon, erreur). Confirmation claire avant,
     Annuler en haut peut remettre juste après. */
@@ -7138,7 +7232,7 @@ function renderCalAdd(){
  marquer("data-ca-club",caState.club);
  marquer("data-ca-cat",caState.cat);
  marquer("data-ca-genre",caState.genre);
- marquer("data-ca-moment",caState.moment);
+ marquer("data-ca-moment",caState.momentHoraires?"":caState.moment);
  marquer("data-ca-heure",caState.heure||"");
  var libre=document.getElementById("caHeureLibre");
  if(libre.value!==(caState.heure||""))libre.value=caState.heure||"";
@@ -7156,12 +7250,18 @@ function renderCalAdd(){
  var resume=document.getElementById("caSummary");
  if(manquants.length){
   resume.textContent="Choisissez "+manquants.join(", ")+
-   ", puis Ajouter.";
+   (caState.editKey?", puis Enregistrer.":", puis Ajouter.");
  }else{
   resume.textContent=caState.cat+" "+caState.genre+" — "+
    caState.club+" · "+tdDateComplete({date:caState.date})+
    " · "+caState.moment+
    (caState.heure?" · début à "+calHeureTxt(caState.heure):"");}
+ if(caState.editKey&&caState.momentHoraires){
+  ex.hidden=false;
+  ex.innerHTML=(deja.length?ex.innerHTML+"<br>":"")+
+   "<b>Horaires actuels :</b> "+momentFr(caState.momentHoraires)+
+   ". Touchez Matinée, Journée ou Soirée seulement si vous "+
+   "voulez les remplacer par une période.";}
  var add=document.getElementById("caAdd");
  add.disabled=!!manquants.length;
  add.textContent=caState.editKey
@@ -7186,11 +7286,19 @@ function openCalAdd(date,trigger){
   heure:d.heure||"",editKey:null},trigger);}
 function openCalEdit(key){
  var t=calTournoiByKey(key);
- if(!t||!t.created)return;
+ if(!t)return false;
+ /* Horaires Moja du type « 9 h 30 / 14 h 30 » : ce n'est pas
+    une période Matinée/Journée/Soirée. On les garde tels quels
+    tant que Yann ne touche pas à la période. */
+ var momentHoraires=t.moment&&
+  ["Matinée","Journée","Soirée"].indexOf(t.moment)<0
+  ?t.moment:"";
  openCalWindow({date:t.date,club:t.club,cat:t.cat,
-  genre:t.genre||"",moment:["Matinée","Journée","Soirée"]
-   .indexOf(t.moment)>=0?t.moment:"Journée",
-  heure:t.heureDebut||"",editKey:key},null);}
+  genre:t.genre==="Messieurs"?"Hommes":t.genre||"",
+  moment:momentHoraires||t.moment||"Journée",
+  momentHoraires:momentHoraires,
+  heure:t.heureDebut||"",editKey:key},null);
+ return true;}
 function closeCalAdd(){
  document.getElementById("caOverlay").hidden=true;
  document.body.classList.remove("ca-open");
@@ -7204,9 +7312,21 @@ function closeCalAdd(){
 function caApresChangement(date){
  var p=date.split("-");calYear=+p[0];calMonth=+p[1]-1;
  mesTournoisOnglet=date>=CAL_TODAY?"avenir":"termines";
+ /* Logique partout, à l'instant : Calendrier, Mes tournois,
+    menu et bandeau du tournoi sélectionné, Mes indemnités
+    (club, catégorie, date et Lésigny/dans le salaire suivent),
+    Mes clubs, Vue TV, Convocation et Classement final. */
  renderCalendar();
  renderMesTournois();
- renderOpenTournoi();}
+ renderOpenTournoi();
+ indAllocCache=null;
+ if(typeof renderIndemnites==="function")renderIndemnites();
+ if(typeof renderMesClubs==="function")renderMesClubs();
+ if(typeof renderTV==="function")renderTV();
+ if(typeof renderConvocation==="function")renderConvocation();
+ if(typeof renderClassementFinal==="function")
+  renderClassementFinal();
+ if(tdOpenKey)renderTournoiDetail();}
 function caSubmit(){
  if(!caState)return;
  var doublonCa=caDuplicate();
@@ -7224,27 +7344,45 @@ function caSubmit(){
  caDernier={club:caState.club,cat:caState.cat,genre:caState.genre,
   moment:caState.moment,heure:caState.heure||""};
  if(caState.editKey){
-  var t=CREATED_TOURNOIS.filter(function(x){
-   return calTournoiKey(x)===caState.editKey;})[0];
-  if(!t){closeCalAdd();return;}
-  t.date=caState.date;t.club=caState.club;t.cat=caState.cat;
-  t.genre=caState.genre;t.moment=caState.moment;
-  t.heureDebut=caState.heure||"";
-  /* Les paramètres stockés du tournoi suivent la modification,
-     sinon ils réécriraient l'ancien club ou l'ancienne date. */
-  var detail=tournoiDetails.byId[caState.editKey];
-  if(detail&&detail.params){
-   detail.params.date=t.date;detail.params.club=t.club;
-   detail.params.cat=t.cat;detail.params.genre=t.genre;
-   detail.params.moment=t.moment;
-   detail.params.heureDebut=t.heureDebut;}
+  var cleModif=caState.editKey;
+  var avant=calTournoiByKey(cleModif);
+  if(!avant){closeCalAdd();return;}
+  /* Correction rangée sous la clé stable du tournoi : un
+     tournoi Moja comme un tournoi créé. Équipes, scores,
+     paiements, indemnités et annulation restent attachés à
+     cette même clé, rien ne bouge sauf l'identité corrigée. */
+  var detailModif=tournoiDetailFor(cleModif);
+  if(!detailModif.params)detailModif.params={};
+  if(!detailModif.params._base)
+   detailModif.params._base=cleModif;
+  detailModif.params.date=caState.date;
+  detailModif.params.club=caState.club;
+  detailModif.params.cat=caState.cat;
+  detailModif.params.genre=caState.genre;
+  detailModif.params.moment=caState.moment;
+  detailModif.params.heureDebut=caState.heure||"";
+  /* Tournoi créé : son objet sauvegardé suit aussi, pour que
+     toutes les lectures disent la même chose. */
+  var cree=CREATED_TOURNOIS.filter(function(x){
+   return calTournoiKey(x)===cleModif;})[0];
+  if(cree){
+   cree.date=caState.date;cree.club=caState.club;
+   cree.cat=caState.cat;cree.genre=caState.genre;
+   cree.moment=caState.moment;
+   cree.heureDebut=caState.heure||"";}
   rebuildTournois();
+  var t=calTournoiByKey(cleModif)||avant;
+  /* Si c'est le tournoi sélectionné, son format suit la
+     catégorie corrigée, sans toucher aux matchs joués. */
+  if(openTournoiKey===cleModif&&
+     typeof bracketSyncFormat==="function")
+   bracketSyncFormat(bracketFormatTournoi(t));
   var dateModif=t.date,nomModif=tournoiNom(t),
       jourModif=tdDateComplete(t).toLowerCase();
   closeCalAdd();
   caApresChangement(dateModif);
   toast("Tournoi modifié : "+nomModif+", "+jourModif+
-   ". Calendrier et Mes tournois à jour — sauvegardé à l'instant, "+
+   ". Partout à jour — sauvegardé à l'instant, "+
    "Annuler en haut peut défaire.",5600);
   saveState();return;}
  var nouveau={id:tournoiNouvelId("manuel"),date:caState.date,
@@ -7290,6 +7428,7 @@ document.getElementById("caOverlay").addEventListener("click",
   for(var i=0;i<choix.length;i++){
    var b=e.target.closest("["+choix[i][0]+"]");
    if(b){caState[choix[i][1]]=b.getAttribute(choix[i][0]);
+    if(choix[i][1]==="moment")caState.momentHoraires="";
     caDeleteArmed=false;caDoublonConfirme="";
     renderCalAdd();return;}}
   if(e.target.closest("#caAdd")){caSubmit();return;}
@@ -14210,20 +14349,11 @@ function tournoiParamsStockes(key){
  var d=tournoiDetails.byId[key];
  return d&&d.params?d.params:null;}
 function appliquerParamsStockes(){
- Object.keys(tournoiDetails.byId).forEach(function(key){
-  var p=tournoiParamsStockes(key);
-  if(!p)return;
-  /* _base : la clé d'origine du tournoi Moja, avant un
-     éventuel changement de date ou de catégorie. */
-  var t=CAL_TOURNOIS.filter(function(x){
-   return calTournoiKey(x)===(p._base||key)||
-    calTournoiKey(x)===key;})[0];
-  if(!t)return;
-  ["cat","genre","club","date","moment","heureDebut","pistes",
-   "terrains","qualifies","matchsClassement","formatMatch",
-   "meilleursSeconds","meilleursMode","meilleursFormat",
-   "equipes","tetes","poules"]
-   .forEach(function(k){if(p[k]!=null)t[k]=p[k];});});}
+ /* Les corrections d'identité vivent dans params, sous la clé
+    stable : rebuildTournois les réapplique sur des copies, la
+    base Moja n'est jamais réécrite. Annuler en haut restaure
+    donc exactement l'état d'avant. */
+ rebuildTournois();}
 function tpMatchsCommences(){
  var n=0;
  poolLettres().forEach(function(l){
@@ -14299,7 +14429,9 @@ function ouvrirParamsTournoi(){
   row("Genre",tpSegHTML("genre",OPT_SEXE,genre))+
   row("Club",tpSelectHTML("club",
    ["Carré Padel","Aldea Padel","Coquelicot Padel",
-    "Tennis Padel Ozoir","USC Lésigny"],t.club,"Club du tournoi"))+
+    ["Tennis & Padel Ozoir","Tennis Padel Ozoir"],
+    "USC Lésigny"],t.club==="Tennis Padel Ozoir"
+    ?"Tennis & Padel Ozoir":t.club,"Club du tournoi"))+
   row("Date","<input type='date' data-tp-field='date' value='"+
    t.date+"' aria-label='Jour du tournoi'>")+
   row("Période",tpSegHTML("moment",
@@ -14348,10 +14480,14 @@ function tpAppliquer(champ,valeur){
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  if(!t)return;
  var ancienneCle=openTournoiKey;
+ if(champ==="genre"&&valeur==="Messieurs")valeur="Hommes";
+ if(champ==="club"&&valeur==="Tennis Padel Ozoir")
+  valeur="Tennis & Padel Ozoir";
  t[champ]=valeur;
  if(champ==="pistes"){t.terrains=valeur;setSeg("segTerrains",valeur);}
  if(champ==="cat")setSeg("segCat",valeur);
- if(champ==="genre")setSeg("segSexe",valeur);
+ if(champ==="genre")setSeg("segSexe",
+  valeur==="Hommes"?"Messieurs":valeur);
  if(champ==="moment")setSeg("segMoment",valeur);
  if(champ==="qualifies")setSeg("segQualifies",valeur);
  if(champ==="matchsClassement")setSeg("segClassement",valeur);
@@ -14372,48 +14508,44 @@ function tpAppliquer(champ,valeur){
   ["formatMatch","defFormat"].forEach(function(id){
    var el=document.getElementById(id);
    if(el)el.value=valeur;});}
- /* Clé du tournoi : date + catégorie pour les tournois Moja.
-    Si elle change, les réglages stockés suivent le tournoi. */
- var nouvelleCle=calTournoiKey(t);
- if(nouvelleCle!==ancienneCle){
-  if(tournoiDetails.byId[ancienneCle]){
-   tournoiDetails.byId[nouvelleCle]=
-    tournoiDetails.byId[ancienneCle];
-   delete tournoiDetails.byId[ancienneCle];}
-  synchroniserBucket();
-  if(TOURNOIS_DATA[ancienneCle]){
-   TOURNOIS_DATA[nouvelleCle]=TOURNOIS_DATA[ancienneCle];
-   delete TOURNOIS_DATA[ancienneCle];}
-  if(bucketActuelKey===ancienneCle)
-   bucketActuelKey=nouvelleCle;
-  openTournoiKey=nouvelleCle;}
+ /* Clé stable : elle ne change jamais quand Yann corrige
+    club, catégorie, genre, date ou période. Compartiment,
+    équipes, scores, paiements et indemnités restent attachés
+    au même tournoi, sans migration ni perte. */
  var detail=tournoiDetailFor(openTournoiKey);
  if(!detail.params)detail.params={};
- if(!detail.params._base)detail.params._base=ancienneCle;
+ if(!detail.params._base)detail.params._base=openTournoiKey;
  ["cat","genre","club","date","moment","heureDebut","pistes",
   "terrains","qualifies","matchsClassement","formatMatch",
    "meilleursSeconds","meilleursMode","meilleursFormat"]
   .forEach(function(k){if(t[k]!=null)detail.params[k]=t[k];});
- /* Recalcul complet, sans toucher aux matchs joués */
+ var creeTp=CREATED_TOURNOIS.filter(function(x){
+  return calTournoiKey(x)===openTournoiKey;})[0];
+ if(creeTp)["cat","genre","club","date","moment","heureDebut"]
+  .forEach(function(k){if(t[k]!=null)creeTp[k]=t[k];});
+ rebuildTournois();
+ t=calTournoiByKey(openTournoiKey)||t;
  if(typeof bracketSyncFormat==="function")
   bracketSyncFormat(bracketFormatTournoi(t));
  renderOpenTournoi();
  if(typeof renderMesTournois==="function")renderMesTournois();
  if(typeof renderCalendar==="function")renderCalendar();
+ indAllocCache=null;
+ if(typeof renderIndemnites==="function")renderIndemnites();
+ if(typeof renderMesClubs==="function")renderMesClubs();
+ if(typeof renderTV==="function")renderTV();
+ if(typeof renderConvocation==="function")renderConvocation();
  refreshPool();
  renderBracket();
+ if(typeof renderClassementFinal==="function")
+  renderClassementFinal();
  updateCreation();
- var note=document.getElementById("tpNote");
- if(note)note.textContent="Sauvegardé à l'instant · Poules, "+
-  "Tableau final et Planning recalculés.";
- /* Le panneau reste ouvert, boutons à jour */
  var ov=document.getElementById("tpOverlay");
  if(ov&&!ov.hidden){
-  var etaitOuvert=true;
   ouvrirParamsTournoi();
   var note2=document.getElementById("tpNote");
-  if(note2)note2.textContent="Sauvegardé à l'instant · Poules, "+
-   "Tableau final et Planning recalculés.";}
+  if(note2)note2.textContent="Sauvegardé à l'instant · partout à jour, "+
+   "Poules, Tableau final et Planning recalculés.";}
  saveState();}
 document.addEventListener("click",function(e){
  if(e.target.closest("[data-tp-open]"))ouvrirParamsTournoi();});
@@ -16312,6 +16444,11 @@ function actionLabel(prev,next){
    return exceptionChange
     ?"l'exception d'indemnité pour ce tournoi de Lésigny"
     :"le retour dans le salaire de ce tournoi de Lésigny";
+  var paramsChange=Object.keys(byP).concat(Object.keys(byN))
+   .some(function(k){
+    return JSON.stringify((byP[k]||{}).params||null)!==
+     JSON.stringify((byN[k]||{}).params||null);});
+  if(paramsChange)return "la modification du tournoi";
   return "les paramètres du tournoi";}
  if(JSON.stringify(prev.indemnites||{})!==JSON.stringify(next.indemnites||{})){
   if(JSON.stringify((prev.indemnites||{}).versements||[])!==
@@ -16490,6 +16627,7 @@ function applyState(st){
    Object.keys(clubsIndemState.fiche).forEach(function(k){
     if(st.clubsIndem.fiche[k]!==undefined)
      clubsIndemState.fiche[k]=st.clubsIndem.fiche[k];});}
+ migrerClesTournoisAnciennes(st);
  if(typeof renderIndemnites==="function")renderIndemnites();
  CREATED_TOURNOIS=Array.isArray(st.createdTournois)
   ?JSON.parse(JSON.stringify(st.createdTournois)).filter(function(t){

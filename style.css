@@ -10249,3 +10249,11 @@ body .ind-exception input[type=checkbox]:focus-visible{
 .mtrow,.teamrow,.pmatch,.bm-card,.plan-match,.indcard,.calpill,
 .tscard,tr[data-pool-team],[data-conv-dest]{
  -webkit-touch-callout:none}
+
+/* Modifier le tournoi (17/12) : le bloc de choix du genre porte
+   aussi la classe « genre » de la pastille, qui l'écrasait à
+   30 px et faisait chevaucher « 4 · La période ». Ici, c'est un
+   bloc de boutons pleine largeur, rien d'autre. */
+body .ca-seg.genre{display:flex;height:auto;min-width:0;margin:0;
+ padding:0;background:none;box-shadow:none;white-space:normal;
+ font-size:inherit;line-height:normal}
