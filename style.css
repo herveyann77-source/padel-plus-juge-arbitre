@@ -10142,3 +10142,110 @@ body{padding-bottom:0}
 .side{height:100vh;height:100dvh;min-height:100dvh;
  padding-bottom:max(18px,env(safe-area-inset-bottom,0px))}
 main{padding-bottom:max(28px,env(safe-area-inset-bottom,0px))}
+
+/* Logique annulé partout (v36) : Mes indemnités, ligne grisée,
+   catégorie barrée, pastille Annulé, 0,00 €, hors totaux. */
+body .indcard.annule{background:#eef1f4;border-left-color:#6b7a89;
+ cursor:default;opacity:1}
+body .indcard.annule:hover{transform:none;box-shadow:none;
+ background:#eef1f4}
+body .indcard.annule .indmain{cursor:default;color:#5a6b7a}
+body .indcard.annule img.clublogo{filter:grayscale(1);opacity:.7}
+body .indcard.annule .indcat{text-decoration:line-through;
+ text-decoration-thickness:2px;color:#5a6b7a}
+body .indcard.annule .inddate,body .indcard.annule .indmoment{
+ color:#5a6b7a}
+body .indcard.annule .indmoment .annule-badge{margin-left:10px}
+body .indcard.annule .genre{filter:grayscale(1);opacity:.65}
+body .indzero{grid-column:7;justify-self:center;font-size:18px;
+ font-weight:900;color:#5a6b7a;white-space:nowrap}
+body .indstatut.annule{background:#b91c1c;color:#ffffff;
+ display:flex;align-items:center;justify-content:center;
+ border-radius:999px;padding:9px 16px;font-size:15.5px;
+ font-weight:800;min-height:44px}
+body .indpill2.annule{background:#fdecec;color:#a61f1f}
+body .tblock.annule{background:#eef1f4;opacity:.85}
+body .tblock.annule .tblock-cat{text-decoration:line-through;
+ text-decoration-thickness:2px;color:#5a6b7a}
+body .tblock.annule .annule-badge{margin-left:10px;
+ text-decoration:none}
+body .etat.annule{background:none;color:#a61f1f}
+body .etat.annule:before{background:#b91c1c}
+@media(max-width:900px){
+ body .indside-annule{display:flex;align-items:center;gap:10px}
+ body .indzero{flex:1;text-align:center}
+ body .indstatut.annule{flex:1 1 auto;max-width:220px}}
+/* Ligne annulée : la colonne période s'élargit pour
+   « Journée » + pastille Annulé sans chevaucher le genre. */
+@media(min-width:901px){
+ body .indcard.annule{grid-template-columns:64px 196px 50px 44px
+  168px minmax(0,1fr) 110px 130px}}
+
+/* Lésigny, dans le salaire (v36) : pas annulé, pas grisé.
+   Pastille bleu nuit douce, 0,00 €, hors totaux ; case
+   d'exception par tournoi, bien visible et touchable. */
+body .indcard.salaire{background:#f4f8fc;cursor:default}
+body .indcard.salaire:hover{transform:none;box-shadow:none;
+ background:#f4f8fc}
+body .indcard.salaire .indmain{cursor:default}
+body .indcard.salaire .indzero{color:#0a2540}
+body .indstatut.salaire{background:#0a2540;color:#ffffff;
+ display:flex;align-items:center;justify-content:center;
+ border-radius:999px;padding:9px 16px;font-size:15.5px;
+ font-weight:800;min-height:44px;white-space:nowrap}
+body .indpill2.salaire{background:#e3eef8;color:#0a2540}
+body .indpill2.salaire:before{background:#0a2540}
+body .ind-exception{grid-column:6/9;justify-self:end;
+ display:inline-flex;align-items:center;gap:9px;cursor:pointer;
+ min-height:44px;padding:6px 4px 6px 10px;border-radius:10px;
+ font-size:15px;font-weight:750;color:#0a2540;white-space:nowrap}
+body .ind-exception:hover{background:#f2fdf9;
+ box-shadow:inset 0 0 0 1.5px #0aa887}
+body .ind-exception input[type=checkbox]{width:24px;height:24px;
+ flex:none;margin:0;accent-color:#0aa887;cursor:pointer}
+body .ind-exception input[type=checkbox]:focus-visible{
+ outline:3px solid var(--turq2);outline-offset:2px}
+@media(min-width:901px){
+ body .indcard.salaire{grid-template-columns:64px 214px 50px 50px
+  72px minmax(0,1fr) 82px 150px;column-gap:7px}}
+@media(max-width:900px){
+ body .indside-salaire{display:flex;align-items:center;gap:10px;
+  flex-wrap:wrap}
+ body .indside-salaire .indzero{flex:1;text-align:center}
+ body .indside-salaire .indstatut.salaire{flex:1 1 auto;
+  max-width:220px}
+ body .ind-exception{flex:1 1 100%;justify-content:flex-end}}
+
+/* Appui long partout + confirmation claire (17/12) : menu
+   d'options selon l'élément, Supprimer toujours présent en
+   rouge en dernier, bandeau bleu nuit comme les fenêtres. */
+.lp-overlay,.confirm-overlay{z-index:170}
+.lp-panel{max-width:460px;width:min(460px,92vw)}
+.lp-panel #lpSous{margin-bottom:16px}
+.lp-options{display:flex;flex-direction:column;gap:9px}
+.lp-option{min-height:54px;border-radius:12px;border:1.5px solid #c3d4e2;
+ background:#ffffff;color:#0a2540;font-size:17px;font-weight:800;
+ text-align:left;padding:12px 16px;cursor:pointer;
+ transition:background .15s ease,border-color .15s ease,transform .15s ease}
+@media(hover:hover){.lp-option:hover{background:#f2fdf9;
+ border-color:var(--turq2);transform:translateY(-1px)}}
+.lp-option.danger{border-color:#e5a3a3;color:#b3261e}
+@media(hover:hover){.lp-option.danger:hover{background:#fdecec;
+ border-color:#c62828}}
+.lp-fermer{margin-top:14px;width:100%;min-height:50px;border-radius:12px;
+ border:2px solid #0a2540;background:#ffffff;color:#0a2540;
+ font-size:16px;font-weight:800;cursor:pointer}
+.lp-fermer:hover{background:#e3edf5}
+.confirm-panel{max-width:520px;width:min(520px,92vw)}
+.confirm-btns{display:flex;flex-direction:column;gap:9px;margin-top:22px}
+.confirm-btns button{min-height:54px;border-radius:12px;font-weight:800;
+ font-size:16.5px;cursor:pointer;padding:12px 16px}
+.confirm-extra{background:#0a2540;border:2px solid #0a2540;color:#ffffff}
+.confirm-extra:hover{background:#123a63}
+.confirm-oui-ok{background:#0aa887;border:2px solid #0aa887;color:#ffffff}
+.confirm-oui-ok:hover{background:#078a6f}
+.lp-pressing{outline:3px solid var(--turq2)!important;outline-offset:2px}
+[data-lp-tournoi],[data-lp-team],[data-lp-extra],[data-lp-poolmatch],
+.mtrow,.teamrow,.pmatch,.bm-card,.plan-match,.indcard,.calpill,
+.tscard,tr[data-pool-team],[data-conv-dest]{
+ -webkit-touch-callout:none}
