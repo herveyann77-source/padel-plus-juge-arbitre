@@ -34,3 +34,15 @@ réouverture retrouvée à l'identique + hors-ligne. Tous les tests passent.
 Reste honnêtement : import Moja automatique, copie Supabase, texte complet des 255 questions (recherche
 sur les situations fréquentes), film du tirage en vraie vidéo (animation), envoi d'e-mails intégré
 (ouverture du brouillon en copie cachée pour l'instant).
+
+## Version affichée et icône (17 décembre 2026)
+- Bas du menu : « Version N » + date et heure de mise à jour, depuis `version.js`.
+  À chaque mise en ligne : numero +1 dans `version.js`, date/heure du jour,
+  et même numéro dans `sw.js` (CACHE vN). Ne jamais désynchroniser les deux.
+- Icône écran d'accueil : logo exact de Yann + « JA » turquoise + « JUGE-ARBITRE »,
+  nom sous l'icône « Padel+ JA » (titre, apple-mobile-web-app-title, manifest).
+  L'icône déjà sur l'écran d'accueil ne change pas toute seule : Yann doit la
+  supprimer puis refaire « Sur l'écran d'accueil » depuis Safari après mise en ligne.
+  Attention : sur iOS, nouvelle icône = stockage séparé possible ; la copie
+  Supabase permet de restaurer, ou garder l'ancienne icône pour les données et
+  n'ajouter la nouvelle qu'après restauration vérifiée.

@@ -1,9 +1,10 @@
 /* Padel+ — hors-ligne + mise à jour automatique.
    Réseau d'abord : dès qu'une nouvelle version est en ligne,
    elle est récupérée ; le cache ne sert que sans réseau.
-   Changer CACHE à chaque mise en ligne force le nettoyage. */
-const CACHE='padel-plus-juge-arbitre-v20';
-const FILES=['./','index.html','style.css','donnees-1.js','donnees-2.js','donnees-3.js','copie-supabase.js','app.js','manifest.webmanifest','icon.svg'];
+   Changer CACHE à chaque mise en ligne force le nettoyage.
+   Le numéro de CACHE = le numéro de version affiché (version.js). */
+const CACHE='padel-plus-juge-arbitre-v21';
+const FILES=['./','index.html','style.css','donnees-1.js','donnees-2.js','donnees-3.js','copie-supabase.js','version.js','app.js','manifest.webmanifest','icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(
  caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(
