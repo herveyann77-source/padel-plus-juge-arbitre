@@ -8935,3 +8935,14 @@ body .bm-logo img.clublogo.lesigny{border-radius:50%;
 #screen-poules .pmatch.suivant{border-width:1px}
 #screen-poules .pmatch.suivant .pm-action{transform:translateY(-1px)}
 .plan-match.termine .plan-team .nom{padding-left:8px;box-sizing:border-box}
+
+/* Poules 1 set : noms l'un sous l'autre, alignés à gauche
+   sur une colonne fixe — points de présence et noms au même
+   x sur les deux lignes et dans toutes les cartes (avant,
+   chaque ligne était centrée selon sa longueur). Pas de
+   slash quand les noms sont superposés ; slash conservé en
+   multi-sets où ils sont côte à côte. */
+#screen-poules .pmatch:not(.multi) .pm-names{align-items:flex-start}
+#screen-poules .pmatch:not(.multi) .pm-player .sep{display:none}
+/* Planning : noms superposés, sans slash */
+.plan-pname{display:block}

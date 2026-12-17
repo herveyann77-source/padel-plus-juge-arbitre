@@ -1801,8 +1801,11 @@ function planTeamHTML(m,cote){
    (lab||"À déterminer")+"</span>"+score+"</p>";
  return "<p class='plan-team"+(gagne?" gagnant":"")+
   (m.etat==="termine"&&!gagne?" perdant":"")+
-  "'><span class='nom'>"+e.lignes.join(
-   " <span class='sep'>/</span> ")+"</span>"+score+"</p>";}
+  /* Noms l'un sous l'autre au Planning : pas de slash.
+     Le slash ne sert que côte à côte sur une ligne. */
+  "'><span class='nom'>"+e.lignes.map(function(l){
+   return "<span class='plan-pname'>"+l+"</span>";}).join("")+
+  "</span>"+score+"</p>";}
 function planMatchHTML(m,suivant){
  var etat=m.etat;
  var deplacable=etat==="pret"||etat==="attente";
@@ -7678,10 +7681,9 @@ function poolMatchHTML(letter,s,slots){
   etatTop="<span class='pm-timer "+t.phase+"' data-pm-timer='"+s.lanceA+"'>"+
    "<span class='pm-tdot'></span><span class='pm-tlab' data-pm-tlab>"+
    t.lab+"</span><span class='pm-tval' data-pm-tval>"+t.val+"</span></span>";}
- else if(s.etat==="pret"&&suivantId===s.id)
-  etatTop="<span class='pm-badge pm-badge-suivant'>Suivant</span>";
- else if(s.etat==="pret")
-  etatTop="<span class='pm-etatlab'>À lancer</span>";
+ /* Ni « Suivant » ni « À lancer » au-dessus du bouton :
+    Lancer seul suffit (demande Yann 17/12). */
+ else if(s.etat==="pret")etatTop="";
  else etatTop="<span class='pm-etatlab'>En attente</span>";
  /* Colonne action : Lancer déplie les pistes ; match en cours,
     un bouton Score déplie la saisie. Match terminé : aucun
