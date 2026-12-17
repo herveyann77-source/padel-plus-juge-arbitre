@@ -8946,3 +8946,72 @@ body .bm-logo img.clublogo.lesigny{border-radius:50%;
 #screen-poules .pmatch:not(.multi) .pm-player .sep{display:none}
 /* Planning : noms superposés, sans slash */
 .plan-pname{display:block}
+
+/* Classement Poules, demande Yann 17/12 : seule la ligne
+   qualifiée est teintée. La dernière ligne paraissait teintée
+   à cause de l'alternance de fond des tableaux (lignes paires
+   #f2f7fb) qui traversait le classement : fond blanc pour les
+   lignes non qualifiées. Et plus de petit trait de couleur à
+   gauche de l'équipe n°1 (ni du 2e qualifié, ni en sélection) :
+   la teinte suffit. */
+#screen-poules table.pooltable tbody tr.possible td,
+#screen-poules table.pooltable tbody tr.elimine td{background:#ffffff}
+#screen-poules table.pooltable tr.qualifie td:first-child,
+#screen-poules table.pooltable tr.qualifie-1 td:first-child,
+#screen-poules table.pooltable tr.qualifie-2 td:first-child{box-shadow:none}
+#screen-poules table.pooltable tr.qualifie-1.sel td:first-child,
+#screen-poules table.pooltable tr.qualifie-2.sel td:first-child{
+ box-shadow:inset 0 -2px 0 #0aa887}
+#screen-poules table.pooltable tr[data-pool-team].sel td:first-child{
+ box-shadow:inset 0 -2px 0 #0aa887}
+/* Survol et sélection gardés sur les lignes non qualifiées */
+#screen-poules table.pooltable tbody tr.possible[data-pool-team]:hover td,
+#screen-poules table.pooltable tbody tr.elimine[data-pool-team]:hover td{
+ background:#eefaf6}
+#screen-poules table.pooltable tbody tr.possible[data-pool-team].sel td,
+#screen-poules table.pooltable tbody tr.elimine[data-pool-team].sel td{
+ background:#e2f6f0}
+
+/* Pastille genre, demande Yann 17/12 : énormissime dans le menu
+   du tournoi sélectionné, la réduire très subtile mais visible,
+   partout où elle est trop grosse. 30 px -> 22 px de haut,
+   mixte 46 -> 34 px de large, symbole réduit en proportion,
+   toujours centré. Calendrier encore plus fine. Vue TV à peine
+   réduite : elle se lit de loin. */
+body .genre{min-width:22px;height:22px;margin-left:6px;padding:0;
+ font-size:14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),
+ 0 1px 2px rgba(10,37,64,.18)}
+body .genre.mixte{min-width:34px;font-size:13px;letter-spacing:0}
+body .genre.inconnu{font-size:12px}
+body .genre svg{width:14px;height:14px}
+body .genre.mixte svg{width:26px;height:14px}
+body .trow-title .genre,body .td-title .genre,body .tblock-title .genre,
+body .mtcat .genre,body .indcat .genre,body .tcard2 .tcat .genre,
+body .openbar .openbar-name .genre,body .nt-name .genre,
+body #screen-poules .openbar-name .genre{font-size:14px;padding:0;
+ margin-left:6px}
+body .indcard .genre.mixte{min-width:34px;padding:0;font-size:13px}
+body .genre.genre-cal{min-width:18px;height:18px;margin-left:2px;
+ padding:0;font-size:12px}
+body .genre.genre-cal.mixte{min-width:28px;font-size:11px}
+body .genre.genre-cal.inconnu{font-size:10px}
+body .genre.genre-cal svg{width:12px;height:12px}
+body .genre.genre-cal.mixte svg{width:22px;height:12px}
+body .tvtitle .genre,body .ptitlebar .genre{min-width:32px;height:32px;
+ font-size:19px;margin-left:8px}
+body .tvtitle .genre.mixte,body .ptitlebar .genre.mixte{min-width:48px}
+body .tvtitle .genre svg,body .ptitlebar .genre svg{
+ width:21px;height:21px}
+body .tvtitle .genre.mixte svg,body .ptitlebar .genre.mixte svg{
+ width:38px;height:21px}
+@media(max-width:680px){
+ body .genre{min-width:20px;height:20px;font-size:13px;margin-left:5px}
+ body .genre.mixte{min-width:31px}
+ body .genre svg{width:13px;height:13px}
+ body .genre.mixte svg{width:24px;height:13px}
+ body .genre.genre-cal{min-width:16px;height:16px;font-size:11px;
+  padding:0;margin-left:1px}
+ body .genre.genre-cal.mixte{min-width:25px}
+ body .genre.genre-cal svg{width:11px;height:11px}
+ body .genre.genre-cal.mixte svg{width:20px;height:11px}
+}

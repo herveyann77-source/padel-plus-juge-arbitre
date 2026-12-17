@@ -2,7 +2,7 @@
    Réseau d'abord : dès qu'une nouvelle version est en ligne,
    elle est récupérée ; le cache ne sert que sans réseau.
    Changer CACHE à chaque mise en ligne force le nettoyage. */
-const CACHE='padel-plus-juge-arbitre-v16';
+const CACHE='padel-plus-juge-arbitre-v17';
 const FILES=['./','index.html','style.css','donnees-1.js','donnees-2.js','donnees-3.js','app.js','manifest.webmanifest','icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(
  caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));

@@ -1549,9 +1549,9 @@ function planBuild(){
    var st;
    if(def.finale)st=100;
    else if(!deps.length)
-    /* Places des poules : après les quarts complets,
-       avant les demi-finales, comme le classement. */
-    st=def.vue==="grille"?10.5:10;
+    /* Places des poules (si Oui) : après les poules,
+       avant l'entrée des quarts de finalistes. */
+    st=def.vue==="grille"?9.5:10;
    else{
     var base=Math.max.apply(null,deps.map(function(src){
      return stageDef(defParId[src.match]);}));
@@ -1559,11 +1559,21 @@ function planBuild(){
        étape +0,5 contre +1 pour le tableau principal. */
     st=base+(def.vue==="principal"?1:0.5);}
    stageMemo[def.id]=st;return st;}
+  var grilleKeys=data.defs.tous.filter(function(d){
+   return d.vue==="grille";}).map(function(d){return "tab-"+d.id;});
+  var poolKeys=matchs.filter(function(m){
+   return m.source==="poule";}).map(function(m){return m.key;});
   data.defs.tous.forEach(function(def){
    var r=data.resolu[def.id],st=r.st||{};
    var deps=[def.a,def.b].filter(function(src){
     return src&&src.type!=="entrant";})
     .map(function(src){return "tab-"+src.match;});
+   /* Classement des poules (Oui seulement, sinon aucune
+      grille n'existe) : après toutes les poules, et les
+      quarts de finalistes n'entrent qu'après ces matchs. */
+   if(def.vue==="grille")deps=deps.concat(poolKeys);
+   else if(def.vue==="principal"&&!deps.length&&!def.finale)
+    deps=deps.concat(grilleKeys);
    ajoute({key:"tab-"+def.id,source:"tableau",defId:def.id,
     vue:def.vue,round:def.round||null,finale:!!def.finale,
     label:def.label,labelCourt:def.shortLabel||def.label,
