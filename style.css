@@ -9978,3 +9978,64 @@ body #screens #screen-tirage details.fold:hover{
   grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){
  .orgdirect-colonnes{grid-template-columns:minmax(0,1fr)}}
+
+/* Planning, proposition à montrer à Yann (non publiée) :
+   l'en-tête de chaque cellule de match de poule prend la
+   couleur de sa poule (A bleu, B violet, C vert, D rose,
+   E orange, F sarcelle, G ambre foncé, H olive foncé),
+   pour repérer la poule d'un coup d'œil. Sans poule
+   (tableau final, classement), l'en-tête bleu nuit actuel
+   ne bouge pas. Match terminé : gris foncé du Planning
+   inchangé. Contour des cellules un peu plus foncé pour
+   bien détacher chaque match, et bouton Lancer moins gros
+   (Score à la même taille, comme avant, pour garder
+   l'alignement). */
+.plan-match{border-color:#93aec4}
+.plan-match.pret,.plan-match.attente{border-color:#93aec4}
+.plan-match.libre{border-color:#b3c6d6}
+.plan-match.pret.pa .plan-top,.plan-match.attente.pa .plan-top,
+.plan-match.encours.pa .plan-top{background:#1d5fa8}
+.plan-match.pret.pb .plan-top,.plan-match.attente.pb .plan-top,
+.plan-match.encours.pb .plan-top{background:#6a3fb5}
+.plan-match.pret.pc .plan-top,.plan-match.attente.pc .plan-top,
+.plan-match.encours.pc .plan-top{background:#1e7d46}
+.plan-match.pret.pd .plan-top,.plan-match.attente.pd .plan-top,
+.plan-match.encours.pd .plan-top{background:#b02a5e}
+.plan-match.pret.pe .plan-top,.plan-match.attente.pe .plan-top,
+.plan-match.encours.pe .plan-top{background:#c75b00}
+.plan-match.pret.pf .plan-top,.plan-match.attente.pf .plan-top,
+.plan-match.encours.pf .plan-top{background:#0e7490}
+.plan-match.pret.pg .plan-top,.plan-match.attente.pg .plan-top,
+.plan-match.encours.pg .plan-top{background:#b45309}
+.plan-match.pret.ph .plan-top,.plan-match.attente.ph .plan-top,
+.plan-match.encours.ph .plan-top{background:#4d7c0f}
+.plan-match.pret:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph) .plan-phase,
+.plan-match.attente:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph) .plan-phase,
+.plan-match.encours:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph) .plan-phase{
+ background:rgba(255,255,255,.94);border-color:transparent}
+.plan-match.pret.pa .plan-phase,.plan-match.attente.pa .plan-phase,
+.plan-match.encours.pa .plan-phase{color:#164a86}
+.plan-match.pret.pb .plan-phase,.plan-match.attente.pb .plan-phase,
+.plan-match.encours.pb .plan-phase{color:#532f92}
+.plan-match.pret.pc .plan-phase,.plan-match.attente.pc .plan-phase,
+.plan-match.encours.pc .plan-phase{color:#166336}
+.plan-match.pret.pd .plan-phase,.plan-match.attente.pd .plan-phase,
+.plan-match.encours.pd .plan-phase{color:#8c214c}
+.plan-match.pret.pe .plan-phase,.plan-match.attente.pe .plan-phase,
+.plan-match.encours.pe .plan-phase{color:#9e4800}
+.plan-match.pret.pf .plan-phase,.plan-match.attente.pf .plan-phase,
+.plan-match.encours.pf .plan-phase{color:#155e75}
+.plan-match.pret.pg .plan-phase,.plan-match.attente.pg .plan-phase,
+.plan-match.encours.pg .plan-phase{color:#92400e}
+.plan-match.pret.ph .plan-phase,.plan-match.attente.ph .plan-phase,
+.plan-match.encours.ph .plan-phase{color:#3f6212}
+.plan-match.pret:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph) .plan-top .mf-badge,
+.plan-match.attente:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph) .plan-top .mf-badge,
+.plan-match.encours:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph) .plan-top .mf-badge{
+ color:rgba(255,255,255,.88)}
+.plan-match.pret:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph) .plan-etat,
+.plan-match.attente:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph) .plan-etat{
+ background:rgba(255,255,255,.94);color:#0a2540}
+.plan-actions .plan-launch,.plan-actions .plan-scorebtn{
+ width:104px;min-width:104px;height:34px;min-height:34px;
+ font-size:14px}
