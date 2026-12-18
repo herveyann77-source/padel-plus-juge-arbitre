@@ -13280,3 +13280,7 @@ details.calshare[open] .calshare-chevron{transform:rotate(90deg)}
 .calhead{border-bottom:1px solid rgba(143,176,199,.35);
  padding-bottom:14px}
 .calwrap.alt .calhead{border-bottom-color:rgba(255,255,255,.18)}
+
+/* v84 (Yann 19/12) : logo Padel+ police plus épaisse
+   comme l'origine, E légèrement courbé, terrain moins
+   large avec profondeur et relief, toujours vectoriel net. */
