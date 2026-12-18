@@ -651,7 +651,7 @@ select,input[type=text],input[type=date],input[type=time],input[type=number],inp
 --turq:#14d8b4;--turq2:#0aa887;--turq-txt:#00705c;--blue:#0a2540;--amber:#c62828;--red:#c62828;
 --alerte:#c62828;--alerte-txt:#a61f1f;--alerte-bg:#fdecec;--alerte-line:#e0a3a3;
 --fait:#0e7a3d;--fait-bg:#e6f4ec;--fait-line:#8fc7a8;
---txt:#0a2540;--mut:#3f5c74;--mut2:#4c6d86;--court:#0d4f8b;--fond:#e8eff5;
+--txt:#0a2540;--mut:#3f5c74;--mut2:#4c6d86;--court:#0d4f8b;--fond:#e4edf4;
 --shadow:0 3px 12px rgba(10,37,64,.13)}
 body{background:var(--fond);color:var(--txt)}
 a{color:#0b5fa5}
@@ -2965,7 +2965,7 @@ html{scroll-padding-top:64px}
    hautes et moins larges, et de l'air entre les blocs. La fiche
    joueur d'abord, puis la même finesse sur tous les écrans.
    La Vue TV garde ses très gros caractères : elle se lit de loin. */
-:root{--frame:#b3c6d6;--line:#c9d8e4;--fond:#edf2f6;
+:root{--frame:#b3c6d6;--line:#c9d8e4;--fond:#e4edf4;
  --shadow:0 1px 3px rgba(10,37,64,.07)}
 body{font-size:16.5px;line-height:1.5}
 h1,h2,h3,h4{font-weight:700}
@@ -3996,7 +3996,7 @@ button.pm-team:hover{border-color:#0aa887;background:#f2fdf9}
 #screen-poules[data-pool="C"],.poolview.pv-c{--pool:#1e7d46;--pool-dark:#166336}
 #screen-poules[data-pool="D"],.poolview.pv-d{--pool:#b02a5e;--pool-dark:#8c214c}
 #screen-poules[data-pool="E"],.poolview.pv-e{--pool:#c75b00;--pool-dark:#9e4800}
-#screen-poules{background:#ffffff;box-shadow:0 0 0 100vmax #ffffff}
+#screen-poules{background:var(--fond);box-shadow:0 0 0 100vmax var(--fond)}
 #screen-poules .shead{border-bottom:1px solid #e2e7ec}
 #screen-poules .openbar{background:#ffffff;border:1px solid #e2e7ec;
  border-radius:10px;box-shadow:none}
@@ -5160,7 +5160,7 @@ html:fullscreen,html:-webkit-full-screen{background:var(--fond);overflow-y:auto}
  --pool:#c2185b;--pool-dark:#9c1450;--pool-bg:#ffffff;--pool-tint:#fbe0ec}
 #screen-poules[data-pool="E"],.poolview.pv-e{
  --pool:#d96a00;--pool-dark:#a34e00;--pool-bg:#ffffff;--pool-tint:#fdeeda}
-#screen-poules{background:#ffffff;box-shadow:0 0 0 100vmax #ffffff}
+#screen-poules{background:var(--fond);box-shadow:0 0 0 100vmax var(--fond)}
 /* Onglets : pastille vive toujours, actif en couleur pleine */
 #screen-poules #poolTabs button{--tab:#1b6fd1;font-weight:600;color:#526474}
 #screen-poules #poolTabs button.tab-b{--tab:#6d4fc2}
@@ -6357,7 +6357,7 @@ html:fullscreen,html:-webkit-full-screen{background:var(--fond);overflow-y:auto}
    en-tête de groupe bleu marine fin, onglets en cartes
    moyennes. Aucun envoi sans le clic de Yann ; maquette,
    rien ne part. */
-#screen-convocations{background:#ffffff}
+#screen-convocations{background:var(--fond)}
 .convmodes{display:flex;flex-wrap:wrap;gap:2px 6px;
  margin:0 0 14px;border-bottom:1px solid #dde6ee}
 .convmode{display:inline-flex;align-items:center;gap:7px;
@@ -11877,7 +11877,7 @@ body #screen-afaire .clubgroup:not(:hover){
    Même cadre partout : Le tournoi / Format du tournoi /
    Format des matchs / Résultat. Fond général blanc (Yann 18/12) ;
    le bleu nuit reste derrière les cellules, dans chaque cadre. */
-#screen-creation{background:#ffffff;border:1px solid #c3d4e2;
+#screen-creation{background:var(--fond);border:1px solid #c3d4e2;
  box-shadow:0 8px 24px rgba(10,37,64,.10)}
 #screen-creation .stitle{color:#0a2540}
 #screen-creation .ssub{color:#33566f}
