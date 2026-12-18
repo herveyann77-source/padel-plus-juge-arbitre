@@ -12505,3 +12505,106 @@ body #screens #screen-creation .themebloc:hover{
 .plan-match.termine .match-reset:hover{border-color:#c62828;
  color:#a61f1f;background:#fdecec}
 #screen-tirage .bm-card.termine .bm-head .match-reset{margin-left:auto}
+
+/* Version 69 : alignement pixel des lignes joueurs (Yann 18/12).
+   Équipes : enveloppe/point, Prénom NOM, € et classement sur
+   la MÊME ligne de base. Le classement vit dans une colonne
+   fixe de 42 px à droite, chiffres alignés à droite, jamais
+   sous le nom. Avant, une grille en 2 rangées mettait le nom
+   en haut et le classement dessous à droite. */
+body #screen-equipes .teamplayers .tp{
+ display:grid;grid-template-columns:20px minmax(0,1fr);
+ align-items:center;column-gap:5px;
+ height:36px;min-height:36px;padding:2px 8px 2px 5px}
+body #screen-equipes .teamplayers .tp>.convicon{
+ grid-column:1;align-self:center;justify-self:center;margin:0;
+ width:20px;height:20px;flex-basis:20px;border-radius:6px}
+body #screen-equipes .teamplayers .tp>.convicon svg{width:14px;height:14px}
+body #screen-equipes .teamplayers .tp>.convicon .convpoint{width:10px;height:10px}
+body #screen-equipes .teamplayers .tpnamebtn{
+ grid-column:2;display:grid;
+ grid-template-columns:minmax(0,1fr) 42px;
+ align-items:baseline;align-content:center;column-gap:6px;
+ height:32px;min-height:32px;padding:0}
+body #screen-equipes .teamplayers .tpname{
+ grid-row:auto;align-self:baseline;line-height:1.2;min-width:0}
+body #screen-equipes .teamplayers .tpname .tpeuro{
+ margin-left:4px;line-height:1.2;vertical-align:baseline}
+body #screen-equipes .teamplayers .tprankline{
+ grid-row:auto;justify-self:end;align-self:baseline;
+ display:block;width:42px;margin:0;text-align:right;line-height:1.2}
+body #screen-equipes .teamplayers .tprankline .tprank{
+ display:block;text-align:right;line-height:1.2;font-size:12px;
+ font-variant-numeric:tabular-nums}
+/* Équipes en attente : même ligne unique, même colonne fixe. */
+body #screen-equipes .teamplayers .tp:has(>.tpname){
+ display:grid;grid-template-columns:minmax(0,1fr) 42px;
+ align-items:baseline;align-content:center;column-gap:6px;
+ height:36px;min-height:36px;padding:2px 8px 2px 30px}
+body #screen-equipes .teamplayers .tp:has(>.tpname)>.tpname{
+ grid-row:auto;align-self:baseline;line-height:1.2;min-width:0}
+body #screen-equipes .teamplayers .tp:has(>.tpname)>.tprankline{
+ grid-row:auto;justify-self:end;align-self:baseline;
+ display:block;width:42px;margin:0;text-align:right;line-height:1.2}
+/* Partout ailleurs, le point/enveloppe est centré sur la ligne
+   du nom, jamais décalé : Tableau final, Planning, Poules
+   (matchs et classement), Convocation. Colonne fixe réservée,
+   les noms commencent tous au même endroit. */
+#screen-tirage .bm-names .nom-clic,
+.plan-pname,#screen-poules .pm-player,
+#screen-poules .poolplayer,.convdest .convnom{
+ line-height:1.25}
+#screen-tirage .bm-names .convicon.compact,
+.plan-pname .convicon.compact,
+#screen-poules .pm-player .convicon.compact,
+#screen-poules .poolplayer .convicon.compact,
+#screen-poules .tsname .convicon.compact{
+ vertical-align:middle;margin-right:6px}
+#screen-poules .pm-player{display:inline-flex;align-items:center}
+#screen-poules .poolplayer{display:flex;align-items:baseline}
+#screen-poules .poolplayer .pclt{
+ margin-left:auto;padding-left:10px;text-align:right;
+ font-variant-numeric:tabular-nums;white-space:nowrap}
+.convdest{align-items:center}
+.convdest .convicon{align-self:center;margin:0}
+.convdest .convnom{align-self:center;line-height:1.25}
+/* Têtes de série Poules : classement colonne fixe à droite,
+   même ligne de base que le nom. */
+#screen-poules .tsplayer{align-items:baseline}
+#screen-poules .tsnamebtn{align-items:baseline}
+#screen-poules .tsrank{flex:0 0 42px;width:42px;text-align:right;
+ font-variant-numeric:tabular-nums}
+/* v69 suite : l'ancienne grille 24px/16px écrasait la ligne
+   unique ; une seule rangée de 32 px, contenu centré, pour que
+   l'enveloppe tombe pile en face du nom. Cartes légèrement
+   resserrées pour laisser le maximum de largeur aux noms. */
+body #screen-equipes .teamplayers .tpnamebtn{
+ grid-template-rows:32px;align-content:center}
+body #screen-equipes .teamplayers .tp:has(>.tpname){
+ grid-template-rows:32px;align-content:center}
+body #screen-equipes .teamplayers .tpname{letter-spacing:-.015em}
+body #screen-equipes .orgdirect-ligne{padding:6px}
+body #screen-equipes .orgdirect-cartes{gap:6px}
+body #screen-equipes .teamrow{padding:9px 6px}
+/* v69 suite : centrage vertical réel de la ligne unique.
+   Boîtes de ligne de 20 px centrées dans la rangée de 32 px :
+   enveloppe, nom, € et classement partagent le même centre,
+   bases à 1-2 px près malgré les tailles différentes. */
+body #screen-equipes .teamplayers .tpnamebtn{align-items:center}
+body #screen-equipes .teamplayers .tpname{
+ align-self:center;line-height:20px}
+body #screen-equipes .teamplayers .tprankline{
+ align-self:center;line-height:20px}
+body #screen-equipes .teamplayers .tprankline .tprank{
+ line-height:20px}
+body #screen-equipes .teamplayers .tpname .tpeuro{line-height:20px}
+body #screen-equipes .teamplayers .tp:has(>.tpname){
+ align-items:center}
+body #screen-equipes .teamplayers .tp:has(>.tpname)>.tpname{
+ align-self:center;line-height:20px}
+body #screen-equipes .teamplayers .tp:has(>.tpname)>.tprankline{
+ align-self:center;line-height:20px}
+/* v69 suite : taille de nom homogène dans les cartes Équipes,
+   pour que les noms longs réduits ne jurent pas à côté des
+   noms courts en très gros. */
+body #screen-equipes .teamplayers .tpname{font-size:13.5px}

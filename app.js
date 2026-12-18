@@ -10058,7 +10058,7 @@ function fitTeamNames(){
   if(dispo<=0||besoin<=dispo)continue;
   var taille=parseFloat(window.getComputedStyle(el).fontSize)||15;
   var mini=el.classList.contains("plan-pname")?8
-   :(el.classList.contains("tpname")?8.5:9.5);
+   :(el.classList.contains("tpname")?7.8:9.5);
   var reduite=Math.max(mini,Math.floor(taille*dispo/besoin*99)/100);
   el.style.fontSize=reduite+"px";
   /* Second passage, au cas où l'arrondi laisserait un pixel de trop. */
