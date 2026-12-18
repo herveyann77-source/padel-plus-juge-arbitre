@@ -13123,3 +13123,28 @@ body #screen-tv .tvfull #btnTvNext span{color:inherit}
  padding-bottom:7px;margin-bottom:3px}
 .tvfull .tvplanning .tvmatch.suivant .tvmatch-lab{
  padding-bottom:4px;margin-bottom:1px}
+
+/* Tirage toutes tailles : grands tableaux et poules défilent
+   dans le panneau, cartes fines, noms entiers. */
+.df-tree.df-many{top:124px;bottom:104px;transform:none;
+ overflow-y:auto;padding-right:6px;scrollbar-width:thin}
+.df-tree.df-many h3{margin:12px 0 6px;font-size:13px;
+ letter-spacing:.14em;text-transform:uppercase;color:#9fc0d6}
+.df-tree.df-many .df-quart{margin-bottom:8px;padding:8px 10px}
+.df-tree.df-many .df-slot{min-height:36px;padding:5px 9px}
+.df-tree.df-many .df-names{font-size:13.5px;line-height:1.25}
+.df-tree.df-many .df-badge{font-size:12px;padding:3px 8px}
+.df-tree.df-many .df-office{font-size:11px}
+@media(max-width:900px){
+ .df-tree.df-many{top:auto;bottom:104px;max-height:44vh}}
+.eq-drawbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;
+ background:#0a2540;color:#fff;border-radius:14px;
+ padding:12px 16px;margin:0 0 14px}
+.eq-drawbar>div{flex:1 1 300px;min-width:0}
+.eq-drawbar b{display:block;font-size:19px}
+.eq-drawbar span{display:block;margin-top:3px;font-size:14px;
+ color:#c9dcee}
+.eq-drawbar .pb-drawbtn{min-height:52px;padding:12px 24px;
+ font-size:17px;font-weight:800;border-radius:12px;cursor:pointer}
+.df-tree:not(.df-many) h3{display:none}
+.drawfilm .df-tree.df-many>*{flex:none}

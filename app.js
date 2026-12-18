@@ -4463,11 +4463,12 @@ defScreen("classement","Tournois","Classement final",
 
 /* 11 — Vue Joueur : aperçu de ce que verra un joueur, rempli
    avec le tournoi ouvert quand il y en a un. La confirmation
-   par le joueur n'est pas encore branchée : aucun bouton actif. */
+   par le joueur est en service par l'e-mail de convocation. */
 defScreen("joueur","Plus","Vue Joueur",
  head("","Vue Joueur","")+
- "<p class='presentation-note'>Aperçu de présentation — "+
- "la confirmation par le joueur n'est pas encore en service.</p>"+
+ "<p class='presentation-note'>Aperçu de ce que voit le joueur. "+
+ "La confirmation est en service : bouton « Je confirme » dans "+
+ "l'e-mail de convocation, enveloppe bleue automatique.</p>"+
  "<div id='vueJoueurZone'></div>");
 function renderVueJoueur(){
  var zone=document.getElementById("vueJoueurZone");
@@ -4506,7 +4507,8 @@ function renderVueJoueur(){
   "style='width:100%;margin-top:14px'>Je confirme mon "+
   "inscription</button>"+
   "<p class='mut small' style='text-align:center;margin-top:8px'>"+
-  "Bouton de présentation, pas encore en service.</p></div>"+
+  "Dans l'e-mail de convocation, ce bouton est actif : le joueur "+
+  "touche son nom, confirme, et l'enveloppe passe au bleu.</p></div>"+
   lettres.map(function(l){
    return "<h3 style='margin:20px 0 10px'>Poule "+l+
     " — classement</h3>"+standingsTable(l,true);}).join("")+
@@ -5977,11 +5979,13 @@ function regBaremeTable(cat){
 var regBaremeCat="P250";
 var REG_CHAPITRES=["La piste","Le filet","Les balles","Les raquettes",
  "Position des joueurs","L'échauffement et le ré-échauffement",
- "Décompte du point","Service et relance","Situations de jeu"];
+ "Décompte du point","Les délais","Changements de côtés",
+ "Service et relance","Le let","La gêne","L'échange",
+ "Code de conduite","Situations de jeu"];
 var REG_QA=[
  ["La piste","Quelles sont les dimensions d'une piste ?","Un rectangle de 10 m de large sur 20 m de long, mesures intérieures, séparé en deux par le filet.",1],
  ["Le filet","Quelle est la hauteur du filet ?","0,88 m au centre, 0,92 m aux extrémités.",14],
- ["Le filet","Peut-on toucher le filet pendant le point ?","Non : toucher le filet, avec le corps ou la raquette, balle en jeu, fait perdre le point.",17],
+ ["Le filet","Peut-on toucher le filet pendant le point ?","Non : toucher le filet, avec le corps ou la raquette, balle en jeu, fait perdre le point.",16],
  ["Les balles","Combien de balles neuves par match ?","Selon la catégorie : 3 par piste du P25 au P250, plus 3 par match dès les demi-finales en P100 et P250 ; 3 par match en P500. Voir la charte ci-dessus.",null],
  ["Les raquettes","La raquette doit-elle avoir un cordon ?","Oui : le cordon de sécurité, passé au poignet, est obligatoire pendant le jeu.",null],
  ["Position des joueurs","Où se placent le partenaire du serveur et les relanceurs ?","Librement, de leur côté du filet. Seul le serveur a une position imposée, derrière la ligne de service.",52],
@@ -5992,6 +5996,36 @@ var REG_QA=[
  ["Service et relance","Après le rebond dans le bon carré, le service touche la vitre ?","Le point continue : le relanceur peut jouer la balle après la vitre.",118],
  ["Service et relance","Après le rebond dans le bon carré, le service touche le grillage ?","Faute de service : le grillage ne doit pas être touché sur un service.",117],
  ["Service et relance","Le relanceur peut-il jouer le service de volée ?","Non : il doit laisser rebondir le service dans son carré. Jouer de volée donne le point au serveur.",null],
+ ["La piste","Peut-on toucher les parois de son camp ?","Oui, avec le corps ou la raquette, pendant l'échange.",11],
+ ["La piste","Peut-on toucher les parois du camp adverse ?","Non, ni avec le corps ni avec la raquette, dès le milieu de la piste.",12],
+ ["Le filet","Peut-on frapper une balle de l'autre côté du filet ?","Seulement si elle revient d'elle-même de votre côté, par un effet rétro ou après une vitre ou une grille de votre camp.",17],
+ ["Le filet","Le pied passe sous le filet sans le toucher ?","Faute si la balle est encore en jeu : le pied est entré dans le camp adverse.",19],
+ ["Les balles","Couleur des balles homologuées ?","Une couleur uniforme, jaune ou blanche. Les balles multicolores ne sont pas homologuées.",23],
+ ["Les balles","Une balle éclate pendant l'échange ?","Le point est rejoué.",35],
+ ["Les raquettes","Peut-on changer de raquette pendant le match ?","Oui, on peut utiliser plusieurs raquettes au cours d'un match.",43],
+ ["Les raquettes","La raquette échappe des mains pendant le point ?","Si la dragonne reste au poignet et que la balle est renvoyée correctement, le point continue.",44],
+ ["Position des joueurs","Un joueur peut-il monopoliser tout le jeu ?","Oui, rien ne l'interdit : chaque balle peut être jouée par le même joueur de la paire.",56],
+ ["L'échauffement et le ré-échauffement","Durée de l'échauffement ?","5 minutes, sauf décision contraire du juge-arbitre annoncée avant le match.",59],
+ ["Les délais","Délai pour se présenter sur le terrain ?","Le juge-arbitre fixe l'heure de convocation ; un retard expose au forfait selon le règlement de l'épreuve.",72],
+ ["Les délais","Délai entre deux points ?","Le jeu doit rester continu : environ 20 secondes maximum entre la fin d'un point et le service suivant.",74],
+ ["Les délais","Délai au changement de côté ?","90 secondes, sauf après le premier jeu de chaque manche et pendant un jeu décisif, où le jeu reste continu.",76],
+ ["Les délais","Crampes : droit à une interruption ?","Non : les crampes et la perte de condition physique ne donnent pas droit à un arrêt. Le jeu continue.",88],
+ ["Les délais","Sorties toilettes autorisées ?","Deux par paire et par partie, de préférence en fin de manche, accompagné, dans un temps raisonnable.",91],
+ ["Changements de côtés","Quand change-t-on de côté ?","Après les jeux impairs de chaque manche, et tous les 6 points dans un jeu décisif.",97],
+ ["Service et relance","Combien de services par point ?","Deux essais, sauf format particulier annoncé par le juge-arbitre.",105],
+ ["Service et relance","Le serveur peut-il faire rebondir la balle plusieurs fois ?","Oui, avant de servir, derrière la ligne de service.",108],
+ ["Service et relance","Le serveur manque la balle en servant ?","C'est une faute de service.",116],
+ ["Service et relance","Le service rebondit deux fois dans le bon carré ?","Point pour le serveur si le relanceur ne la renvoie pas avant le deuxième rebond.",119],
+ ["Service et relance","Le relanceur n'est pas prêt ?","Il doit le signaler avant le geste du serveur ; après, le service compte.",141],
+ ["Service et relance","Renvoyer le service contre sa propre grille ?","Interdit : le retour de service ne peut pas passer par une grille de son camp.",143],
+ ["Service et relance","Le partenaire du relanceur peut-il renvoyer le service ?","Non : seul le relanceur désigné peut retourner le service.",145],
+ ["Le let","Qu'est-ce qu'un let pendant l'échange ?","Une situation imprévue qui interrompt le point : le point est rejoué.",152],
+ ["Le let","Une balle d'un terrain voisin arrive pendant le point ?","Let : le point est rejoué, si la gêne est signalée immédiatement.",153],
+ ["La gêne","Un spectateur crie pendant un smash raté ?","En règle générale pas de let ; le juge-arbitre peut en accorder un si la gêne est réelle et imprévue.",167],
+ ["L'échange","Balle coincée dans la grille après un bon rebond ?","Point pour la paire qui a frappé la balle.",208],
+ ["L'échange","Balle qui touche directement le plafond en intérieur ?","La balle est faute.",216],
+ ["L'échange","Un joueur visé délibérément est touché ?","Le point est perdu pour la paire du joueur touché, sauf gêne volontaire sanctionnée par le juge-arbitre.",217],
+ ["Code de conduite","Dépassement de temps non intentionnel ?","Avertissement, puis un point de pénalité par période de 30 secondes de retard.",245],
  ["Situations de jeu","La balle doit-elle toujours toucher le sol adverse en premier ?","Oui : une balle qui touche directement une vitre ou un grillage adverse, sans rebond au sol, fait perdre le point.",184],
  ["Situations de jeu","Après un rebond au sol, la balle touche une vitre de mon camp ?","Le point continue : vous pouvez la renvoyer avant son deuxième rebond au sol.",null],
  ["Situations de jeu","Peut-on sortir de la piste pour jouer une balle ?","Seulement sur les pistes prévues pour, avec des ouvertures des deux côtés et un espace dégagé dehors.",null],
@@ -10413,6 +10447,13 @@ function renderTeams(filter){
   return;}
  zone.innerHTML=
   (f&&!trouvees?"<p class='orgnone'>Aucun joueur trouvé. Essayez un autre prénom ou un autre nom.</p>":"")+
+  (!formatDirect&&typeof tiragePoulesPossible==="function"&&
+   tiragePoulesPossible()
+   ?"<div class='eq-drawbar'><div><b>Tirage au sort des poules</b>"+
+    "<span>Répartition par rang, guide FFT 2027 : une tête de série par poule, puis chaque rang tiré au sort entre les poules.</span></div>"+
+    "<button type='button' class='pb-drawbtn' data-tirage-poules-launch>"+
+    "▶ Lancer le tirage des poules</button></div>"
+   :"")+
   "<p class='convlegende'>"+
   "<span><span class='convpoint gris'></span>Rien fait</span>"+
   "<span><span class='convicon rouge'>"+convEnveloppeSVG()+
@@ -13600,13 +13641,20 @@ function poolCard(letter,phase){
    :joues===0?"Aucun match joué pour le moment."
    :joues+" match"+(joues>1?"s":"")+" joué"+(joues>1?"s":"")+
     " sur "+slots.length+".")+"</p></div>"+
-  (terminee&&ctx.phase===1&&tirageQuartsPossible()&&poolLettres().length&&poolLettres().every(function(l){
+  (ctx.phase===1&&typeof tiragePoulesPossible==="function"&&
+    tiragePoulesPossible()
+   ?"<button type='button' class='pb-drawbtn' "+
+    "data-tirage-poules-launch "+
+    "aria-label='Lancer le tirage au sort des poules'>"+
+    "Tirage au sort des poules</button>":"")+
+  (terminee&&ctx.phase===1&&typeof tirageTableauPossible==="function"&&
+    tirageTableauPossible()&&poolLettres().length&&poolLettres().every(function(l){
     var sl=resolvePool(l);
     return sl.length>0&&sl.every(function(x){
      return x.etat==="termine";});})
    ?"<button type='button' class='pb-drawbtn' data-tirage-launch "+
-    "aria-label='Lancer le tirage au sort des quarts de finale'>"+
-    "Lancer le tirage au sort</button>":"")+
+    "aria-label='Lancer le tirage au sort du tableau final'>"+
+    "Tirage du tableau final</button>":"")+
   (poulesPuisPoules()
    ?"<button type='button' class='pb-btn' data-pool-phase='"+
     (ctx.phase===2?"1":"2")+"'>"+
@@ -15283,24 +15331,31 @@ function renderBracket(){
     taille classique, choix de l'animation caché plié
     (Le vase par défaut). Après validation, le cadre
     disparaît entièrement : le tableau seul. */
- var tirageValide=tirageQuartsPossible()
-  ?tiragePairesValides(BRACKET_STATE.tirage):null;
+ var tirageValide=(typeof tirageTableauValide==="function")
+  ?tirageTableauValide(B):null;
  var html="";
- if(tirageQuartsPossible()&&!tirageValide){
-  var parT=BRACKET_STATE.parTaille[8]||{};
+ if(typeof tirageTableauPossible==="function"&&
+    tirageTableauPossible()){
+  var parT=BRACKET_STATE.parTaille[B]||{};
   var matchsCommences=Object.keys(parT).some(function(id){
    return parT[id]&&(parT[id].etat==="encours"||
     parT[id].etat==="termine");});
   var animChoisie=tirageAnimationChoisie();
+  var fT=bracketFormatNormalise(BRACKET_STATE.format);
+  var titreTirage=fT.direct&&B===24
+   ?"Tirage au sort — 24 équipes par vagues"
+   :"Tirage au sort du tableau final — "+B+" équipes";
+  var sousTirage=tirageValide
+   ?"Tirage validé et sauvegardé. Revoir le film, ou refaire un tirage complet."
+   :(matchsCommences
+    ?"Pas encore validé : le tableau ci-dessous est le placement en cours. Valider un nouveau tirage remettra les matchs à zéro."
+    :(fT.direct&&B===24
+     ?"TS2 en haut, TS1 en bas, entrées par vagues sur 5 tours, puis chapeaux successifs sans changer le tour d'entrée."
+     :"TS2 en haut, TS1 en bas, puis chapeaux successifs 3-4, 5 à 8, 9 à 16… selon le guide FFT 2027."));
   html+="<div class='bm-drawbar bm-drawbar-slim'>"+
    "<div class='bm-drawbar-txt'>"+
-   "<b>Tirage au sort des quarts de finale</b>"+
-   "<span>"+(matchsCommences
-    ?"Pas encore validé : les quarts ci-dessous sont "+
-     "le placement en cours."
-    :"TS1 et TS2 placées, TS3 et TS4 tirées dans les "+
-     "moitiés opposées, puis les adversaires 5 à 8.")+
-    "</span></div>"+
+   "<b>"+titreTirage+"</b>"+
+   "<span>"+sousTirage+"</span></div>"+
    "<button type='button' class='bm-animpli'"+
    " data-bm-action='tirage-animation-pli' aria-expanded='"+
    bmAnimOuvert+"' aria-label='Choisir l’animation du "+
@@ -15309,9 +15364,15 @@ function renderBracket(){
    "Animation : "+(animChoisie==="sphere"?"La sphère":"Le vase")+
    " <span aria-hidden='true'>"+(bmAnimOuvert?"▴":"▾")+
    "</span></button>"+
+   (tirageValide
+    ?"<button type='button' class='bm-drawbtn ghost'"+
+     " data-bm-action='tirage-revoir'>Revoir le tirage</button>"
+    :"")+
    "<button type='button' class='bm-drawbtn'"+
    " data-bm-action='tirage' aria-label='Lancer le tirage au "+
-   "sort des quarts de finale'>▶ Lancer le tirage au sort</button>"+
+   "sort du tableau final'>▶ "+
+   (tirageValide?"Refaire le tirage":"Lancer le tirage au sort")+
+   "</button>"+
    (bmAnimOuvert
     ?"<div class='bm-animchoix' role='group' "+
      "aria-label='Choisir l’animation du tirage au sort'>"+
@@ -15888,6 +15949,7 @@ document.getElementById("screen-tirage").addEventListener("click",
    BRACKET_STATE.parTaille[BRACKET_STATE.taille]={};
    if(BRACKET_STATE.placements)
     delete BRACKET_STATE.placements[BRACKET_STATE.taille];
+   BRACKET_STATE.tirage=null;
    bmClose();renderBracket();
    if(typeof refreshPool==="function")refreshPool();
    saveState();
@@ -16146,6 +16208,303 @@ function tirageTextes(){
   etape:function(seed){
    return seed<=4?"tête de série"
     :direct?"équipe n°"+seed:"qualifié des poules";}};}
+/* ===== Tirage au sort général, guide FFT 2027 =====
+   Tableau final, toutes tailles : TS2 en haut, TS1 en bas,
+   placées d'office ; toutes les autres équipes tirées par
+   chapeaux successifs 3-4, 5 à 8, 9 à 16, 17 à 32, sans
+   jamais changer leur tour d'entrée (le 24 par vagues garde
+   ses 5 tours d'entrée : 17-24, puis 13-16, 9-12, 5-8,
+   enfin les 4 meilleures en quarts). Dans un match où les
+   deux équipes entrent ensemble, le côté favori et le côté
+   adversaire sont deux chapeaux distincts : le n°17 ne peut
+   pas tomber sur le n°18 au 1er tour.
+   Poules : répartition par rang — une tête de série par
+   poule, puis chaque rang (groupe d'équipes de même force)
+   tiré au sort entre les poules. 24 équipes en 6 poules de
+   4 : rangs 1-6, 7-12, 13-18, 19-24, un par poule à
+   chaque rang. Rien n'est figé avant « Valider le tirage ». */
+function tirageBand(seed){
+ if(seed<=4)return"3-4";
+ if(seed<=8)return"5-8";
+ if(seed<=16)return"9-16";
+ if(seed<=32)return"17-32";
+ return"33-34";}
+function tirageSlotsTableau(B){
+ var placementsSauve=BRACKET_STATE.placements
+  ?BRACKET_STATE.placements[B]:undefined;
+ var tirageSauve=BRACKET_STATE.tirage;
+ if(BRACKET_STATE.placements)
+  delete BRACKET_STATE.placements[B];
+ BRACKET_STATE.tirage=null;
+ var defs;
+ try{defs=bracketDefs(B).principal;}
+ finally{
+  if(BRACKET_STATE.placements&&placementsSauve!==undefined)
+   BRACKET_STATE.placements[B]=placementsSauve;
+  BRACKET_STATE.tirage=tirageSauve;}
+ var parCol={};
+ defs.forEach(function(d){parCol[d.col]=(parCol[d.col]||0)+1;});
+ var slots=[];
+ defs.forEach(function(d){
+  ["a","b"].forEach(function(cote){
+   var src=d[cote],autre=d[cote==="a"?"b":"a"];
+   if(src&&src.type==="entrant")
+    slots.push({index:slots.length,defId:d.id,
+     label:d.label,colTitle:d.colTitle||d.label,col:d.col,
+     order:d.order||1,cote:cote,seedOrig:src.seed,
+     bothEntrants:!!(d.a&&d.b&&d.a.type==="entrant"&&
+      d.b.type==="entrant"),
+     otherLabel:autre?autre.label:"",
+     section:((d.order||1)-0.5)/(parCol[d.col]||1)});});});
+ return slots;}
+function tirageGroupesTableau(B,slots){
+ var parSeed={};
+ slots.forEach(function(sl){parSeed[sl.seedOrig]=sl;});
+ var groupes={},ordre=[];
+ for(var seed=3;seed<=B;seed++){
+  var sl=parSeed[seed];if(!sl)continue;
+  var cle=tirageBand(seed)+"|"+sl.col+
+   (sl.bothEntrants?"|"+sl.cote:"");
+  if(!groupes[cle]){
+   groupes[cle]={cle:cle,seeds:[],slotIndexes:[]};
+   ordre.push(groupes[cle]);}
+  groupes[cle].seeds.push(seed);
+  groupes[cle].slotIndexes.push(sl.index);}
+ ordre.forEach(function(g){
+  g.slotIndexes.sort(function(a,b){return a-b;});
+  var min=Math.min.apply(null,g.seeds),
+      max=Math.max.apply(null,g.seeds);
+  g.label="Chapeau "+(max===min?min:max-min===1?min+"-"+max:min+" à "+max);});
+ ordre.sort(function(a,b){
+  return Math.min.apply(null,a.seeds)-
+   Math.min.apply(null,b.seeds);});
+ return ordre;}
+function tiragePouleDuSeed(B,seed){
+ var f=bracketFormatNormalise(BRACKET_STATE.format);
+ if(f.direct||seed<=f.tetes)return"";
+ var badge=bracketEntrant(B,seed).badge||"";
+ var m=badge.match(/([A-H])$/);
+ return m?m[1]:"";}
+function tirageScoreMemePoule(B,slots,placements){
+ var parLettre={},score=0;
+ placements.forEach(function(seed,i){
+  var lettre=tiragePouleDuSeed(B,seed);
+  if(!lettre)return;
+  (parLettre[lettre]=parLettre[lettre]||[]).push(i);});
+ Object.keys(parLettre).forEach(function(lettre){
+  var idx=parLettre[lettre];
+  for(var i=0;i<idx.length;i++)for(var j=i+1;j<idx.length;j++){
+   var a=slots[idx[i]],b=slots[idx[j]];
+   if(a.defId===b.defId)score+=100;
+   else if(Math.floor(a.section*4)===Math.floor(b.section*4))
+    score+=10;
+   else if((a.section<0.5)===(b.section<0.5))score+=1;}});
+ return score;}
+function tirageCalculerTableau(B,rng){
+ rng=rng||Math.random;
+ var slots=tirageSlotsTableau(B);
+ var groupes=tirageGroupesTableau(B,slots);
+ var meilleur=null,meilleurScore=Infinity;
+ for(var essai=0;essai<800;essai++){
+  var placements=new Array(slots.length);
+  slots.forEach(function(sl){
+   if(sl.seedOrig<=2)placements[sl.index]=sl.seedOrig;});
+  groupes.forEach(function(g){
+   var tires=tirageMelange(g.seeds,rng);
+   g.slotIndexes.forEach(function(slotIndex,i){
+    placements[slotIndex]=tires[i];});});
+  var score=tirageScoreMemePoule(B,slots,placements);
+  if(score<meilleurScore){
+   meilleurScore=score;meilleur=placements.slice();
+   if(score===0)break;}}
+ var steps=[];
+ groupes.forEach(function(g){
+  steps=steps.concat(tirageMelange(g.seeds,rng));});
+ return{type:"tableau",version:2,taille:B,
+  placements:meilleur,steps:steps};}
+function tirageTableauPossible(){
+ if(typeof BRACKET_STATE==="undefined"||!BRACKET_STATE||
+    !BRACKET_STATE.format||!TEAMS.length)return false;
+ var f=bracketFormatNormalise(BRACKET_STATE.format);
+ if(f.grandeFormule==="poules-poules")return false;
+ var B=bracketTailleDepuisFormat(f);
+ return B>=4&&B<=34;}
+function tiragePlacementsValides(B,placements){
+ if(!Array.isArray(placements)||placements.length!==B)
+  return false;
+ var copie=placements.slice().sort(function(a,b){return a-b;});
+ for(var i=0;i<B;i++)if(copie[i]!==i+1)return false;
+ return true;}
+function tirageTableauValide(B){
+ var t=BRACKET_STATE.tirage;
+ if(t&&t.version===2&&t.type==="tableau"&&t.taille===B&&
+    tiragePlacementsValides(B,t.placements)&&
+    BRACKET_STATE.placements&&
+    JSON.stringify(BRACKET_STATE.placements[B])===
+     JSON.stringify(t.placements))
+  return t;
+ if(B===8){
+  var paires=tiragePairesValides(t);
+  if(paires)return{type:"tableau",version:2,taille:8,
+   placements:paires.reduce(function(a,p){return a.concat(p);},[]),
+   steps:[paires[1][0],paires[2][0]].concat(
+    paires.map(function(p){return p[1];}))};}
+ return null;}
+function tiragePoulesPossible(){
+ if(typeof BRACKET_STATE==="undefined"||!BRACKET_STATE||
+    !BRACKET_STATE.format||!TEAMS.length)return false;
+ var f=bracketFormatNormalise(BRACKET_STATE.format);
+ if(f.direct)return false;
+ var lettres=poolLettres();
+ var total=lettres.reduce(function(n,l){
+  return n+ORG_POOLS[l].length;},0);
+ return lettres.length>=1&&total>=3;}
+function tirageCalculerPoules(rng){
+ rng=rng||Math.random;
+ var lettres=poolLettres();
+ var tailles={};
+ lettres.forEach(function(l){tailles[l]=ORG_POOLS[l].length;});
+ var ids=lettres.reduce(function(a,l){
+  return a.concat(ORG_POOLS[l]);},[])
+  .sort(function(a,b){return a-b;});
+ var pools={},steps=[],pos=0;
+ lettres.forEach(function(l){pools[l]=[];});
+ var maxTaille=Math.max.apply(null,lettres.map(function(l){
+  return tailles[l];}));
+ for(var rang=0;rang<maxTaille;rang++){
+  var eligibles=lettres.filter(function(l){
+   return tailles[l]>rang;});
+  var groupe=ids.slice(pos,pos+eligibles.length);
+  pos+=eligibles.length;
+  var lettresTirees=tirageMelange(eligibles,rng);
+  groupe.forEach(function(id,i){
+   pools[lettresTirees[i]][rang]=id;});
+  steps=steps.concat(tirageMelange(groupe,rng));}
+ return{type:"poules",version:2,pools:pools,steps:steps};}
+function tiragePoulesValide(){
+ var t=BRACKET_STATE.tiragePoules;
+ if(!t||t.version!==2||t.type!=="poules"||!t.pools)
+  return null;
+ var lettres=poolLettres();
+ var ok=lettres.every(function(l){
+  return JSON.stringify(t.pools[l]||[])===
+   JSON.stringify(ORG_POOLS[l]||[]);});
+ return ok?t:null;}
+function tirageOrigineGeneral(B,seed){
+ var f=bracketFormatNormalise(BRACKET_STATE.format);
+ var nbTS=bracketNbTS(B,f.direct);
+ if(seed<=nbTS||(!f.direct&&seed<=f.tetes))
+  return "Tête de série n°"+seed;
+ if(f.direct)return "Équipe n°"+seed;
+ var badge=bracketEntrant(B,seed).badge||"";
+ var m=badge.match(/^(\d+)(er|e)\s+([A-H])$/);
+ if(m)return m[1]+m[2]+" de la poule "+m[3];
+ return "Qualifiée des poules";}
+function dfDrawPrepare(draw){
+ var info={draw:draw,steps:[],cards:[]};
+ if(draw.type==="poules"){
+  var lettres=Object.keys(draw.pools).filter(function(l){
+   return draw.pools[l]&&draw.pools[l].length;}).sort();
+  var total=lettres.reduce(function(n,l){
+   return n+draw.pools[l].length;},0);
+  var fP=bracketFormatNormalise(BRACKET_STATE.format);
+  info.titre="Tirage au sort des poules";
+  info.sous=total+" équipes · "+lettres.length+" poule"+
+   (lettres.length>1?"s":"")+
+   (fP.tetes?" · "+fP.tetes+" tête"+
+    (fP.tetes>1?"s":"")+" de série exemptée"+
+    (fP.tetes>1?"s":""):"");
+  info.rules="<b>Répartition par rang, guide FFT 2027</b> — "+
+   "une tête de série par poule, puis chaque rang tiré au "+
+   "sort entre les poules : les forces restent équilibrées.";
+  info.finRules="<b>Les poules sont tirées.</b> "+
+   "Répartition par rang, une tête de série par poule. "+
+   "Rien n'est figé avant votre validation.";
+  info.opening="Les poules";
+  var place={};
+  lettres.forEach(function(l){
+   info.cards.push({id:"poule-"+l,titre:"Poule "+l,
+    sous:l===lettres[0]?"Les poules":null,
+    slots:draw.pools[l].map(function(id,rang){
+     place[id]={lettre:l,rang:rang};
+     return{key:"p"+l+rang,valeur:id,office:false};})});});
+  var idsTries=lettres.reduce(function(a,l){
+   return a.concat(draw.pools[l]);},[])
+   .sort(function(a,b){return a-b;});
+  info.steps=draw.steps.map(function(id){
+   var pl=place[id],t=T(id);
+   var rangGroupe=pl.rang;
+   return{key:"p"+pl.lettre+pl.rang,valeur:id,
+    cardId:"poule-"+pl.lettre,
+    badge:"n°"+id,pouleBadge:rangGroupe===0,
+    lignes:[fmtNomPoule(t.p1),fmtNomPoule(t.p2)],
+    origine:rangGroupe===0&&!fP.tetes
+     ?"Tête de série de poule"
+     :"Rang "+(rangGroupe+1)+" des poules",
+    hat:"Rang "+(rangGroupe+1),
+    dest:"Poule "+pl.lettre+" · rang "+(rangGroupe+1)};});
+  return info;}
+ var B=draw.taille;
+ var f=bracketFormatNormalise(BRACKET_STATE.format);
+ var slots=tirageSlotsTableau(B);
+ var groupes=tirageGroupesTableau(B,slots);
+ var hatParSeed={};
+ groupes.forEach(function(g){
+  g.seeds.forEach(function(seed){hatParSeed[seed]=g.label;});});
+ info.titre="Tirage au sort";
+ info.sous=f.direct&&B===24
+  ?"Tableau final direct — 24 équipes par vagues, 5 tours d'entrée"
+  :"Tableau final — "+B+" équipes"+
+   (f.direct?"":" · têtes de série et qualifiés des poules");
+ info.rules="<b>TS2 en haut, TS1 en bas</b> — placées "+
+  "d'office. Toutes les autres équipes par <b>chapeaux "+
+  "successifs</b> 3-4, 5 à 8, 9 à 16… sans changer leur "+
+  "tour d'entrée, guide FFT 2027.";
+ info.finRules="<b>Le tableau est tiré.</b> TS2 en haut, "+
+  "TS1 en bas, chapeaux successifs respectés. "+
+  "Rien n'est figé avant votre validation.";
+ info.opening=f.direct&&B===24?"24 équipes par vagues"
+  :"Tableau final · "+B+" équipes";
+ var cartesParDef={};
+ slots.forEach(function(sl){
+  if(!cartesParDef[sl.defId]){
+   var carte={id:sl.defId,titre:sl.label,
+    sous:sl.colTitle,col:sl.col,order:sl.order,slots:[]};
+   cartesParDef[sl.defId]=carte;info.cards.push(carte);}
+  var seed=draw.placements[sl.index];
+  cartesParDef[sl.defId].slots.push({
+   key:"s"+sl.index,valeur:seed,office:seed<=2,
+   placeholder:sl.bothEntrants?"":sl.otherLabel});});
+ info.cards.sort(function(a,b){
+  return a.col-b.col||a.order-b.order;});
+ /* Cartes à un seul entrant : l'adversaire à venir est écrit
+    en clair, jamais une équipe inventée. */
+ info.cards.forEach(function(carte){
+  if(carte.slots.length===1&&carte.slots[0].placeholder)
+   carte.slots.push({key:carte.id+"-attente",valeur:null,
+    office:false,placeholder:carte.slots[0].placeholder});});
+ var slotParSeed={};
+ draw.placements.forEach(function(seed,i){
+  slotParSeed[seed]=slots[i];});
+ info.steps=draw.steps.map(function(seed){
+  var sl=slotParSeed[seed],e=bracketEntrant(B,seed);
+  return{key:"s"+sl.index,valeur:seed,cardId:sl.defId,
+   badge:e.badge,pouleBadge:seed>4&&!f.direct,
+   lignes:e.lignes,origine:tirageOrigineGeneral(B,seed),
+   hat:hatParSeed[seed]||"Chapeau",
+   dest:"→ "+sl.label};});
+ return info;}
+function dfDrawCommence(draw){
+ if(draw.type==="poules"){
+  return poolLettres().some(function(l){
+   var st=POOL_STATE[l];
+   return st&&st.m&&Object.keys(st.m).some(function(id){
+    var m=st.m[id];
+    return m&&(m.etat==="encours"||m.etat==="termine");});});}
+ var par=BRACKET_STATE.parTaille[draw.taille]||{};
+ return Object.keys(par).some(function(id){
+  return par[id]&&(par[id].etat==="encours"||
+   par[id].etat==="termine");});}
 var dfState=null;
 function dfEl(id){return document.getElementById(id);}
 /* Animation choisie par Yann, sauvegardée avec le tableau :
@@ -16211,7 +16570,7 @@ function dfBuild(){
   "<path id='dfRampLine' fill='none' stroke='rgba(20,216,180,.75)' "+
   "stroke-width='2.5' stroke-linecap='round'/></svg>"+
   "<div class='df-head'><div>"+
-  "<p class='df-kicker'>Padel+ · Tableau final</p>"+
+  "<p class='df-kicker' id='dfEyebrow'>Padel+ · Tableau final</p>"+
   "<h2 class='df-title'>Tirage au sort</h2>"+
   "<p class='df-sub' id='dfSub'>Quarts de finale</p></div>"+
   "<p class='df-step' id='dfStep'>Le tirage commence</p></div>"+
@@ -16260,32 +16619,46 @@ function dfBuild(){
  dfEl("dfPasser").addEventListener("click",function(){
   if(dfState)dfFin(dfState.token);});
  dfEl("dfRevoir").addEventListener("click",function(){
-  if(dfState)dfJouer(dfState.paires);});
+  if(dfState)dfJouer(dfState.draw);});
  dfEl("dfFermer").addEventListener("click",dfFermer);
  dfEl("dfValider").addEventListener("click",dfValider);}
-function dfSlotHTML(seed,office){
- var e=bracketEntrant(8,seed);
- return "<div class='df-slot plein' data-df-seed='"+seed+"'>"+
-  "<span class='df-badge"+(seed>4?" poule":"")+"'>"+e.badge+"</span>"+
-  "<span class='df-names'>"+e.lignes.map(function(l){
+function dfSlotHTML(info,slot,remplis){
+ if(slot.valeur==null)
+  return "<div class='df-slot vide'>"+
+   "<span class='df-badge' style='background:transparent;"+
+   "border:1.5px dashed rgba(159,192,214,.6);color:#8fb0c7'>?</span>"+
+   "<span>"+slot.placeholder+"</span></div>";
+ var etape=info.steps.filter(function(x){
+  return x.key===slot.key;})[0];
+ var badge,lignes;
+ if(slot.office){
+  var e=bracketEntrant(info.draw.taille,slot.valeur);
+  badge=e.badge;lignes=e.lignes;}
+ else if(etape){badge=etape.badge;lignes=etape.lignes;}
+ else{badge="n°"+slot.valeur;lignes=[];}
+ if(!slot.office&&!remplis[slot.key])
+  return "<div class='df-slot vide' data-df-vide='"+slot.key+"'>"+
+   "<span class='df-badge' style='background:transparent;"+
+   "border:1.5px dashed rgba(159,192,214,.6);color:#8fb0c7'>?</span>"+
+   "<span>En attente du tirage</span></div>";
+ return "<div class='df-slot plein' data-df-seed='"+slot.key+"'>"+
+  "<span class='df-badge"+(etape&&etape.pouleBadge?" poule":"")+
+  "'>"+badge+"</span>"+
+  "<span class='df-names'>"+lignes.map(function(l){
    return "<span>"+l+"</span>";}).join("")+"</span>"+
-  (office?"<span class='df-office'>Placée d'office</span>":"")+
+  (slot.office?"<span class='df-office'>Placée d'office</span>":"")+
   "</div>";}
-function dfTreeHTML(paires,remplis){
- var html="<h3>Quarts de finale</h3>";
- paires.forEach(function(paire,i){
-  html+="<section class='df-quart' data-df-quart='"+i+"'>"+
-   "<div class='df-qlab'><span>Quart de finale n°"+(i+1)+"</span>"+
-   "<span class='df-demi'>→ Demi-finale n°"+(i<2?1:2)+"</span></div>";
-  paire.forEach(function(seed,cote){
-   var office=seed===1||seed===2;
-   html+=(office||remplis[seed])
-    ?dfSlotHTML(seed,office)
-    :"<div class='df-slot vide' data-df-vide='"+seed+"'>"+
-     "<span class='df-badge' style='background:transparent;"+
-     "border:1.5px dashed rgba(159,192,214,.6);color:#8fb0c7'>?</span>"+
-     "<span>En attente du tirage</span></div>";});
-  html+="</section>";});
+function dfTreeHTML(info,remplis){
+ var html="",dernierTitre=null;
+ info.cards.forEach(function(carte){
+  if(carte.sous&&carte.sous!==dernierTitre){
+   html+="<h3>"+carte.sous+"</h3>";dernierTitre=carte.sous;}
+  html+="<section class='df-quart df-card' data-df-card='"+
+   carte.id+"'>"+
+   "<div class='df-qlab'><span>"+carte.titre+"</span></div>"+
+   carte.slots.map(function(slot){
+    return dfSlotHTML(info,slot,remplis);}).join("")+
+   "</section>";});
  return html;}
 function dfWait(ms,token){
  return new Promise(function(resolve){
@@ -16295,6 +16668,8 @@ function dfWait(ms,token){
     resolve();
    else setTimeout(boucle,40);})();});}
 function dfAnim(el,frames,ms,easing){
+ ms=Math.max(60,Math.round(ms*
+  (dfState&&dfState.speed?dfState.speed:1)));
  var a=el.animate(frames,{duration:ms,
   easing:easing||"cubic-bezier(.3,.7,.3,1)",fill:"forwards"});
  if(dfState)dfState.anims.push(a);
@@ -16381,30 +16756,37 @@ function dfBurst(x,y,n){
    {transform:"translate("+(Math.cos(a)*d)+"px,"+(Math.sin(a)*d+70)+"px) scale(.2) rotate(540deg)",opacity:0}],
    {duration:950+Math.random()*450,easing:"cubic-bezier(.2,.7,.3,1)"});}
  setTimeout(function(){b.innerHTML="";},1600);}
-async function dfJouer(paires){
+async function dfJouer(draw){
  var token=++dfState.token;
- dfState.paires=paires;dfState.remplis={};
+ dfState.draw=draw;dfState.remplis={};
+ var info=dfDrawPrepare(draw);dfState.info=info;
+ dfState.speed=info.steps.length<=6?1:
+  info.steps.length<=12?0.55:
+  info.steps.length<=22?0.36:0.30;
  dfResetActeur();
  dfPlaceScene();if(dfState.animation==="sphere")dfSpherePlace();
- dfEl("dfTree").innerHTML=dfTreeHTML(paires,{});
+ dfEl("dfTree").classList.toggle("df-many",info.cards.length>4);
+ dfEl("dfTree").innerHTML=dfTreeHTML(info,{});
  dfEl("dfPasser").hidden=false;
  dfEl("dfRevoir").hidden=true;
  dfEl("dfFermer").hidden=true;
  dfEl("dfValider").hidden=true;
  dfEl("dfWarn").hidden=true;
- var textesFilm=tirageTextes();
  var dfSub=dfEl("dfSub");
- if(dfSub)dfSub.textContent=textesFilm.sous;
- dfEl("dfRules").innerHTML="<b>TS2 en haut, TS1 en bas</b> "+
-  "— placées d'office. <b>TS3 et TS4</b> tirées au sort dans les "+
-  "moitiés opposées, puis <b>"+textesFilm.adversaires+
-  "</b> tirées comme adversaires.";
+ if(dfSub)dfSub.textContent=info.sous;
+ dfEl("dfRules").innerHTML=info.rules;
+ var titreFilm=document.querySelector(".df-title");
+ if(titreFilm)titreFilm.textContent=info.titre;
+ var eyebrow=dfEl("dfEyebrow");
+ if(eyebrow)eyebrow.textContent="Padel+ · "+
+  (info.draw.type==="poules"?"Poules":"Tableau final");
  dfEl("dfStep").textContent="Le tirage commence";
  /* Annonce en très grand dès la première image : on voit
     immédiatement que le film a démarré. */
  var opening=dfEl("dfOpening");
  opening.hidden=false;
  var op=opening.querySelector("p");
+ op.innerHTML="Le tirage commence<small>"+info.opening+"</small>";
  op.style.animation="none";void op.offsetWidth;
  op.style.animation="";
  var reduit=window.matchMedia&&
@@ -16413,46 +16795,45 @@ async function dfJouer(paires){
  await dfWait(850,token);
  opening.hidden=true;
  if(!dfState||dfState.token!==token)return;
- dfEl("dfStep").textContent="TS2 en haut · TS1 en bas";
+ dfEl("dfStep").textContent=info.draw.type==="poules"
+  ?"Répartition par rang — guide FFT 2027"
+  :"TS2 en haut · TS1 en bas";
  await dfWait(350,token);
  if(!dfState||dfState.token!==token)return;
- var etapes=[];
- paires.forEach(function(paire,i){
-  if(paire[0]>2)etapes.push({seed:paire[0],quart:i});});
- etapes=tirageMelange(etapes,Math.random);
- var premiers=[];
- paires.forEach(function(paire,i){
-  premiers.push({seed:paire[1],quart:i});});
- etapes=etapes.concat(tirageMelange(premiers,Math.random));
+ var etapes=info.steps;
  for(var n=0;n<etapes.length;n++){
-  var etape=etapes[n],seed=etape.seed;
-  var e=bracketEntrant(8,seed);
-  dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — "+
-   textesFilm.etape(seed);
+  var etape=etapes[n],seed=etape.valeur;
+  var e={badge:etape.badge,lignes:etape.lignes};
+  dfEl("dfStep").textContent="Boule "+(n+1)+" sur "+
+   etapes.length+" — "+etape.hat;
   var actor=dfEl("dfActor"),mouth=dfMouth(),centre=dfCentre();
   var sc=mouth.scale;
   var haut=dfEl("dfHalfHaut"),bas=dfEl("dfHalfBas"),
    paper=dfEl("dfPaper"),glow=dfEl("dfGlow"),seam=dfEl("dfSeam");
   /* Le papier est déjà plié dans la boule, noms cachés. */
-  paper.innerHTML="<span class='df-pbadge"+(seed>4?" poule":"")+
-   "'>"+e.badge+" · "+tirageOrigine(seed)+"</span>"+
+  paper.innerHTML="<span class='df-pbadge"+
+   (etape.pouleBadge?" poule":"")+
+   "'>"+e.badge+" · "+etape.origine+"</span>"+
    "<p class='df-pnames'>"+e.lignes.map(function(l){
     return "<span>"+l+"</span>";}).join("")+"</p>"+
-   "<p class='df-pdest'>→ Quart de finale n°"+(etape.quart+1)+"</p>";
+   "<p class='df-pdest'>"+etape.dest+"</p>";
   if(dfState.animation==="sphere"){
    /* Animation 2, La sphère : souffle, tourbillon, aspiration
       dans le tube, petit blocage de suspense, montée, puis
       la boule roule sur la rampe en verre jusqu'au centre. */
    var g=dfSpherePlace();sc=g.sc;centre=g.centre;
    var scene=dfEl("dfSphere");
-   dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — "+
+   dfEl("dfStep").textContent="Boule "+(n+1)+" sur "+etapes.length+" — "+
     "la sphère tourne…";
    scene.classList.add("souffle");
    await dfWait(850,token);
    if(!dfState||dfState.token!==token)return;
    /* La boule tirée est une de celles qui tourbillonnent :
       elle prend le relais exactement à sa place. */
-   var mini=scene.querySelector("[data-df-mini='"+n+"']");
+   if(n%12===0)scene.querySelectorAll(".df-mini")
+    .forEach(function(m){m.style.visibility="visible";});
+   var mini=scene.querySelector(
+    "[data-df-mini='"+(n%12)+"']");
    var depart={x:g.cx,y:g.cy};
    if(mini){
     var mr=mini.getBoundingClientRect();
@@ -16475,7 +16856,7 @@ async function dfJouer(paires){
     920,"cubic-bezier(.3,.6,.3,1)");
    if(!dfState||dfState.token!==token)return;
    /* Aspirée vers la bouche du tube… */
-   dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — "+
+   dfEl("dfStep").textContent="Boule "+(n+1)+" sur "+etapes.length+" — "+
     "elle est aspirée.";
    await dfAnim(actor,[
     {transform:"translate("+(g.cx+sens*g.r*.18)+"px,"+
@@ -16566,7 +16947,7 @@ async function dfJouer(paires){
   }
   /* 4. Suspense : silence, la couture brille de plus en plus,
         la boule frémit à peine. */
-  dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — qui est dedans ?";
+  dfEl("dfStep").textContent="Boule "+(n+1)+" sur "+etapes.length+" — qui est dedans ?";
   dfAnim(seam,[{opacity:.3},{opacity:.95,offset:.7},{opacity:1}],
    300,"ease-in");
   await dfAnim(actor,[
@@ -16582,7 +16963,7 @@ async function dfJouer(paires){
   /* 5. Elle s'ouvre doucement en deux : d'abord une fente,
         la lumière sort, puis les deux moitiés s'écartent
         pendant que le papier se déplie avec les noms. */
-  dfEl("dfStep").textContent="Boule "+(n+1)+" sur 6 — ouverture";
+  dfEl("dfStep").textContent="Boule "+(n+1)+" sur "+etapes.length+" — ouverture";
   dfAnim(seam,[{opacity:1},{opacity:0}],420,"ease-out");
   dfAnim(glow,[
    {opacity:0,transform:"translate(-50%,-50%) scale(.3)"},
@@ -16633,7 +17014,13 @@ async function dfJouer(paires){
   actor.style.opacity="0";
   /* 8. La boule vole jusqu'à son emplacement dans le tableau. */
   var vide=dfEl("dfTree").querySelector(
-   "[data-df-vide='"+seed+"']");
+   "[data-df-vide='"+etape.key+"']");
+  if(vide&&vide.scrollIntoView)
+   vide.scrollIntoView({block:"center",behavior:"auto"});
+  await dfWait(120,token);
+  if(!dfState||dfState.token!==token)return;
+  vide=dfEl("dfTree").querySelector(
+   "[data-df-vide='"+etape.key+"']");
   var fly=dfEl("dfFly");
   if(vide){
    var r=vide.getBoundingClientRect();
@@ -16649,13 +17036,14 @@ async function dfJouer(paires){
      "px) scale(.30) rotate(560deg)",opacity:1}],560);
    fly.style.opacity="0";}
   if(!dfState||dfState.token!==token)return;
-  dfState.remplis[seed]=true;
-  dfEl("dfTree").innerHTML=dfTreeHTML(paires,dfState.remplis);
+  dfState.remplis[etape.key]=true;
+  dfEl("dfTree").innerHTML=dfTreeHTML(info,dfState.remplis);
   var carte=dfEl("dfTree").querySelector(
-   "[data-df-quart='"+etape.quart+"']");
+   "[data-df-card='"+etape.cardId+"']");
   if(carte){
    carte.classList.add("flash");
-   var slot=carte.querySelector("[data-df-seed='"+seed+"']");
+   var slot=carte.querySelector(
+    "[data-df-seed='"+etape.key+"']");
    if(slot)slot.classList.add("pop");
    setTimeout(function(){carte.classList.remove("flash");},900);}
   ["dfHalfHaut","dfHalfBas"].forEach(function(id){
@@ -16668,32 +17056,32 @@ async function dfJouer(paires){
 function dfFin(token){
  if(!dfState||dfState.token!==token)return;
  dfState.token++;
- var paires=dfState.paires;
- paires.forEach(function(paire){
-  paire.forEach(function(seed){dfState.remplis[seed]=true;});});
+ var info=dfState.info||dfDrawPrepare(dfState.draw);
+ dfState.info=info;
+ info.steps.forEach(function(etape){
+  dfState.remplis[etape.key]=true;});
  /* Les boules déjà sorties de la sphère n'y reviennent pas. */
  dfResetActeur(true);
- dfEl("dfTree").innerHTML=dfTreeHTML(paires,dfState.remplis);
+ dfEl("dfTree").innerHTML=dfTreeHTML(info,dfState.remplis);
+ dfEl("dfTree").scrollTo({top:0,behavior:"instant"});
+ var filmFin=dfEl("drawFilm");
+ if(filmFin)filmFin.scrollTop=0;
+ requestAnimationFrame(function(){
+  var arbre=dfEl("dfTree");if(arbre)arbre.scrollTop=0;
+  var film=dfEl("drawFilm");if(film)film.scrollTop=0;});
  var relecture=dfState.mode==="revoir";
  dfEl("dfStep").textContent=relecture
   ?"Tirage validé — relecture":"Tirage terminé";
  dfEl("dfRules").innerHTML=relecture
   ?"<b>C'est le tirage déjà validé.</b> Vous le revoyez en "+
-   "film : rien n'a changé dans le tableau."
-  :"<b>Les 4 quarts sont tirés.</b> "+
-   "TS2 en haut, TS1 en bas, TS3 et TS4 dans les moitiés "+
-   "opposées, "+tirageTextes().adversaires+
-   " en face des têtes de série. "+
-   "Rien n'est figé avant votre validation.";
- var par=BRACKET_STATE.parTaille[8]||{};
- var commence=!relecture&&Object.keys(par).some(function(id){
-  return par[id]&&(par[id].etat==="encours"||
-   par[id].etat==="termine");});
+   "film : rien n'a changé."
+  :info.finRules;
+ var commence=!relecture&&dfDrawCommence(dfState.draw);
  var warn=dfEl("dfWarn");
  warn.hidden=!commence;
- if(commence)warn.textContent="Attention : des matchs du tableau "+
-  "sont déjà lancés ou terminés. Valider ce tirage les remet "+
-  "tous à zéro. Annuler, en haut, pourra défaire.";
+ if(commence)warn.textContent=dfState.draw.type==="poules"
+  ?"Attention : des matchs de poule sont déjà lancés ou terminés. Valider ce tirage refait les poules et remet leurs matchs à zéro. Annuler, en haut, pourra défaire."
+  :"Attention : des matchs du tableau sont déjà lancés ou terminés. Valider ce tirage les remet tous à zéro. Annuler, en haut, pourra défaire.";
  dfEl("dfPasser").hidden=true;
  dfEl("dfRevoir").hidden=false;
  dfEl("dfFermer").hidden=false;
@@ -16713,11 +17101,33 @@ function dfValider(){
  /* Jamais en relecture : revoir ne change rien. Le tirage
     n'existe qu'ici, après le film vu et ce clic. */
  if(!dfState||dfState.mode==="revoir"){dfFermer();return;}
- var paires=dfState.paires;
- BRACKET_STATE.tirage={paires:paires,valideA:Date.now()};
- BRACKET_STATE.parTaille[8]={};
- if(BRACKET_STATE.placements)
-  delete BRACKET_STATE.placements[8];
+ var draw=dfState.draw;
+ draw.valideA=Date.now();
+ if(draw.type==="poules"){
+  BRACKET_STATE.tiragePoules=draw;
+  ORG_POOLS=JSON.parse(JSON.stringify(draw.pools));
+  ["A","B","C","D"].forEach(function(l){
+   if(!ORG_POOLS[l])ORG_POOLS[l]=[];});
+  POOLS=ORG_POOLS;
+  POOL_STATE=poolDefaultState();
+  POOLS2={};POOL2_STATE=poolDefaultState();POOL2_FAITE=false;
+  poolPhaseVue=1;
+  BRACKET_STATE.parTaille={};
+  BRACKET_STATE.placements={};
+  BRACKET_STATE.tirage=null;
+  dfFermer();
+  if(typeof renderTeams==="function")renderTeams("");
+  if(typeof refreshPool==="function")refreshPool();
+  if(typeof renderBracket==="function")renderBracket();
+  saveState();
+  show("poules");
+  toast("Tirage des poules validé et sauvegardé à l'instant. "+
+   "Annuler, en haut, peut défaire le tirage.",5600);
+  return;}
+ BRACKET_STATE.tirage=draw;
+ if(!BRACKET_STATE.placements)BRACKET_STATE.placements={};
+ BRACKET_STATE.placements[draw.taille]=draw.placements.slice();
+ BRACKET_STATE.parTaille[draw.taille]={};
  BRACKET_STATE.vue="principal";
  dfFermer();
  if(typeof bmClose==="function")bmClose();
@@ -16725,33 +17135,52 @@ function dfValider(){
  if(typeof refreshPool==="function")refreshPool();
  saveState();
  show("tirage");
- toast("Tirage validé et sauvegardé à l'instant : les quarts de "+
-  "finale sont dans le tableau. Annuler, en haut, peut défaire "+
-  "le tirage.",5600);}
-function dfOuvrir(paires,mode){
+ toast("Tirage validé et sauvegardé à l'instant : le tableau "+
+  "final est en place. Annuler, en haut, peut défaire le "+
+  "tirage.",5600);}
+function dfOuvrir(draw,mode){
  dfBuild();
  var animation=tirageAnimationChoisie();
- dfState={token:0,paires:paires,remplis:{},anims:[],mode:mode,
-  animation:animation};
+ dfState={token:0,draw:draw,remplis:{},anims:[],mode:mode,
+  animation:animation,speed:1,info:null};
  var film=dfEl("drawFilm");
  film.classList.toggle("anim-sphere",animation==="sphere");
  film.classList.toggle("anim-vase",animation!=="sphere");
+ film.setAttribute("aria-label",draw.type==="poules"
+  ?"Tirage au sort des poules"
+  :"Tirage au sort du tableau final");
  film.hidden=false;film.classList.add("on");
  dfPlaceScene();if(animation==="sphere")dfSpherePlace();
  document.body.style.overflow="hidden";
  /* Première image peinte tout de suite, avant toute attente :
     annonce en très grand, arbre, étape. */
- dfJouer(dfState.paires);
+ dfJouer(dfState.draw);
  film.setAttribute("tabindex","-1");
  film.focus({preventScroll:true});}
-function lancerTirageFilm(){
- dfOuvrir(tirageCalculer(),"nouveau");}
-function revoirTirageFilm(){
- var paires=tiragePairesValides(BRACKET_STATE.tirage);
- if(!paires){lancerTirageFilm();return;}
- dfOuvrir(paires.map(function(p){return p.slice();}),"revoir");}
+function lancerTirageFilm(type){
+ if(type==="poules"){
+  if(!tiragePoulesPossible())return;
+  dfOuvrir(tirageCalculerPoules(),"nouveau");return;}
+ if(!tirageTableauPossible())return;
+ var B=bracketTailleDepuisFormat(
+  bracketFormatNormalise(BRACKET_STATE.format));
+ dfOuvrir(tirageCalculerTableau(B),"nouveau");}
+function revoirTirageFilm(type){
+ if(type==="poules"){
+  var drawP=tiragePoulesValide();
+  if(!drawP){lancerTirageFilm("poules");return;}
+  dfOuvrir(JSON.parse(JSON.stringify(drawP)),"revoir");
+  return;}
+ var B=bracketTailleDepuisFormat(
+  bracketFormatNormalise(BRACKET_STATE.format));
+ var draw=tirageTableauValide(B);
+ if(!draw){lancerTirageFilm();return;}
+ dfOuvrir(JSON.parse(JSON.stringify(draw)),"revoir");}
 document.addEventListener("click",function(e){
- if(e.target.closest("[data-tirage-launch]"))lancerTirageFilm();});
+ if(e.target.closest("[data-tirage-poules-launch]"))
+  lancerTirageFilm("poules");
+ else if(e.target.closest("[data-tirage-launch]"))
+  lancerTirageFilm();});
 document.addEventListener("keydown",function(e){
  var film=dfEl("drawFilm");
  if(e.key==="Escape"&&film&&!film.hidden)dfFermer();});
