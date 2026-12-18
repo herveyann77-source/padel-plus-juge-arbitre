@@ -2767,31 +2767,26 @@ function nbPoules(formule){
  if(formule.indexOf("x")>0)return +formule.split("x")[0]||0;
  return formule.split("+").length;}
 defScreen("creation","Tournois","Nouveau tournoi",
- /* Un seul bloc, choix visibles, dans l'ordre décidé par Yann.
-    Premier temps : Catégorie, Genre, Club, Date.
-    Deuxième temps : le bloc Formule
-    (Nombre d'équipes, Nombre de têtes de série, Nombre de pistes,
-    Heure de début du tournoi, Format du match), puis les formules
-    proposées selon le nombre d'équipes, la conseillée en avant,
-    et enfin Qualifiés, meilleurs seconds et matchs de classement. */
+ /* Cadres homogènes avec titre, un thème par cadre (Yann 18/12) :
+    Le tournoi, Format du tournoi, Format des matchs, Résultat.
+    Jamais « grande formule » à l'écran : le choix poules/tableau
+    s'appelle Déroulement, dans Format du tournoi. */
  head("","Nouveau tournoi","")+
  "<section class='card'>"+
+ "<div class='formulebloc themebloc'><h3 class='formuletitle'>Le tournoi</h3>"+
  crowA("Catégorie",segHTML("segCat",OPT_CAT,"P250"))+
  crowA("Genre",segHTML("segSexe",OPT_SEXE,"Messieurs"))+
  crowA("Club","<select id='lieu' aria-label='Club du tournoi'>"+
  ["Carré Padel — Moissy-Cramayel","Aldea Padel","Coquelicot Padel","Tennis Padel Ozoir","USC Lésigny"].map(function(l){return "<option>"+l+"</option>";}).join("")+"</select>")+
  crowA("Date","<input type='date' id='dateT' value='"+CAL_TODAY+"' aria-label='Jour du tournoi'>")+
- "<div class='formulebloc'><h3 class='formuletitle'>Formule</h3>"+
+ "</div>"+
+ "<div class='formulebloc themebloc'><h3 class='formuletitle'>Format du tournoi</h3>"+
  crowA("Nombre d'équipes",equipesHTML("20"))+
  crowA("Nombre de têtes de série","<div class='seg' id='segTetes'></div>")+
  crowA("Nombre de pistes",segHTML("segTerrains",OPT_TERRAINS,"4"))+
  crowA("Heure de début du tournoi",
   "<input type='time' id='heureDebut' value='09:00' aria-label='Heure de début du tournoi'>")+
- crowA("Format du match",
-  selectHTML("formatMatch",OPT_MATCH,"D2",
-   "Format du match, guide compétition padel FFT 2027"))+
- "</div>"+
- crowA("Grande formule",segHTML("segGrandeFormule",
+ crowA("Déroulement",segHTML("segGrandeFormule",
   [["poules-tableau","Poules puis tableau final"],
    ["poules-poules","Poules puis poules"],
    ["direct","Tableau final"]],"poules-tableau"))+
@@ -2808,15 +2803,23 @@ defScreen("creation","Tournois","Nouveau tournoi",
   segHTML("segDepartage",[["goal","Au goal-average"],
    ["match","Match entre les deuxièmes"],
    ["tirage","Tirage au sort"]],"goal"),"rowDepartage")+
+ crowA("Matchs de classement des poules",
+  segHTML("segClassement",[["oui","Oui"],["non","Non"]],"non"),
+  "rowClassement")+
+ "</div>"+
+ "<div class='formulebloc themebloc'><h3 class='formuletitle'>Format des matchs</h3>"+
+ crowA("Format du match",
+  selectHTML("formatMatch",OPT_MATCH,"D2",
+   "Format du match, guide compétition padel FFT 2027"))+
  crowA("Format du match de barrage",
   segHTML("segDepartageFormat",[["stb","Super tie-break"],
    ["set4","Set de 4 jeux"],["set6","Set de 6 jeux"],
    ["set9","Set de 9 jeux"]],"stb"),"rowDepartageFormat")+
- crowA("Matchs de classement des poules",
-  segHTML("segClassement",[["oui","Oui"],["non","Non"]],"non"),
-  "rowClassement")+
- crowA("Résultat","<p class='qualifresume' id='qualifResume'></p>",
+ "</div>"+
+ "<div class='formulebloc themebloc'><h3 class='formuletitle'>Résultat</h3>"+
+ crowA("Aperçu","<p class='qualifresume' id='qualifResume'></p>",
   "rowResultat")+
+ "</div>"+
  "</section>"+
  /* Bas de Nouveau tournoi (Yann 18/12) : aucun résumé en
     double, aucun bouton Créer ou Enregistrer. Dès que
@@ -2831,8 +2834,8 @@ defScreen("creation","Tournois","Nouveau tournoi",
     choix fait, sans perdre ses autres réglages. */
  "<div class='aide-formule-cta'>"+
  "<button type='button' class='aide-formule-btn' data-aide-open "+
- "aria-label='Ouvrir Aide formule pour comparer les formules'>"+
- "<span>Je ne trouve pas ma formule</span>"+
+ "aria-label='Ouvrir Aide à la formule pour comparer les formules'>"+
+ "<span>Aide à la formule</span>"+
  "<span class='aide-formule-arrow' aria-hidden='true'>›</span>"+
  "</button></div>");
 
@@ -3170,6 +3173,7 @@ function renderOpenTournoi(){
 function openTournoi(key,allerA){
  var t=calTournoiByKey(key);if(!t)return null;
  openTournoiKey=key;
+ try{localStorage.setItem("padelplus-tv-dernier-tournoi",key);}catch(e){}
  var pistesOuvert=pistesTournoi(t);
  if(pistesOuvert&&typeof setSeg==="function")
   setSeg("segTerrains",pistesOuvert);
@@ -4495,11 +4499,12 @@ function renderVueJoueur(){
    Aucun écran imaginaire, jamais « En direct ». Données réelles
    du tournoi sélectionné, mises à jour à chaque score. */
 var TV_PAGES=[],TV_IDX=0,TV_PAUSED=false,TV_ELAPSED=0,TV_HOVER=false;
+var TV_CHOIX_FORCE=false,TV_RESTAURING=false;
 var TV_DUREE=12;
 function tvEsc(s){return String(s==null?"":s)
  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-function tvNomEq(eq,lab){
- if(eq&&eq.lignes)return eq.lignes.map(tvEsc).join(" / ");
+function tvNomEq(eq,lab,arbre){
+ if(eq&&eq.lignes)return eq.lignes.map(tvEsc).join(arbre?"<br>":" / ");
  if(eq&&eq.plain)return tvEsc(eq.plain);
  return tvEsc(lab||"À venir");}
 function tvScoreEq(m,side){
@@ -4516,8 +4521,11 @@ function tvMatchCard(m,cls){
   [0,1].map(function(side){
    var eq=side?m.b:m.a,lab=side?m.bLab:m.aLab;
    var gagne=m.etat==="termine"&&m.winnerSide===side;
+   var badge=side?m.bBadge:m.aBadge;
    return "<div class='tvmatch-row"+(gagne?" gagne":"")+"'>"+
-    "<span class='tvmatch-team'>"+tvNomEq(eq,lab)+"</span>"+
+    (badge?"<span class='tvmatch-badge'>"+tvEsc(badge)+
+     "</span>":"")+
+    "<span class='tvmatch-team'>"+tvNomEq(eq,lab,cls==="arbre")+"</span>"+
     "<span class='tvmatch-score'>"+tvScoreEq(m,side)+
     "</span></div>";}).join("")+"</div>";}
 function tvPageAccueil(t,plan,annule){
@@ -4555,64 +4563,116 @@ function tvPagePlanning(plan){
    "<h5>PISTE "+p+"</h5>"+
    (courant?tvMatchCard(courant,"courant")
     :suivants.length?tvMatchCard(suivants.shift(),"prochain")
-    :"<p class='tvlibre'>Piste libre</p>")+
+    :"<p class='tvlibre'>LIBRE</p>")+
    (suivants.length?"<p class='tvsuivants-lab'>Ensuite</p>"+
     suivants.map(function(m){
      return tvMatchCard(m,"suivant");}).join(""):"")+
    "</div>");}
  return "<div class='tvplanning' style='--tvpistes:"+
   plan.nbPistes+"'>"+cols.join("")+"</div>";}
-function tvPagePoule(lettre,phase,f){
+function tvPagePoule(lettre,phase,f,t){
  var pools=phase===2?POOLS2:POOLS;
  var state=phase===2?POOL2_STATE:POOL_STATE;
  var lignes=poolStandings(lettre,pools,state);
  var nbQual=f?f.qualifies:1;
  var dest=typeof destinationQualifies==="function"
   ?destinationQualifies():"le tableau final";
- return "<div class='tvpoule'><h4>"+
-  (phase===2?"2e phase · ":"")+"Poule "+lettre+"</h4>"+
+ var qr=t?tvQrSvg(tvLienPoule(t,lettre,phase)):"";
+ return "<div class='tvpoule tvpoule-"+lettre.toLowerCase()+
+  (lignes.length>4?" dense":"")+"'><h4 class='tvpoule-titre'>"+
+  "<span class='tvpoule-lettre'>"+lettre+"</span><span>"+
+  (phase===2?"2e phase · ":"")+"Poule "+lettre+"</span>"+
+  "</h4>"+
+  "<div class='tvpoule-corps'><div class='tvpoule-classement'>"+
   "<div class='tvstand-head'><span></span><span>Équipe</span>"+
-  "<span>V · D</span><span>Sets</span><span>Jeux</span>"+
-  "<span>Points</span></div>"+
+  "<span>J</span><span>V</span><span>D</span><span>Jeux</span>"+
+  "<span>Pts</span></div>"+
   lignes.map(function(s,i){
    var qual=phase!==2&&i<nbQual;
-   return "<div class='tvstand"+(qual?" qual":"")+"'>"+
+   return "<div class='tvstand"+(qual?" qual":"")+
+    (i===0?" premier":"")+"'>"+
     "<span class='tvrank'>"+(i+1)+"</span>"+
     "<span class='tvstand-team'>"+tvEsc(teamPlain(s.id))+
-    (qual?" <em>→ "+tvEsc(dest)+"</em>":"")+"</span>"+
-    "<span>"+s.v+" · "+s.d+"</span>"+
-    "<span>"+(s.sets>0?"+":"")+s.sets+"</span>"+
+    (qual?" <em class='tvqual-badge'>✓ Qualifié → "+
+     tvEsc(dest)+"</em>":"")+"</span>"+
+    "<span>"+s.j+"</span><span>"+s.v+"</span>"+
+    "<span>"+s.d+"</span>"+
     "<span>"+(s.jeux>0?"+":"")+s.jeux+"</span>"+
     "<span class='tvstand-pts'>"+s.pts+"</span></div>";}).join("")+
-  "</div>";}
+  "</div>"+
+  (qr?"<aside class='tvqr-carte'><p class='tvqr-titre'>Poule "+
+   lettre+" sur ton téléphone</p>"+qr+
+   "<p class='tvqr-note'>Flashe ce QR code : classement et "+
+   "matchs de la poule "+lettre+"</p></aside>":"")+
+  "</div></div>";}
 function tvPageResultats(finis){
  return "<div class='tvresultats'><h4>Derniers résultats</h4>"+
   "<div class='tvresultats-grid'>"+
   finis.slice(0,6).map(function(m){
    return tvMatchCard(m,"resultat");}).join("")+"</div></div>";}
-function tvTableauRounds(){
- var data=bracketResolve(BRACKET_STATE.taille);
+/* Arbre ultra classe : colonnes par tour, traits de liaison,
+   cartes fines, vainqueur vert, score jaune. Même structure
+   pour le tableau final et les matchs de classement, prête
+   à ajuster sur les captures de Yann. */
+function tvBadgeEquipe(eq){
+ if(!eq)return "";
+ if(eq.badge){
+  var m=String(eq.badge).match(/^(\d+)(?:er|e) ([A-H])$/);
+  if(m)return m[2]+m[1];
+  if(/^TS\d+$/.test(eq.badge))return eq.badge;}
+ if(eq.teamId==null)return "";
+ var i=(ORG_TS||[]).indexOf(eq.teamId);
+ if(i>=0)return "TS"+(i+1);
+ var lettres=poolLettres(POOLS);
+ for(var k=0;k<lettres.length;k++){
+  var l=lettres[k];
+  if((POOLS[l]||[]).indexOf(eq.teamId)>=0){
+   var st=poolStandings(l,POOLS,POOL_STATE);
+   for(var j=0;j<st.length;j++)
+    if(st[j].id===eq.teamId)return l+(j+1);
+   return l;}}
+ return "";}
+function tvArbreCarte(def,data){
+ var r=data.resolu[def.id]||{};
+ return tvMatchCard({label:def.label,labelCourt:def.shortLabel||def.label,
+  etat:r.etat||"attente",a:r.a,b:r.b,
+  aBadge:tvBadgeEquipe(r.a),bBadge:tvBadgeEquipe(r.b),
+  aLab:def.a&&def.a.label,bLab:def.b&&def.b.label,
+  score:r.st&&r.st.score,wo:r.st&&r.st.wo,
+  winnerSide:r.etat==="termine"&&r.winner
+   ?(r.winner.key===(r.a&&r.a.key)?0:1):null},"arbre");}
+function tvArbreHtml(titre,defs,data){
  var cols={},ordre=[];
- data.defs.principal.forEach(function(d){
-  var titre=d.colTitle||d.label;
-  if(!cols[titre]){cols[titre]=[];ordre.push(titre);}
-  cols[titre].push(d);});
- return ordre.map(function(titre){
-  return{titre:titre,defs:cols[titre],data:data};});}
-function tvPageTableauRound(round){
- var data=round.data;
- return "<div class='tvtableau-round'><h4>Tableau final · "+
-  tvEsc(round.titre)+"</h4>"+
-  "<div class='tvtableau-grid'>"+
-  round.defs.map(function(d){
-   var r=data.resolu[d.id]||{};
-   return tvMatchCard({label:d.label,labelCourt:d.label,
-    etat:r.etat||"attente",a:r.a,b:r.b,
-    aLab:d.a&&d.a.label,bLab:d.b&&d.b.label,
-    score:r.st&&r.st.score,wo:r.st&&r.st.wo,
-    winnerSide:r.etat==="termine"&&r.winner
-     ?(r.winner.key===(r.a&&r.a.key)?0:1):null},"tabbig");
-  }).join("")+"</div></div>";}
+ defs.forEach(function(d){
+  var cle=d.col==null?0:d.col;
+  if(!cols[cle]){cols[cle]=[];ordre.push(cle);}
+  cols[cle].push(d);});
+ ordre.sort(function(a,b){return a-b;});
+ return "<div class='tvarbre'><h4>"+tvEsc(titre)+"</h4>"+
+  "<div class='tvarbre-cols' style='--tvcols:"+ordre.length+"'>"+
+  ordre.map(function(cle,i){
+   var ds=cols[cle].slice().sort(function(a,b){
+    return (a.order||0)-(b.order||0);});
+   var titreCol=ds[0].colTitle||ds[0].label;
+   return "<div class='tvarbre-col"+(i===ordre.length-1?" derniere":"")+"'>"+
+    "<h5>"+tvEsc(titreCol)+"</h5>"+
+    "<div class='tvarbre-matchs'>"+
+    ds.map(function(d){
+     return "<div class='tvarbre-noeud'>"+
+      tvArbreCarte(d,data)+"</div>";}).join("")+
+    "</div></div>";}).join("")+"</div></div>";}
+function tvPagesArbre(){
+ var data=bracketResolve(BRACKET_STATE.taille);
+ var pages=[];
+ if(data.defs.principal.length)
+  pages.push({id:"arbre-tableau",nom:"Tableau final · arbre",
+   html:tvArbreHtml("Tableau final",data.defs.principal,data)});
+ var classement=data.defs.classement.concat(data.defs.grille||[]);
+ if(classement.length)
+  pages.push({id:"arbre-classement",
+   nom:"Matchs de classement · arbre",
+   html:tvArbreHtml("Matchs de classement",classement,data)});
+ return pages;}
 function tvPageClassement(finale){
  var data=classementFinalData();
  if(!data||!data.rows.length)return "";
@@ -4637,57 +4697,539 @@ function tvPageClassement(finale){
 function tvPageStats(plan){
  var finis=plan.matchs.filter(function(m){
   return m.etat==="termine";});
- var durees=finis.filter(function(m){
-  return typeof m.duree==="number"&&m.duree>0;})
-  .map(function(m){return m.duree;});
  function fmt(sec){var min=Math.round(sec/60);
   return min>=60?Math.floor(min/60)+" h "+
    String(min%60).padStart(2,"0"):min+" min";}
- var moy=durees.length?durees.reduce(function(a,b){
-  return a+b;},0)/durees.length:null;
- var long=durees.length?Math.max.apply(null,durees):null;
- var jeux=0,sets=0;
+ var durees=finis.filter(function(m){
+  return typeof m.duree==="number"&&m.duree>0;});
+ var long=durees.slice().sort(function(a,b){
+  return b.duree-a.duree;})[0];
+ var court=durees.slice().sort(function(a,b){
+  return a.duree-b.duree;})[0];
+ var jeux=0,sets=0,serre=null,large=null;
+ var plusJeuxMatch=null,moinsJeuxMatch=null;
+ var victoires={},defaites={};
  finis.forEach(function(m){
+  var diff=0,total=0;
   parseScore(m.score).forEach(function(x){
-   jeux+=x[0]+x[1];sets++;});});
- var wo=finis.filter(function(m){return m.wo;}).length;
- var abandons=finis.filter(function(m){
-  return m.abandon;}).length;
- var cartes=[[finis.length+" / "+plan.matchs.length,
-   "matchs terminés"],
-  [plan.matchs.filter(function(m){
-    return m.etat==="encours";}).length,"matchs en cours"],
-  [moy?fmt(moy):"—","durée moyenne"],
-  [long?fmt(long):"—","match le plus long"],
-  [jeux,"jeux joués"],[sets,"sets joués"],
-  [TEAMS.length,"équipes"],[plan.nbPistes,"pistes"]];
- if(wo)cartes.push([wo,"WO"]);
- if(abandons)cartes.push([abandons,"abandons"]);
+   jeux+=x[0]+x[1];sets++;total+=x[0]+x[1];
+   diff+=Math.abs(x[0]-x[1]);});
+  if(total&&(!serre||diff<serre.diff))
+   serre={m:m,diff:diff};
+  if(total&&(!large||diff>large.diff))
+   large={m:m,diff:diff};
+  if(total&&(!plusJeuxMatch||total>plusJeuxMatch.total))
+   plusJeuxMatch={m:m,total:total};
+  if(total&&(!moinsJeuxMatch||total<moinsJeuxMatch.total))
+   moinsJeuxMatch={m:m,total:total};
+  var g=m.winnerSide===0?m.a:m.winnerSide===1?m.b:null;
+  var p=m.winnerSide===0?m.b:m.winnerSide===1?m.a:null;
+  if(g&&g.plain)victoires[g.plain]=(victoires[g.plain]||0)+1;
+  if(p&&p.plain)defaites[p.plain]=(defaites[p.plain]||0)+1;});
+ var invaincus=Object.keys(victoires).filter(function(n){
+  return !defaites[n];});
+ var balles=plan.matchs.filter(function(m){return m.balles;}).length;
+ function nomMatch(m){
+  return m?tvNomEq(m.a,m.aLab)+" — "+tvNomEq(m.b,m.bLab):"—";}
+ function scoreMatch(m){return m?(m.wo?"WO":m.score||""):"";}
+ var cartes=[
+  [finis.length+" / "+plan.matchs.length,"matchs terminés","Le tournoi avance"],
+  [jeux,"jeux joués","Pluie de jeux"],
+  [long?fmt(long.duree):"—","match le plus long","Le marathon"],
+  [court?fmt(court.duree):"—","match le plus court","L'éclair"],
+  [serre?scoreMatch(serre.m):"—","score le plus serré","Le suspense"],
+  [large?scoreMatch(large.m):"—","plus grosse victoire","La démonstration"],
+  [invaincus.length,"équipes invaincues","Les intouchables"],
+  [balles,"balles neuves données","Le stock fond"],
+  [plusJeuxMatch?plusJeuxMatch.total+" jeux":"—",
+   "match avec le plus de jeux","Le plus de jeux"],
+  [moinsJeuxMatch?moinsJeuxMatch.total+" jeux":"—",
+   "match avec le moins de jeux","Le moins de jeux"],
+  [finis.length?(Math.round(finis.length/
+    Math.max(1,TEAMS.length)*10)/10).toString()
+    .replace(".",","):"—",
+   "matchs par équipe en moyenne","Moyenne matchs"],
+  [finis.length?Math.round(jeux/finis.length):"—",
+   "jeux par match en moyenne","Moyenne jeux"]];
+ var details=[
+  serre?["Le suspense",nomMatch(serre.m)]:null,
+  large?["La démonstration",nomMatch(large.m)]:null,
+  invaincus.length?["Les intouchables",invaincus.join(" · ")]:null,
+  long?["Le marathon",nomMatch(long)]:null,
+  plusJeuxMatch?["Le plus de jeux",nomMatch(plusJeuxMatch.m)]:null,
+  moinsJeuxMatch?["Le moins de jeux",nomMatch(moinsJeuxMatch.m)]:null]
+  .filter(Boolean);
  return "<div class='tvstats'><h4>Statistiques du tournoi</h4>"+
   "<div class='tvstats-grid'>"+cartes.map(function(c){
    return "<div class='tvcounter'><b>"+c[0]+"</b><span>"+
-    c[1]+"</span></div>";}).join("")+"</div></div>";}
+    c[1]+"</span><em>"+c[2]+"</em></div>";}).join("")+"</div>"+
+  (details.length?"<div class='tvstats-details'>"+
+   details.map(function(d){
+    return "<p><b>"+tvEsc(d[0])+"</b><span>"+
+     tvEsc(d[1])+"</span></p>";}).join("")+"</div>":"")+
+  "</div>";}
+/* Historique réel du logiciel : tous les tournois du
+   calendrier avec leurs compartiments, lus sans changer le
+   tournoi ouvert. Rien n'est inventé : une page sans assez
+   de données réelles n'apparaît tout simplement pas. */
+function tvAvecBucket(t,fn){
+ var key=calTournoiKey(t),b=TOURNOIS_DATA[key];
+ if(!b||!Array.isArray(b.teams)||!b.teams.length)return null;
+ var sauve={TEAMS:TEAMS,ORG_TS:ORG_TS,ORG_POOLS:ORG_POOLS,
+  POOLS:POOLS,PLAYER_EDITS:PLAYER_EDITS,EQ_STATE:EQ_STATE,
+  POOL_STATE:POOL_STATE,POOLS2:POOLS2,
+  POOL2_STATE:POOL2_STATE,POOL2_FAITE:POOL2_FAITE,
+  BRACKET_STATE:BRACKET_STATE,CONV_STATE:CONV_STATE,
+  PLAN_STATE:PLAN_STATE,TEAM_NOTES:TEAM_NOTES,
+  COMM_STATE:COMM_STATE,open:openTournoiKey,
+  bucket:bucketActuelKey,defaults:TEAM_DEFAULTS};
+ try{
+  TEAMS=b.teams;ORG_TS=b.orgTS||[];ORG_POOLS=b.orgPools||{};
+  POOLS=ORG_POOLS;PLAYER_EDITS=b.playerEdits||{};
+  EQ_STATE=b.eq||{extra:[],effacees:true};
+  POOL_STATE=b.pool||poolDefaultState();
+  POOLS2=(b.pool2&&b.pool2.pools)||{};
+  POOL2_STATE=(b.pool2&&b.pool2.state)||poolDefaultState();
+  POOL2_FAITE=!!(b.pool2&&b.pool2.faite);
+  BRACKET_STATE=b.bracket;CONV_STATE=b.conv||CONV_STATE;
+  PLAN_STATE=b.plan||{places:{}};TEAM_NOTES=b.notes||{};
+  COMM_STATE=b.comm||COMM_STATE;openTournoiKey=key;
+  bucketActuelKey=key;
+  TEAM_DEFAULTS=JSON.parse(JSON.stringify(TEAMS));
+  applyPlayerEdits();
+  return fn(t,b);
+ }catch(e){return null;}
+ finally{
+  TEAMS=sauve.TEAMS;ORG_TS=sauve.ORG_TS;
+  ORG_POOLS=sauve.ORG_POOLS;POOLS=sauve.POOLS;
+  PLAYER_EDITS=sauve.PLAYER_EDITS;EQ_STATE=sauve.EQ_STATE;
+  POOL_STATE=sauve.POOL_STATE;POOLS2=sauve.POOLS2;
+  POOL2_STATE=sauve.POOL2_STATE;
+  POOL2_FAITE=sauve.POOL2_FAITE;
+  BRACKET_STATE=sauve.BRACKET_STATE;
+  CONV_STATE=sauve.CONV_STATE;PLAN_STATE=sauve.PLAN_STATE;
+  TEAM_NOTES=sauve.TEAM_NOTES;COMM_STATE=sauve.COMM_STATE;
+  openTournoiKey=sauve.open;bucketActuelKey=sauve.bucket;
+  TEAM_DEFAULTS=sauve.defaults;
+  try{applyPlayerEdits();}catch(e){}}}
+function tvJoueurCle(nom,lic){
+ var l=String(lic||"").replace(/[^0-9A-Za-z]/g,"");
+ if(l)return "lic:"+l;
+ return "nom:"+pfSansAccents(nom).replace(/\s+/g," ").trim();}
+function tvHistorique(tActuel,planActuel){
+ var hist={palmares:[],joueurs:{},tournois:0,matchs:0,
+  victoiresTS:{},tournoisTS:{},quarts:{ts:0,poule:0,total:0},
+  forfaits:0,agesActuel:[],equipesActuel:[],
+  forfaitsActuel:0};
+ CAL_TOURNOIS.forEach(function(t){
+  if(tournoiAnnule(t))return;
+  var estActuel=openTournoiKey&&
+   calTournoiKey(t)===openTournoiKey;
+  var res=tvAvecBucket(t,function(tt,b){
+   var plan=estActuel&&planActuel?planActuel:planBuild();
+   var finis=plan.matchs.filter(function(m){
+    return m.etat==="termine"&&m.a&&m.b;});
+   var termine=plan.matchs.length>0&&plan.matchs.every(
+    function(m){return m.etat==="termine";});
+   var cf=classementFinalData();
+   var vainqueur=termine&&cf&&cf.rows[0]&&cf.rows[0].team
+    ?cf.rows[0].team.plain:null;
+   var tsVainqueur=null;
+   if(vainqueur&&cf.rows[0].team.teamId!=null){
+    var wid=cf.rows[0].team.teamId;
+    var iTS=(ORG_TS||[]).indexOf(wid);
+    if(iTS>=0)tsVainqueur=iTS+1;
+    else if(BRACKET_STATE&&BRACKET_STATE.format&&
+     BRACKET_STATE.format.direct){
+     var rang=TEAMS.map(function(x){return x.id;})
+      .indexOf(wid);
+     var nbTS=Math.max(1,Math.floor(
+      (BRACKET_STATE.taille||TEAMS.length)/2));
+     if(rang>=0&&rang<nbTS)tsVainqueur=rang+1;}}
+   var quarts=[];
+   if(BRACKET_STATE&&BRACKET_STATE.taille&&
+    !(BRACKET_STATE.format&&
+     BRACKET_STATE.format.grandeFormule==="poules-poules")){
+    var data=bracketResolve(BRACKET_STATE.taille);
+    data.defs.principal.forEach(function(d){
+     if(d.round!=="q")return;
+     var r=data.resolu[d.id];
+     if(r&&r.etat==="termine"&&r.winner&&
+      r.winner.teamId!=null)
+      quarts.push({winnerId:r.winner.teamId,
+       aId:r.a&&r.a.teamId,bId:r.b&&r.b.teamId});});}
+   var joueurs=[];
+   TEAMS.forEach(function(eq){
+    [0,1].forEach(function(idx){
+     var pl=getPlayer(eq,idx);
+     if(!pl.nom)return;
+     var age=pl.age!=null&&pl.age!==""?+pl.age:
+      ageDepuisNaissance(pl.naissance);
+     joueurs.push({cle:tvJoueurCle(pl.nom,pl.licence),
+      nom:fmtNom(pl.nom),
+      age:(age!==""&&age!=null&&!isNaN(age))?+age:null,
+      teamId:eq.id,idx:idx});});});
+   var matchsJoueur={};
+   finis.forEach(function(m){
+    [m.a,m.b].forEach(function(eq,side){
+     if(!eq||eq.teamId==null)return;
+     var jeuxPour=0,jeuxContre=0;
+     if(!m.wo)parseScore(m.score).forEach(function(x){
+      jeuxPour+=x[side];jeuxContre+=x[1-side];});
+     if(!matchsJoueur[eq.teamId])
+      matchsJoueur[eq.teamId]={matchs:0,v:0,d:0,
+       jeuxPour:0,jeuxContre:0};
+     var st=matchsJoueur[eq.teamId];
+     st.matchs++;st.jeuxPour+=jeuxPour;
+     st.jeuxContre+=jeuxContre;
+     if(m.winnerSide===side)st.v++;else st.d++;});});
+   return{finis:finis,termine:termine,
+    vainqueur:vainqueur,tsVainqueur:tsVainqueur,
+    quarts:quarts,joueurs:joueurs,
+    matchsJoueur:matchsJoueur,
+    orgTS:(ORG_TS||[]).slice(),
+    forfaits:finis.filter(function(m){return m.wo;}).length,
+    equipes:TEAMS.map(function(eq){
+     return{id:eq.id,plain:teamPlain(eq.id)};})};});
+  if(!res)return;
+  hist.tournois++;
+  hist.matchs+=res.finis.length;
+  hist.forfaits+=res.forfaits;
+  if(res.vainqueur&&t.club===tActuel.club)
+   hist.palmares.push({nom:res.vainqueur,date:t.date,
+    cat:t.cat||"",genre:genreLabel(t),
+    dateTxt:tdDateComplete(t)});
+  if(res.termine){
+   var cleTS=res.tsVainqueur?String(res.tsVainqueur):"poule";
+   hist.victoiresTS[cleTS]=(hist.victoiresTS[cleTS]||0)+1;
+   hist.tournoisTS.total=(hist.tournoisTS.total||0)+1;}
+  res.quarts.forEach(function(q){
+   var gagnantTS=res.orgTS.indexOf(q.winnerId)>=0;
+   var perdantId=q.winnerId===q.aId?q.bId:q.aId;
+   var perdantTS=res.orgTS.indexOf(perdantId)>=0;
+   if(gagnantTS!==perdantTS){
+    hist.quarts.total++;
+    if(gagnantTS)hist.quarts.ts++;else hist.quarts.poule++;}});
+  var vus={};
+  res.joueurs.forEach(function(j){
+   if(!hist.joueurs[j.cle])
+    hist.joueurs[j.cle]={nom:j.nom,tournois:0,matchs:0,
+     v:0,d:0,jeuxPour:0,jeuxContre:0};
+   var hj=hist.joueurs[j.cle];hj.nom=j.nom;
+   if(!vus[j.cle]){hj.tournois++;vus[j.cle]=1;}
+   var st=res.matchsJoueur[j.teamId];
+   if(st){hj.matchs+=st.matchs;hj.v+=st.v;hj.d+=st.d;
+    hj.jeuxPour+=st.jeuxPour;hj.jeuxContre+=st.jeuxContre;}
+   if(estActuel&&j.age!=null)
+    hist.agesActuel.push({nom:j.nom,age:j.age});});
+  if(estActuel){
+   hist.equipesActuel=res.equipes.map(function(eq){
+    var st=res.matchsJoueur[eq.id]||{matchs:0,v:0,d:0,
+     jeuxPour:0,jeuxContre:0};
+    return{nom:eq.plain,matchs:st.matchs,v:st.v,d:st.d,
+     jeuxPour:st.jeuxPour,jeuxContre:st.jeuxContre};});
+   hist.forfaitsActuel=res.forfaits;}});
+ hist.palmares.sort(function(a,b){
+  return String(b.date).localeCompare(String(a.date));});
+ return hist;}
+function tvTopJoueurs(hist,cle,n){
+ return Object.keys(hist.joueurs).map(function(k){
+  return hist.joueurs[k];})
+  .filter(function(j){return j[cle]>0;})
+  .sort(function(a,b){return b[cle]-a[cle]||
+   b.matchs-a.matchs||a.nom.localeCompare(b.nom);})
+  .slice(0,n||3);}
+function tvPodiumHtml(titre,note,lignes){
+ return "<div class='tvhist'><h4>"+tvEsc(titre)+"</h4>"+
+  (note?"<p class='tvhist-note'>"+tvEsc(note)+"</p>":"")+
+  "<div class='tvhist-list'>"+lignes.map(function(l,i){
+   return "<div class='tvhist-row rang-"+(i+1)+"'>"+
+    "<b class='tvhist-medal'>"+(i+1)+"</b>"+
+    "<span class='tvhist-main'><strong>"+tvEsc(l.nom)+
+    "</strong>"+(l.detail?"<small>"+tvEsc(l.detail)+
+    "</small>":"")+"</span>"+
+    "<span class='tvhist-val'>"+tvEsc(l.val)+"</span></div>";})
+   .join("")+"</div></div>";}
+function tvGrandesCartes(titre,cartes){
+ return "<div class='tvhist'><h4>"+tvEsc(titre)+"</h4>"+
+  "<div class='tvhist-cartes'>"+cartes.map(function(c){
+   return "<div class='tvhist-carte'><p>"+tvEsc(c[0])+
+    "</p><b>"+tvEsc(c[1])+"</b>"+
+    (c[2]?"<span>"+tvEsc(c[2])+"</span>":"")+"</div>";})
+   .join("")+"</div></div>";}
+function tvPagesHistorique(t,plan){
+ var hist=tvHistorique(t,plan),pages=[];
+ if(hist.palmares.length>=2)
+  pages.push({id:"palmares",nom:"Palmarès du club",
+   html:"<div class='tvhist'><h4>Les derniers vainqueurs à "+
+    tvEsc(t.club)+"</h4><div class='tvhist-list'>"+
+    hist.palmares.slice(0,6).map(function(v){
+     return "<div class='tvhist-row palmares'>"+
+      "<b class='tvhist-coupe' aria-hidden='true'>★</b>"+
+      "<span class='tvhist-main'><strong>"+tvEsc(v.nom)+
+      "</strong><small>"+tvEsc(v.dateTxt)+
+      (v.cat?" · "+tvEsc(v.cat):"")+
+      (v.genre?" "+tvEsc(v.genre):"")+
+      "</small></span></div>";})
+     .join("")+"</div></div>"});
+ var fideles=tvTopJoueurs(hist,"tournois");
+ if(hist.tournois>=2&&fideles.length&&fideles[0].tournois>=2)
+  pages.push({id:"fideles",nom:"Joueurs les plus fidèles",
+   html:tvPodiumHtml("Les joueurs les plus fidèles",
+    "Nombre de tournois du logiciel auxquels ils ont participé",
+    fideles.map(function(j){
+     return{nom:j.nom,detail:j.matchs+" matchs joués",
+      val:j.tournois+" tournoi"+(j.tournois>1?"s":"")};}))});
+ var plusMatchs=tvTopJoueurs(hist,"matchs");
+ if(hist.tournois>=2&&plusMatchs.length&&
+  plusMatchs[0].matchs>=3)
+  pages.push({id:"plus-matchs",nom:"Plus de matchs disputés",
+   html:tvPodiumHtml("Ceux qui ont disputé le plus de matchs",
+    "Total de tous leurs tournois du logiciel additionnés",
+    plusMatchs.map(function(j){
+     return{nom:j.nom,
+      detail:"sur "+j.tournois+" tournoi"+
+       (j.tournois>1?"s":"")+" · "+j.v+" victoire"+
+       (j.v>1?"s":"")+" · "+j.d+" défaite"+(j.d>1?"s":""),
+      val:j.matchs+" matchs"};}))});
+ var totalTS=hist.tournoisTS.total||0;
+ if(totalTS>=3){
+  var lignesTS=[];
+  for(var n=1;n<=8;n++){
+   var v=hist.victoiresTS[String(n)]||0;
+   if(v||n<=4)lignesTS.push({nom:"Tête de série n°"+n,
+    pct:Math.round(v/totalTS*100),v:v});}
+  var vPoule=hist.victoiresTS.poule||0;
+  lignesTS.push({nom:"Équipes sorties de poule",
+   pct:Math.round(vPoule/totalTS*100),v:vPoule});
+  var maxPct=Math.max.apply(null,lignesTS.map(function(l){
+   return l.pct;}));
+  pages.push({id:"qui-gagne-ts",
+   nom:"Qui gagne les tournois ?",
+   html:"<div class='tvhist'><h4>Qui gagne les tournois ?</h4>"+
+    "<p class='tvhist-note'>Part des tournois gagnés · "+
+    totalTS+" tournois terminés dans le logiciel</p>"+
+    "<div class='tvhist-barres'>"+lignesTS.map(function(l){
+     return "<div class='tvhist-barre"+
+      (l.pct===maxPct&&l.pct>0?" top":"")+"'>"+
+      "<span class='tvhist-barre-lab'>"+tvEsc(l.nom)+
+      (l.pct===maxPct&&l.pct>0?
+       " <em>Le plus souvent</em>":"")+"</span>"+
+      "<span class='tvhist-barre-rail'><i style='width:"+
+      l.pct+"%'></i></span>"+
+      "<b>"+l.pct+" %</b><small>"+l.v+" sur "+totalTS+
+      "</small></div>";}).join("")+"</div></div>"});}
+ if(hist.quarts.total>=4){
+  var pctTS=Math.round(hist.quarts.ts/hist.quarts.total*100);
+  pages.push({id:"quarts-qui-gagne",
+   nom:"Quarts de finale : qui gagne ?",
+   html:"<div class='tvhist'><h4>Quarts de finale : qui gagne ?</h4>"+
+    "<p class='tvhist-note'>Quart opposant une tête de série "+
+    "à une équipe sortie de poule · "+hist.quarts.total+
+    " quarts dans le logiciel</p>"+
+    "<div class='tvhist-duel'>"+
+    "<div class='tvhist-duel-carte'><p>Équipes sorties de poule</p>"+
+    "<b>"+(100-pctTS)+" %</b><span>"+hist.quarts.poule+
+    " victoires sur "+hist.quarts.total+" quarts</span></div>"+
+    "<div class='tvhist-duel-carte"+(pctTS>=50?" top":"")+
+    "'><p>Têtes de série</p><b>"+pctTS+" %</b><span>"+
+    hist.quarts.ts+" victoires sur "+hist.quarts.total+
+    " quarts</span>"+
+    (pctTS>50?"<em>Elles gagnent le plus souvent</em>":"")+
+    "</div></div>"+
+    "<div class='tvhist-duel-barre'><i style='width:"+
+    (100-pctTS)+"%'></i></div></div>"});}
+ var ages=hist.agesActuel;
+ if(ages.length>=4){
+  var somme=ages.reduce(function(a,j){return a+j.age;},0);
+  var jeune=ages.slice().sort(function(a,b){
+   return a.age-b.age;})[0];
+  var agePlus=ages.slice().sort(function(a,b){
+   return b.age-a.age;})[0];
+  var moy=(somme/ages.length).toFixed(1).replace(".",",");
+  pages.push({id:"ages",nom:"Âges du tournoi",
+   html:tvGrandesCartes("Les âges du tournoi",[
+    ["Âge moyen du tournoi",moy+" ans",
+     ages.length+" joueurs avec âge connu"],
+    ["Joueur le plus jeune",jeune.age+" ans",jeune.nom],
+    ["Joueur le plus âgé",agePlus.age+" ans",agePlus.nom]])});
+ }
+ var eqs=(hist.equipesActuel||[]).filter(function(e){
+  return e.matchs>0;});
+ if(eqs.length>=2){
+  var active=eqs.slice().sort(function(a,b){
+   return b.matchs-a.matchs||b.jeuxPour-a.jeuxPour;})[0];
+  var plusJeux=eqs.slice().sort(function(a,b){
+   return b.jeuxPour-a.jeuxPour;})[0];
+  var moinsJeux=eqs.slice().sort(function(a,b){
+   return a.jeuxPour-b.jeuxPour;})[0];
+  var cartes=[
+   ["Équipe la plus active",active.matchs+" matchs",
+    active.nom],
+   ["Le plus de jeux marqués",plusJeux.jeuxPour+" jeux",
+    plusJeux.nom]];
+  if(moinsJeux.jeuxPour<plusJeux.jeuxPour)
+   cartes.push(["Le moins de jeux marqués",
+    moinsJeux.jeuxPour+" jeu"+(moinsJeux.jeuxPour>1?"x":""),
+    moinsJeux.nom]);
+  if(hist.forfaitsActuel>0)
+   cartes.push(["Forfaits",String(hist.forfaitsActuel),
+    "dans ce tournoi"]);
+  pages.push({id:"records-equipes",
+   nom:"Records des équipes",
+   html:tvGrandesCartes("Les records du tournoi",cartes)});}
+ return pages;}
+function tvPagePoints(t){
+ if(typeof cfPoints!=="function"||!TEAMS.length)return "";
+ var genre=t.genre==="Dames"?"Dames":"Messieurs";
+ var N=TEAMS.length,places=[];
+ for(var p=1;p<=N;p++){
+  var pts=cfPoints(t.cat||"P250",genre,N,p);
+  if(pts==null)return "";
+  places.push([p,pts]);}
+ return "<div class='tvhist'><h4>Points à gagner</h4>"+
+  "<p class='tvhist-note'>"+tvEsc(t.cat||"")+" "+
+  tvEsc(genreLabel(t))+" · "+N+" équipes · points par "+
+  "joueur selon la place finale (barème FFT)</p>"+
+  "<div class='tvpoints-grid'>"+places.map(function(pl){
+   return "<div class='tvpoints-case"+
+    (pl[0]===1?" premier":"")+"'><span>"+
+    (pl[0]===1?"1er":pl[0]+"e")+"</span><b>"+pl[1]+
+    "</b><small>pts</small></div>";}).join("")+
+  "</div></div>";}
+function tvQrSvg(texte){
+ if(!window.PadelQR)return "";
+ try{
+  var qr=PadelQR.create(texte),m=qr.modules,size=m.size;
+  var d="";
+  for(var y=0;y<size;y++)for(var x=0;x<size;x++)
+   if(m.get(x,y))d+="M"+x+" "+y+"h1v1h-1z";
+  return "<svg class='tvqr-svg' viewBox='-2 -2 "+(size+4)+
+   " "+(size+4)+"' role='img' aria-label='QR code'>"+
+   "<rect x='-2' y='-2' width='"+(size+4)+"' height='"+
+   (size+4)+"' fill='#fff'/><path d='"+d+
+   "' fill='#0a2540'/></svg>";
+ }catch(e){return "";}}
+function tvLienPoule(t,lettre,phase){
+ var pools=phase===2?POOLS2:POOLS;
+ var state=phase===2?POOL2_STATE:POOL_STATE;
+ var lignes=poolStandings(lettre,pools,state);
+ var slots=resolvePool(lettre,pools,state);
+ var q=new URLSearchParams();
+ q.set("poule",lettre);
+ if(phase===2)q.set("phase","2");
+ q.set("titre",(t.cat||"Tournoi")+" — "+t.club);
+ q.set("club",t.club);
+ q.set("date",tdDateComplete(t));
+ var d=new Date();
+ q.set("maj",String(d.getHours()).padStart(2,"0")+" h "+
+  String(d.getMinutes()).padStart(2,"0"));
+ q.set("classement",lignes.map(function(s,i){
+  return (i+1)+"|"+teamPlain(s.id)+"|"+s.v+"-"+s.d+
+   "|"+s.pts;}).join("\n"));
+ q.set("matchs",slots.map(function(s){
+  return (s.a?teamPlain(s.a):"À venir")+"|"+
+   (s.b?teamPlain(s.b):"À venir")+"|"+
+   (s.etat==="termine"?(s.wo?"WO":s.score||""):
+    s.etat==="encours"?"En cours":"À venir");}).join("\n"));
+ return location.origin+location.pathname+"?"+q.toString();}
+function afficherPagePouleJoueur(){
+ var q=new URLSearchParams(location.search);
+ if(!q.get("poule"))return false;
+ var club=q.get("club")||"";
+ var accent=typeof carteClub==="function"
+  ?carteClub(club).accent:"#00c2a8";
+ var classement=(q.get("classement")||"").split("\n")
+  .filter(Boolean).map(function(l){return l.split("|");});
+ var matchs=(q.get("matchs")||"").split("\n")
+  .filter(Boolean).map(function(l){return l.split("|");});
+ var zone=document.createElement("div");
+ zone.id="pagePouleJoueur";
+ zone.setAttribute("style","position:fixed;inset:0;z-index:9999;"+
+  "overflow:auto;background:#eef4f8;font-family:Arial,sans-serif");
+ zone.innerHTML=
+  "<div style='max-width:560px;margin:24px auto;background:#fff;"+
+  "border-radius:22px;overflow:hidden;box-shadow:0 18px 50px "+
+  "rgba(10,37,64,.25)'>"+
+  "<div style='position:relative;height:200px;background:#0a2540'>"+
+  "<img src='"+clubPhoto(club)+"' alt='"+pfEsc(club)+
+  "' style='width:100%;height:100%;object-fit:cover;opacity:.92'>"+
+  "<div style='position:absolute;left:20px;top:16px;background:"+
+  "rgba(7,24,46,.8);border-radius:12px;padding:8px 14px'>"+
+  "<img src='"+IMG_11+"' alt='Padel+' style='height:38px;display:block'></div>"+
+  "<div style='position:absolute;left:0;right:0;bottom:0;height:130px;"+
+  "background:linear-gradient(transparent,rgba(7,24,46,.88))'></div>"+
+  "<div style='position:absolute;left:24px;bottom:16px;color:#fff'>"+
+  "<div style='letter-spacing:3px;font-weight:800;font-size:13px;"+
+  "color:#7ef0d4'>● VOTRE POULE</div>"+
+  "<div style='font-size:34px;font-weight:900'>Poule "+
+  pfEsc(q.get("poule"))+
+  (q.get("phase")==="2"?" · 2e phase":"")+"</div>"+
+  "<div style='font-size:16px'>"+
+  pfEsc(q.get("titre")||"")+" · "+pfEsc(q.get("date")||"")+
+  "</div></div></div>"+
+  "<div style='height:8px;background:"+accent+"'></div>"+
+  "<div style='padding:22px'>"+
+  "<h2 style='color:#0a2540;margin:0 0 12px'>Classement</h2>"+
+  classement.map(function(l){
+   return "<div style='display:flex;gap:12px;align-items:center;"+
+    "padding:11px 12px;border:1px solid #d7e5ef;border-radius:12px;"+
+    "margin-bottom:8px'><b style='color:#0a2540;font-size:22px'>"+
+    pfEsc(l[0])+"</b><span style='flex:1;font-weight:700;"+
+    "color:#0a2540'>"+pfEsc(l[1]||"")+"</span>"+
+    "<span style='color:#5b7a93'>"+pfEsc(l[2]||"")+"</span>"+
+    "<b style='color:#0a7a5c;font-size:20px'>"+pfEsc(l[3]||"")+
+    " pts</b></div>";}).join("")+
+  "<h2 style='color:#0a2540;margin:20px 0 12px'>Matchs</h2>"+
+  matchs.map(function(m){
+   return "<div style='padding:11px 12px;border:1px solid #d7e5ef;"+
+    "border-radius:12px;margin-bottom:8px;color:#0a2540'>"+
+    "<div style='font-weight:700'>"+pfEsc(m[0]||"")+"</div>"+
+    "<div style='font-weight:700'>"+pfEsc(m[1]||"")+"</div>"+
+    "<div style='color:#0a7a5c;font-weight:900;margin-top:4px'>"+
+    pfEsc(m[2]||"")+"</div></div>";}).join("")+
+  "<p style='color:#5b7a93;font-size:14px;margin-top:16px'>"+
+  "Classement au moment du scan, mis à jour à "+
+  pfEsc(q.get("maj")||"")+". Rescannez le QR code de "+
+  "l'écran TV pour la version la plus récente.</p>"+
+  "<p style='color:#0a2540;font-weight:800'>Yann HERVÉ · "+
+  "Juge-arbitre</p></div></div>";
+ document.body.appendChild(zone);
+ return true;}
 function tvPagePyramide(t){
  if(typeof REG_CATS==="undefined")return "";
- var limites=["top 30 000 M · top 3 000 D interdits",
-  "top 10 000 M · top 1 000 D interdits",
-  "top 5 000 M · top 500 D interdits",
-  "top 1 000 M · top 100 D interdits",
-  "ouvert à tous, au poids de paire"];
- return "<div class='tvpyramide'><h4>Pyramide des classements"+
-  " en France</h4><p class='tvpyr-note'>Classement individuel "+
-  "FFT, publié chaque mois. Le poids d'une paire est la somme "+
-  "des deux classements.</p>"+
-  REG_CATS.map(function(c,i){
-   var actuel=t&&t.cat===c.cat;
-   return "<div class='tvpyr-row"+(actuel?" actuel":"")+
-    "' style='--pyr:"+c.coul+";margin:0 "+(i*5)+"%'>"+
-    "<b>"+c.cat+"</b><span>"+limites[i]+"</span>"+
-    (actuel?"<em>Ce tournoi</em>":"")+"</div>";}).join("")+
-  "</div>";}
+ var limitesM=["top 30 000 interdits","top 10 000 interdits",
+  "top 5 000 interdits","top 1 000 interdits",
+  "ouvert à tous"];
+ var limitesD=["top 3 000 interdites","top 1 000 interdites",
+  "top 500 interdites","top 100 interdites",
+  "ouvert à toutes"];
+ var cats=REG_CATS.slice().reverse();
+ function pyramide(titre,symbole,limites){
+  return "<div class='tvpyr-col'><h5><span aria-hidden='true'>"+
+   symbole+"</span> "+titre+"</h5>"+
+   cats.map(function(c,i){
+    var actuel=t&&t.cat===c.cat;
+    return "<div class='tvpyr-row"+(actuel?" actuel":"")+
+     "' style='--pyr:"+c.coul+";margin:0 "+((cats.length-1-i)*7)+"%'>"+
+     "<b>"+c.cat+"</b><span>"+limites[i]+"</span>"+
+     (actuel?"<em>Ce tournoi</em>":"")+"</div>";}).join("")+
+   "</div>";}
+ return "<div class='tvpyramide'><h4>Classement France</h4>"+
+  "<p class='tvpyr-note'>Pyramides des catégories FFT : "+
+  "les mieux classés sont interdits dans les petites "+
+  "catégories. Le poids d'une paire est la somme des deux "+
+  "classements.</p>"+
+  "<div class='tvpyr-cols'>"+
+  pyramide("Messieurs","♂",limitesM)+
+  pyramide("Dames","♀",limitesD)+"</div></div>";}
 function tvBuildPages(t,plan){
  var pages=[];
  var annule=tournoiAnnule(t);
+ pages.push({id:"logo",nom:"Padel+",
+  html:"<div class='tvlogo-ecran'><img src='"+IMG_11+
+   "' alt='Padel+'><p>"+tvEsc(t.club)+" · "+
+   tvEsc(tdDateComplete(t))+"</p></div>"});
  pages.push({id:"accueil",nom:"Accueil",
   html:tvPageAccueil(t,plan,annule)});
  if(annule)return pages;
@@ -4700,10 +5242,17 @@ function tvBuildPages(t,plan){
  var phase2=poulesPuisPoules()&&POOL2_FAITE;
  if(!direct){
   var lettres=poolLettres(phase2?POOLS2:POOLS);
-  lettres.forEach(function(l){
-   pages.push({id:"poule-"+(phase2?"2-":"")+l,
-    nom:(phase2?"2e phase · ":"")+"Poule "+l,
-    html:tvPagePoule(l,phase2?2:1,f)});});}
+  /* 2 poules par page maximum pour rester gros et lisible :
+     4 poules = 2 pages, 1 poule = pleine page. */
+  for(var pi=0;pi<lettres.length;pi+=2){
+   var paire=lettres.slice(pi,pi+2);
+   pages.push({id:"poule-"+(phase2?"2-":"")+paire.join("-"),
+    nom:(phase2?"2e phase · ":"")+
+     (paire.length>1?"Poules "+paire.join(" · "):"Poule "+paire[0]),
+    html:paire.length>1
+     ?"<div class='tvpoules-duo'>"+paire.map(function(l){
+       return tvPagePoule(l,phase2?2:1,f,t);}).join("")+"</div>"
+     :tvPagePoule(paire[0],phase2?2:1,f,t)});}}
  var finis=plan?plan.matchs.filter(function(m){
   return m.etat==="termine";})
   .sort(function(a,b){
@@ -4718,10 +5267,7 @@ function tvBuildPages(t,plan){
   if(cl)pages.push({id:"classement",
    nom:termine?"Classement final":"Classement",html:cl});}
  else if(BRACKET_STATE&&BRACKET_STATE.taille)
-  tvTableauRounds().forEach(function(round,i){
-   pages.push({id:"tableau-"+i,
-    nom:"Tableau final · "+round.titre,
-    html:tvPageTableauRound(round)});});
+  tvPagesArbre().forEach(function(pg){pages.push(pg);});
  if(termine&&!poulesPuisPoules()){
   var cf=tvPageClassement(true);
   if(cf)pages.push({id:"classement-final",
@@ -4729,10 +5275,88 @@ function tvBuildPages(t,plan){
  if(plan&&plan.matchs.length)
   pages.push({id:"stats",nom:"Statistiques",
    html:tvPageStats(plan)});
+ tvPagesHistorique(t,plan).forEach(function(pg){
+  pages.push(pg);});
+ var pts=tvPagePoints(t);
+ if(pts)pages.push({id:"points",nom:"Points à gagner",
+  html:pts});
  var pyr=tvPagePyramide(t);
  if(pyr)pages.push({id:"pyramide",
-  nom:"Pyramide des classements",html:pyr});
+  nom:"Classement France",html:pyr});
  return pages;}
+
+/* Dernier tournoi ouvert mémorisé : passer par le Calendrier
+   désélectionne le tournoi, la Vue TV le rouvre toute seule
+   au lieu d'afficher une page vide. */
+function tvRestaurerDernier(){
+ var scr=document.getElementById("screen-tv");
+ if(openTournoiKey||TV_RESTAURING||!scr||
+  !scr.classList.contains("on"))return;
+ var key=null;
+ try{key=localStorage.getItem("padelplus-tv-dernier-tournoi");}catch(e){}
+ if(key&&calTournoiByKey(key)){
+  TV_RESTAURING=true;
+  try{openTournoi(key);}catch(e){}
+  TV_RESTAURING=false;}}
+function tvEquipesCount(key){
+ var b=(typeof TOURNOIS_DATA!=="undefined")?TOURNOIS_DATA[key]:null;
+ return b&&Array.isArray(b.teams)?b.teams.length:0;}
+function tvChoixTournoisHtml(titre,note){
+ var auj=new Date();auj.setHours(0,0,0,0);
+ var liste=CAL_TOURNOIS.slice().sort(function(a,b){
+  return String(a.date).localeCompare(String(b.date))||
+   String(a.heureDebut||"").localeCompare(String(b.heureDebut||""));});
+ var prochains=liste.filter(function(t){
+  return new Date(t.date+"T00:00:00")>=auj;}).slice(0,4);
+ var recents=liste.filter(function(t){
+  return new Date(t.date+"T00:00:00")<auj;}).reverse().slice(0,2);
+ function bloc(t){
+  var key=calTournoiKey(t),nb=tvEquipesCount(key);
+  var heure=typeof tournoiHeureTxt==="function"?tournoiHeureTxt(t):"";
+  return "<button type='button' class='tvchoix-item"+
+   (key===openTournoiKey?" actuel":"")+"' data-tv-choisir='"+
+   tvEsc(key)+"'>"+clubLogo(t.club)+
+   "<span class='tvchoix-main'><b>"+tvEsc(t.cat||"Tournoi")+
+   genreBadge(t)+(tournoiAnnule(t)?annuleBadge():"")+"</b>"+
+   "<span>"+tvEsc(t.club)+" · "+tvEsc(tdDateComplete(t))+
+   (heure?" · "+tvEsc(heure):"")+"</span></span>"+
+   "<span class='tvchoix-eq'>"+(nb?nb+" équipes":
+    "équipes à constituer")+"</span></button>";}
+ return "<div class='tvchoix'><h4>"+tvEsc(titre)+"</h4>"+
+  (note?"<p class='tvchoix-note'>"+tvEsc(note)+"</p>":"")+
+  (prochains.length?"<p class='tvchoix-lab'>Prochains tournois</p>"+
+   "<div class='tvchoix-grid'>"+prochains.map(bloc).join("")+
+   "</div>":"")+
+  (recents.length?"<p class='tvchoix-lab'>Tournois récents</p>"+
+   "<div class='tvchoix-grid'>"+recents.map(bloc).join("")+
+   "</div>":"")+
+  (!prochains.length&&!recents.length?
+   "<p class='tvchoix-note'>Aucun tournoi au calendrier : "+
+   "créez-en un dans Nouveau tournoi.</p>":"")+"</div>";}
+function tvRotationMaj(){
+ var lab=document.getElementById("tvNavRotation");
+ var bar=document.getElementById("tvNavProgress");
+ if(lab){
+  if(TV_PAGES.length<2)
+   lab.textContent="Une seule page : choisissez un tournoi ci-dessus";
+  else if(TV_PAUSED)
+   lab.textContent="En pause — touchez Reprendre";
+  else lab.textContent="Rotation automatique · page suivante dans "+
+   Math.max(1,TV_DUREE-TV_ELAPSED)+" s";}
+ if(bar)bar.style.width=(TV_PAGES.length<2||TV_PAUSED?0:
+  Math.min(100,TV_ELAPSED/TV_DUREE*100))+"%";}
+function tvMenuMaj(){
+ var menu=document.getElementById("tvPagesMenu");
+ if(!menu)return;
+ menu.innerHTML="<div class='tvpagesmenu-head'><b>Toutes les pages</b>"+
+  "<button type='button' data-tv-changer>Changer de tournoi</button>"+
+  "<button type='button' data-tv-menu-close aria-label='Fermer le menu'>×</button></div>"+
+  "<div class='tvpagesmenu-grid'>"+
+  TV_PAGES.map(function(pg,i){
+   return "<button type='button' data-tv-page='"+i+"'"+
+    (i===TV_IDX?" class='actuel' aria-current='page'":"")+">"+
+    "<b>"+(i+1)+"</b><span>"+tvEsc(pg.nom)+"</span></button>";}).join("")+
+  "</div>";}
 defScreen("tv","Vue TV","Vue TV",
  "<div class='tvfull' id='tvFull' aria-label='Écran TV du club'>"+
  "<header class='tvtop'>"+
@@ -4749,17 +5373,25 @@ defScreen("tv","Vue TV","Vue TV",
  "<span class='tvticker-lab'>Derniers résultats</span>"+
  "<div class='tvticker-rail'><div class='tvticker-track' "+
  "id='tvTickerTrack'></div></div></div>"+
+ "<div class='tvpagesmenu' id='tvPagesMenu' hidden></div>"+
  "<nav class='tvnav' aria-label='Navigation Vue TV'>"+
  "<button type='button' id='btnTvPrev' "+
- "aria-label='Page précédente'>‹</button>"+
+ "aria-label='Page précédente'>‹ <span>Précédent</span></button>"+
+ "<div class='tvnav-info'><b id='tvNavCompteur'>Page 1 / 1</b>"+
+ "<span id='tvNavRotation'>Rotation automatique</span>"+
+ "<div class='tvnav-progress'><i id='tvNavProgress'></i></div></div>"+
  "<button type='button' id='btnTvPause' aria-pressed='false' "+
- "aria-label='Mettre le diaporama en pause'>❚❚</button>"+
+ "aria-label='Mettre le diaporama en pause'><span id='tvPauseIcone'>❚❚</span> "+
+ "<span id='tvPauseLab'>Pause</span></button>"+
+ "<button type='button' id='btnTvMenu' aria-expanded='false' "+
+ "aria-controls='tvPagesMenu' aria-label='Toutes les pages'>☰ "+
+ "<span>Toutes les pages</span></button>"+
  "<button type='button' id='btnTvNext' "+
- "aria-label='Page suivante'>›</button>"+
+ "aria-label='Page suivante'><span>Suivant</span> ›</button>"+
  "<button type='button' id='btnTvFull' "+
- "aria-label='Plein écran'>⛶</button>"+
+ "aria-label='Plein écran'>⛶ <span>Plein écran</span></button>"+
  "<button type='button' id='btnTvClose' "+
- "aria-label='Fermer la Vue TV'>×</button></nav>"+
+ "aria-label='Fermer la Vue TV'>× <span>Fermer</span></button></nav>"+
  "</div>");
 function tvHeureMaj(){
  var el=document.getElementById("tvHeure");
@@ -4779,24 +5411,49 @@ function tvShowPage(idx){
  if(nom)nom.textContent=page.nom+" · "+(TV_IDX+1)+" / "+
   TV_PAGES.length;
  var bar=document.getElementById("tvProgressBar");
- if(bar)bar.style.width=((TV_IDX+1)/TV_PAGES.length*100)+"%";}
+ if(bar)bar.style.width=((TV_IDX+1)/TV_PAGES.length*100)+"%";
+ var compteur=document.getElementById("tvNavCompteur");
+ if(compteur)compteur.textContent="Page "+(TV_IDX+1)+" / "+
+  TV_PAGES.length+" · "+page.nom;
+ ["btnTvPrev","btnTvNext"].forEach(function(id){
+  var b=document.getElementById(id);
+  if(b)b.classList.toggle("tvnav-off",TV_PAGES.length<2);});
+ tvMenuMaj();tvRotationMaj();}
 function renderTV(){
  var titre=document.getElementById("tvTitre");
  if(!titre)return;
  tvHeureMaj();
+ tvRestaurerDernier();
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  var stage=document.getElementById("tvStage");
  var ticker=document.getElementById("tvTicker");
- if(!t||!TEAMS.length){
-  titre.textContent="Vue TV";
-  document.getElementById("tvSousTitre").textContent=
-   "Aucun tournoi ouvert";
-  document.getElementById("tvClubLogo").innerHTML="";
-  TV_PAGES=[{id:"accueil",nom:"Accueil",
-   html:"<div class='tvwelcome'><p class='tvkicker'>"+
-    "Bienvenue</p><h4>Padel+</h4>"+
-    "<p class='tvwelcome-note'>Ouvrez un tournoi avec des "+
-    "équipes constituées pour afficher son diaporama.</p></div>"}];
+ if(!t||!TEAMS.length||TV_CHOIX_FORCE){
+  if(t){
+   titre.innerHTML=tvEsc(t.cat||"Tournoi")+genreBadge(t)+
+    (tournoiAnnule(t)?annuleBadge():"");
+   document.getElementById("tvSousTitre").textContent=
+    t.club+" · "+tdDateComplete(t);
+   document.getElementById("tvClubLogo").innerHTML=clubLogo(t.club);
+  }else{
+   titre.textContent="Vue TV";
+   document.getElementById("tvSousTitre").textContent=
+    "Choisissez le tournoi à afficher";
+   document.getElementById("tvClubLogo").innerHTML="";}
+  var titreChoix=TV_CHOIX_FORCE?"Changer de tournoi":
+   !t?"Choisissez le tournoi à afficher":
+   "Pas encore d'équipes dans ce tournoi";
+  var noteChoix=TV_CHOIX_FORCE?
+   "Touchez un tournoi : son diaporama s'affiche tout de suite.":
+   !t?"Touchez un tournoi : son diaporama s'affiche tout de suite, "+
+    "et la Vue TV le rouvrira toute seule la prochaine fois.":
+   "Constituez ses équipes dans Équipes, ou choisissez un autre "+
+    "tournoi ci-dessous.";
+  TV_PAGES=[{id:"choix",nom:"Choix du tournoi",
+   html:tvChoixTournoisHtml(titreChoix,noteChoix)+
+    (t&&!TEAMS.length&&!TV_CHOIX_FORCE?
+     "<p class='tvchoix-actions'><button type='button' "+
+     "data-tv-equipes>Ouvrir Équipes pour constituer les équipes"+
+     "</button></p>":"")}];
   if(ticker)ticker.hidden=true;
   tvShowPage(0);return;}
  var annule=tournoiAnnule(t);
@@ -7824,7 +8481,9 @@ function show(id){
   /* Le compartiment de travail est vidé aussi : les écrans
      généraux ne montrent plus les équipes du dernier tournoi. */
   if(typeof chargerBucket==="function")chargerBucket(null);
-  renderOpenTournoi();renderMesTournois();}
+  openTournoiKey=null;
+  renderOpenTournoi();renderMesTournois();
+  openTournoiKey=null;}
  /* Équipes, Poules, Tableau final et Planning n'existent que
     pour un tournoi sélectionné : sans tournoi sélectionné, on revient à
     Mes tournois. */
@@ -18057,6 +18716,7 @@ document.getElementById("screen-convocations")
    saveState(true);}});
 renderConvocation();
 afficherPageConfirmation();
+if(typeof afficherPagePouleJoueur==="function")afficherPagePouleJoueur();
 
 /* Messages généraux : choix des destinataires parmi les
    joueurs des tournois (e-mail et téléphone déjà en fiche
@@ -18992,7 +19652,11 @@ var launched=0,currentScoreCourt=1;
 function tvPauseMaj(){
  var b=document.getElementById("btnTvPause");
  if(!b)return;
- b.textContent=TV_PAUSED?"▶":"❚❚";
+ var ic=document.getElementById("tvPauseIcone");
+ var lab=document.getElementById("tvPauseLab");
+ if(ic)ic.textContent=TV_PAUSED?"▶":"❚❚";
+ if(lab)lab.textContent=TV_PAUSED?"Reprendre":"Pause";
+ if(typeof tvRotationMaj==="function")tvRotationMaj();
  b.setAttribute("aria-pressed",TV_PAUSED);
  b.setAttribute("aria-label",TV_PAUSED
   ?"Reprendre le diaporama":"Mettre le diaporama en pause");}
@@ -19000,6 +19664,7 @@ function tvPauseMaj(){
  var prev=document.getElementById("btnTvPrev");
  var next=document.getElementById("btnTvNext");
  var pause=document.getElementById("btnTvPause");
+ var menuBtn=document.getElementById("btnTvMenu");
  var full=document.getElementById("btnTvFull");
  var close=document.getElementById("btnTvClose");
  var stage=document.getElementById("tvStage");
@@ -19024,11 +19689,33 @@ function tvPauseMaj(){
   if(document.fullscreenElement&&document.exitFullscreen)
    document.exitFullscreen();
   show("calendrier");});
- if(stage){
-  stage.addEventListener("mouseenter",function(){
-   TV_HOVER=true;});
-  stage.addEventListener("mouseleave",function(){
-   TV_HOVER=false;});}
+ if(menuBtn)menuBtn.addEventListener("click",function(){
+  var menu=document.getElementById("tvPagesMenu");
+  if(!menu)return;
+  tvMenuMaj();
+  menu.hidden=!menu.hidden;
+  menuBtn.setAttribute("aria-expanded",String(!menu.hidden));});
+ document.addEventListener("click",function(e){
+  if(!e.target.closest)return;
+  var menu=document.getElementById("tvPagesMenu");
+  var pg=e.target.closest("[data-tv-page]");
+  if(pg){if(menu)menu.hidden=true;
+   if(menuBtn)menuBtn.setAttribute("aria-expanded","false");
+   tvShowPage(+pg.getAttribute("data-tv-page"));return;}
+  if(e.target.closest("[data-tv-menu-close]")){
+   if(menu)menu.hidden=true;
+   if(menuBtn)menuBtn.setAttribute("aria-expanded","false");return;}
+  if(e.target.closest("[data-tv-changer]")){
+   if(menu)menu.hidden=true;
+   TV_CHOIX_FORCE=true;renderTV();return;}
+  var choix=e.target.closest("[data-tv-choisir]");
+  if(choix){
+   TV_CHOIX_FORCE=false;
+   openTournoi(choix.getAttribute("data-tv-choisir"));
+   TV_IDX=0;TV_PAUSED=false;tvPauseMaj();renderTV();
+   toast("Vue TV : tournoi affiché.");return;}
+  if(e.target.closest("[data-tv-equipes]")){
+   TV_CHOIX_FORCE=false;show("equipes");return;}});
  document.addEventListener("keydown",function(e){
   var scr=document.getElementById("screen-tv");
   if(!scr||!scr.classList.contains("on"))return;
@@ -19044,11 +19731,10 @@ setInterval(function(){
  var scr=document.getElementById("screen-tv");
  if(!scr||!scr.classList.contains("on"))return;
  tvHeureMaj();
- if(TV_PAUSED||TV_HOVER||TV_PAGES.length<2)return;
- if(window.matchMedia&&window.matchMedia(
-  "(prefers-reduced-motion: reduce)").matches)return;
+ if(TV_PAUSED||TV_PAGES.length<2){tvRotationMaj();return;}
  TV_ELAPSED++;
  if(TV_ELAPSED>=TV_DUREE)tvShowPage(TV_IDX+1);
+ else tvRotationMaj();
 },1000);
 
 

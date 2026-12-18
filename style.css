@@ -10871,7 +10871,7 @@ body .moja-coller>summary{
  margin:0 -14px;padding:10px 14px;border-radius:10px}
 body .moja-mapping>summary{
  margin:0 -12px;padding:6px 12px;border-radius:10px}
-/* Bouton « Je ne trouve pas ma formule » (remplace l'ancienne
+/* Bouton « Aide à la formule » (remplace l'ancienne
    barre Aide formule) : zone de survol encore plus aérée,
    22 px d'air autour du texte et de la flèche. */
 #screen-creation .aide-formule-btn{
@@ -11872,3 +11872,614 @@ body #screen-afaire .clubgroup:not(:hover){
 .plan-pname .convicon.compact{display:inline-flex;vertical-align:middle}
 #screen-poules .pm-player .convicon.compact,
 #screen-poules .tsname .convicon.compact{margin-right:6px}
+
+/* Nouveau tournoi : cadres homogènes avec titre, un thème par cadre.
+   Même cadre partout : Le tournoi / Format du tournoi /
+   Format des matchs / Résultat. Fond général blanc (Yann 18/12) ;
+   le bleu nuit reste derrière les cellules, dans chaque cadre. */
+#screen-creation{background:#ffffff;border:1px solid #c3d4e2;
+ box-shadow:0 8px 24px rgba(10,37,64,.10)}
+#screen-creation .stitle{color:#0a2540}
+#screen-creation .ssub{color:#33566f}
+#screen-creation .themebloc{
+ border:2.5px solid #0a2540;border-radius:16px;padding:14px;
+ margin-bottom:12px;background:#0a2540;min-width:0}
+#screen-creation .themebloc:last-child{margin-bottom:0}
+#screen-creation .themebloc .formuletitle{margin:0 0 10px;
+ background:transparent;color:#ffffff}
+#screen-creation .themebloc .crow{background:#ffffff}
+body #screens #screen-creation .themebloc:hover{
+ background:#0a2540;box-shadow:none;transform:none}
+#screen-creation .themebloc .crow:last-child{margin-bottom:0}
+#screen-creation .themebloc .crow[hidden]{display:none}
+@media(max-width:680px){
+ #screen-creation .themebloc{padding:10px}}
+
+/* Vue TV navigation visible (v66) : barre toujours affichée,
+   gros boutons tactiles avec mots, compteur, rotation visible,
+   menu toutes pages, choix du tournoi. Fini les boutons
+   quasi invisibles au survol, inutilisables sur iPad. */
+#screen-tv .tvfull{padding-bottom:14px}
+.tvfull .tvnav{position:relative;right:auto;bottom:auto;opacity:1;
+ flex:none;display:flex;align-items:stretch;gap:10px;
+ margin-top:12px;padding:10px;border:2px solid #2a5a86;
+ border-radius:16px;background:rgba(7,30,54,.92)}
+.tvfull .tvnav button{width:auto;height:auto;min-height:58px;
+ border-radius:12px;padding:8px 16px;font-size:21px;
+ display:flex;align-items:center;gap:8px;white-space:nowrap}
+.tvfull .tvnav button span{font-size:16px;font-weight:800}
+.tvfull .tvnav button:hover{border-color:var(--turq);
+ background:rgba(13,84,104,.9)}
+.tvfull .tvnav button.tvnav-off{opacity:.38}
+#btnTvNext{background:var(--turq);color:#04231c;border-color:var(--turq)}
+#btnTvPause{border-color:#ffd94d;color:#ffd94d}
+.tvfull .tvnav-info{flex:1;min-width:190px;display:flex;
+ flex-direction:column;justify-content:center;gap:3px;
+ padding:0 8px;color:#fff}
+.tvfull .tvnav-info b{font-size:19px;line-height:1.15;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvfull .tvnav-info>span{font-size:15px;font-weight:700;color:#a7f3e2;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvfull .tvnav-progress{height:6px;border-radius:99px;
+ background:rgba(255,255,255,.16);overflow:hidden;margin-top:4px}
+.tvfull .tvnav-progress i{display:block;height:100%;width:0;
+ background:#ffd94d;border-radius:99px;transition:width .9s linear}
+.tvfull .tvpagesmenu{position:absolute;left:50%;bottom:104px;
+ transform:translateX(-50%);z-index:30;width:min(920px,94%);
+ max-height:72%;overflow:auto;background:rgba(7,30,54,.97);
+ border:2px solid var(--turq);border-radius:18px;padding:18px;
+ box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.tvfull .tvpagesmenu[hidden]{display:none}
+.tvfull .tvpagesmenu-head{display:flex;align-items:center;gap:12px;
+ margin-bottom:14px}
+.tvfull .tvpagesmenu-head b{flex:1;color:#fff;font-size:26px}
+.tvfull .tvpagesmenu-head button{min-height:48px;border-radius:11px;
+ border:2px solid rgba(255,255,255,.55);background:transparent;
+ color:#fff;font-size:16px;font-weight:800;padding:6px 14px;cursor:pointer}
+.tvfull .tvpagesmenu-grid{display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tvfull .tvpagesmenu-grid button{display:flex;align-items:center;
+ gap:12px;min-height:60px;text-align:left;border-radius:12px;
+ border:2px solid #2a5a86;background:rgba(255,255,255,.06);
+ color:#fff;padding:8px 14px;cursor:pointer}
+.tvfull .tvpagesmenu-grid button b{flex:none;width:38px;height:38px;
+ border-radius:50%;display:grid;place-items:center;
+ background:#123a5e;font-size:18px}
+.tvfull .tvpagesmenu-grid button span{font-size:17px;font-weight:800;
+ line-height:1.15}
+.tvfull .tvpagesmenu-grid button.actuel{border-color:#ffd94d;
+ background:rgba(113,86,0,.45)}
+.tvfull .tvpagesmenu-grid button.actuel b{background:#ffd94d;color:#3a2c00}
+.tvfull .tvchoix{display:flex;flex-direction:column;min-height:0;
+ overflow:auto;padding-right:4px}
+.tvfull .tvchoix h4{text-align:center}
+.tvfull .tvchoix-note{color:#cfe2ef;text-align:center;
+ font-size:clamp(18px,1.8vw,26px);font-weight:700;margin:-6px 0 18px}
+.tvfull .tvchoix-lab{color:var(--turq);font-size:17px;font-weight:800;
+ letter-spacing:.1em;text-transform:uppercase;margin:14px 0 10px}
+.tvfull .tvchoix-grid{display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tvfull .tvchoix-item{display:flex;align-items:center;gap:16px;
+ min-height:84px;text-align:left;border-radius:14px;cursor:pointer;
+ border:2px solid #2a5a86;background:rgba(255,255,255,.07);
+ color:#fff;padding:12px 16px}
+.tvfull .tvchoix-item:hover{border-color:var(--turq);
+ background:rgba(13,84,104,.75)}
+.tvfull .tvchoix-item.actuel{border-color:#ffd94d}
+.tvfull .tvchoix-item img.clublogo{height:56px;width:auto;flex:none;
+ background:#fff;border-radius:9px;padding:4px}
+.tvfull .tvchoix-main{flex:1;min-width:0;display:flex;
+ flex-direction:column;gap:4px}
+.tvfull .tvchoix-main b{font-size:clamp(21px,2vw,30px);line-height:1.1;
+ display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.tvfull .tvchoix-main>span{color:#cfe2ef;
+ font-size:clamp(15px,1.4vw,20px);font-weight:700;line-height:1.2}
+.tvfull .tvchoix-eq{flex:none;color:#ffd94d;font-weight:800;
+ font-size:16px;text-align:right}
+.tvfull .tvchoix-actions{text-align:center;margin:20px 0 4px}
+.tvfull .tvchoix-actions button{min-height:58px;border-radius:12px;
+ border:2px solid var(--turq);background:var(--turq);color:#04231c;
+ font-size:18px;font-weight:800;padding:10px 22px;cursor:pointer}
+@media(max-width:1280px){
+ .tvfull .tvnav{gap:7px;padding:8px}
+ .tvfull .tvnav button{min-height:52px;padding:6px 11px;font-size:19px}
+ .tvfull .tvnav button span{font-size:14px}
+ .tvfull .tvnav-info{min-width:150px}
+ .tvfull .tvnav-info b{font-size:16px}
+ .tvfull .tvnav-info>span{font-size:13px}
+ .tvfull .tvchoix-item{min-height:72px}
+ .tvfull .tvchoix-item img.clublogo{height:46px}}
+@media(max-width:900px){
+ .tvfull .tvnav{flex-wrap:wrap}
+ .tvfull .tvnav-info{order:-1;flex-basis:100%}
+ .tvfull .tvpagesmenu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tvfull .tvchoix-grid{grid-template-columns:1fr}
+ #btnTvFull span{display:none}}
+
+/* Vue TV obligations (v66) : qualifiés teintés en poules,
+   arbre tableau final + classement, statistiques marrantes. */
+.tvfull .tvstand.qual{
+ background:linear-gradient(90deg,rgba(34,197,94,.42),
+  rgba(255,217,77,.30));
+ border-color:#22c55e;
+ box-shadow:0 0 0 2px rgba(34,197,94,.35),
+  inset 8px 0 0 #22c55e}
+.tvfull .tvstand.qual .tvrank{background:#22c55e;color:#04231c}
+.tvfull .tvqual-badge{display:inline-block;margin-top:5px;
+ background:#22c55e;color:#04231c;border-radius:99px;
+ padding:3px 13px;font-size:clamp(14px,1.2vw,19px);
+ font-weight:800;font-style:normal}
+.tvfull .tvarbre{display:flex;flex-direction:column;min-height:0}
+.tvfull .tvarbre-cols{flex:1;min-height:0;display:grid;
+ grid-template-columns:repeat(var(--tvcols,4),minmax(0,1fr));
+ gap:26px}
+.tvfull .tvarbre-col{display:flex;flex-direction:column;min-height:0}
+.tvfull .tvarbre-col h5{margin:0 0 12px;text-align:center;
+ color:#04231c;background:var(--turq);border-radius:11px;
+ padding:9px 6px;font-size:clamp(17px,1.6vw,26px);
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvfull .tvarbre-matchs{flex:1;min-height:0;display:flex;
+ flex-direction:column;justify-content:space-around;gap:10px}
+.tvfull .tvarbre-noeud{position:relative}
+.tvfull .tvarbre-col:not(.derniere) .tvarbre-noeud::after{
+ content:"";position:absolute;right:-27px;top:50%;width:27px;
+ height:3px;background:rgba(45,212,191,.75);border-radius:99px}
+.tvfull .tvarbre-col:not(:first-child) .tvarbre-noeud::before{
+ content:"";position:absolute;left:-27px;top:50%;width:27px;
+ height:3px;background:rgba(45,212,191,.45);border-radius:99px}
+.tvfull .tvmatch.arbre{padding:11px 14px;border-radius:13px;
+ background:linear-gradient(160deg,rgba(18,58,94,.92),
+  rgba(7,30,54,.92))}
+.tvfull .tvmatch.arbre .tvmatch-team{
+ font-size:clamp(16px,1.35vw,25px);line-height:1.14}
+.tvfull .tvmatch.arbre .tvmatch-score{
+ font-size:clamp(22px,2.1vw,36px)}
+.tvfull .tvmatch.arbre .tvmatch-row{padding:5px 0}
+.tvfull .tvmatch.arbre .tvmatch-lab{margin-bottom:5px;
+ font-size:clamp(12px,1vw,16px)}
+.tvfull .tvmatch.arbre.etat-termine{border-color:#22c55e}
+.tvfull .tvmatch.arbre.etat-encours{border-color:#ffd94d;
+ box-shadow:0 0 0 3px rgba(255,217,77,.35)}
+.tvfull .tvstats .tvcounter em{display:block;margin-top:7px;
+ color:#ffd94d;font-style:normal;font-weight:800;
+ font-size:clamp(14px,1.25vw,20px)}
+.tvfull .tvstats-details{display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px;
+ margin-top:16px}
+.tvfull .tvstats-details p{display:flex;gap:14px;align-items:baseline;
+ margin:0;background:rgba(255,255,255,.06);
+ border:1px solid #2a5a86;border-radius:12px;padding:11px 16px}
+.tvfull .tvstats-details b{flex:none;color:#ffd94d;
+ font-size:clamp(16px,1.4vw,22px)}
+.tvfull .tvstats-details span{color:#fff;font-weight:700;
+ font-size:clamp(15px,1.3vw,21px);line-height:1.2}
+@media(max-width:1280px){
+ .tvfull .tvarbre-cols{gap:18px}
+ .tvfull .tvarbre-col:not(.derniere) .tvarbre-noeud::after{right:-19px;width:19px}
+ .tvfull .tvarbre-col:not(:first-child) .tvarbre-noeud::before{left:-19px;width:19px}
+ .tvfull .tvmatch.arbre .tvmatch-team{font-size:16px}}
+@media(max-width:900px){
+ .tvfull .tvstats-details{grid-template-columns:1fr}
+ .tvfull .tvarbre-cols{overflow-x:auto;
+  grid-template-columns:repeat(var(--tvcols,4),minmax(230px,1fr))}}
+
+/* Vue TV compacte iPad 1180 : navigation entière visible,
+   arbre sans débordement bas. */
+@media(max-width:1400px){
+ .tvfull .tvnav{gap:6px;padding:7px}
+ .tvfull .tvnav button{min-height:50px;padding:5px 7px;font-size:17px}
+ .tvfull .tvnav button span{font-size:13px}
+ .tvfull .tvnav-info{min-width:108px;padding:0 2px}
+ .tvfull .tvnav-info b{font-size:15px}
+ .tvfull .tvnav-info>span{font-size:12px}
+ .tvfull .tvchoix-item{min-height:70px;padding:9px 13px}
+ .tvfull .tvchoix h4{margin-bottom:8px}
+ .tvfull .tvchoix-note{margin-bottom:10px}
+ .tvfull .tvarbre h4{font-size:32px;margin-bottom:10px}
+ .tvfull .tvarbre-col h5{padding:6px 4px;margin-bottom:8px;font-size:19px}
+ .tvfull .tvarbre-matchs{gap:7px}
+ .tvfull .tvmatch.arbre{padding:7px 11px}
+ .tvfull .tvmatch.arbre .tvmatch-team{font-size:15.5px;line-height:1.12}
+ .tvfull .tvmatch.arbre .tvmatch-row{padding:3px 0}
+ .tvfull .tvmatch.arbre .tvmatch-lab{margin-bottom:3px;font-size:12px}
+ .tvfull .tvmatch.arbre .tvmatch-score{font-size:23px}}
+@media(max-width:1400px){
+ #screen-tv .tvfull{padding:12px 16px}
+ .tvfull .tvlogo2{width:112px}
+ .tvfull .tvtitle h3{font-size:34px}
+ .tvfull .tvtitle p{font-size:15px;margin-top:4px}
+ .tvfull .tvclub img.clublogo{height:52px}
+ .tvfull .tvclock b{font-size:32px}
+ .tvfull .tvclock span{font-size:13px;margin-top:3px}
+ .tvfull .tvprogressline{margin-top:9px;height:5px}
+ .tvfull .tvstage{padding:9px 0 4px}
+ .tvfull h4{font-size:30px;margin-bottom:10px}
+ .tvfull .tvstand-head,.tvfull .tvstand{padding:7px 14px}
+ .tvfull .tvstand{margin-bottom:8px;font-size:19px}
+ .tvfull .tvstand .tvrank{width:42px;height:42px;font-size:21px}
+ .tvfull .tvstand-team{font-size:21px}
+ .tvfull .tvstand-pts{font-size:34px}
+ .tvfull .tvmatch.arbre .tvmatch-team{font-size:14.5px}}
+@media(max-width:1400px){.tvfull .tvarbre h4{display:none}}
+
+/* Vue TV historique, records, points, QR poule, logo */
+.tvfull .tvhist{display:flex;flex-direction:column;height:100%}
+.tvfull .tvhist-note{color:#cfe2ef;margin:-6px 0 18px;
+ font-size:clamp(18px,1.7vw,27px);font-weight:600}
+.tvfull .tvhist-list{display:flex;flex-direction:column;
+ gap:12px;flex:1;justify-content:center}
+.tvfull .tvhist-row{display:flex;align-items:center;gap:22px;
+ background:rgba(255,255,255,.07);border:2px solid #2a5a86;
+ border-radius:16px;padding:16px 24px}
+.tvfull .tvhist-row.rang-1{border-color:#ffd94d;
+ background:rgba(113,86,0,.38)}
+.tvfull .tvhist-medal,.tvfull .tvhist-coupe{flex:none;
+ width:62px;height:62px;border-radius:50%;display:grid;
+ place-items:center;background:#123a5e;color:#fff;
+ font-size:30px;font-weight:900}
+.tvfull .rang-1 .tvhist-medal{background:#ffd94d;color:#3a2c00}
+.tvfull .tvhist-coupe{background:#ffd94d;color:#3a2c00}
+.tvfull .tvhist-main{flex:1;min-width:0}
+.tvfull .tvhist-main strong{display:block;color:#fff;
+ font-size:clamp(24px,2.4vw,40px);line-height:1.15}
+.tvfull .tvhist-main small{display:block;color:#a9c6da;
+ font-size:clamp(16px,1.4vw,22px);margin-top:4px}
+.tvfull .tvhist-val{flex:none;color:#5eeaa0;font-weight:900;
+ font-size:clamp(26px,2.6vw,44px)}
+.tvfull .tvhist-cartes{display:grid;flex:1;align-content:center;
+ grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.tvfull .tvhist-carte{background:rgba(255,255,255,.07);
+ border:2px solid #2a5a86;border-radius:20px;
+ padding:30px 24px;text-align:center}
+.tvfull .tvhist-carte p{color:#a9c6da;margin:0;
+ font-size:clamp(19px,1.8vw,28px);font-weight:700}
+.tvfull .tvhist-carte b{display:block;color:#fff;margin:14px 0;
+ font-size:clamp(48px,5.2vw,88px);line-height:1}
+.tvfull .tvhist-carte span{color:#cfe2ef;
+ font-size:clamp(18px,1.7vw,27px);font-weight:700}
+.tvfull .tvhist-barres{display:flex;flex-direction:column;
+ gap:10px;flex:1;justify-content:center}
+.tvfull .tvhist-barre{display:grid;align-items:center;gap:18px;
+ grid-template-columns:minmax(300px,1.2fr) 1fr 110px 130px;
+ background:rgba(255,255,255,.06);border:2px solid #2a5a86;
+ border-radius:14px;padding:13px 20px;color:#fff}
+.tvfull .tvhist-barre.top{border-color:#ffd94d;
+ background:rgba(113,86,0,.38)}
+.tvfull .tvhist-barre-lab{font-size:clamp(20px,1.9vw,30px);
+ font-weight:800}
+.tvfull .tvhist-barre-lab em{color:#3a2c00;background:#ffd94d;
+ border-radius:99px;padding:4px 12px;font-style:normal;
+ font-size:15px;white-space:nowrap}
+.tvfull .tvhist-barre-rail{height:18px;border-radius:99px;
+ background:rgba(255,255,255,.14);overflow:hidden}
+.tvfull .tvhist-barre-rail i{display:block;height:100%;
+ background:var(--turq);border-radius:99px}
+.tvfull .tvhist-barre.top .tvhist-barre-rail i{background:#ffd94d}
+.tvfull .tvhist-barre b{color:#ffd94d;text-align:right;
+ font-size:clamp(26px,2.5vw,40px)}
+.tvfull .tvhist-barre small{color:#a9c6da;
+ font-size:clamp(15px,1.3vw,20px)}
+.tvfull .tvhist-duel{display:grid;grid-template-columns:1fr 1fr;
+ gap:22px;flex:1;align-content:center}
+.tvfull .tvhist-duel-carte{background:rgba(255,255,255,.07);
+ border:2px solid #2a5a86;border-radius:20px;
+ padding:34px 26px;text-align:center}
+.tvfull .tvhist-duel-carte.top{border-color:#ffd94d;
+ background:rgba(113,86,0,.38)}
+.tvfull .tvhist-duel-carte p{color:#fff;margin:0;
+ font-size:clamp(24px,2.4vw,38px);font-weight:800}
+.tvfull .tvhist-duel-carte b{display:block;color:#fff;
+ margin:16px 0;font-size:clamp(64px,7vw,120px);line-height:1}
+.tvfull .tvhist-duel-carte span{display:block;color:#cfe2ef;
+ font-size:clamp(18px,1.7vw,27px);font-weight:700}
+.tvfull .tvhist-duel-carte em{display:inline-block;margin-top:14px;
+ color:#3a2c00;background:#ffd94d;border-radius:99px;
+ padding:7px 16px;font-style:normal;font-weight:800}
+.tvfull .tvhist-duel-barre{height:22px;border-radius:99px;
+ background:#ffd94d;overflow:hidden;margin-top:20px}
+.tvfull .tvhist-duel-barre i{display:block;height:100%;
+ background:#8b7cf6}
+.tvfull .tvpoints-grid{display:grid;flex:1;align-content:center;
+ grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.tvfull .tvpoints-case{background:rgba(255,255,255,.07);
+ border:2px solid #2a5a86;border-radius:16px;
+ padding:20px 12px;text-align:center}
+.tvfull .tvpoints-case.premier{border-color:#ffd94d;
+ background:rgba(113,86,0,.42)}
+.tvfull .tvpoints-case span{display:block;color:#a9c6da;
+ font-size:clamp(18px,1.6vw,25px);font-weight:800}
+.tvfull .tvpoints-case b{display:block;color:#ffd94d;
+ font-size:clamp(40px,4vw,68px);line-height:1.1}
+.tvfull .tvpoints-case small{color:#cfe2ef;font-weight:700}
+.tvfull .tvpyr-cols{display:grid;grid-template-columns:1fr 1fr;
+ gap:34px;flex:1;align-content:center}
+.tvfull .tvpyr-col h5{color:#fff;text-align:center;margin:0 0 14px;
+ font-size:clamp(26px,2.6vw,42px)}
+.tvfull .tvpyr-col .tvpyr-row{padding:clamp(9px,1.4vh,16px) 20px;
+ margin-bottom:9px}
+.tvfull .tvpyr-col .tvpyr-row b{font-size:clamp(24px,2.4vw,40px)}
+.tvfull .tvpyr-col .tvpyr-row span{font-size:clamp(16px,1.5vw,24px)}
+.tvfull .tvlogo-ecran{display:flex;flex-direction:column;
+ align-items:center;justify-content:center;height:100%;gap:26px}
+.tvfull .tvlogo-ecran img{width:min(72%,980px)}
+.tvfull .tvlogo-ecran p{color:#cfe2ef;margin:0;
+ font-size:clamp(24px,2.6vw,42px);font-weight:800}
+.tvfull .tvpoule-corps{display:grid;flex:1;min-height:0;
+ grid-template-columns:minmax(0,1fr) 300px;gap:24px;
+ align-items:start}
+.tvfull .tvqr-carte{background:#fff;border-radius:20px;
+ padding:20px;text-align:center}
+.tvfull .tvqr-titre{color:#0a2540;margin:0 0 12px;
+ font-size:clamp(20px,1.9vw,29px);font-weight:900}
+.tvfull .tvqr-svg{width:100%;height:auto;display:block}
+.tvfull .tvqr-note{color:#33566f;margin:12px 0 0;
+ font-size:clamp(15px,1.3vw,20px);font-weight:700}
+.tvfull .tvmatch-badge{flex:none;color:#04231c;
+ background:var(--turq);border-radius:8px;padding:3px 9px;
+ font-size:clamp(13px,1.05vw,18px);font-weight:900}
+.tvfull .tvlibre{font-size:clamp(44px,4.6vw,78px);
+ font-weight:900;letter-spacing:.06em;color:#8fb0c7}
+@media(max-width:1400px){
+ .tvfull .tvpoule-corps{grid-template-columns:minmax(0,1fr) 220px;gap:16px}
+ .tvfull .tvhist-row{padding:10px 16px}
+ .tvfull .tvhist-medal,.tvfull .tvhist-coupe{width:46px;height:46px;font-size:23px}
+ .tvfull .tvhist-main strong{font-size:23px}
+ .tvfull .tvhist-val{font-size:25px}
+ .tvfull .tvhist-carte{padding:18px 14px}
+ .tvfull .tvhist-carte b{font-size:46px}
+ .tvfull .tvhist-barre{grid-template-columns:minmax(220px,1fr) 1fr 84px 96px;padding:8px 14px}
+ .tvfull .tvpyr-col .tvpyr-row{padding:6px 14px;margin-bottom:6px}}
+.tvfull .tvpoule-corps .tvstand-head,
+.tvfull .tvpoule-corps .tvstand{
+ grid-template-columns:52px minmax(0,1fr) 74px 62px 62px 76px;
+ gap:10px;padding:9px 14px}
+.tvfull .tvpoule-corps .tvstand-team{font-size:20px}
+.tvfull .tvpoule-corps .tvstand-pts{font-size:32px}
+.tvfull .tvstats-grid{gap:12px}
+.tvfull .tvstats .tvcounter{padding:14px 10px}
+.tvfull .tvstats .tvcounter b{font-size:clamp(30px,3.2vw,52px)}
+@media(max-width:1400px){
+ .tvfull .tvstats-details{display:none}
+ .tvfull .tvpyr-note{font-size:16px;margin-bottom:8px}
+ .tvfull .tvpyr-col h5{font-size:26px;margin-bottom:8px}
+ .tvfull .tvpyr-col .tvpyr-row{padding:5px 14px}
+ .tvfull .tvpyr-col .tvpyr-row b{font-size:23px}
+ .tvfull .tvpyr-col .tvpyr-row span{font-size:15px}
+ .tvfull .tvpoule-corps .tvstand-head{display:none}
+ .tvfull .tvpoule-corps .tvstand{
+  grid-template-columns:46px minmax(0,1fr) 64px 70px}
+ .tvfull .tvpoule-corps .tvstand>*:nth-child(4),
+ .tvfull .tvpoule-corps .tvstand>*:nth-child(5){display:none}}
+@media(max-width:1400px){
+ .tvfull .tvstats .tvcounter{padding:9px 8px}
+ .tvfull .tvstats .tvcounter b{font-size:34px}
+ .tvfull .tvstats-grid{gap:9px}}
+
+/* Vue TV Poule refonte sobre (Yann 18/12) : moderne, classe,
+   ultra lisible. Fini dégradés, grosses bordures et QR énorme.
+   Tableau fin, lignes séparées, qualifié teinté discrètement,
+   QR petit en marge. */
+.tvfull .tvpoule h4{font-weight:800;letter-spacing:.01em}
+.tvfull .tvpoule-corps{grid-template-columns:minmax(0,1fr) 196px;
+ gap:44px;align-items:center}
+.tvfull .tvpoule-classement{border-top:1px solid rgba(255,255,255,.16)}
+.tvfull .tvpoule-corps .tvstand-head{
+ grid-template-columns:64px minmax(0,1fr) 92px 76px 76px 92px;
+ gap:18px;padding:14px 20px 12px;color:#7f9db3;
+ font-size:14px;letter-spacing:.14em}
+.tvfull .tvpoule-corps .tvstand{
+ grid-template-columns:64px minmax(0,1fr) 92px 76px 76px 92px;
+ gap:18px;padding:22px 20px;margin:0;background:transparent;
+ border:0;border-top:1px solid rgba(255,255,255,.10);
+ border-radius:0;box-shadow:none;color:#b9cfdf;
+ font-size:clamp(22px,1.9vw,32px);font-weight:600}
+.tvfull .tvpoule-corps .tvstand:last-child{
+ border-bottom:1px solid rgba(255,255,255,.10)}
+.tvfull .tvpoule-corps .tvstand .tvrank{
+ width:auto;height:auto;border-radius:0;background:transparent;
+ color:#7f9db3;font-size:clamp(22px,1.9vw,32px);font-weight:700;
+ place-items:center start}
+.tvfull .tvpoule-corps .tvstand-team{color:#fff;
+ font-size:clamp(26px,2.5vw,42px);font-weight:750;line-height:1.18}
+.tvfull .tvpoule-corps .tvstand-pts{color:#fff;text-align:right;
+ font-size:clamp(34px,3.2vw,54px);font-weight:800}
+.tvfull .tvpoule-corps .tvstand.qual{
+ background:rgba(45,212,191,.10);border-top-color:rgba(45,212,191,.35);
+ box-shadow:inset 4px 0 0 var(--turq)}
+.tvfull .tvpoule-corps .tvstand.qual .tvrank{color:var(--turq);
+ background:transparent}
+.tvfull .tvpoule-corps .tvstand.qual .tvstand-pts{color:var(--turq)}
+.tvfull .tvpoule .tvqual-badge{display:inline-block;margin:0 0 0 16px;
+ vertical-align:middle;background:transparent;color:var(--turq);
+ border:1.5px solid rgba(45,212,191,.65);border-radius:99px;
+ padding:4px 14px;font-size:clamp(14px,1.15vw,19px);font-weight:750}
+.tvfull .tvqr-carte{background:transparent;border-radius:0;
+ padding:0;text-align:center;opacity:.92}
+.tvfull .tvqr-carte .tvqr-svg{width:164px;margin:0 auto;
+ background:#fff;border-radius:12px;padding:10px;box-sizing:border-box}
+.tvfull .tvqr-titre{color:#d7e6f0;margin:0 0 14px;
+ font-size:17px;font-weight:700;letter-spacing:.02em}
+.tvfull .tvqr-note{color:#7f9db3;margin:14px auto 0;max-width:190px;
+ font-size:14px;font-weight:600;line-height:1.35}
+@media(max-width:1400px){
+ .tvfull .tvpoule-corps{grid-template-columns:minmax(0,1fr) 168px;gap:30px}
+ .tvfull .tvpoule-corps .tvstand-head{display:grid;
+  grid-template-columns:48px minmax(0,1fr) 72px 76px;
+  padding:10px 14px 8px}
+ .tvfull .tvpoule-corps .tvstand-head>*:nth-child(4),
+ .tvfull .tvpoule-corps .tvstand-head>*:nth-child(5){display:none}
+ .tvfull .tvpoule-corps .tvstand{
+  grid-template-columns:48px minmax(0,1fr) 72px 76px;
+  gap:14px;padding:17px 14px;font-size:21px}
+ .tvfull .tvpoule-corps .tvstand-team{font-size:27px}
+ .tvfull .tvpoule-corps .tvstand-pts{font-size:38px}
+ .tvfull .tvqr-carte .tvqr-svg{width:140px}
+ .tvfull .tvpoule .tvqual-badge{margin-left:10px;font-size:14px;padding:3px 10px}}
+@media(max-width:900px){
+ .tvfull .tvpoule-corps{grid-template-columns:minmax(0,1fr) 132px;gap:18px}
+ .tvfull .tvqr-carte .tvqr-svg{width:112px}
+ .tvfull .tvqr-titre{font-size:14px}.tvfull .tvqr-note{display:none}
+ .tvfull .tvpoule-corps .tvstand-team{font-size:21px}}
+@media(max-width:1400px){
+ .tvfull .tvpoule-corps .tvstand{padding:15px 14px}
+ .tvfull .tvpoule-corps .tvstand-team{font-size:25px}
+ .tvfull .tvpoule .tvqual-badge{font-size:13px;padding:2px 9px;margin-left:8px}}
+
+/* Vue TV Poules : tableau à contours fins, 2 poules par page
+   maximum (Yann 18/12). 4 poules = 2 pages, 1 poule pleine
+   page. Sobre, moderne, noms gros, QR discret par poule. */
+.tvfull .tvpoule-classement{border:1px solid rgba(255,255,255,.22);
+ border-radius:14px;overflow:hidden;background:rgba(255,255,255,.025)}
+.tvfull .tvpoule-corps .tvstand-head{border-bottom:1px solid rgba(255,255,255,.16)}
+.tvfull .tvpoule-corps .tvstand-head>*+*,
+.tvfull .tvpoule-corps .tvstand>*+*{border-left:1px solid rgba(255,255,255,.08);
+ padding-left:16px}
+.tvfull .tvpoules-duo{display:grid;grid-template-rows:1fr 1fr;
+ gap:20px;min-height:0}
+.tvfull .tvpoules-duo .tvpoule{min-height:0}
+.tvfull .tvpoules-duo .tvpoule h4{font-size:clamp(28px,2.6vw,40px);
+ margin:0 0 10px}
+.tvfull .tvpoules-duo .tvpoule-corps{
+ grid-template-columns:minmax(0,1fr) 132px;gap:30px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-head{
+ padding:8px 16px 7px;font-size:13px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+ padding:11px 16px;font-size:clamp(20px,1.7vw,27px)}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand .tvrank{
+ font-size:clamp(20px,1.7vw,27px)}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{
+ font-size:clamp(25px,2.2vw,36px)}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-pts{
+ font-size:clamp(32px,2.8vw,46px)}
+.tvfull .tvpoules-duo .tvqr-carte .tvqr-svg{width:112px}
+.tvfull .tvpoules-duo .tvqr-titre{font-size:14px;margin-bottom:9px}
+.tvfull .tvpoules-duo .tvqr-note{display:none}
+.tvfull .tvpoules-duo .tvqual-badge{font-size:13px;
+ padding:2px 10px;margin-left:10px}
+@media(max-width:900px){
+ .tvfull .tvpoules-duo{gap:12px}
+ .tvfull .tvpoules-duo .tvpoule-corps{
+  grid-template-columns:minmax(0,1fr) 96px;gap:16px}
+ .tvfull .tvpoules-duo .tvpoule h4{font-size:24px;margin-bottom:6px}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{padding:8px 10px}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{font-size:20px}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-pts{font-size:28px}
+ .tvfull .tvpoules-duo .tvqr-carte .tvqr-svg{width:84px}
+ .tvfull .tvpoules-duo .tvqr-titre{font-size:12px}}
+/* Duo compact : tout tient sans chevauchement à 1180x820. */
+.tvfull .tvpoules-duo{gap:14px}
+.tvfull .tvpoules-duo .tvpoule h4{font-size:27px;margin:0 0 7px}
+.tvfull .tvpoules-duo .tvpoule-corps{align-items:start}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-head{padding:6px 14px 5px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{padding:8px 14px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{
+ font-size:clamp(23px,2vw,32px);line-height:1.12}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-pts{
+ font-size:clamp(30px,2.6vw,42px)}
+.tvfull .tvpoules-duo .tvqual-badge{font-size:11.5px;
+ padding:1px 8px;margin-left:8px;white-space:nowrap}
+.tvfull .tvpoules-duo .tvqr-carte .tvqr-svg{width:100px}
+.tvfull .tvpoules-duo .tvqr-titre{font-size:13px;margin-bottom:7px}
+.tvfull .tvpoules-duo .tvpoule{overflow:hidden}
+.tvfull .tvpoules-duo .tvpoule h4{font-size:24px;margin:0 0 5px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-head{padding:5px 14px 4px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{padding:7px 14px}
+.tvfull .tvpoules-duo .tvqual-badge{display:none}
+.tvfull .tvpoules-duo .tvqr-carte .tvqr-svg{width:92px}
+.tvfull .tvpoules-duo .tvstand.qual .tvstand-team::before{
+ content:"✓ ";color:var(--turq);font-weight:900}
+.tvfull .tvpoules-duo .tvpoule.dense .tvstand{padding:5px 14px}
+.tvfull .tvpoules-duo .tvpoule.dense .tvstand-team{font-size:21px}
+.tvfull .tvpoules-duo .tvpoule.dense .tvstand-pts{font-size:27px}
+
+/* Vue TV Poules duo : identification extrêmement claire
+   (Yann 18/12, inspiration capture, pas copie). Cadre couleur
+   de la poule autour de chaque tableau, pastille « Poule A »
+   couleur poule, colonnes J V D Jeux Pts, QR carte blanche
+   à droite, premier teinté. Sobre, moderne, classe. */
+.tvfull .tvpoule-a{--poolc:#2f8fe8;--poolc-rgb:47,143,232}
+.tvfull .tvpoule-b{--poolc:#8b6fe8;--poolc-rgb:139,111,232}
+.tvfull .tvpoule-c{--poolc:#27b463;--poolc-rgb:39,180,99}
+.tvfull .tvpoule-d{--poolc:#e84f83;--poolc-rgb:232,79,131}
+.tvfull .tvpoule-e{--poolc:#0e9db5;--poolc-rgb:14,157,181}
+.tvfull .tvpoule-f{--poolc:#e08a1e;--poolc-rgb:224,138,30}
+.tvfull .tvpoule-g{--poolc:#93c01f;--poolc-rgb:147,192,31}
+.tvfull .tvpoule-h{--poolc:#e0653a;--poolc-rgb:224,101,58}
+.tvfull .tvpoules-duo{gap:18px}
+.tvfull .tvpoules-duo .tvpoule{
+ border:2.5px solid var(--poolc);border-radius:18px;
+ background:rgba(var(--poolc-rgb),.07);
+ padding:10px 16px 10px;overflow:hidden}
+.tvfull .tvpoule-titre{display:flex;align-items:center;gap:14px;
+ margin:0 0 8px}
+.tvfull .tvpoules-duo .tvpoule-titre{font-size:30px}
+.tvfull .tvpoule-titre>span:nth-child(2){
+ background:var(--poolc);color:#fff;border-radius:99px;
+ padding:4px 26px 6px 18px;font-weight:900;letter-spacing:.03em;
+ text-transform:uppercase;line-height:1.15}
+.tvfull .tvpoule-lettre{display:grid;place-items:center;
+ width:46px;height:46px;border-radius:50%;flex:none;
+ background:#fff;color:var(--poolc);font-weight:900;font-size:28px;
+ box-shadow:0 0 0 3px var(--poolc)}
+.tvfull .tvpoules-duo .tvpoule-corps{
+ grid-template-columns:minmax(0,1fr) 128px;gap:26px;align-items:center}
+.tvfull .tvpoule-classement{border-color:rgba(var(--poolc-rgb),.55)}
+.tvfull .tvpoule-corps .tvstand-head,
+.tvfull .tvpoule-corps .tvstand{
+ grid-template-columns:46px minmax(0,1fr) 46px 46px 46px 66px 74px}
+.tvfull .tvpoule-corps .tvstand-head>*:nth-child(n+3),
+.tvfull .tvpoule-corps .tvstand>*:nth-child(n+3){
+ display:block;text-align:center}
+.tvfull .tvpoule-corps .tvstand-pts{text-align:center}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-head{
+ padding:4px 14px 3px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{padding:5px 14px}
+.tvfull .tvpoule-corps .tvstand.premier{
+ background:rgba(var(--poolc-rgb),.20);
+ box-shadow:inset 5px 0 0 var(--poolc)}
+.tvfull .tvpoule-corps .tvstand.premier .tvrank{color:var(--poolc)}
+.tvfull .tvpoules-duo .tvqr-carte{background:#fff;border-radius:16px;
+ padding:10px 8px 12px;opacity:1}
+.tvfull .tvpoules-duo .tvqr-titre{color:#0a2540;font-size:14px;
+ font-weight:800;margin:0 0 8px;line-height:1.25}
+.tvfull .tvpoules-duo .tvqr-carte .tvqr-svg{width:96px;padding:4px}
+@media(max-width:900px){
+ .tvfull .tvpoules-duo .tvpoule-titre{font-size:23px}
+ .tvfull .tvpoule-lettre{width:36px;height:36px;font-size:22px}
+ .tvfull .tvpoules-duo .tvpoule{padding:8px 10px}
+ .tvfull .tvpoules-duo .tvpoule-corps{
+  grid-template-columns:minmax(0,1fr) 100px;gap:14px}
+ .tvfull .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoule-corps .tvstand{
+  grid-template-columns:34px minmax(0,1fr) 34px 34px 34px 50px 54px;
+  gap:8px}
+ .tvfull .tvpoules-duo .tvqr-carte .tvqr-svg{width:76px}}
+/* Duo : en-tête jamais écrasé, noms sur une ligne. */
+.tvfull .tvpoule-titre{flex:none}
+.tvfull .tvpoules-duo .tvpoule-corps{
+ grid-template-columns:minmax(0,1fr) 118px;gap:22px;min-height:0}
+.tvfull .tvpoules-duo .tvpoule-classement{overflow:hidden;min-height:0}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+ grid-template-columns:36px minmax(0,1fr) 34px 34px 34px 54px 60px;
+ gap:10px;padding-left:12px;padding-right:12px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{
+ font-size:21.5px;white-space:nowrap}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{font-size:19px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-pts{font-size:30px}
+.tvfull .tvpoules-duo .tvqr-carte .tvqr-svg{width:88px}
+@media(max-width:900px){
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{font-size:17px}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+  grid-template-columns:30px minmax(0,1fr) 28px 28px 28px 44px 48px;
+  gap:7px}}
+/* Duo : les 4 lignes entières dans le cadre. */
+.tvfull .tvpoules-duo .tvpoule{padding:7px 14px 7px}
+.tvfull .tvpoules-duo .tvpoule-titre{font-size:26px;margin-bottom:5px}
+.tvfull .tvpoules-duo .tvpoule-lettre{
+ width:38px;height:38px;font-size:23px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-head{padding-top:2px;padding-bottom:2px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{padding-top:3.5px;padding-bottom:3.5px}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{line-height:1.08}
+.tvfull .tvpoule .tvqual-badge{white-space:nowrap}
