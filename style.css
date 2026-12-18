@@ -10995,3 +10995,67 @@ body a[href]:not(.btn):not(.actbtn):not(.subitem):not(.pf-cbtn):hover{
  text-decoration:underline;text-underline-offset:3px}
 
 body .indside .indmontant-acalculer input[type=number]{padding:0 12px}
+
+/* Version 48, demande Yann 18/12 : carte Tableau final fine,
+   noms dominants. Avant : bande du haut sur trois lignes,
+   « En cours », piste, échauffement et Score plus gros que
+   les noms. Maintenant : bande fine sur une ligne, tout en
+   petit (12 px maximum, chrono 13 px), noms en 16,5 px gras
+   pleine largeur, Lancer / Score en petit bouton dans la
+   bande, Réinitialiser en icône. En cours, deux lignes fines. Terminé inchangé dans son
+   principe validé : coupe entourée, scores en colonne fixe
+   alignée. Poules et Planning non touchés. */
+#screen-tirage .bm-head{flex-wrap:wrap;gap:3px 6px;
+ padding:3px 12px;min-height:30px;box-sizing:border-box;
+ background:#eef3f7}
+#screen-tirage .bm-head button{min-height:0}
+#screen-tirage .bm-label{font-size:12px;font-weight:800;
+ color:#41576c;white-space:nowrap}
+#screen-tirage .bm-head .mf-badge{font-size:11px}
+#screen-tirage .bm-etat{font-size:11px;font-weight:700;
+ padding:0;background:transparent;border:0;color:#7c8b99;
+ white-space:nowrap}
+#screen-tirage .bm-etat.termine{color:#5a6b7d}
+#screen-tirage .bm-piste{min-height:24px;padding:2px 10px;
+ font-size:11.5px;font-weight:700;color:#5a6b7d;
+ white-space:nowrap}
+#screen-tirage .bm-head .bm-timer{display:inline-flex;
+ align-items:center;gap:5px;padding:0;background:transparent;
+ border:0;white-space:nowrap}
+#screen-tirage .bm-head .bm-timer .pm-tdot{width:7px;height:7px}
+#screen-tirage .bm-head .bm-timer .pm-tlab{font-size:10px;
+ font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+ color:#00705c}
+#screen-tirage .bm-head .bm-timer.match .pm-tlab{color:#41576c}
+#screen-tirage .bm-head .bm-timer .pm-tval{font-size:13px;
+ font-weight:800;color:#0a2540}
+#screen-tirage .bm-head .bm-balles{width:24px;height:24px;
+ min-height:0;padding:0;line-height:0}
+#screen-tirage .bm-head .bm-balles .balldot,
+#screen-tirage .bm-head .bm-balles .balldot svg{width:19px;height:19px}
+#screen-tirage .bm-lancer,#screen-tirage .bm-scorebtn{
+ width:64px;min-width:64px;min-height:26px;padding:3px 0;
+ font-size:13px;font-weight:800;border-radius:999px;
+ cursor:pointer}
+#screen-tirage .bm-reset-ico{width:26px;height:26px;
+ min-height:26px;padding:0;border-radius:50%;font-size:15px;
+ line-height:1;color:#93a3b1;background:transparent;
+ border:1px solid #d8e2ea;cursor:pointer}
+#screen-tirage .bm-reset-ico:hover{border-color:#c62828;
+ color:#a61f1f;background:#fdecec}
+#screen-tirage .bm-row{padding:5px 12px;min-height:0;gap:8px}
+#screen-tirage .bm-team{grid-template-columns:22px 36px minmax(0,1fr);
+ column-gap:6px}
+#screen-tirage .bm-trophee{width:22px;height:22px;font-size:12px}
+#screen-tirage .bm-badge{width:36px;max-width:36px;
+ min-height:22px;padding:2px 0;font-size:11px}
+#screen-tirage .bm-names{font-size:16.5px;line-height:1.26}
+#screen-tirage .bm-names span{font-size:16.5px;font-weight:750;
+ color:#0a2540}
+#screen-tirage .bm-row.attente .bm-names span{font-size:15px;
+ font-weight:600;color:#7c8b99}
+#screen-tirage .bm-row.gagnante .bm-names span{color:#0a2540}
+#screen-tirage .bm-row.perdante .bm-names span{color:#7c8894}
+#screen-tirage .bm-card.multi .bm-names span{font-size:14.5px}
+#screen-tirage .bm-card.multi .bm-team{
+ grid-template-columns:24px 34px minmax(0,1fr);column-gap:5px}

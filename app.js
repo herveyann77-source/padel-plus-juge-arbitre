@@ -13508,33 +13508,31 @@ function bracketRowHTML(r,cote){
  return "<div class='bm-row"+(gagne?" gagnante":perdu?" perdante":"")+
   "'>"+team+score+"</div>";}
 function bracketCardHTML(r){
- /* Tout tient dans la bande du haut, à peine plus foncée :
-    n° du match, format en petit, état, piste, durée (ou
-    chrono), balle, Lancer / Score. Aucun bloc en bas de
-    carte : les joueurs et le score sont la carte. */
- var etatTxt=r.etat==="termine"?"Terminé"
-  :r.etat==="encours"?"En cours"
-  :r.etat==="pret"?"À lancer":"En attente";
- /* « À lancer » ne se répète pas : le bouton Lancer le dit. */
- var etat=r.etat==="pret"?""
-  :"<span class='bm-etat "+r.etat+
-   (r.etat==="attente"?" bm-push":"")+"'>"+etatTxt+"</span>";
+ /* Carte fine, noms dominants (demande Yann 18/12) : une
+    seule bande du haut, petite et sur une ligne — n° du
+    match, format, piste, chrono, balle. Lancer / Score en
+    petit bouton à droite des noms, Réinitialiser en icône
+    dessous. Chaque état ne montre que ce qui sert : à
+    lancer = piste + balle + Lancer ; en cours = piste +
+    chrono + balle + Score ; en attente = rien d'autre ;
+    terminé = les scores, coupe entourée, comme validé. */
+ var etatTxt=r.etat==="termine"?"Terminé":"En attente";
+ var etat=(r.etat==="termine"||r.etat==="attente")
+  ?"<span class='bm-etat "+r.etat+" bm-push'>"+etatTxt+"</span>":"";
  var meta="";
- if(r.etat!=="attente"){
+ if(r.etat==="pret"||r.etat==="encours"){
   var piste=r.st.piste;
   var pisteBtn="<button type='button' class='bm-piste"+
-   (r.etat==="encours"?"":" bm-push")+"'"+
+   (r.etat==="pret"?" bm-push":"")+"'"+
    " data-bm-action='piste' data-match='"+r.def.id+"'"+
-   (r.etat==="termine"?" disabled":"")+
    " aria-label='"+r.def.label+" : "+
    (piste?"piste "+piste+", touchez pour changer":"choisir la piste")+
    "'>"+(piste?"Piste "+piste:"Piste ?")+"</button>";
   if(r.etat==="encours"){
    var t=poolTimerState(r.st.lanceA||Date.now());
-   /* Bande sur deux lignes : état et balle en haut, piste,
-      chrono et Score juste en dessous, toujours dans la bande. */
-   meta="<span class='bm-push'>"+bracketBallHTML(r)+"</span>"+
-    "<span class='bm-break'></span>"+pisteBtn+
+   meta=pisteBtn+
+    "<span class='bm-push'>"+bracketBallHTML(r)+"</span>"+
+    "<span class='bm-break'></span>"+
     "<span class='pm-timer bm-timer "+t.phase+
     "' data-pm-timer='"+r.st.lanceA+"'><span class='pm-tdot'>"+
     "</span><span class='pm-tlab' data-pm-tlab>"+t.lab+
@@ -13544,17 +13542,17 @@ function bracketCardHTML(r){
     " data-bm-action='score-open' data-match='"+r.def.id+
     "' aria-label='Entrer le score : "+r.def.label+
     "'>Score</button>"+
-    "<button type='button' class='match-reset'"+
+    "<button type='button' class='match-reset bm-reset-ico'"+
     " data-bm-action='reset-match' data-match='"+r.def.id+
-    "' aria-label='Réinitialiser "+r.def.label+
-    " : arrêter le match et le remettre à lancer'>Réinitialiser</button>";}
-  else if(r.etat==="pret")
+    "' title='Réinitialiser'"+
+    " aria-label='Réinitialiser "+r.def.label+
+    " : arrêter le match et le remettre à lancer'>↺</button>";}
+  else{
    meta=pisteBtn+bracketBallHTML(r)+
     "<button type='button' class='bm-lancer'"+
     " data-bm-action='lancer' data-match='"+r.def.id+
     "' aria-label='Lancer : "+r.def.label+
-    ", choisir le format du match et une piste libre'>Lancer</button>";
-  else meta="";}
+    ", choisir le format du match et une piste libre'>Lancer</button>";}}
  var multiTab=saisieMultiSets(matchFormatEffectif(r.st.format,r.def));
  var piedMulti=multiTab&&r.etat==="termine"
   ?"<div class='bm-multifoot'>"+
