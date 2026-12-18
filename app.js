@@ -1609,7 +1609,7 @@ function supprimerEquipeLP(id){
    if(CONV_STATE.confirmations)CONV_STATE.confirmations=conf;
    ORG_TS=TEAMS.slice(0,Math.min(f.tetes,TEAMS.length))
     .map(function(x){return x.id;});
-   var tailles=taillesPoules(f.poules),lettres="ABCDEFGH";
+   var tailles=f.direct?[]:taillesPoules(f.poules),lettres="ABCDEFGH";
    ORG_POOLS={A:[],B:[],C:[],D:[]};
    tailles.forEach(function(_,i){ORG_POOLS[lettres[i]]=[];});
    var enPoules=TEAMS.slice(ORG_TS.length)
@@ -10618,7 +10618,7 @@ function constituerEquipesSiPlein(){
  TEAM_DEFAULTS=JSON.parse(JSON.stringify(TEAMS));
  ORG_TS=TEAMS.slice(0,Math.min(f.tetes,TEAMS.length))
   .map(function(t){return t.id;});
- var tailles=taillesPoules(f.poules);
+ var tailles=f.direct?[]:taillesPoules(f.poules);
  ORG_POOLS={A:[],B:[],C:[],D:[]};
  var lettres="ABCDEFGH";
  tailles.forEach(function(_,i){ORG_POOLS[lettres[i]]=[];});
@@ -18495,15 +18495,37 @@ var CONV_OUVERTS={};
 /* Jour et heure d'envoi du groupe, à la seconde : celui du
    dernier clic sur Envoyer, sinon celui déjà enregistré pour
    chaque joueur du groupe (poules déjà convoquées). */
+/* Badge honnête (Yann, 19/12/2026) : ouvrir Mail ne prouve
+   rien. prepares[id] = {at, cles, etat:"brouillon"} à
+   l'ouverture de Mail, les points restent gris. L'enveloppe
+   rouge et le badge Envoyé n'arrivent qu'après sa
+   confirmation « Je confirme : c'est envoyé ». Un ancien
+   prepares numérique vaut envoi déjà confirmé. */
+function convPrepare(id){return CONV_STATE.prepares[id]||null;}
+function convPrepareBrouillon(id){
+ var p=convPrepare(id);
+ return (p&&typeof p==="object"&&p.etat==="brouillon")?p:null;}
 function convEnvoiGroupe(bloc){
  var p=CONV_STATE.prepares[bloc.id];
  if(typeof p==="number")return p;
+ if(p&&typeof p==="object"&&p.etat==="envoye")return p.at;
  var ts=bloc.cles.map(function(cle){
   return CONV_STATE.envois[cle];});
  if(ts.length&&ts.every(function(x){return !!x;}))
   return Math.max.apply(null,ts);
- return (typeof p==="string"&&p)?p:null;}
-function convBadgeHTML(envoi,libelle,reserve){
+ return null;}
+function convBadgeHTML(envoi,libelle,reserve,id){
+ var brouillon=id?convPrepareBrouillon(id):null;
+ if(brouillon)
+  return "<div class='convenvoye convbrouillon' role='status'>"+
+   "<span>Brouillon ouvert le "+
+   convDateHeure(brouillon.at,true)+
+   " — pas encore envoyé, les points restent gris.</span>"+
+   "<button type='button' class='btn convconfirmebtn' "+
+   "data-conv-confirmer-envoi='"+id+"'>"+
+   "Je confirme : c'est envoyé</button>"+
+   "<button type='button' class='btn ghost convconfirmebtn' "+
+   "data-conv-pas-envoye='"+id+"'>Pas envoyé</button></div>";
  if(!envoi)return reserve
   ?"<div class='convenvoye convenvoye-vide' role='status'>"+
    "Pas encore envoyé</div>":"";
@@ -19306,7 +19328,7 @@ function convBlocHTML(t,bloc){
   " la convocation — "+bloc.titre+", "+nb+" joueur"+
   (nb>1?"s":"")+" coché"+(nb>1?"s":"")+"'>"+
   (envoi?"Renvoyer":"Envoyer")+"</button></div>"+
-  convBadgeHTML(envoi,null,true)+convConsigneHTML(bloc.id)+
+  convBadgeHTML(envoi,null,true,bloc.id)+convConsigneHTML(bloc.id)+
   "<div class='convbody' id='convBody-"+bloc.id+"'"+
   (ouvert?"":" hidden")+">"+
   "<div class='convgrid'>"+cles.map(function(cle){
@@ -19382,7 +19404,7 @@ function convRelancerHTML(t){
   " la relance, "+nb+" joueur"+(nb>1?"s":"")+" coché"+
   (nb>1?"s":"")+"'>"+(envoi?"Renvoyer":"Envoyer")+
   "</button></div>"+
-  convBadgeHTML(envoi)+convConsigneHTML("relance")+
+  convBadgeHTML(convEnvoiGroupe(bloc),null,false,"relance")+convConsigneHTML("relance")+
   "<div class='convbody' id='convBody-relance'"+
   (ouvert?"":" hidden")+">"+
   (sans.length?"<div class='convgrid'>"+sans.map(function(cle){
@@ -19411,7 +19433,7 @@ function convResultatsHTML(t){
   "<span class='convdot' style='background:#14d8b4' "+
   "aria-hidden='true'></span><h3>Résultats et statistiques</h3>"+
   "<span class='convcount'>"+nbJoueurs+" joueurs, en copie cachée</span>"+
-  "</div>"+convBadgeHTML(envoi,"Envoyés")+
+  "</div>"+convBadgeHTML(typeof envoi==="number"?envoi:(envoi&&envoi.etat==="envoye"?envoi.at:null),"Envoyés",false,"resultats")+
   "<div class='convbody'>"+
   "<p class='convnote' style='font-size:16px'>Tous les joueurs "+
   "reçoivent le même message, en copie cachée, avec le "+
@@ -19453,7 +19475,7 @@ function convLibreHTML(t){
   "<span class='convdot' style='background:#14d8b4' "+
   "aria-hidden='true'></span><h3>Message libre</h3>"+
   "<span class='convcount'>En copie cachée</span>"+
-  "</div>"+convBadgeHTML(envoi)+
+  "</div>"+convBadgeHTML(typeof envoi==="number"?envoi:(envoi&&envoi.etat==="envoye"?envoi.at:null),null,false,"libre")+
   "<div class='convbody convlibre'>"+
   "<label class='f' for='convLibreCible'>Destinataires</label>"+
   "<select id='convLibreCible' data-conv-libre='libreCible'>"+
@@ -19554,11 +19576,11 @@ document.getElementById("screen-convocations")
     "coché. Sauvegardé à l'instant.");return;}
   var waConv=e.target.closest("[data-conv-wa]");
   if(waConv){
-   CONV_STATE.envois[waConv.getAttribute("data-conv-wa")]=Date.now();
-   saveState();
-   setTimeout(function(){renderConvocation();
-    if(typeof renderTeams==="function")
-     renderTeams(document.getElementById("teamSearch").value);},50);}
+   /* Ouvrir WhatsApp ne prouve pas l'envoi : point gris
+      tant que Yann ne le touche pas après envoi réel. */
+   toast("WhatsApp ouvert : après l'envoi réel, touchez "+
+    "le point du joueur pour passer l'enveloppe au rouge. "+
+    "Sinon il reste gris.",8000);}
   var persoConv=e.target.closest("[data-conv-perso]");
   if(persoConv){
    var pcle=persoConv.getAttribute("data-conv-perso");
@@ -19568,7 +19590,6 @@ document.getElementById("screen-convocations")
     :convBlocs().filter(function(b){return b.id===pbid;})[0]
      ||{id:pbid,titre:pbid};
    var pj=convJoueur(pcle);
-   CONV_STATE.envois[pcle]=Date.now();
    renderConvocation();
    if(typeof renderTeams==="function")
     renderTeams(document.getElementById("teamSearch").value);
@@ -19579,9 +19600,11 @@ document.getElementById("screen-convocations")
      encodeURIComponent("Convocation — "+
       convTitreTournoi(convTournoi()));
     toast(ok?"Convocation personnelle copiée mise en forme : "+
-     "dans Mail, touchez le message vide, Coller, puis Envoyer."
+     "dans Mail, touchez le message vide, Coller, puis "+
+     "Envoyer. Au retour, touchez le point du joueur pour "+
+     "passer l'enveloppe au rouge ; sinon il reste gris."
      :"Mail ouvert, mais la copie mise en forme a été "+
-     "refusée par l’appareil.",8000);},pcle);
+     "refusée par l’appareil.",9000);},pcle);
    return;}
   var copierAdr=e.target.closest(
    "[data-conv-copier-adresses]");
@@ -19659,6 +19682,40 @@ document.getElementById("screen-convocations")
    return;}
   if(e.target.closest("[data-conv-verifier]")){
    verifierConfirmations(true);return;}
+  var confEnvoi=e.target.closest(
+   "[data-conv-confirmer-envoi]");
+  if(confEnvoi){
+   var cid2=confEnvoi.getAttribute(
+    "data-conv-confirmer-envoi");
+   var prep=convPrepareBrouillon(cid2);
+   if(prep){
+    var quand2=Date.now();
+    if(cid2!=="resultats"&&cid2!=="libre")
+     (prep.cles||[]).forEach(function(cle){
+      CONV_STATE.envois[cle]=quand2;});
+    CONV_STATE.prepares[cid2]={at:quand2,
+     cles:(prep.cles||[]).slice(),etat:"envoye"};
+    renderConvocation();
+    if(typeof renderTeams==="function")
+     renderTeams(document.getElementById("teamSearch").value);
+    if(typeof refreshPool==="function")refreshPool();
+    if(typeof renderBracket==="function")renderBracket();
+    if(typeof renderPlanning==="function")renderPlanning();
+    saveState();
+    toast("Confirmé : marqué envoyé le "+
+     convDateHeure(quand2,true)+
+     (cid2!=="resultats"&&cid2!=="libre"
+      ?". Les enveloppes passent au rouge.":"."),7000);}
+   return;}
+  var pasEnvoi=e.target.closest("[data-conv-pas-envoye]");
+  if(pasEnvoi){
+   var pid=pasEnvoi.getAttribute("data-conv-pas-envoye");
+   if(convPrepareBrouillon(pid)){
+    delete CONV_STATE.prepares[pid];
+    renderConvocation();saveState();
+    toast("Brouillon annulé : rien n'est marqué envoyé, "+
+     "les points restent gris.",7000);}
+   return;}
   var envoyer=e.target.closest("[data-conv-envoyer]");
   if(envoyer&&!envoyer.disabled){
    var id=envoyer.getAttribute("data-conv-envoyer");
@@ -19748,10 +19805,10 @@ document.getElementById("screen-convocations")
       "l'appareil : revenez dans Padel+ et touchez "+
       "« Copier la convocation mise en forme ».",8000);});}
    var maintenant=new Date();
-   CONV_STATE.prepares[id]=maintenant.getTime();
-   if(id!=="resultats"&&id!=="libre")
-    cles.forEach(function(cle){
-     CONV_STATE.envois[cle]=maintenant.getTime();});
+   /* Brouillon seulement : aucun point ne passe au rouge
+      tant que Yann n'a pas confirmé l'envoi réel. */
+   CONV_STATE.prepares[id]={at:maintenant.getTime(),
+    cles:cles.slice(),etat:"brouillon"};
    renderConvocation();
    if(typeof renderTeams==="function")
     renderTeams(document.getElementById("teamSearch").value);
@@ -19764,8 +19821,9 @@ document.getElementById("screen-convocations")
     (id==="resultats"||id==="libre"
      ?" : rien ne part sans votre clic sur Envoyer dans Mail."
      :" : touchez le message vide, Coller, puis Envoyer "+
-      "dans Mail.")+" Annoté le "+
-    convDateHeure(maintenant.getTime(),true)+".",7000);
+      "dans Mail.")+" Brouillon ouvert, rien n'est marqué "+
+    "envoyé : au retour, confirmez avec « Je confirme : "+
+    "c'est envoyé ».",9000);
    return;}});
 document.getElementById("screen-convocations")
  .addEventListener("change",function(e){
