@@ -542,6 +542,55 @@
     });
   }
 
+  /* Page joueurs en direct (v87) : Yann connecté publie l'état
+     public du tournoi (ordre des matchs, poules, résultats —
+     jamais de coordonnées), les joueurs le lisent sans compte
+     avec le jeton du lien. Table à créer une fois, voir
+     supabase-preparation/03-page-joueurs.sql. Tant qu'elle
+     n'existe pas, l'erreur est remontée telle quelle et le
+     lien « photo datée » reste le repli honnête. */
+  var TABLE_PAGE_JOUEURS = "padel_plus_page_joueurs";
+  function publierPageJoueurs(jeton, tournoiKey, donnees) {
+    return appelTable(TABLE_PAGE_JOUEURS, {
+      method: "POST",
+      headers: {
+        "Prefer": "return=minimal,resolution=merge-duplicates"
+      },
+      body: JSON.stringify({
+        jeton: jeton,
+        tournoi_key: tournoiKey,
+        donnees: donnees,
+        maj: new Date().toISOString()
+      })
+    }).then(function () { return true; });
+  }
+  function arreterPageJoueurs(jeton) {
+    return appelTable(TABLE_PAGE_JOUEURS +
+      "?jeton=eq." + encodeURIComponent(jeton), {
+      method: "DELETE",
+      headers: { "Prefer": "return=minimal" }
+    }).then(function () { return true; });
+  }
+  function lirePageJoueurs(jeton) {
+    if (!branche()) return Promise.reject(new Error("non branché"));
+    return fetchDelai(config.url + "/rest/v1/" +
+      TABLE_PAGE_JOUEURS +
+      "?select=donnees,maj&jeton=eq." +
+      encodeURIComponent(jeton) + "&limit=1", {
+      method: "GET",
+      headers: {
+        "apikey": config.clePublique,
+        "Authorization": "Bearer " + config.clePublique
+      }
+    }).then(function (r) {
+      return r.text().then(function (texte) {
+        if (!r.ok) throw new Error(erreurLisible(r, texte));
+        var lignes = texte ? JSON.parse(texte) : [];
+        return lignes && lignes.length ? lignes[0] : null;
+      });
+    });
+  }
+
   var api = {
     configurer: configurer,
     connecter: connecter,
@@ -557,6 +606,9 @@
     forcerCopieDatee: forcerCopieDatee,
     confirmerInscription: confirmerInscription,
     lireConfirmations: lireConfirmations,
+    publierPageJoueurs: publierPageJoueurs,
+    arreterPageJoueurs: arreterPageJoueurs,
+    lirePageJoueurs: lirePageJoueurs,
     _empreinte: empreinte
   };
 

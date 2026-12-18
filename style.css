@@ -13357,3 +13357,36 @@ details.calshare[open] .calshare-chevron{transform:rotate(90deg)}
 .v86-resultat small{display:block;color:var(--mut)}
 .v86-resultat-type{flex:none;font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--turq-txt);padding-top:3px;min-width:62px}
 .v86-resultat-vide{padding:10px;color:var(--mut)}
+
+/* ================= v87 locale (19/12/2026) =================
+   1. Page joueurs en direct : zone discrète dans le pliable
+      Page joueurs du Planning.
+   2. Écrans profonds au niveau du Planning : mêmes cartes
+      blanches, mêmes cadres, mêmes boutons, zones tactiles
+      franches, focus visible. Périmètre strict : Réglages,
+      Communication, Tous les joueurs, Indemnités, Règlement,
+      Statistiques, Vue Joueur. Aucun écran validé touché
+      (Planning, Calendrier, Équipes, Poules, Tableau,
+      Convocation, Nouveau tournoi, Vue TV).
+   3. Mode tournoi plein écran : menu caché, pleine largeur.
+      Le menu flottant reste caché lui aussi : il n'apparaît que
+      lorsque la souris descend vers le bas de l'écran, ou au
+      toucher près du bas (règle du menu flottant, app.js). */
+.v87-direct{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.v87-direct-etat{margin-top:10px;padding:10px 12px;border-radius:12px;background:#fff7e6;border:1px solid #f0d9a8;color:#5c4300;line-height:1.5}
+.v87-direct-etat.ok{background:#eafaf0;border-color:#b7e4c7;color:#14532d}
+body.v87-tournoi .main{max-width:none;padding-left:clamp(12px,2vw,28px);padding-right:clamp(12px,2vw,28px);padding-bottom:110px}
+body.v87-tournoi .showmenu{display:none !important}
+#v87BtnTournoi[aria-pressed="true"]{background:#0a2540;color:#ffffff}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) .card{background:#ffffff;border:1px solid #b9cbda;border-radius:16px;box-shadow:0 8px 24px rgba(10,44,74,.08)}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) h2{letter-spacing:-.01em}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) h3{font-size:19px;font-weight:800;color:#0a2540;margin-bottom:10px}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) details.fold{background:#ffffff;border:1px solid #b9cbda;border-radius:16px;box-shadow:0 8px 24px rgba(10,44,74,.06)}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) details.fold>summary{min-height:52px;padding:14px 18px;font-weight:800;color:#0a2540}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) .foldbody{padding:4px 18px 18px}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) input:not([type="checkbox"]):not([type="radio"]),:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) select,:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) textarea{min-height:46px;border:1px solid #a9c2d6;border-radius:12px;background:#ffffff;padding:10px 13px}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) input[type="checkbox"],:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) input[type="radio"]{width:22px;height:22px;accent-color:var(--turq2);flex:none}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) .btn,:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) .actbtn{min-height:46px}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) button:focus-visible,:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) input:focus-visible,:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) select:focus-visible,:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) summary:focus-visible{outline:3px solid rgba(20,216,180,.55);outline-offset:2px}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) table{border-collapse:collapse;width:100%}
+:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) th,:is(#screen-reglages,#screen-communication,#screen-tousjoueurs,#screen-indemnites,#screen-reglement,#screen-stats,#screen-joueur) td{padding:9px 10px;border-bottom:1px solid #e6eef5;text-align:left;vertical-align:middle}

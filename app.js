@@ -9106,9 +9106,10 @@ document.getElementById("hideMenu").addEventListener("click",function(){
  document.getElementById("side").classList.remove("open");
  document.getElementById("overlay").classList.remove("show");
  requestAnimationFrame(function(){fitTeamNames();});
- /* Plein écran : le menu flottant du bas se montre un instant pour
-    signaler qu'il est là, puis disparaît. */
- flashFloatMenu();});
+ /* Menu masqué : le menu flottant du bas reste caché. Il ne se
+    montrera que si la souris descend vers le bas de l'écran,
+    ou au toucher près du bas. */
+ hideFloatMenu();});
 document.getElementById("showMenu").addEventListener("click",function(){
  document.querySelector(".app").classList.remove("menu-hidden");
  requestAnimationFrame(function(){fitTeamNames();});
@@ -21997,9 +21998,9 @@ if(restored){
    disparaît, elle ne recouvre jamais le contenu durablement.
    Après un clic dedans, elle se referme et ne revient que lorsque
    la souris est ressortie de la zone du bas puis y retourne.
-   En plein écran (menu masqué ou vrai plein écran), elle se montre
-   un instant pour signaler qu'elle est là, puis s'efface.
-   Sans tournoi sélectionné, elle n'existe pas. */
+   Même règle en mode tournoi et en plein écran : aucun affichage
+   automatique, seulement la souris vers le bas ou le toucher
+   près du bas. Sans tournoi sélectionné, elle n'existe pas. */
 var floatMenuEl=document.getElementById("floatMenu");
 var floatTimer=null,floatSuppressed=false;
 function floatEl(){return floatMenuEl||document.getElementById("floatMenu");}
@@ -22052,7 +22053,6 @@ function showFloatMenu(duree){
  clearTimeout(floatTimer);
  if(duree)floatTimer=setTimeout(hideFloatMenu,duree);
 }
-function flashFloatMenu(){floatSuppressed=false;showFloatMenu(2600);}
 /* Souris : approche du bas = apparition, éloignement = disparition */
 document.addEventListener("pointermove",function(e){
  if(e.pointerType&&e.pointerType!=="mouse"&&e.pointerType!=="pen")return;
@@ -22135,9 +22135,10 @@ document.getElementById("btnPleinEcran").addEventListener("click",function(e){
   toast("Plein écran refusé par le navigateur ici.");}});
 function surChangementPleinEcran(){
  majBoutonPleinEcran();
- /* Entrée en plein écran : le menu flottant du bas se montre un
-    instant pour signaler qu'il est là et utilisable, puis s'efface. */
- if(pleinEcranActif())flashFloatMenu();}
+ /* Plein écran ou non, le menu flottant reste caché tant que la
+    souris ne descend pas vers le bas de l'écran (ou toucher
+    près du bas) : aucun affichage automatique. */
+ hideFloatMenu();}
 document.addEventListener("fullscreenchange",surChangementPleinEcran);
 document.addEventListener("webkitfullscreenchange",surChangementPleinEcran);
 majBoutonPleinEcran();
