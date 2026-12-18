@@ -11858,3 +11858,17 @@ body #screen-afaire .clubgroup:not(:hover){
 .convmini:hover{background:#f2fdf9;border-color:#0aa887}
 .convmini:disabled{opacity:.45;cursor:default}
 .convmini:disabled:hover{background:#f7fafc;border-color:#c3d4e2}
+
+/* Point présence touchable partout, cycle gris/enveloppe/vert.
+   Compact dans Poules, Tableau final, Planning : même colonne
+   réservée devant chaque nom, noms alignés, rien ne bouge. */
+.convicon[data-conv-cycle]{cursor:pointer}
+.convicon[data-conv-cycle]:hover{background:#f2fdf9}
+.convicon[data-conv-cycle]:focus-visible{outline:3px solid #0aa887;outline-offset:2px}
+.convicon.compact{flex:0 0 20px;width:20px;height:20px;margin-right:6px;border-radius:6px}
+.convicon.compact svg{width:14px;height:14px}
+.convicon.compact .convpoint{width:10px;height:10px;margin:0}
+#screen-tirage .bm-names span .convicon.compact{display:inline-flex}
+.plan-pname .convicon.compact{display:inline-flex;vertical-align:middle}
+#screen-poules .pm-player .convicon.compact,
+#screen-poules .tsname .convicon.compact{margin-right:6px}

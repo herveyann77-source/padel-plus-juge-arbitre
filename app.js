@@ -3692,7 +3692,10 @@ function planTeamHTML(m,cote){
   "'>"+coupe+"<span class='nom'>"+e.lignes.map(function(l,i){
    return "<span class='plan-pname'"+
     (e.teamId?nomClicAttrs(e.teamId,i,l).replace(
-     " class='nom-clic'",""):"")+">"+l+"</span>";}).join("")+
+     " class='nom-clic'",""):"")+">"+
+    (e.teamId&&typeof convPointHTML==="function"
+     ?convPointHTML(e.teamId+"-"+i,true,true):"")+
+    l+"</span>";}).join("")+
   "</span>"+score+"</p>";}
 function planMatchHTML(m,suivant){
  var etat=m.etat;
@@ -9636,8 +9639,9 @@ function renderTeams(filter){
   "<p class='convlegende'>"+
   "<span><span class='convpoint gris'></span>Rien fait</span>"+
   "<span><span class='convicon'>"+convEnveloppeSVG()+
-  "</span>Confirmé par mail — touchez l'enveloppe le jour J</span>"+
-  "<span><span class='convpoint vert'></span>Présent</span></p>"+
+  "</span>Confirmé par mail</span>"+
+  "<span><span class='convpoint vert'></span>Présent</span>"+
+  "<span>Touchez le point : gris, enveloppe, vert, gris</span></p>"+
   (formatDirect?directHTML():"<div class='orgcols orgcols-"+Math.min(5,Math.max(1,colonnes.length))+"'>"+
   colonnes.map(function(col){
    return "<section class='orgcol "+col.cls+"' aria-label='"+col.titre+", "+
@@ -11516,6 +11520,9 @@ function ficheDepuisNom(el){
   return true;}
  return false;}
 document.addEventListener("click",function(e){
+ /* Le point présence vit devant le nom : le toucher fait
+    tourner gris/enveloppe/vert, il n'ouvre pas la fiche. */
+ if(e.target.closest("[data-conv-cycle]"))return;
  var el=e.target.closest(
   "[data-fiche-joueur],[data-fiche-extra],"+
   "[data-fiche-moja],[data-tj-fiche]");
@@ -11524,6 +11531,7 @@ document.addEventListener("click",function(e){
   e.preventDefault();e.stopPropagation();}},true);
 document.addEventListener("keydown",function(e){
  if(e.key!=="Enter"&&e.key!==" ")return;
+ if(e.target.closest&&e.target.closest("[data-conv-cycle]"))return;
  var el=e.target.closest&&e.target.closest(
   "[data-fiche-joueur],[data-fiche-extra],"+
   "[data-fiche-moja],[data-tj-fiche]");
@@ -12725,8 +12733,9 @@ function poolNbQualifies(){
  var n=+segValue("segQualifies");
  return n===1?1:2;}
 function poolPointHTML(cle){
- var present=typeof CONV_STATE!=="undefined"&&CONV_STATE.presences&&CONV_STATE.presences[cle];
- return "<span class='convpoint "+(present?"vert":"rouge")+"' title='"+(present?"Présent":"Pas encore arrivé")+"'></span>";}
+ /* Même point touchable que partout, jamais rouge :
+    gris rien fait, enveloppe confirmé, vert présent. */
+ return convPointHTML(cle,true,true);}
 /* Poules puis poules, 2e phase : nouvelles poules en
    serpentin selon le classement général de la 1re phase
    (rang dans la poule, puis points, sets, jeux). Les têtes
@@ -14274,6 +14283,8 @@ function bracketRowHTML(r,cote){
    return "<span"+(eq.teamId
     ?nomClicAttrs(eq.teamId,i,l)
     :(i===1?" class='bm-prov'":""))+">"+
+    (eq.teamId&&typeof convPointHTML==="function"
+     ?convPointHTML(eq.teamId+"-"+i,true,true):"")+
     l+"</span>";}).join("")+"</span>";
  /* Clic sur une équipe : au premier tour, match pas encore
     lancé, la fenêtre d'échange avec une autre équipe
@@ -16690,35 +16701,28 @@ function convEnveloppeSVG(){
   "stroke-linecap='round' stroke-linejoin='round' "+
   "aria-hidden='true'><rect x='2' y='5' width='20' "+
   "height='14' rx='2'/><path d='m3 7 9 6 9-6'/></svg>";}
-function convPointHTML(cle,cliquable){
+function convPointHTML(cle,cliquable,compact){
  var e=convEtat(cle),p=convJoueur(cle);
  var nom=p?fmtNom(p.nom):"";
- if(e==="enveloppe"){
-  if(!cliquable)return "<span class='convicon' title='"+
-   "Confirmé par mail'>"+convEnveloppeSVG()+"</span>";
-  return "<button type='button' class='convicon' "+
-   "data-conv-presence='"+cle+"' aria-label='Pointer "+
-   nom+" présent' title='Confirmé par mail — touchez "+
-   "l&#39;enveloppe le jour J pour le pointer présent'>"+
-   convEnveloppeSVG()+"</button>";}
- if(e==="vert"&&cliquable)
-  return "<button type='button' class='convicon vert' "+
-   "data-conv-presence='"+cle+"' aria-label='"+nom+
-   " est présent, touchez pour remettre l&#39;enveloppe' "+
-   "title='Présent'><span class='convpoint vert' "+
-   "aria-hidden='true'></span></button>";
- /* Point gris cliquable dans Équipes : la réponse par mail
-    est arrivée, un toucher pose l'enveloppe. */
- if(cliquable)
-  return "<button type='button' class='convicon gris' "+
-   "data-conv-confirmer='"+cle+"' aria-label='Marquer "+
-   nom+" confirmé par mail' title='Rien fait — touchez "+
-   "quand la confirmation par mail est arrivée'>"+
-   "<span class='convpoint gris' aria-hidden='true'>"+
-   "</span></button>";
- return "<span class='convicon "+e+"' title='"+
-  convEtatLabel(cle)+"'><span class='convpoint "+e+
-  "' aria-hidden='true'></span></span>";}
+ var inner=e==="enveloppe"?convEnveloppeSVG()
+  :"<span class='convpoint "+e+"' aria-hidden='true'></span>";
+ if(!cliquable)return "<span class='convicon "+e+"' title='"+
+  convEtatLabel(cle)+"'>"+inner+"</span>";
+ /* Cycle de Yann, le même partout (Équipes, Poules, Tableau
+    final, Planning, Convocation) : toucher fait tourner
+    gris rien fait -> enveloppe confirmé -> vert présent ->
+    gris. Un span role=button, pas un button : le point vit
+    aussi dans des cartes déjà cliquables (match de poule,
+    destinataire), un button dans un button casserait tout. */
+ var suite=e==="gris"?"confirmé par mail, enveloppe"
+  :e==="enveloppe"?"présent, point vert":"rien fait, point gris";
+ var etatTxt=e==="gris"?"Rien fait"
+  :e==="enveloppe"?"Confirmé par mail":"Présent";
+ return "<span class='convicon "+e+(compact?" compact":"")+
+  "' role='button' tabindex='0' data-conv-cycle='"+cle+
+  "' aria-label='"+nom+" : "+etatTxt.toLowerCase()+
+  ", touchez pour passer à "+suite+"' title='"+etatTxt+
+  " — touchez : "+suite+"'>"+inner+"</span>";}
 function convDateHeure(ts,secondes){
  var d=new Date(ts);
  if(isNaN(d))return "";
@@ -16727,17 +16731,11 @@ function convDateHeure(ts,secondes){
  var h=d.getHours()+" h "+("0"+d.getMinutes()).slice(-2);
  if(secondes)h+=" min "+("0"+d.getSeconds()).slice(-2)+" s";
  return jour+" à "+h;}
-/* Dans les Poules, rien de cliquable : seul le point vert
-   présent apparaît juste devant le prénom du joueur concerné,
-   quand l'enveloppe a été touchée dans Équipes. L'emplacement
-   du point est toujours réservé (invisible si pas encore
-   présent) : les noms commencent tous au même endroit et les
-   points sont alignés l'un sous l'autre, un par ligne de nom. */
+/* Dans les Poules, même point touchable que partout, en
+   compact, juste devant le prénom : gris, enveloppe ou vert,
+   toujours réservé au même endroit, noms alignés. */
 function convPointPresentHTML(cle){
- return convEtat(cle)==="vert"
-  ?"<span class='convpoint vert' title='Présent' "+
-   "aria-label='Présent'></span>"
-  :"<span class='convpoint vide' aria-hidden='true'></span>";}
+ return convPointHTML(cle,true,true);}
 function convBlocIdPourEquipe(id){
  var groupes=convGroupesReels().groupes;
  var groupe=groupes.filter(function(g){
@@ -16831,7 +16829,7 @@ function convDestHTML(blocId,cle){
   "' aria-pressed='"+on+"' aria-label='"+(on?"Décocher ":"Cocher ")+
   fmtNom(p.nom)+", "+convEtatLabel(cle).toLowerCase()+
   "'><span class='convbox' aria-hidden='true'>✓</span>"+
-  convPointHTML(cle)+
+  convPointHTML(cle,true)+
   "<span class='convnom'><span"+
   nomClicAttrs(cle.split("-")[0],cle.split("-")[1],p.nom)+
   ">"+fmtNom(p.nom)+"</span></span></button>"+
@@ -18932,55 +18930,55 @@ document.addEventListener("change",function(e){
   ", sauvegardé à l'instant.");});
 
 renderTeams(document.getElementById("teamSearch").value);
-/* Présence dans Équipes, règle de Yann : point gris =
-   rien fait, toucher le point gris quand la confirmation
-   par mail est arrivée pose l'enveloppe ; jour J, toucher
-   l'enveloppe pointe présent, point vert partout, Poules
-   comprises ; nouveau toucher sur le point vert : retour
-   à l'enveloppe. Sauvegardé à l'instant, Annuler défait. */
-document.addEventListener("click",function(e){
- var bConf=e.target.closest("[data-conv-confirmer]");
- if(bConf){
-  e.preventDefault();e.stopPropagation();
-  var cleConf=bConf.getAttribute("data-conv-confirmer");
-  var joueurConf=convJoueur(cleConf);
-  CONV_STATE.confirmations[cleConf]=Date.now();
-  var partsConf=cleConf.split("-");
-  setPlayerEdit(T(+partsConf[0]),+partsConf[1],
-   "statut","Confirmé");
-  renderTeams(document.getElementById("teamSearch").value);
-  if(typeof renderConvocation==="function")renderConvocation();
-  saveState();
-  toast(fmtNom(joueurConf.nom)+" : confirmé par mail, "+
-   "enveloppe posée. Le jour J, touchez l'enveloppe : "+
-   "point vert, présent. Sauvegardé à l'instant.",5200);
-  return;}
- var b=e.target.closest("[data-conv-presence]");
- if(!b)return;
- e.preventDefault();e.stopPropagation();
- var cle=b.getAttribute("data-conv-presence");
+/* Présence, cycle de Yann, le même partout (Équipes,
+   Poules, Tableau final, Planning, Convocation) : toucher
+   le point fait tourner gris rien fait -> enveloppe
+   confirmé -> vert présent -> gris rien fait. Fausse
+   manipulation rattrapée en continuant de toucher.
+   Sauvegardé à l'instant, Annuler défait. */
+function convCyclePresence(cle){
  var joueur=convJoueur(cle);
- var present=!!CONV_STATE.presences[cle];
- if(present)delete CONV_STATE.presences[cle];
- else{
+ if(!joueur)return;
+ var etat=convEtat(cle);
+ var parts=cle.split("-");
+ if(etat==="gris"){
+  CONV_STATE.confirmations[cle]=Date.now();
+  setPlayerEdit(T(+parts[0]),+parts[1],"statut","Confirmé");}
+ else if(etat==="enveloppe"){
   if(!CONV_STATE.confirmations[cle])
    CONV_STATE.confirmations[cle]=Date.now();
   CONV_STATE.presences[cle]=Date.now();}
+ else{
+  delete CONV_STATE.presences[cle];
+  delete CONV_STATE.confirmations[cle];
+  setPlayerEdit(T(+parts[0]),+parts[1],"statut","En attente");}
  renderTeams(document.getElementById("teamSearch").value);
  if(typeof refreshPool==="function")refreshPool();
- renderConvocation();
+ if(typeof renderBracket==="function")renderBracket();
+ if(typeof renderPlanning==="function")renderPlanning();
+ if(typeof renderConvocation==="function")renderConvocation();
  if(typeof pfCurrent!=="undefined"&&pfCurrent&&
     pfCurrent.teamId+"-"+pfCurrent.idx===cle){
   var zone=document.getElementById("pfConvZone");
   if(zone)zone.innerHTML=pfConvHTML(T(pfCurrent.teamId),
    pfCurrent.idx);}
  saveState();
- toast(present
-  ?fmtNom(joueur.nom)+" : présence retirée, enveloppe de "+
-   "nouveau. Sauvegardé ; Annuler peut défaire."
-  :fmtNom(joueur.nom)+" : présent, point vert dans Équipes "+
-   "et dans les Poules. Sauvegardé à l'instant.",5200);
-},true);
+ toast(fmtNom(joueur.nom)+" : "+
+  (etat==="gris"?"confirmé par mail, enveloppe posée. Touchez encore : présent, point vert."
+   :etat==="enveloppe"?"présent, point vert partout. Touchez encore : retour au point gris."
+   :"rien fait, point gris de nouveau.")+
+  " Sauvegardé à l'instant ; Annuler peut défaire.",5200);}
+document.addEventListener("click",function(e){
+ var b=e.target.closest("[data-conv-cycle]");
+ if(!b)return;
+ e.preventDefault();e.stopPropagation();
+ convCyclePresence(b.getAttribute("data-conv-cycle"));},true);
+document.addEventListener("keydown",function(e){
+ if(e.key!=="Enter"&&e.key!==" ")return;
+ var b=e.target.closest&&e.target.closest("[data-conv-cycle]");
+ if(!b)return;
+ e.preventDefault();e.stopPropagation();
+ convCyclePresence(b.getAttribute("data-conv-cycle"));},true);
 
 
 /* Planning : lancement et déplacement manuels, voir le bloc
