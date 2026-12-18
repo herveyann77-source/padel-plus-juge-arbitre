@@ -2009,9 +2009,6 @@ details.fold>.foldbody{padding:4px 0 16px}
 #screen-creation details.fold>summary{color:var(--navy2);font-weight:800}
 #screen-creation #creationResume{color:var(--navy2);font-weight:800}
 #screen-creation #creationDetail{color:#24455f;font-weight:600}
-#screen-creation #btnCreateTournoi{
- border:2.5px solid var(--navy2);font-size:18px;font-weight:800;
- box-shadow:0 8px 18px rgba(8,30,51,.30)}
 
 /* Format des matchs, guide compétition padel FFT 2027 : bande
    déroulante (il y en a dix), chaque ligne code + correspondance.
@@ -3123,8 +3120,6 @@ details.fold>summary:after{font-size:21px}
 #screen-creation details.fold{border:1px solid #7d99ad}
 #screen-creation details.fold>summary{font-weight:700}
 #screen-creation #creationResume{font-weight:700}
-#screen-creation #btnCreateTournoi{font-size:17px;font-weight:700;
- padding:13px 28px;min-height:50px}
 /* Équipes : colonnes et cartes affinées, alignement intact */
 #screen-equipes .openbar{border-width:1px;border-bottom-width:3px;
  border-radius:12px}
@@ -10817,10 +10812,10 @@ body .indmoment-top{align-items:center}
  .tj-filtre-ligne{grid-template-columns:1fr;gap:6px}
  .tj-card{padding:16px 14px}}
 
-/* Aide formule : bouton au moment du choix, dans Nouveau
+/* Aide formule : bouton tout en bas de Nouveau
    tournoi. Même largeur que les lignes, fond blanc, contour
    turquoise, relief au survol — visible sans crier. */
-#screen-creation .aide-formule-cta{margin:0 0 10px}
+#screen-creation .aide-formule-cta{margin:16px 0 0}
 #screen-creation .aide-formule-btn{
  display:flex;align-items:center;justify-content:space-between;
  gap:14px;width:100%;min-height:58px;padding:13px 18px;
@@ -11397,3 +11392,103 @@ body .indcard.annule .indcat{
  text-decoration:none}
 body #screen-planning .plan-match.encours{
  background:#ffffff}
+
+/* Version 52, idée de Yann 18/12 : nombre d'équipes en
+   quelques cases seulement, une seule ligne au repos —
+   5–8, 9–12, 13–16, 17–24, 25–32 et la saisie manuelle
+   33–34. Survoler ou toucher une case fait apparaître
+   ses nombres en une ligne juste en dessous, par-dessus
+   le reste : rien ne se décale. Le nombre choisi reste
+   visible, en pastille dans sa case ou dans la case de
+   saisie. Fond blanc, seule la cellule sous la souris
+   passe en vert très léger. */
+body #screen-creation #segEquipes{
+ display:block;position:relative}
+body #screen-creation #segEquipes.eq-ouvert{z-index:40}
+body #screen-creation .eq-tranches{
+ display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+ gap:8px}
+body #screen-creation .eq-tranche{
+ display:flex;align-items:center;justify-content:center;
+ gap:8px;min-height:52px;padding:10px 8px;
+ font-size:17px;font-weight:800;color:var(--navy2);
+ font-variant-numeric:tabular-nums;white-space:nowrap}
+body #screen-creation .eq-choisi{
+ visibility:hidden;flex:none;min-width:30px;height:26px;
+ padding:0 7px;border-radius:999px;background:var(--turq);
+ color:#04231c;font-size:15px;font-weight:900;
+ display:grid;place-items:center;line-height:1}
+body #screen-creation .eq-tranche.choisie{
+ border-color:var(--turq2);
+ box-shadow:inset 0 0 0 1px var(--turq2)}
+body #screen-creation .eq-tranche.choisie .eq-choisi{
+ visibility:visible}
+body #screen-creation .eq-tranche.ouverte{
+ background:#f2fdf9;border-color:var(--turq2)}
+body #screen-creation #segEquipes .eq-manuel{
+ width:100%;min-width:0;min-height:52px;padding:10px 6px;
+ text-align:center;font-size:17px;font-weight:800;
+ color:var(--navy2);background:#f4f7f9;
+ border:1.5px solid #a9c0d4;border-radius:11px;
+ font-variant-numeric:tabular-nums;
+ -moz-appearance:textfield;appearance:textfield}
+body #screen-creation #segEquipes .eq-manuel::-webkit-outer-spin-button,
+body #screen-creation #segEquipes .eq-manuel::-webkit-inner-spin-button{
+ -webkit-appearance:none;margin:0}
+body #screen-creation #segEquipes .eq-manuel::placeholder{
+ color:#5b7a92;font-weight:800}
+body #screen-creation #segEquipes .eq-manuel.on{
+ background:var(--turq);border:2.5px solid var(--navy2);
+ box-shadow:0 8px 18px rgba(10,168,135,.45)}
+body #screen-creation #segEquipes .eq-manuel:hover{
+ background:#f2fdf9;border-color:var(--turq2)}
+body #screen-creation #segEquipes .eq-manuel.on:hover{
+ background:#2fe6c4}
+body #screen-creation .eq-nombres-wrap{
+ position:absolute;top:100%;left:0;padding-top:6px;
+ z-index:41}
+body #screen-creation .eq-nombres-wrap[hidden]{display:none}
+body #screen-creation .eq-nombres{
+ display:grid;grid-auto-flow:column;
+ grid-auto-columns:minmax(0,1fr);gap:8px;padding:8px;
+ background:#ffffff;border:1.5px solid var(--turq2);
+ border-radius:14px;
+ box-shadow:0 14px 30px rgba(10,37,64,.28)}
+body #screen-creation .eq-nombres button{
+ min-height:48px;padding:8px 0;font-size:17px;
+ font-variant-numeric:tabular-nums}
+body #screen-creation #segEquipes button:hover{
+ transform:none;background:#f2fdf9;
+ border-color:var(--turq2);
+ box-shadow:0 4px 12px rgba(10,37,64,.16)}
+body #screen-creation #segEquipes button.on:hover{
+ background:#2fe6c4}
+@media(max-width:680px){
+ body #screen-creation .eq-tranches{gap:6px}
+ body #screen-creation .eq-tranche{
+  gap:5px;padding:9px 4px;font-size:15px;min-height:50px}
+ body #screen-creation .eq-choisi{
+  min-width:25px;height:23px;font-size:13px;padding:0 5px}
+ body #screen-creation #segEquipes .eq-manuel{
+  font-size:15px;min-height:50px;padding:9px 3px}
+ body #screen-creation .eq-nombres{gap:6px;padding:7px}
+ body #screen-creation .eq-nombres button{
+  min-height:46px;font-size:16px}}
+
+
+/* Version 52, demande Yann 18/12 : contour des cartes
+   Mes tournois très légèrement plus foncé et visible,
+   bleu-gris, jamais noir. Même logique pour les cartes
+   similaires (barres de mois, Mes indemnités, Mes clubs).
+   Le bord gauche couleur club reste, le survol turquoise
+   reste, et les états validés ne bougent pas : tournoi
+   ouvert/sélectionné et tournoi annulé gardent leur code. */
+body #screen-mestournois .mtrow:not(.ouvert):not(.annule):not(:hover),
+body #screen-indemnites .indcard:not(.sel):not(.annule):not(:hover){
+ border-top-color:#93aec4;
+ border-right-color:#93aec4;
+ border-bottom-color:#93aec4}
+body #screen-mestournois details.mtmonthbloc>summary.mtmonthhead:not(:hover),
+body #screen-indemnites details.indmonth:not(:hover),
+body #screen-afaire .clubgroup:not(:hover){
+ border-color:#93aec4}
