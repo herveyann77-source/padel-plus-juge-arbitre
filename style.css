@@ -13148,3 +13148,30 @@ body #screen-tv .tvfull #btnTvNext span{color:inherit}
  font-size:17px;font-weight:800;border-radius:12px;cursor:pointer}
 .df-tree:not(.df-many) h3{display:none}
 .drawfilm .df-tree.df-many>*{flex:none}
+
+/* v78 : Animation 3 du tirage, La piste en lumière.
+   Tunnel au fond d'une piste de padel la nuit, projecteurs,
+   la boule rebondit vers nous sous le spot puis s'ouvre. */
+.drawfilm.anim-vase .df-piste,.drawfilm.anim-sphere .df-piste{
+ display:none}
+.drawfilm.anim-piste .df-bg,.drawfilm.anim-piste .df-vase,
+.drawfilm.anim-piste .df-sphere,.drawfilm.anim-piste .df-tube,
+.drawfilm.anim-piste .df-ramp,.drawfilm.anim-piste .df-pince{
+ display:none}
+.drawfilm .df-piste{position:absolute;z-index:1;left:0;top:0;
+ width:min(62vw,900px);height:100%;pointer-events:none;
+ overflow:hidden}
+.drawfilm .df-piste svg{width:100%;height:100%;display:block}
+.drawfilm .df-piste .df-beams{opacity:.25;transition:opacity .7s ease}
+.drawfilm .df-piste.allumee .df-beams{opacity:1;
+ animation:dfBeams 2.6s ease-in-out infinite alternate}
+.drawfilm .df-piste .df-spot{opacity:.35;transition:opacity .7s ease}
+.drawfilm .df-piste.allumee .df-spot{opacity:1;
+ animation:dfSpotPulse 1.8s ease-in-out infinite alternate}
+@keyframes dfBeams{from{opacity:.72}to{opacity:1}}
+@keyframes dfSpotPulse{from{opacity:.72}to{opacity:1}}
+@media(max-width:820px){
+ .drawfilm .df-piste{width:100%}}
+@media(prefers-reduced-motion:reduce){
+ .drawfilm .df-piste .df-beams,.drawfilm .df-piste .df-spot{
+  animation:none}}

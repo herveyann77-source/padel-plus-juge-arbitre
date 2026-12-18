@@ -5977,72 +5977,280 @@ function regBaremeTable(cat){
   "Points à chaque joueur de la paire. Sans matchs de classement pour départager, les paires partagent "+
   "le rang le moins favorable et les mêmes points.</p>";}
 var regBaremeCat="P250";
-var REG_CHAPITRES=["La piste","Le filet","Les balles","Les raquettes",
- "Position des joueurs","L'échauffement et le ré-échauffement",
- "Décompte du point","Les délais","Changements de côtés",
- "Service et relance","Le let","La gêne","L'échange",
- "Code de conduite","Situations de jeu"];
+var REG_CHAPITRES=["La piste", "Le filet", "Les balles", "Les raquettes", "Position des joueurs", "L'échauffement et le ré-échauffement", "Décompte du point", "Les délais", "Changements de côtés", "Service et relance", "Le let", "La gêne", "L'échange", "Code de conduite", "Correction des erreurs"];
+/* Les 255 notions FFT (2025), reformulées en mots simples,
+   numérotées comme le document officiel, cherchables par mot,
+   par chapitre ou par numéro. Texte intégral non recopié :
+   lien vers le PDF officiel ci-dessous. Numéro 49 absent de
+   la numérotation officielle, signalé tel quel. Mémo final
+   réparti en 252 à 255. */
 var REG_QA=[
- ["La piste","Quelles sont les dimensions d'une piste ?","Un rectangle de 10 m de large sur 20 m de long, mesures intérieures, séparé en deux par le filet.",1],
- ["Le filet","Quelle est la hauteur du filet ?","0,88 m au centre, 0,92 m aux extrémités.",14],
- ["Le filet","Peut-on toucher le filet pendant le point ?","Non : toucher le filet, avec le corps ou la raquette, balle en jeu, fait perdre le point.",16],
- ["Les balles","Combien de balles neuves par match ?","Selon la catégorie : 3 par piste du P25 au P250, plus 3 par match dès les demi-finales en P100 et P250 ; 3 par match en P500. Voir la charte ci-dessus.",null],
- ["Les raquettes","La raquette doit-elle avoir un cordon ?","Oui : le cordon de sécurité, passé au poignet, est obligatoire pendant le jeu.",null],
- ["Position des joueurs","Où se placent le partenaire du serveur et les relanceurs ?","Librement, de leur côté du filet. Seul le serveur a une position imposée, derrière la ligne de service.",52],
- ["L'échauffement et le ré-échauffement","Combien de temps d'échauffement avant le match ?","En général 5 minutes sur la piste, annoncées par le juge-arbitre. Padel+ le décompte automatiquement au lancement du match.",null],
- ["Décompte du point","Comment compte-t-on les points d'un jeu ?","Comme au tennis : 15, 30, 40, jeu. À 40 partout, avantage ou point décisif selon le format du match.",null],
- ["Service et relance","Comment sert-on ?","À la cuillère : la balle rebondit au sol derrière la ligne de service, puis est frappée à hauteur de ceinture ou en dessous, en diagonale dans le carré adverse. Deux essais par point.",107],
- ["Service et relance","Le service touche le filet et tombe dans le bon carré ?","C'est un let : le service est à rejouer, sans perdre l'essai.",120],
- ["Service et relance","Après le rebond dans le bon carré, le service touche la vitre ?","Le point continue : le relanceur peut jouer la balle après la vitre.",118],
- ["Service et relance","Après le rebond dans le bon carré, le service touche le grillage ?","Faute de service : le grillage ne doit pas être touché sur un service.",117],
- ["Service et relance","Le relanceur peut-il jouer le service de volée ?","Non : il doit laisser rebondir le service dans son carré. Jouer de volée donne le point au serveur.",null],
- ["La piste","Peut-on toucher les parois de son camp ?","Oui, avec le corps ou la raquette, pendant l'échange.",11],
- ["La piste","Peut-on toucher les parois du camp adverse ?","Non, ni avec le corps ni avec la raquette, dès le milieu de la piste.",12],
- ["Le filet","Peut-on frapper une balle de l'autre côté du filet ?","Seulement si elle revient d'elle-même de votre côté, par un effet rétro ou après une vitre ou une grille de votre camp.",17],
- ["Le filet","Le pied passe sous le filet sans le toucher ?","Faute si la balle est encore en jeu : le pied est entré dans le camp adverse.",19],
- ["Les balles","Couleur des balles homologuées ?","Une couleur uniforme, jaune ou blanche. Les balles multicolores ne sont pas homologuées.",23],
- ["Les balles","Une balle éclate pendant l'échange ?","Le point est rejoué.",35],
- ["Les raquettes","Peut-on changer de raquette pendant le match ?","Oui, on peut utiliser plusieurs raquettes au cours d'un match.",43],
- ["Les raquettes","La raquette échappe des mains pendant le point ?","Si la dragonne reste au poignet et que la balle est renvoyée correctement, le point continue.",44],
- ["Position des joueurs","Un joueur peut-il monopoliser tout le jeu ?","Oui, rien ne l'interdit : chaque balle peut être jouée par le même joueur de la paire.",56],
- ["L'échauffement et le ré-échauffement","Durée de l'échauffement ?","5 minutes, sauf décision contraire du juge-arbitre annoncée avant le match.",59],
- ["Les délais","Délai pour se présenter sur le terrain ?","Le juge-arbitre fixe l'heure de convocation ; un retard expose au forfait selon le règlement de l'épreuve.",72],
- ["Les délais","Délai entre deux points ?","Le jeu doit rester continu : environ 20 secondes maximum entre la fin d'un point et le service suivant.",74],
- ["Les délais","Délai au changement de côté ?","90 secondes, sauf après le premier jeu de chaque manche et pendant un jeu décisif, où le jeu reste continu.",76],
- ["Les délais","Crampes : droit à une interruption ?","Non : les crampes et la perte de condition physique ne donnent pas droit à un arrêt. Le jeu continue.",88],
- ["Les délais","Sorties toilettes autorisées ?","Deux par paire et par partie, de préférence en fin de manche, accompagné, dans un temps raisonnable.",91],
- ["Changements de côtés","Quand change-t-on de côté ?","Après les jeux impairs de chaque manche, et tous les 6 points dans un jeu décisif.",97],
- ["Service et relance","Combien de services par point ?","Deux essais, sauf format particulier annoncé par le juge-arbitre.",105],
- ["Service et relance","Le serveur peut-il faire rebondir la balle plusieurs fois ?","Oui, avant de servir, derrière la ligne de service.",108],
- ["Service et relance","Le serveur manque la balle en servant ?","C'est une faute de service.",116],
- ["Service et relance","Le service rebondit deux fois dans le bon carré ?","Point pour le serveur si le relanceur ne la renvoie pas avant le deuxième rebond.",119],
- ["Service et relance","Le relanceur n'est pas prêt ?","Il doit le signaler avant le geste du serveur ; après, le service compte.",141],
- ["Service et relance","Renvoyer le service contre sa propre grille ?","Interdit : le retour de service ne peut pas passer par une grille de son camp.",143],
- ["Service et relance","Le partenaire du relanceur peut-il renvoyer le service ?","Non : seul le relanceur désigné peut retourner le service.",145],
- ["Le let","Qu'est-ce qu'un let pendant l'échange ?","Une situation imprévue qui interrompt le point : le point est rejoué.",152],
- ["Le let","Une balle d'un terrain voisin arrive pendant le point ?","Let : le point est rejoué, si la gêne est signalée immédiatement.",153],
- ["La gêne","Un spectateur crie pendant un smash raté ?","En règle générale pas de let ; le juge-arbitre peut en accorder un si la gêne est réelle et imprévue.",167],
- ["L'échange","Balle coincée dans la grille après un bon rebond ?","Point pour la paire qui a frappé la balle.",208],
- ["L'échange","Balle qui touche directement le plafond en intérieur ?","La balle est faute.",216],
- ["L'échange","Un joueur visé délibérément est touché ?","Le point est perdu pour la paire du joueur touché, sauf gêne volontaire sanctionnée par le juge-arbitre.",217],
- ["Code de conduite","Dépassement de temps non intentionnel ?","Avertissement, puis un point de pénalité par période de 30 secondes de retard.",245],
- ["Situations de jeu","La balle doit-elle toujours toucher le sol adverse en premier ?","Oui : une balle qui touche directement une vitre ou un grillage adverse, sans rebond au sol, fait perdre le point.",184],
- ["Situations de jeu","Après un rebond au sol, la balle touche une vitre de mon camp ?","Le point continue : vous pouvez la renvoyer avant son deuxième rebond au sol.",null],
- ["Situations de jeu","Peut-on sortir de la piste pour jouer une balle ?","Seulement sur les pistes prévues pour, avec des ouvertures des deux côtés et un espace dégagé dehors.",null],
- ["Situations de jeu","Combien de coachs par paire ?","Deux maximum, déclarés au juge-arbitre avant le premier match de la paire. Ils conseillent à tour de rôle, jamais en même temps, pendant les temps de repos.",null],
- ["Situations de jeu","Un joueur fait forfait : que devient la paire ?","Le padel se joue en double : le forfait d'un joueur entraîne le forfait de la paire.",null],
- ["Situations de jeu","Combien de matchs garantis par paire ?","Le cahier des charges impose de proposer au minimum 3 matchs par paire, et tous les matchs de classement pour un rang distinct à chaque paire en TMC.",null],
- ["Situations de jeu","Quand saisir les résultats dans MOJA ?","Dans les 24 heures suivant la fin du tournoi, par le juge-arbitre.",null],
- ["Situations de jeu","Wild card en P25, P50, P100, P250, P500 ?","Aucune. Une seule wild card existe en P1000, pour le tableau final.",null],
- ["Situations de jeu","Une dame peut-elle jouer un tournoi messieurs ?","Oui, si le club coche la case prévue dans l'homologation sur ADOC. Son classement dames est converti par la grille d'équivalence.",null]];
+ ["La piste", "Dimensions de la piste ?", "Rectangle de 10 m de large sur 20 m de long.", 1],
+ ["La piste", "Hauteur libre minimale au-dessus de la piste ?", "7 m au moins en loisir et en compétition homologuée FFT ; de 6 m à 6,99 m, seuls les tournois jusqu'au P250 sont possibles ; sous 6 m au centre, aucune compétition FFT. Pour le niveau professionnel européen ou international, voir le cahier des charges de l'organisateur.", 2],
+ ["La piste", "Combien d'accès sont conseillés ?", "Un ou deux accès.", 3],
+ ["La piste", "Les accès peuvent-ils avoir des portes ?", "Oui : chaque accès compte une ou deux ouvertures, avec ou sans porte ; les portes restent ouvertes pendant les matchs.", 4],
+ ["La piste", "Hauteur des parois du fond ?", "4 m.", 5],
+ ["La piste", "Le fond peut-il être entièrement en verre ?", "Non : le mètre supérieur doit être en grillage métallique.", 6],
+ ["La piste", "Hauteur des parois latérales ?", "4 m sur les 2 premiers mètres depuis le fond, puis 3 m sur le reste.", 7],
+ ["La piste", "Peut-on rehausser le grillage, par exemple avec une bâche ou un filet ?", "Oui, uniquement pour empêcher les balles de partir trop loin.", 8],
+ ["La piste", "Dimensions de la zone de sécurité extérieure pour autoriser les sorties ?", "Recommandation : 3 m de large sur 8 m de long, centrée sur l'axe du filet ; une largeur de 2 m peut être acceptée par le juge-arbitre selon la configuration.", 9],
+ ["La piste", "Les poteaux latéraux peuvent-ils être dans la piste ?", "Non : le filet mesure 10 m, comme la largeur de la piste.", 10],
+ ["La piste", "Pendant l'échange, peut-on toucher les parois de son propre côté ?", "Oui, avec le corps comme avec la raquette.", 11],
+ ["La piste", "Pendant l'échange, peut-on toucher les parois du côté adverse ?", "Non, ni avec le corps ni avec la raquette, à partir du milieu de la piste.", 12],
+ ["Le filet", "Hauteur du filet au centre ?", "0,88 m, avec une tolérance de ± 0,5 cm.", 13],
+ ["Le filet", "Hauteur du filet aux extrémités ?", "0,92 m, avec une tolérance de ± 0,5 cm.", 14],
+ ["Le filet", "Filet trop bas signalé à 3/0, 0-15 dans la première manche, puis corrigé par le juge-arbitre : décision ?", "Les points déjà joués sont conservés et le jeu reprend au même score. Si la réclamation fondée survient après une première balle fautive, l'interruption permet de rejouer un premier service.", 15],
+ ["Le filet", "Un joueur touche le filet ou son poteau avec le corps ou la raquette : décision ?", "Point perdu pour sa paire si la balle est encore en jeu ; aucune faute si le point était déjà acquis.", 16],
+ ["Le filet", "Quand peut-on frapper la balle dans la moitié adverse ?", "Sur une balle rétro qui revient directement de l'autre côté après son rebond, par effet ou vent ; ou quand la balle revient dans le camp adverse après avoir touché une vitre ou une grille de son propre camp.", 17],
+ ["Le filet", "Après une frappe de son côté, le bras ou la raquette peut-il finir de l'autre côté du filet ?", "Oui.", 18],
+ ["Le filet", "Un pied passe sous le filet, sans le toucher, sur une amortie : faute ?", "Oui si la balle est encore en jeu, car le pied est passé du côté adverse.", 19],
+ ["Le filet", "La balle doit-elle toujours passer au-dessus du filet pour être bonne ?", "Non si les sorties sont autorisées : elle peut passer au-dessus des parois latérales, à côté du filet, ou même arriver directement dans le filet adverse. Une balle sortie puis revenue sur la piste sous l'effet du vent, sans rien toucher, peut aussi être bonne.", 20],
+ ["Les balles", "Sur quels critères les balles sont-elles homologuées ?", "Diamètre, pression, poids et couleur.", 21],
+ ["Les balles", "Les balles multicolores sont-elles homologuées ?", "Non.", 22],
+ ["Les balles", "Quelle couleur pour des balles homologuées ?", "Une couleur unie : jaune ou blanche.", 23],
+ ["Les balles", "Nombre minimal de balles par partie ?", "3 balles.", 24],
+ ["Les balles", "Peut-on commencer un point avec une seule balle ?", "Non, le jeu doit rester continu. Après une première balle fautive, le partenaire du serveur peut lui en passer une rapidement.", 25],
+ ["Les balles", "Des balles neuves sont-elles exigées à chaque partie ?", "Non : elles le sont en début de tournoi et/ou à partir d'un certain stade d'avancement, selon le dernier guide de la compétition.", 26],
+ ["Les balles", "Peut-on remplacer les balles par des neuves en cours de partie ?", "Oui, mais ce n'est obligatoire que si le règlement de l'épreuve le prévoit.", 27],
+ ["Les balles", "Quels rythmes de changement de balles sont possibles ?", "Après un nombre impair de jeux, ou au début d'une manche. L'échauffement compte alors pour 2 jeux et un jeu décisif pour 1 jeu.", 28],
+ ["Les balles", "Peut-on changer les balles juste avant un jeu décisif ?", "Non, ni avant un super jeu décisif, ni avant une manche disputée en super jeu décisif.", 29],
+ ["Les balles", "Changement prévu au début de la dernière manche oublié : décision ?", "Les balles seront changées au prochain jeu de service de la paire qui aurait dû en bénéficier.", 30],
+ ["Les balles", "Changement oublié découvert au premier point du jeu concerné, après un premier service touchant le filet puis rebondissant deux fois dans le bon carré : décision ?", "Le serveur joue un second service ; les balles seront changées au prochain jeu de service de la paire qui aurait dû en bénéficier.", 31],
+ ["Les balles", "Changement oublié découvert au premier point du jeu concerné, après un premier service touchant le filet, tombant dans le bon carré puis touchant la grille : décision ?", "Les balles seront changées au prochain jeu de service de la paire qui aurait dû en bénéficier.", 32],
+ ["Les balles", "Que faire si une balle est perdue ou abîmée ?", "Si elle est perdue, dégonflée, crevée ou détériorée, le superviseur la remplace par une balle dans un état comparable à celles en jeu.", 33],
+ ["Les balles", "Après un échange, on découvre une balle d'une autre marque : décision ?", "Les points joués sont conservés ; la balle est remplacée par une de même marque et de même usure.", 34],
+ ["Les balles", "Une balle crève ou éclate pendant l'échange : décision ?", "Le point est rejoué et la balle remplacée par une de même usure.", 35],
+ ["Les balles", "En fin de point, la balle semble manquer de pression : décision ?", "Les points joués sont conservés ; la balle est remplacée par une de même usure.", 36],
+ ["Les balles", "Un joueur attrape la balle en plein échange en la disant crevée, le juge-arbitre la juge seulement dégonflée : décision ?", "Sa paire perd le point : on ne rejoue que si la balle est crevée ou suffisamment détériorée, pas simplement dégonflée.", 37],
+ ["Les raquettes", "Sur quels critères les raquettes sont-elles homologuées ?", "Longueur, largeur, épaisseur et poids.", 38],
+ ["Les raquettes", "La dragonne est-elle obligatoire ?", "Oui ; elle ne doit pas être élastique et sa longueur est limitée.", 39],
+ ["Les raquettes", "Quels équipements sont autorisés sur la raquette ?", "Uniquement ceux qui limitent ou préviennent la détérioration et les vibrations, ou qui répartissent le poids, avec une taille et un emplacement raisonnables.", 40],
+ ["Les raquettes", "Quels équipements sont interdits sur la raquette ?", "Les surfaces réfléchissantes, les éléments sonores et les éléments électroniques destinés à modifier le jeu ou à communiquer.", 41],
+ ["Les raquettes", "Peut-on jouer avec une raquette cassée ?", "Oui, sauf si la cassure la rend dangereuse ou si la dragonne est rompue ; dans ce cas, la paire perd le point si l'échange est en cours.", 42],
+ ["Les raquettes", "Peut-on utiliser plusieurs raquettes dans un match ?", "Oui, mais jamais en même temps.", 43],
+ ["Les raquettes", "Raquette lâchée pendant le point, dragonne toujours au poignet, balle touchée et renvoyée bonne : décision ?", "La paire du joueur perd le point.", 44],
+ ["Les raquettes", "Doublé dans la raquette, balle renvoyée bonne : décision ?", "Point perdu pour la paire, que le doublé soit volontaire ou non.", 45],
+ ["Les raquettes", "Les raquettes des deux partenaires s'entrechoquent au moment de la frappe : décision ?", "L'échange continue si une seule raquette a touché la balle ; la paire perd le point si les deux l'ont touchée, ensemble ou l'une après l'autre.", 46],
+ ["Les raquettes", "Frapper avec le manche de la raquette : faute ?", "Non.", 47],
+ ["Les raquettes", "Frapper avec le manche et le pouce : faute ?", "Oui.", 48],
+ ["Position des joueurs", "Numéro 49 ?", "Absent dans la numérotation officielle du document source : la numérotation passe directement de 48 à 50.", 49],
+ ["Position des joueurs", "Simple ou double en compétition homologuée ?", "Uniquement du double : double dames, double messieurs et double mixte.", 50],
+ ["Position des joueurs", "Une paire peut-elle débuter un point avec un joueur hors de la piste ?", "Non : aucun joueur ne peut être à l'extérieur au début d'un point.", 51],
+ ["Position des joueurs", "Au début d'un point, où peut se placer le partenaire du serveur ?", "Librement, de son côté du filet.", 52],
+ ["Position des joueurs", "Au début d'un point, où peuvent se placer le relanceur et son partenaire ?", "Librement, de leur côté du filet.", 53],
+ ["Position des joueurs", "D'où le serveur doit-il engager le point ?", "Derrière la ligne de service, à gauche ou à droite du prolongement de la ligne médiane de service.", 54],
+ ["Position des joueurs", "Qui autorise le jeu hors du terrain, et avec quelle constance ?", "Le juge-arbitre. Les conditions sont identiques pour tout un tour ; si les sorties sont permises à partir d'un tour, elles le restent jusqu'à la fin du tournoi.", 55],
+ ["Position des joueurs", "Un joueur peut-il prendre presque toutes les balles ?", "Oui, à condition que chacun serve et relance à son tour.", 56],
+ ["Position des joueurs", "A sert en premier et la première manche finit à 6/2 : qui sert ensuite et change-t-on de côté ?", "A ou B sert. Aucun changement de côté, le total de jeux de la manche étant pair.", 57],
+ ["Position des joueurs", "Une paire peut-elle inverser droite et gauche pour relancer au début de la deuxième manche ?", "Oui, c'est permis.", 58],
+ ["L'échauffement et le ré-échauffement", "L'échauffement est-il obligatoire et combien dure-t-il ?", "Oui, 5 minutes.", 59],
+ ["L'échauffement et le ré-échauffement", "Quels choix offre le tirage au sort gagné ?", "Servir ou relancer au premier jeu (l'adversaire choisit le côté), choisir le côté (l'adversaire choisit service ou relance), ou laisser le choix à l'adversaire.", 60],
+ ["L'échauffement et le ré-échauffement", "Le choix du tirage au sort peut-il attendre la fin de l'échauffement ?", "Non, il doit être annoncé immédiatement.", 61],
+ ["L'échauffement et le ré-échauffement", "Après avoir choisi de servir, peut-on demander à relancer pendant l'échauffement ?", "Non, sauf accord des deux paires avant le début de la partie.", 62],
+ ["L'échauffement et le ré-échauffement", "Si la pluie interrompt l'échauffement, refait-on le tirage au sort ?", "Non. Les choix de service, relance ou côté peuvent changer ; au retour, la paire ayant gagné le tirage décide en premier.", 63],
+ ["L'échauffement et le ré-échauffement", "Peut-on servir des balles d'échauffement au début du deuxième jeu ?", "Non, l'échauffement se limite aux 5 minutes avant la partie.", 64],
+ ["L'échauffement et le ré-échauffement", "Combien dure le ré-échauffement après une interruption ?", "5 minutes, sauf reprise sur la même piste après moins de 15 minutes ou accord des joueurs : alors aucun ré-échauffement. Sur une autre piste, 5 minutes quelle que soit l'interruption ; un accord peut l'écourter ou le supprimer.", 65],
+ ["L'échauffement et le ré-échauffement", "Utilise-t-on les balles du match pour se ré-échauffer ?", "Non, des balles d'usure identique ; les balles du match reviennent ensuite.", 66],
+ ["Décompte du point", "Comment compte-t-on les points dans un jeu ?", "Comme au tennis : 15, 30 puis 40. À 40 partout, le point décisif peut remplacer l'avantage.", 67],
+ ["Décompte du point", "Comment se joue le point décisif à 40 partout ?", "La paire receveuse choisit le côté d'engagement sans changer les positions de relance ; le vainqueur du point gagne le jeu. En mixte, le relanceur est du même sexe que le serveur.", 68],
+ ["Décompte du point", "Comment fonctionne l'avantage à 40 partout ?", "Le point suivant donne l'avantage ; gagner le suivant donne le jeu, le perdre ramène à 40 partout, jusqu'à deux points consécutifs.", 69],
+ ["Décompte du point", "Quels sont les 9 formats homologués FFT ?", "A1 : 3 sets de 6 jeux. A2 : idem avec point décisif. B1 : 2 sets de 6 jeux, 3e en super jeu décisif à 10 points. B2 : idem avec point décisif. C1 : 2 sets de 4 jeux (jeu décisif à 4/4), 3e en super jeu décisif à 10 points. C2 : idem avec point décisif. D1 : 1 set de 9 jeux (jeu décisif à 8/8). D2 : idem avec point décisif. E : 1 set de 10 points, réservé aux P25.", 70],
+ ["Décompte du point", "Quelle différence entre jeu décisif et super jeu décisif ?", "Le jeu décisif se gagne à 7 points avec 2 d'écart (à 6 partout, on continue jusqu'à cet écart) ; le super jeu décisif à 10 points avec 2 d'écart.", 71],
+ ["Les délais", "Quel délai pour se présenter après l'heure de convocation ?", "10 minutes. Ensuite, forfait si au moins un joueur manque, sauf force majeure appréciée par le juge-arbitre, qui laisse alors un délai raisonnable.", 72],
+ ["Les délais", "En programmation « à suivre », quel délai après le match précédent ?", "10 minutes maximum après sa fin pour être sur la piste.", 73],
+ ["Les délais", "Quel temps est permis entre deux points ?", "Aucun, le jeu est continu. Un retard volontaire relève du code fédéral de conduite ; un retard involontaire suit la procédure avertissement, puis point, point, etc.", 74],
+ ["Les délais", "Quel temps est permis entre deux services ?", "Aucun, le jeu est continu.", 75],
+ ["Les délais", "Quels repos aux changements de côté et en fin de manche ?", "90 secondes maximum par changement de côté ; aucun repos après le premier jeu d'une manche ni pendant un jeu décisif ou super jeu décisif ; 2 minutes en fin de manche. Ces temps courent de la fin d'un point au début du suivant.", 76],
+ ["Les délais", "Quel soin après une blessure accidentelle ?", "3 minutes, cumulables avec les 90 secondes du changement de côté ou les 2 minutes de fin de manche. Le blessé dit aussitôt s'il se soigne tout de suite ou attend le changement de côté. En cas de saignement, jusqu'à 5 minutes.", 77],
+ ["Les délais", "Combien d'interventions au maximum pour une même blessure ?", "Trois : un traitement de 3 minutes et le temps de deux changements de côté, dans n'importe quel ordre et à tout moment.", 78],
+ ["Les délais", "Peut-on utiliser les 3 minutes de soin du partenaire ?", "Non, les soins sont comptés par joueur.", 79],
+ ["Les délais", "Après un soin au poignet, un soin est-il possible pour une cheville blessée ensuite ?", "Oui. Toute nouvelle blessure, ou aggravation sur le terrain d'une blessure existante, peut donner 3 minutes.", 80],
+ ["Les délais", "Sur quel score arrêter une partie faute de lumière ?", "Quand la somme des jeux de la manche en cours est paire.", 81],
+ ["Les délais", "Sur quel score reprend une partie interrompue ?", "Exactement où elle s'est arrêtée : même score, même serveur, même côté pour chaque paire. Si l'arrêt suit un premier service faute, reprise sur un premier service.", 82],
+ ["Les délais", "Quel délai si vêtements ou chaussures se détériorent, ou en cas de circonstance indépendante du joueur ?", "Un délai raisonnable pour trouver une solution.", 83],
+ ["Les délais", "Quel délai pour remplacer sa raquette ?", "Aucun, la continuité s'impose ; le joueur peut sortir chercher une autre raquette. Tout dépassement est sanctionné par le code de conduite, par périodes de 30 secondes.", 84],
+ ["Les délais", "Peut-on prendre du temps en plus pour changer de short par confort ?", "Non, le changement se fait dans le temps du changement de côté, éventuellement sur place.", 85],
+ ["Les délais", "Peut-on interrompre pour remplacer ses lunettes par des lentilles quand il pleut légèrement ?", "Oui, un temps raisonnable est accordé.", 86],
+ ["Les délais", "Un lacet cassé en relaçant sa chaussure donne-t-il droit à une pause ?", "Oui, un temps raisonnable, comme pour tout incident matériel.", 87],
+ ["Les délais", "Crampes diagnostiquées ou perte naturelle de condition : pause possible ?", "Non, le jeu continue ; sinon sanction du code de conduite par périodes de 30 secondes.", 88],
+ ["Les délais", "Si le soin se fait aux vestiaires, quand partent les 3 minutes et qui chronomètre ?", "Le juge-arbitre chronomètre ; le décompte commence quand le soigneur, matériel prêt, débute les soins.", 89],
+ ["Les délais", "Pendant une interruption hors du terrain, soins et conseils sont-ils permis ?", "Oui ; les soins ne sont pas comptabilisés et le coaching est autorisé.", 90],
+ ["Les délais", "Quelles sont les règles des sorties toilettes ?", "2 sorties par partie, échauffement compris, de préférence en fin de manche, avec un temps raisonnable et un accompagnement empêchant soins et conseils. Maximum 2 par paire ; si les deux joueurs sortent ensemble, cela compte pour une. Prévenir le juge-arbitre avant la partie si une maladie est prévisible.", 91],
+ ["Les délais", "Que se passe-t-il après épuisement des sorties toilettes ?", "La sortie n'est possible que pendant le changement de côté ; en cas de retard, procédure de dépassement involontaire (avertissement, point, point, etc.) par périodes de 30 secondes. Le juge-arbitre peut refuser si l'esprit du jeu est en cause.", 92],
+ ["Les délais", "Peut-on aller aux toilettes au milieu d'une manche ?", "En principe, attendre la fin de manche. En urgence, le juge-arbitre peut autoriser exceptionnellement, de préférence avant le jeu de service du joueur, avec un temps raisonnable.", 93],
+ ["Les délais", "Reprise après 16 minutes d'intervention d'un soigneur (11 d'attente, 2 de diagnostic, 3 de soins) : quel ré-échauffement ?", "5 minutes.", 94],
+ ["Les délais", "Le partenaire peut-il masser un joueur victime de crampes ?", "Oui, si la continuité du jeu est respectée.", 95],
+ ["Les délais", "Si aucune paire ne respecte la continuité entre les points, qui est pénalisé ?", "La paire du serveur.", 96],
+ ["Changements de côtés", "Quand change-t-on de côté en fin de jeu ou de manche ?", "Quand la somme des jeux de la manche est impaire.", 97],
+ ["Changements de côtés", "Change-t-on de côté après un jeu décisif ?", "Oui : il compte pour 1 jeu, soit 13 jeux en formats A1/A2 ou B1/B2 et 9 jeux en formats C1/C2.", 98],
+ ["Changements de côtés", "Pendant un jeu décisif ou un super jeu décisif, quand change-t-on de côté ?", "Tous les 6 points.", 99],
+ ["Changements de côtés", "Manche gagnée 7/0 au jeu décisif, avec changement déjà fait pendant celui-ci : faut-il encore changer ?", "Oui, le total de jeux de la manche est impair ; le changement se fait par rapport à la dernière position.", 100],
+ ["Changements de côtés", "Oubli de changement de côté découvert à 30/0 : décision ?", "Changer immédiatement, les points joués restent acquis.", 101],
+ ["Changements de côtés", "Oubli de changement découvert à 4/3, 15/0, après un premier service faute : décision ?", "Changer immédiatement sans délai supplémentaire, points acquis, et le serveur n'a plus qu'un second service. Vérifier le bon côté relève du serveur.", 102],
+ ["Changements de côtés", "Oubli de changer de côté après 6 points dans un jeu décisif, découvert après 8 points : que faire ?", "Changer de côté aussitôt ; le changement suivant aura lieu normalement après 12 points.", 103],
+ ["Service et relance", "Comment les services alternent-ils dans un jeu décisif ?", "Le premier serveur sert 1 point à droite, puis chaque paire sert 2 points, à gauche puis à droite, en respectant l'ordre des serveurs.", 104],
+ ["Service et relance", "Combien de services par point, et que se passe-t-il si les deux sont fautes ?", "2 services ; si les deux sont fautes, la paire au service perd le point.", 105],
+ ["Service et relance", "Peut-on servir dans n'importe quelle direction ?", "Non, le service doit partir en diagonale vers le carré de service opposé.", 106],
+ ["Service et relance", "Comment doit s'effectuer le service ?", "À la cuillère, après un rebond au sol, à hauteur de ceinture ou en dessous ; le rebond se fait dans la moitié du serveur, derrière la ligne de service.", 107],
+ ["Service et relance", "Avant de servir, peut-on faire rebondir la balle plusieurs fois où l'on veut ?", "Oui, mais le dernier rebond doit être hors du carré de service et dans la bonne moitié du terrain.", 108],
+ ["Service et relance", "Le serveur peut-il choisir ses balles avant un premier service ?", "Oui, à condition de ne pas rompre la continuité du jeu.", 109],
+ ["Service et relance", "Peut-on commencer à servir avec une raquette cassée ?", "Oui, sauf si la cassure la rend dangereuse ou si la dragonne est rompue.", 110],
+ ["Service et relance", "Quelles conditions rendent un service correct quant aux pieds et au geste ?", "Les deux pieds derrière la ligne de service, entre le prolongement de la ligne centrale et la vitre latérale, sans toucher la ligne ni ce prolongement ; au moins un pied au sol à la frappe ; ni marcher, ni courir, ni sauter. Sinon, faute de pied. Les petits mouvements de pied sans effet sur la position sont tolérés.", 111],
+ ["Service et relance", "Pied dans la mauvaise moitié au lâcher de balle, replacé correctement avant la frappe : service valable ?", "Non, car le service avait déjà commencé avec un pied derrière la mauvaise moitié.", 112],
+ ["Service et relance", "Pied sur la ligne au lâcher, replacé correctement à la frappe, service dans le bon carré : décision ?", "Attendre la fin du jeu de service pour signaler la faute, sauf si elle se reproduit pendant le jeu.", 113],
+ ["Service et relance", "Service rebondissant sur une paroi du côté du serveur avant de passer le filet et de tomber dans le bon carré : valable ?", "Non.", 114],
+ ["Service et relance", "Joueur baissé servant au-dessus de sa ceinture, alors que debout la balle serait en dessous : décision ?", "Faute de service.", 115],
+ ["Service et relance", "Que se passe-t-il si le serveur manque la balle en tentant de servir ?", "Faute de service.", 116],
+ ["Service et relance", "Service dans le bon carré puis touchant une grille : décision ?", "Faute de service.", 117],
+ ["Service et relance", "Service dans le bon carré puis touchant une vitre : décision ?", "Le point continue.", 118],
+ ["Service et relance", "Service rebondissant deux fois dans le bon carré avant tout retour, sans rien toucher avant le premier rebond : décision ?", "Ace : point pour la paire au service.", 119],
+ ["Service et relance", "Service touchant le filet ou un poteau, franchissant le filet et tombant dans le bon carré sans sortir : décision ?", "Let à rejouer si la balle rebondit une seconde fois au sol adverse ou sur une vitre ; faute si elle touche directement la grille.", 120],
+ ["Service et relance", "Service touchant le filet ou un poteau, franchissant le filet et touchant directement le relanceur ou son partenaire hors du carré : décision ?", "Let à rejouer ; s'il s'agit d'un second service, seul le second est rejoué.", 121],
+ ["Service et relance", "Service touchant le filet, tombant dans le bon carré puis sortant par la porte : décision ?", "Let à rejouer si le jeu extérieur est autorisé ; faute si les sorties ne le sont pas.", 122],
+ ["Service et relance", "Service dans le bon carré puis touchant le poteau entre vitre et grillage : décision ?", "Faute de service.", 123],
+ ["Service et relance", "Serveur manifestement gêné par un spectateur qui hurle sur sa seconde balle et qui fait faute : décision ?", "Double faute, point à la paire du relanceur : c'est une gêne extérieure.", 124],
+ ["Service et relance", "Raquette cassée sur un premier service faute, puis changée : premier ou second service ensuite ?", "Second service.", 125],
+ ["Service et relance", "Raquette du serveur échappée et atterrissant dans le filet après un retour raté du relanceur : décision ?", "Point perdu pour la paire du serveur, car on ne peut pas lâcher sa raquette pendant un point.", 126],
+ ["Service et relance", "Le relanceur peut-il sautiller et bouger quand le serveur commence son geste ?", "Oui pour mieux entrer dans l'échange, non pour gêner le serveur : sautiller est permis, taper des pieds ne l'est pas.", 127],
+ ["Service et relance", "Relanceur cassant sa raquette en retournant un premier service faute : doit-il la changer, et avec quelle conséquence ?", "Il n'y est pas obligé, sauf raquette dangereuse ou dragonne cassée ; s'il la change, le serveur bénéficie d'un premier service.", 128],
+ ["Service et relance", "Balle venue d'un terrain voisin arrivant pendant la préparation d'une seconde balle : droit à un premier service ?", "Non, car le serveur n'a pas été gêné dans l'exécution de son second service.", 129],
+ ["Service et relance", "Quand peut-on modifier l'ordre des serveurs ou des relanceurs ?", "Uniquement au début de chaque manche.", 130],
+ ["Service et relance", "Service délivré par le mauvais serveur, découvert en cours de jeu : décision ?", "Points acquis et erreur rectifiée. Si la découverte suit un premier service faute, la faute est maintenue si le partenaire du serveur a servi, annulée si ce sont les adversaires. En cas d'oubli de changement de côté après un premier service faute, la faute n'est maintenue que si la bonne paire était au service.", 131],
+ ["Service et relance", "Ordre des serveurs inversé dans une paire, découvert en fin de jeu : décision ?", "Points acquis et inversion maintenue jusqu'à la fin de la manche ; dans un jeu décisif, chaque paire choisit librement l'ordre de ses serveurs.", 132],
+ ["Service et relance", "Relanceurs ayant échangé leurs positions, découvert en cours de jeu ou de jeu décisif : décision ?", "Points acquis, erreur maintenue jusqu'à la fin du jeu, puis rectifiée la prochaine fois que la paire sera à la relance.", 133],
+ ["Service et relance", "Service délivré depuis la mauvaise moitié du terrain : décision ?", "Points acquis et erreur rectifiée ; si elle est découverte après un premier service faute, la faute est maintenue.", 134],
+ ["Service et relance", "Service en lob manqué, sortant latéralement puis retombant bon de l'autre côté sous l'effet du vent : décision ?", "Faute, car la balle n'est pas passée au-dessus du filet ; si les sorties ne sont pas autorisées, elle est faute dès qu'elle franchit la grille ou la vitre latérale de son propre terrain.", 135],
+ ["Service et relance", "Balle de service touchant directement le partenaire du serveur : décision ?", "Faute de service.", 136],
+ ["Service et relance", "Balle de service touchant directement le relanceur ou son partenaire, sans rebond : décision ?", "Point pour la paire du serveur.", 137],
+ ["Service et relance", "Relanceur pas prêt sur un second service et ne tentant pas de retourner : décision ?", "Second service à rejouer, car c'est au serveur de vérifier que le relanceur est prêt.", 138],
+ ["Service et relance", "Relanceur pas prêt mais retournant le service dans le filet : décision ?", "Point pour la paire du serveur, car le relanceur a tenté de relancer.", 139],
+ ["Service et relance", "Relanceur signalant qu'il n'est pas prêt après le début du geste de seconde balle, qui tombe dans le filet : décision ?", "Let, premier service à rejouer.", 140],
+ ["Service et relance", "Relanceur signalant qu'il n'est pas prêt avant le début du geste de seconde balle : décision ?", "Second service à rejouer.", 141],
+ ["Service et relance", "Retour de service après rebond sur la vitre latérale et/ou la vitre de fond : décision ?", "Retour parfaitement valable, point gagné par la paire du relanceur.", 142],
+ ["Service et relance", "Retour de service envoyé sur une grille de son côté, arrêté à la main par le partenaire du serveur : décision ?", "Point pour la paire du serveur, car ce retour n'est pas valable.", 143],
+ ["Service et relance", "Retour de service joué directement de volée : décision ?", "Point pour la paire du serveur.", 144],
+ ["Service et relance", "Service retourné par le partenaire du relanceur à sa place : décision ?", "Point pour la paire du serveur.", 145],
+ ["Service et relance", "Retour de service envoyé sur une vitre de son côté, arrêté à la main par le partenaire du serveur : décision ?", "Le point continue.", 146],
+ ["Service et relance", "Qui sert le premier point du jeu décisif ?", "La paire qui relançait lors du jeu précédent, en respectant l'ordre des serveurs.", 147],
+ ["Service et relance", "Qui sert le premier point du super jeu décisif ?", "La paire qui a relancé le premier point du jeu précédent ; elle choisit son serveur, comme à chaque début de manche.", 148],
+ ["Service et relance", "Qui sert au début d'une manche suivant un jeu décisif ?", "La paire qui a relancé le premier point du jeu décisif ; elle choisit son serveur, comme à chaque début de manche.", 149],
+ ["Service et relance", "Après le rebond au sol, le serveur renonce à frapper et reprend la balle à la main ou sur la raquette : faute ?", "Non.", 150],
+ ["Service et relance", "Joueur ayant servi à la place de son partenaire dans un jeu décisif : décision ?", "Si l'erreur est découverte après le premier point du jeu décisif ou après une séquence erronée de 2 points, l'alternance erronée est maintenue jusqu'à la fin du jeu ; après un seul point erroné d'une séquence de 2, on corrige aussitôt, le point joué restant acquis, et celui qui aurait dû servir ne servira qu'un point au lieu de 2.", 151],
+ ["Le let", "Qu'est-ce qu'un let pendant l'échange ?", "Le fait de devoir rejouer intégralement un point à la suite de certaines situations.", 152],
+ ["Le let", "Quelles situations peuvent entraîner un let pendant un échange ?", "La balle éclate pendant l'échange ; un élément externe au jeu envahit la surface de jeu ; une situation imprévue interrompt le jeu.", 153],
+ ["Le let", "Que signifie un service let ?", "On rejoue uniquement la balle de service concernée, première ou deuxième.", 154],
+ ["Le let", "Deuxième balle de service déclarée let : que rejoue-t-on ?", "Seulement la deuxième balle.", 155],
+ ["Le let", "Dans quels cas un service est-il let ?", "Après contact avec le filet, son poteau (protection comprise) ou la bande : balle dans le bon carré puis second rebond au sol ou sur une vitre, ou contact avec le relanceur, son partenaire ou leur équipement ; contact direct avec le relanceur, son partenaire ou leur équipement ; si l'extérieur est autorisé, balle dans le bon carré puis sortie par l'ouverture de la porte ; ou service effectué alors que le relanceur ou son partenaire n'était pas prêt.", 156],
+ ["Le let", "Un joueur arrête l'échange en invoquant un let et appelle le juge-arbitre : décision ?", "Le juge-arbitre valide le let, ou, s'il juge l'arrêt injustifié, la paire du joueur perd le point.", 157],
+ ["Le let", "Premier service manqué, puis incident imprévu justifiant un let pendant le deuxième : décision ?", "Let : le premier service est à rejouer.", 158],
+ ["Le let", "Incident imprévu justifiant un let après un deuxième service joué : décision ?", "Let : retour au premier service.", 159],
+ ["Le let", "Incident justifiant un let entre les deux services, avant le geste du deuxième : décision ?", "On joue le deuxième service, le serveur n'ayant pas été gêné pendant son geste.", 160],
+ ["Le let", "Un spectateur crie « faute » pendant l'échange : décision ?", "En principe, pas de let. Le juge-arbitre peut toutefois l'accorder si les deux paires ont été gênées, si l'échange en a été influencé et si aucune paire n'est lésée.", 161],
+ ["Le let", "Un joueur réalise en plein échange qu'il a servi du mauvais côté, arrête la balle à la main et réclame un let : décision ?", "Sa paire perd le point ; le point suivant est servi selon le score.", 162],
+ ["Le let", "Une balle tombe de la poche d'un joueur pendant l'échange : décision ?", "Première fois : let, avec avertissement. Deuxième fois et suivantes : point perdu. Même règle pour casquette, bandana ou autre objet personnel tombé pendant que le point continue.", 163],
+ ["Le let", "Première balle coincée dans le filet non retirée, deuxième service joué, puis une balle heurte le filet et fait tomber la balle coincée, qui roule légèrement chez A/B : décision ?", "Let possible, sauf s'il lèse manifestement une paire ou si la balle n'est déjà plus en jeu.", 164],
+ ["Le let", "Objet étranger sur le terrain, échange poursuivi, puis les perdants réclament un let pour gêne : décision ?", "Le point joué reste acquis.", 165],
+ ["Le let", "En montant à la volée, A fait tomber une balle de sa poche, s'arrête et demande à rejouer : décision ?", "Sa paire perd le point : il s'est gêné lui-même.", 166],
+ ["Le let", "Cri d'un spectateur au moment d'un smash, smash raté, let réclamé : décision ?", "Pas de let : le joueur a tenté de gagner le point malgré la gêne extérieure.", 167],
+ ["Le let", "Après le smash de A, une balle arrive sur le terrain ; le smash touche directement la grille côté C/D : décision ?", "Point pour C/D.", 168],
+ ["Le let", "Qui peut annoncer un let au service ?", "Chaque paire, qu'elle serve ou relance.", 169],
+ ["La gêne", "Quels sont les deux types de gêne causés par les joueurs ?", "La gêne intentionnelle et la gêne non intentionnelle.", 170],
+ ["La gêne", "Conséquence d'une gêne intentionnelle ?", "Le point va à la paire adverse.", 171],
+ ["La gêne", "Conséquence d'une gêne non intentionnelle ?", "Le point est rejoué : let.", 172],
+ ["La gêne", "Extérieur autorisé : smash de A sorti au-dessus de la paroi latérale, C sort mais B se met en travers de sa route : décision ?", "Gêne volontaire : A/B perd le point.", 173],
+ ["La gêne", "Un adversaire agite les bras pour perturber A qui va smasher ; A s'arrête : décision ?", "La paire de A gagne le point.", 174],
+ ["La gêne", "Un adversaire agite les bras pour perturber A qui va smasher ; A tente le smash et faute : décision ?", "La paire de A perd le point : ayant essayé de jouer, il ne peut invoquer la gêne.", 175],
+ ["La gêne", "Smash de A : sol adverse, vitre de fond, retour dans son camp. C se précipite au filet, B immobile se protège raquette devant lui et empêche C de jouer : décision ?", "Gêne involontaire : let, point à rejouer.", 176],
+ ["La gêne", "A crie « allez » sur une volée qu'il croit gagnante ; C touche à peine la balle sans tenter de la renvoyer et se dit gêné : décision ?", "Point pour C/D, car C n'a pas joué le point.", 177],
+ ["La gêne", "Un joueur se dit gêné par les petits cris d'un adversaire frappant la balle : décision ?", "Pas de faute en principe ; le juge-arbitre apprécie et, en cas de gêne effective, peut prononcer un let ou le point perdu si les cris étaient volontaires.", 178],
+ ["La gêne", "Balle facile rendue au lieu d'un coup gagnant, puis cri « C'est nul » ; les adversaires surpris ne jouent pas la balle : décision ?", "La paire du joueur qui a crié pendant l'échange perd le point.", 179],
+ ["La gêne", "Un joueur annonce « faute » croyant à une vitre directe, puis réalise aussitôt son erreur : décision ?", "Gêne intentionnelle : sa paire perd le point.", 180],
+ ["La gêne", "Avant l'échange, A peut-il demander à C/D d'écarter une balle de leur côté ? Et si elle reste et qu'un joueur C/D la touche ?", "Oui, sans obligation pour C/D. Contact involontaire pendant l'échange : let la première fois, point perdu ensuite. Écartement volontaire : point perdu par C/D pour gêne volontaire.", 181],
+ ["L'échange", "Après un rebond au sol, la balle touche une autre surface du même camp (vitre, grillage…) : décision ?", "Le point continue ; poignée de porte, grillages et murs font partie du terrain.", 182],
+ ["L'échange", "Balle frappée touchant directement une vitre ou un grillage adverse avant le sol : décision ?", "La paire du frappeur perd le point.", 183],
+ ["L'échange", "Balle touchant le filet (ou sa protection) puis directement une vitre ou un grillage avant le sol adverse : décision ?", "La paire du frappeur perd le point.", 184],
+ ["L'échange", "Balle qui allait toucher directement une vitre, jouée de volée : décision ?", "Le point continue.", 185],
+ ["L'échange", "Balle sortie au-dessus de la paroi latérale, touchant une branche d'arbre puis renvoyée bonne : décision ?", "Point pour la paire du smash, même sans deuxième rebond au sol.", 186],
+ ["L'échange", "Smash raté de A touchant le poteau du filet et revenant côté C/D : décision ?", "Le point continue.", 187],
+ ["L'échange", "Smash de A : sol adverse, vitre de fond, poteau d'éclairage, puis renvoi bon de C : décision ?", "Point pour A/B.", 188],
+ ["L'échange", "Casquette de B tombée, point rejoué par le juge-arbitre ; au jeu suivant, B ou son partenaire fait tomber une balle de sa poche juste avant de smasher et C/D arrête le point pour gêne : décision ?", "Point pour C/D.", 189],
+ ["L'échange", "Extérieur autorisé : balle sortant au-dessus de la grille de fond : décision ?", "Le point se termine dès que la balle sort par la paroi du fond.", 190],
+ ["L'échange", "Smash de A : sol côté C/D, vitre de fond, retour côté A/B ; C saute par-dessus le filet pour jouer la balle, atterrit hors du terrain sans rien toucher : décision ?", "Point pour A/B.", 191],
+ ["L'échange", "Extérieur autorisé : smash sorti au-dessus de la grille de fond, mais le frappeur touche le filet dans son élan après le franchissement de la grille et avant le rebond au sol : décision ?", "Sa paire gagne le point : la balle n'est plus en jeu au-delà de la paroi du fond.", 192],
+ ["L'échange", "Smash A/B : sol adverse, vitre de fond, poteau du filet, retour dans son propre camp ; le frappeur rattrape la balle à la main : décision ?", "Point perdu par A/B.", 193],
+ ["L'échange", "Extérieur autorisé : lob de A dehors au-dessus de la grille latérale ; avant le rebond, le vent pousse le filet contre un joueur C/D au filet : décision ?", "Point pour A/B.", 194],
+ ["L'échange", "Extérieur autorisé : smash sorti au-dessus de la paroi latérale, adversaire sorti frappant la balle directement dans le poteau du filet ou sa protection, retombée bonne en face : décision ?", "Le point continue.", 195],
+ ["L'échange", "Extérieur autorisé : balle A/B sortie au-dessus de la paroi latérale, joueur C/D la jouant dehors directement dans le filet côté A/B, puis elle roule au sol : décision ?", "Point pour C/D.", 196],
+ ["L'échange", "Sorties interdites : coup très croisé A/B, rebond chez C/D puis sortie par la porte ; C, pieds dans le terrain, sort bras et raquette et renvoie bon : décision ?", "Point pour A/B.", 197],
+ ["L'échange", "Extérieur autorisé : smash de A, sol adverse, vitre de fond, retour chez A/B, deux rebonds sur le sommet de la paroi latérale puis sortie ; C, déjà sorti, renvoie bon : décision ?", "Le point continue.", 198],
+ ["L'échange", "Extérieur autorisé : joueur sorti posant la main sur le poteau du filet avant de renvoyer bon : décision ?", "Sa paire perd le point.", 199],
+ ["L'échange", "Extérieur autorisé : joueur sorti renvoyant la balle sur le poteau, retombée bonne : décision ?", "Le point continue.", 200],
+ ["L'échange", "Joueur au filet interceptant la balle avant qu'elle franchisse le filet, coup gagnant : décision ?", "Sa paire perd le point.", 201],
+ ["L'échange", "Smash de A : sol adverse, vitre de fond, retour de son côté ; un adversaire joue la balle côté A sans toucher le filet : décision ?", "Le point continue.", 202],
+ ["L'échange", "Smash de A : sol adverse, vitre de fond, retour de son côté puis contact avec une grille : décision ?", "Point pour la paire de A.", 203],
+ ["L'échange", "Extérieur autorisé : joueur sorti renvoyant bon en prenant appui sur le haut de la porte, côté adversaires : décision ?", "Sa paire perd le point.", 204],
+ ["L'échange", "Après un smash, la balle rebondit au sol adverse puis sur le filet prolongeant la grille de fond, avant d'être renvoyée correctement : qui gagne le point ?", "La paire du smasheur.", 205],
+ ["L'échange", "Le juge-arbitre peut-il corriger de lui-même une mauvaise application du règlement ?", "Oui, même sans demande des joueurs.", 206],
+ ["L'échange", "Le juge-arbitre peut-il revenir de lui-même sur une balle bonne ou faute mal jugée ?", "Oui, sauf si un arbitre officie : sa décision est alors définitive.", 207],
+ ["L'échange", "Que se passe-t-il si une balle reste coincée dans une grille après un rebond correct au sol ?", "Point pour la paire qui l'a frappée.", 208],
+ ["L'échange", "Que se passe-t-il si une balle traverse une grille après un rebond correct au sol ?", "Point pour la paire qui l'a frappée.", 209],
+ ["L'échange", "Une balle rebondit correctement, touche la vitre de fond puis reste bloquée sur le dessus horizontal d'une paroi : décision ?", "Point pour la paire qui l'a frappée.", 210],
+ ["L'échange", "Une paire annonce 40-30 et l'autre 30-40 : comment trancher ?", "Chacune a gagné deux points certains : on reprend à 30-30 et on ne rejoue que le point contesté.", 211],
+ ["L'échange", "Qui annonce les balles bonnes ou fautes et les doublés ?", "Chaque paire, pour les balles de son côté du filet.", 212],
+ ["L'échange", "Pendant une interruption pour blessure, un adversaire peut-il utiliser son téléphone avec des écouteurs ?", "Non : téléphone et tout appareil électronique sont interdits pendant toute la partie.", 213],
+ ["L'échange", "Un joueur peut-il lire un cahier ou un livre au changement de côté ?", "Oui, s'il l'avait déjà en entrant sur le terrain.", 214],
+ ["L'échange", "La balle en jeu heurte une balle déjà au sol chez les adversaires : quelles issues possibles ?", "Si aucune des deux balles n'est renvoyée ou si la mauvaise l'est, la paire qui a frappé gagne le point ; si la balle en jeu est renvoyée, l'échange continue ; si on ignore laquelle a été renvoyée, on rejoue le point (let).", 215],
+ ["L'échange", "En intérieur, une balle touche directement le plafond : décision ?", "Elle est faute.", 216],
+ ["L'échange", "Un joueur vise délibérément un adversaire monté au filet et le touche : qui perd le point ?", "La paire du joueur touché.", 217],
+ ["L'échange", "Un smash blesse un adversaire qui ne peut pas reprendre : issue de la partie ?", "La paire du smasheur gagne la partie par abandon.", 218],
+ ["L'échange", "Quand une paire peut-elle recevoir des conseils ?", "Lors d'une interruption si les joueurs sont sortis du terrain ; par le coach pendant les repos si le tournoi l'autorise ; en compétition par équipes, aux changements de côté, par le capitaine ou son adjoint présent sur le terrain.", 219],
+ ["L'échange", "Pour quoi un joueur peut-il appeler le juge-arbitre ?", "Pour l'application ou l'interprétation du règlement, jamais pour contester les faits, sauf contestation argumentée d'une balle annoncée faute.", 220],
+ ["L'échange", "Après un appel au juge-arbitre sur un point de règlement, le jeu s'arrête-t-il ?", "Oui si sa décision peut influer sur le score ou le point en cours ; sinon, le jeu continue jusqu'à son arrivée.", 221],
+ ["L'échange", "Une manche normale a commencé alors que la troisième devait être un super jeu décisif à 10 points : comment corriger ?", "Un seul point joué : on passe au super jeu décisif, ce point comptant comme le premier. Erreur vue après le début du 2e point et avant le 5e jeu : la manche continue et se gagne à 3/0, 3/1 ou 4/0, avec super jeu décisif à 2 jeux partout. Erreur vue après le début du 5e jeu : manche standard jusqu'au bout, jeu décisif éventuel à 6/6, sauf à 2 jeux partout avec un seul point joué, où l'on joue le super jeu décisif en validant ce point comme premier.", 222],
+ ["L'échange", "À 6 jeux partout, un jeu ordinaire a commencé au lieu du jeu décisif : comment corriger ?", "Un seul point joué : on revient au jeu décisif avec ce point acquis (1-0 ou 0-1). Dès le 2e point engagé : on finit le jeu et on garde l'avantage de deux jeux jusqu'à 8 jeux partout, où un jeu décisif est joué.", 223],
+ ["L'échange", "La dragonne casse sur une volée apparemment gagnante et la raquette tombe dans le camp du joueur : décision ?", "Point perdu pour sa paire : dès que la dragonne casse ou que le joueur ne tient plus sa raquette, le point est systématiquement perdu.", 224],
+ ["L'échange", "Les joueurs peuvent-ils décider ensemble d'interrompre la partie pour une légère pluie ?", "Non, seul le juge-arbitre peut le décider.", 225],
+ ["L'échange", "On découvre après l'échange que le service venait de la mauvaise moitié : que devient le point ?", "Il est validé ; le service suivant suit le score, donc depuis la même moitié que le point précédent.", 226],
+ ["L'échange", "Une faute non annoncée par les adversaires laisse l'échange continuer, puis la paire fautive gagne le point : décision ?", "Le point joué reste acquis.", 227],
+ ["L'échange", "La raquette échappée après casse de la dragonne blesse un adversaire qui ne peut pas reprendre : issue ?", "La paire fautive perd le point, mais gagne la partie par abandon, sauf si ce dernier point était la balle de match pour l'autre paire.", 228],
+ ["L'échange", "Une balle touche simultanément le sol et la vitre de fond dans l'angle adverse : décision ?", "Le point continue.", 229],
+ ["L'échange", "Sorties autorisées : un joueur sorti renvoie la balle, qui rebondit au sommet d'une paroi latérale du côté adverse puis tombe bonne chez les adversaires : décision ?", "Point perdu pour la paire du joueur sorti.", 230],
+ ["L'échange", "Sorties autorisées : un joueur sorti renvoie la balle, qui rebondit sur l'extérieur de la vitre de son propre camp puis tombe bonne chez les adversaires, avec l'effet ou le vent : décision ?", "Le point continue.", 231],
+ ["L'échange", "Sorties autorisées : un joueur sorti renvoie la balle, qui rebondit sur le socle du poteau de filet puis tombe bonne chez les adversaires : décision ?", "Le juge-arbitre décide en début de compétition si le socle, selon sa taille et sa forme, fait partie du poteau. Si non, la balle est faute ; si oui, le point continue et ce rebond ne compte pas comme premier rebond au sol.", 232],
+ ["L'échange", "Un lob rebondit sur le haut d'une paroi latérale du côté adverse puis tombe bon chez les adversaires : décision ?", "Point perdu pour la paire qui a lobé.", 233],
+ ["L'échange", "Sorties interdites : après une amortie bonne, le joueur sort par la porte pour éviter le filet : décision ?", "Le point continue : seule la frappe d'un joueur dans les limites, sur une balle non sortie, est autorisée, mais un joueur peut toujours sortir pendant l'échange, par exemple emporté par son élan.", 234],
+ ["Code de conduite", "Qui peut être sanctionné par le code de conduite ?", "Les joueurs, les capitaines et adjoints en compétition par équipes, et les coachs quand ils sont autorisés.", 235],
+ ["Code de conduite", "Qui peut appliquer le code de conduite ?", "Le juge-arbitre, le superviseur de piste ou l'arbitre s'il y en a un.", 236],
+ ["Code de conduite", "Les sanctions visent-elles chaque joueur ou chaque paire ?", "Chaque paire.", 237],
+ ["Code de conduite", "Quels comportements de joueurs relèvent du code de conduite ?", "Jets de balle ou de raquette, coups de raquette sur le sol, le filet, les grilles ou les vitres, propos inconvenants, gestes déplacés, gêne volontaire par paroles, bruits ou gestes, rupture délibérée de la continuité du jeu, sortie du terrain sans autorisation, conseils ou soins non autorisés, contestations répétées et tout comportement antisportif, notamment sans arbitre.", 238],
+ ["Code de conduite", "Quelle est l'échelle des sanctions contre les joueurs ?", "1re infraction : avertissement ; 2e : 1 point de pénalité ; 3e : 3 points de pénalité ; 4e : disqualification, prononcée uniquement par le juge-arbitre. En cas de violence physique ou de grave incorrection, 3 points peuvent être infligés directement, et le juge-arbitre peut disqualifier directement la paire.", 239],
+ ["Code de conduite", "En compétition par équipes, quels comportements des capitaines et adjoints relèvent du code de conduite ?", "Propos inconvenants, gestes déplacés, gêne volontaire par paroles, bruits ou gestes, conseils ou soins non autorisés, contestation des décisions et tout comportement antisportif.", 240],
+ ["Code de conduite", "Quelle est l'échelle des sanctions contre les capitaines ?", "1re et 2e infractions : avertissement ; 3e : disqualification pour la rencontre, prononcée uniquement par le juge-arbitre, qui peut aussi disqualifier directement en cas de violence physique ou de grave incorrection.", 241],
+ ["Code de conduite", "Un joueur, un coach ou un capitaine peut-il être sanctionné hors du terrain, et par qui ?", "Oui, par le juge-arbitre, pour tout comportement portant atteinte à la sécurité ou à l'intégrité des personnes ou des biens, ainsi que pour menaces ou insultes.", 242],
+ ["Code de conduite", "Quelle est l'échelle des sanctions hors du terrain ?", "1re et 2e infractions : avertissement ; 3e : disqualification de la compétition ou de la rencontre. Si le comportement est particulièrement grave, le juge-arbitre peut disqualifier directement.", 243],
+ ["Code de conduite", "Qu'est-ce qu'un dépassement de temps non intentionnel ?", "Ne pas respecter le temps entre deux points, les 90 secondes d'un changement de côté ou les 2 minutes d'une fin de manche.", 244],
+ ["Code de conduite", "Comment sanctionne-t-on un dépassement de temps non intentionnel ?", "Avertissement, puis 1 point de pénalité à chaque infraction suivante, indépendamment du code fédéral de conduite.", 245],
+ ["Code de conduite", "A a reçu un avertissement en première manche ; en deuxième, son partenaire B frappe violemment et volontairement sa raquette au sol : sanction ?", "1 point de pénalité pour la paire A/B.", 246],
+ ["Code de conduite", "À 2/2 et égalité, A fait un ace ; C, jusque-là exemplaire, crie une injure, alors que son partenaire D a déjà reçu un avertissement puis 1 point de pénalité : sanction et reprise ?", "3 points de pénalité contre C/D ; A/B mène 3/2 et 0/30 dans le jeu suivant.", 247],
+ ["Code de conduite", "Dans un P1000, A puis B ont chacun été sanctionnés, puis leur coach injurie les adversaires : sanction ?", "3 points de pénalité contre A/B, car les sanctions du coach s'ajoutent à celles des joueurs.", 248],
+ ["Code de conduite", "Entre deux points, un joueur envoie violemment une balle qui blesse un adversaire incapable de reprendre : décision ?", "Disqualification immédiate de la paire du joueur, la blessure étant survenue hors d'une action de jeu.", 249],
+ ["Code de conduite", "A a déjà été sanctionné ; plus tard, B refuse de reprendre après un traitement médical : sanction ?", "Application du code de conduite : 1 point de pénalité pour A/B.", 250],
+ ["Code de conduite", "Le code de conduite s'applique-t-il pendant l'échauffement ?", "Oui, dès l'entrée des joueurs sur le terrain.", 251],
+ ["Correction des erreurs", "Comment corrige-t-on une erreur de serveur ?", "Les points joués restent acquis. Jeu ordinaire, partenaire à la place du serveur : erreur vue pendant le jeu, correction immédiate et faute de premier service maintenue ; vue à la fin du jeu, inversion maintenue jusqu'à la fin de la manche. Jeu ou super jeu décisif, partenaire à la place du serveur : après un nombre pair de points, correction immédiate et faute maintenue ; après un nombre impair, inversion maintenue jusqu'à la fin de la manche ; vue à la fin du jeu, chaque paire choisit son premier serveur à la manche suivante. Mêmes cas avec un adversaire ayant servi à la place : correction immédiate avec faute de premier service annulée, inversion maintenue si découverte à la fin du jeu ordinaire ou après un nombre impair de points en jeu décisif, et choix du premier serveur à la manche suivante si découverte à la fin du jeu décisif. Si la mauvaise paire a commencé un jeu décisif entièrement joué ainsi, la manche suivante est servie par un joueur de la paire qui aurait dû servir sans l'erreur.", 252],
+ ["Correction des erreurs", "Comment corrige-t-on une erreur de côté de service ou de relanceur ?", "Bonne paire mais mauvaise diagonale : correction immédiate, faute de premier service maintenue. Changement de côté oublié ou fait à tort en fin de jeu : les paires changent immédiatement sans repos, changeront à nouveau quand le score l'exigera, et la faute de premier service est maintenue. Oubli en jeu ou super jeu décisif : changement immédiat, faute maintenue, puis nouveau changement après 12, 18… points depuis le début du jeu. Relanceurs inversés en jeu standard ou décisif : inversion maintenue jusqu'à la fin du jeu ; ils reprennent leur position initiale à leur prochain jeu de relance, ou la choisissent si ce jeu ouvre une nouvelle manche.", 253],
+ ["Correction des erreurs", "Comment corrige-t-on une erreur de score ou de format de jeu ?", "Désaccord sur le score : le juge-arbitre valide les points et jeux reconnus par les deux paires et ne fait rejouer que ceux contestés. Jeu standard commencé à 6 jeux partout au lieu du jeu décisif : un point joué, on passe au jeu décisif avec ce point validé comme premier ; dès le 2e point, avantage de deux jeux, avec jeu décisif à 8, 10, 12… jeux partout. Manche standard commencée à une manche partout au lieu du super jeu décisif : un point joué, on passe au super jeu décisif avec ce point validé comme premier ; erreur vue après le début du 2e point et avant le 5e jeu, manche gagnée à 3/0, 3/1 ou 4/0 et super jeu décisif à 2 jeux partout ; après le début du 5e jeu, manche standard jusqu'au bout avec jeu décisif éventuel à 6/6, sauf à 2 jeux partout avec un seul point joué, où le super jeu décisif est joué avec ce point validé comme premier. Super jeu décisif commencé au lieu d'une manche standard : un point joué, on joue la manche standard avec ce point comme premier point du premier jeu ; si le 2e point est en cours, le super jeu décisif va à son terme et le score final est validé. Partie entière au mauvais format : résultat validé. Partie commencée au mauvais format : on finit la manche au format initialement annoncé si possible, sinon on la finit au format erroné puis le format initial reprend pour terminer la partie.", 254],
+ ["Correction des erreurs", "Comment corrige-t-on une erreur de balles ou de joueurs ?", "Balles : on ne change jamais les balles pendant un jeu, sauf si l'erreur est découverte après une faute de premier service au premier point d'un jeu, où elle est corrigée immédiatement. Mauvaise marque : on retire la balle et on la remplace par une balle de bonne marque et de même usure. Changement oublié au début de la dernière manche ou après le nombre de jeux convenu : correction quand la paire qui aurait dû servir avec les balles neuves servira à nouveau, puis reprise de la séquence initiale dans le second cas. Changement trop tôt : si la bonne paire en a bénéficié, il compte comme le changement normal puis la séquence initiale reprend ; si c'est la mauvaise paire, on changera quand la paire prévue servira à nouveau et que le nombre minimal de jeux sera atteint, puis la séquence initiale reprend. Changement fait au début d'un jeu ou super jeu décisif : on garde les balles neuves pour le jeu décisif et on changera à nouveau quand la paire qui aurait dû servir avec elles servira à nouveau. Joueurs : si le juge-arbitre voit pendant une partie que les adversaires ne sont pas les bons, il arrête la ou les parties, annule les scores et lance les bonnes parties ; s'il le voit en cours ou après une partie, il annule les parties jouées ou en cours par erreur, fait jouer les bonnes et la partie erronée ne compte pas au palmarès de l'épreuve.", 255]];
 var regChapitre="";
 function regQAHTML(q){
- q=(q||"").trim().toLowerCase();
+ q=(q||"").trim().toLowerCase()
+  .normalize("NFD").replace(/[\u0300-\u036f]/g,"");
  var list=REG_QA.filter(function(x){
   if(regChapitre&&x[0]!==regChapitre)return false;
   if(!q)return true;
   if(/^\d+$/.test(q))return x[3]===+q;
-  return (x[0]+" "+x[1]+" "+x[2]).toLowerCase().indexOf(q)>=0;});
+  return (x[0]+" "+x[1]+" "+x[2]+" question "+x[3])
+   .toLowerCase().normalize("NFD")
+   .replace(/[\u0300-\u036f]/g,"").indexOf(q)>=0;});
  if(!list.length)return "<p class='mut'>Aucune réponse pour « "+
   q.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+" ». "+
   "Essayez un mot simple : service, vitre, grillage, let, retard… ou un numéro de question.</p>";
@@ -6087,9 +6295,9 @@ function renderReglement(){
   "<p class='regsrc'>Source : Guide de la compétition padel 2027, chapitre II (FFT). "+
   "<a href='https://fft-site.cdn.prismic.io/fft-site/baIHcIo_vpLvATka_CHAPITREII-ClassementsBare%CC%80mes%26Assimilations2027-OKV2.pdf' target='_blank' rel='noopener noreferrer'>Ouvrir le chapitre II officiel</a>.</p>"+
   "</div></details>"+
-  "<details class='fold'><summary>Questions fréquentes ("+REG_QA.length+")</summary>"+
+  "<details class='fold'><summary>Les 255 notions ("+REG_QA.length+")</summary>"+
   "<div class='foldbody'>"+
-  "<p class='mut small' style='margin:2px 0 10px'>Les situations les plus fréquentes, en clair. Touchez une question pour déplier la réponse.</p>"+
+  "<p class='mut small' style='margin:2px 0 10px'>Les 255 notions officielles, reformulées en mots simples et numérotées comme le document FFT. Touchez une question pour déplier la réponse.</p>"+
   "<input type='search' id='regSearch' placeholder='Posez votre question : balle dans la grille, let, retard…' aria-label='Posez votre question sur les règles du padel'>"+
   "<div style='display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px'>"+
   REG_CHAPITRES.map(function(ch){
@@ -6097,7 +6305,7 @@ function renderReglement(){
   "</div>"+
   "<p class='mut small'>Tapez un mot ou une situation, ou un numéro de question, ou touchez un chapitre.</p>"+
   "<div id='regQaZone' style='margin-top:8px'>"+regQAHTML("")+"</div>"+
-  "<p class='regsrc'>Les situations les plus fréquentes, en clair, reformulées. Le document complet de la FFT, "+
+  "<p class='regsrc'>Notions reformulées, jamais recopiées mot pour mot. Le document complet de la FFT, "+
   "« Les règles du Padel en 255 notions » (2025), fait foi : "+
   "<a href='https://fft-monespacearbitrage-national.cdn.prismic.io/fft-monespacearbitrage-national/aLlNc2GNHVfTOpLL_255notionsduPadel2025.pdf' target='_blank' rel='noopener noreferrer'>ouvrir le PDF officiel FFT</a>. "+
   "Le texte intégral n'est pas recopié dans Padel+ : la FFT n'autorise pas sa reproduction sans accord écrit.</p>"+
@@ -15360,8 +15568,8 @@ function renderBracket(){
    " data-bm-action='tirage-animation-pli' aria-expanded='"+
    bmAnimOuvert+"' aria-label='Choisir l’animation du "+
    "tirage, actuellement "+
-   (animChoisie==="sphere"?"La sphère":"Le vase")+"'>"+
-   "Animation : "+(animChoisie==="sphere"?"La sphère":"Le vase")+
+   tirageAnimationLibelle(animChoisie)+"'>"+
+   "Animation : "+tirageAnimationLibelle(animChoisie)+
    " <span aria-hidden='true'>"+(bmAnimOuvert?"▴":"▾")+
    "</span></button>"+
    (tirageValide
@@ -15377,7 +15585,8 @@ function renderBracket(){
     ?"<div class='bm-animchoix' role='group' "+
      "aria-label='Choisir l’animation du tirage au sort'>"+
      [["vase","Animation 1 · Le vase"],
-      ["sphere","Animation 2 · La sphère"]].map(function(a){
+      ["sphere","Animation 2 · La sphère"],
+      ["piste","Animation 3 · La piste en lumière"]].map(function(a){
       var on=animChoisie===a[0];
       return "<button type='button' class='bm-animbtn"+
        (on?" on":"")+"' data-bm-action='tirage-animation' "+
@@ -15923,13 +16132,15 @@ document.getElementById("screen-tirage").addEventListener("click",
   if(action==="tirage-animation-pli"){
    bmAnimOuvert=!bmAnimOuvert;renderBracket();return;}
   if(action==="tirage-animation"){
+   var choixAnim=btn.getAttribute("data-animation");
    BRACKET_STATE.tirageAnimation=
-    btn.getAttribute("data-animation")==="sphere"
-     ?"sphere":"vase";
+    choixAnim==="sphere"||choixAnim==="piste"?choixAnim:"vase";
    bmAnimOuvert=false;
    renderBracket();saveState();
    toast("Animation du tirage : "+
-    (BRACKET_STATE.tirageAnimation==="sphere"
+    (BRACKET_STATE.tirageAnimation==="piste"
+     ?"Animation 3, La piste en lumière."
+     :BRACKET_STATE.tirageAnimation==="sphere"
      ?"Animation 2, La sphère.":"Animation 1, Le vase.")+
     " Choix sauvegardé à l'instant.");return;}
   if(action==="reset-match"){
@@ -16511,8 +16722,12 @@ function dfEl(id){return document.getElementById(id);}
    « vase » ou « sphere ». Sans choix enregistré, Le vase,
    par défaut. */
 function tirageAnimationChoisie(){
- return typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
-  BRACKET_STATE.tirageAnimation==="sphere"?"sphere":"vase";}
+ var a=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
+  ?BRACKET_STATE.tirageAnimation:"vase";
+ return a==="sphere"||a==="piste"?a:"vase";}
+function tirageAnimationLibelle(a){
+ return a==="piste"?"La piste en lumière"
+  :a==="sphere"?"La sphère":"Le vase";}
 /* Boules soufflées dans la sphère : position dans la sphère
    en %, taille en % du diamètre, sens et rythme du tourbillon. */
 var DF_MINIS=[
@@ -16569,6 +16784,32 @@ function dfBuild(){
   "stroke-width='11' stroke-linecap='round'/>"+
   "<path id='dfRampLine' fill='none' stroke='rgba(20,216,180,.75)' "+
   "stroke-width='2.5' stroke-linecap='round'/></svg>"+
+  "<div class='df-piste' id='dfPiste' aria-hidden='true'>"+
+  "<svg viewBox='0 0 720 820' preserveAspectRatio='xMidYMid slice'>"+
+  "<defs>"+
+  "<linearGradient id='dfArena' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#03101e'/><stop offset='.55' stop-color='#07263f'/><stop offset='1' stop-color='#04121f'/></linearGradient>"+
+  "<linearGradient id='dfCourt' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#14557f'/><stop offset='.55' stop-color='#0d6e9e'/><stop offset='1' stop-color='#0a4d78'/></linearGradient>"+
+  "<linearGradient id='dfBeam' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#fff6cf' stop-opacity='.85'/><stop offset='1' stop-color='#fff6cf' stop-opacity='0'/></linearGradient>"+
+  "<radialGradient id='dfSpot' cx='.5' cy='.5' r='.5'><stop offset='0' stop-color='#fff8d8' stop-opacity='.9'/><stop offset='.55' stop-color='#7df0d6' stop-opacity='.35'/><stop offset='1' stop-color='#7df0d6' stop-opacity='0'/></radialGradient>"+
+  "</defs>"+
+  "<rect width='720' height='820' fill='url(#dfArena)'/>"+
+  "<g class='df-beams'><polygon points='70,0 150,0 390,560 210,560' fill='url(#dfBeam)' opacity='.34'/>"+
+  "<polygon points='570,0 650,0 510,560 330,560' fill='url(#dfBeam)' opacity='.34'/>"+
+  "<polygon points='320,0 400,0 470,560 250,560' fill='url(#dfBeam)' opacity='.22'/></g>"+
+  "<g fill='#eaf7ff'><circle cx='110' cy='18' r='7'/><circle cx='360' cy='14' r='7'/><circle cx='610' cy='18' r='7'/></g>"+
+  "<path d='M205 430 L205 285 Q205 195 360 195 Q515 195 515 285 L515 430' fill='rgba(6,28,46,.72)' stroke='rgba(125,240,214,.8)' stroke-width='5'/>"+
+  "<path d='M240 430 L240 300 Q240 232 360 232 Q480 232 480 300 L480 430' fill='rgba(3,16,30,.88)' stroke='rgba(255,246,207,.55)' stroke-width='3'/>"+
+  "<polygon points='120,820 600,820 505,430 215,430' fill='url(#dfCourt)'/>"+
+  "<polygon points='120,820 600,820 505,430 215,430' fill='none' stroke='rgba(255,255,255,.9)' stroke-width='5'/>"+
+  "<line x1='360' y1='820' x2='360' y2='430' stroke='rgba(255,255,255,.85)' stroke-width='4'/>"+
+  "<line x1='165' y1='680' x2='555' y2='680' stroke='rgba(255,255,255,.8)' stroke-width='4'/>"+
+  "<line x1='205' y1='535' x2='515' y2='535' stroke='rgba(255,255,255,.65)' stroke-width='3'/>"+
+  "<polygon points='120,820 40,520 215,430' fill='rgba(18,72,105,.55)'/>"+
+  "<polygon points='600,820 680,520 505,430' fill='rgba(18,72,105,.55)'/>"+
+  "<g stroke='rgba(190,230,245,.5)' stroke-width='3'><path d='M120 820 L40 520 L215 430'/><path d='M600 820 L680 520 L505 430'/></g>"+
+  "<g stroke='rgba(190,230,245,.28)' stroke-width='2'><line x1='80' y1='650' x2='185' y2='560'/><line x1='640' y1='650' x2='535' y2='560'/><line x1='55' y1='570' x2='200' y2='485'/><line x1='665' y1='570' x2='520' y2='485'/></g>"+
+  "<ellipse class='df-spot' cx='360' cy='625' rx='230' ry='92' fill='url(#dfSpot)'/>"+
+  "</svg></div>"+
   "<div class='df-head'><div>"+
   "<p class='df-kicker' id='dfEyebrow'>Padel+ · Tableau final</p>"+
   "<h2 class='df-title'>Tirage au sort</h2>"+
@@ -16738,6 +16979,8 @@ function dfResetActeur(garderMinis){
    .forEach(function(m){m.style.visibility="visible";});}
  var ramp=dfEl("dfRamp");
  if(ramp&&!garderMinis)ramp.classList.remove("on");
+ var pisteScene=dfEl("dfPiste");
+ if(pisteScene)pisteScene.classList.remove("allumee");
  ["dfHalfHaut","dfHalfBas"].forEach(function(id){
   var h=dfEl(id);h.style.transform="";h.style.opacity="1";});
  dfEl("dfFly").style.opacity="0";
@@ -16817,7 +17060,41 @@ async function dfJouer(draw){
    "<p class='df-pnames'>"+e.lignes.map(function(l){
     return "<span>"+l+"</span>";}).join("")+"</p>"+
    "<p class='df-pdest'>"+etape.dest+"</p>";
-  if(dfState.animation==="sphere"){
+  if(dfState.animation==="piste"){
+   /* Animation 3, La piste en lumière : les projecteurs
+      s'allument, la boule sort du tunnel au fond de la piste,
+      rebondit en grandissant vers nous, roule sous le spot,
+      puis s'arrête au centre et s'ouvre sur les noms. */
+   var pisteEl=dfEl("dfPiste");
+   if(pisteEl)pisteEl.classList.add("allumee");
+   dfEl("dfStep").textContent="Boule "+(n+1)+" sur "+etapes.length+
+    " — la piste s'allume…";
+   actor.style.opacity="1";
+   var sensP=n%2?1:-1;
+   var departP={x:centre.x,y:centre.y-205*sc};
+   await dfAnim(actor,[
+    {transform:"translate("+departP.x+"px,"+departP.y+
+     "px) scale("+(sc*.24)+") rotate(0deg)",opacity:0},
+    {transform:"translate("+(centre.x-sensP*34*sc)+"px,"+
+     (centre.y-150*sc)+"px) scale("+(sc*.42)+
+     ") rotate("+(sensP*150)+"deg)",opacity:1,offset:.34},
+    {transform:"translate("+(centre.x+sensP*58*sc)+"px,"+
+     (centre.y-92*sc)+"px) scale("+(sc*.68)+
+     ") rotate("+(sensP*330)+"deg)",opacity:1,offset:.62},
+    {transform:"translate("+(centre.x-sensP*42*sc)+"px,"+
+     (centre.y-38*sc)+"px) scale("+(sc*.98)+
+     ") rotate("+(sensP*540)+"deg)",opacity:1,offset:.84},
+    {transform:"translate("+centre.x+"px,"+centre.y+
+     "px) scale("+(sc*1.24)+") rotate("+(sensP*720)+"deg)",
+     opacity:1}],1250,"cubic-bezier(.25,.65,.3,1)");
+   if(!dfState||dfState.token!==token)return;
+   dfEl("dfStep").textContent="Boule "+(n+1)+" sur "+etapes.length+
+    " — sous les projecteurs.";
+   dfAnim(seam,[{opacity:0},{opacity:.55,offset:.6},
+    {opacity:.3}],240,"ease-in-out");
+   await dfWait(220,token);
+   if(!dfState||dfState.token!==token)return;
+  }else if(dfState.animation==="sphere"){
    /* Animation 2, La sphère : souffle, tourbillon, aspiration
       dans le tube, petit blocage de suspense, montée, puis
       la boule roule sur la rampe en verre jusqu'au centre. */
@@ -17145,7 +17422,8 @@ function dfOuvrir(draw,mode){
   animation:animation,speed:1,info:null};
  var film=dfEl("drawFilm");
  film.classList.toggle("anim-sphere",animation==="sphere");
- film.classList.toggle("anim-vase",animation!=="sphere");
+ film.classList.toggle("anim-piste",animation==="piste");
+ film.classList.toggle("anim-vase",animation==="vase");
  film.setAttribute("aria-label",draw.type==="poules"
   ?"Tirage au sort des poules"
   :"Tirage au sort du tableau final");
@@ -21349,7 +21627,8 @@ function applyState(st){
    BRACKET_STATE={
     taille:bracketTailleDepuisFormat(format),
     vue:b.vue==="classement"?"classement":"principal",
-    tirageAnimation:b.tirageAnimation==="sphere"?"sphere":"vase",
+    tirageAnimation:b.tirageAnimation==="sphere"||
+     b.tirageAnimation==="piste"?b.tirageAnimation:"vase",
     format:format,parTaille:{},placements:{},
     barrage:(b.barrage&&typeof b.barrage==="object")
      ?JSON.parse(JSON.stringify(b.barrage)):undefined,
