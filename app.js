@@ -3746,7 +3746,11 @@ function planMatchHTML(m,suivant){
      "<path class='ballseam' d='M19.2 4.6 C15.2 7.5 15.2 16.5 19.2 19.4'></path>"+
      "<ellipse class='ballhi' cx='8.6' cy='7.4' rx='5.2' ry='3.6'"+
      " transform='rotate(-24 8.6 7.4)'></ellipse></g>"+
-     "</svg></span></button>");
+     "</svg></span></button>")+
+   "<button type='button' class='match-reset plan-reset-fleche'"+
+   " data-plan-reset='"+m.key+"' title='Réinitialiser ce match'"+
+   " aria-label='Réinitialiser "+m.label+
+   " : effacer le score et remettre le match à lancer'>↺</button>";
  if(deplacable)
   actions+="<button type='button' class='plan-move'"+
    " data-plan-move='"+m.key+"' aria-pressed='"+
@@ -4336,7 +4340,7 @@ document.addEventListener("click",function(e){
  if(planReset){
   var cleR=planReset.getAttribute("data-plan-reset");
   var mR=planBuild().byKey[cleR];
-  if(mR&&mR.etat==="encours")
+  if(mR&&(mR.etat==="encours"||mR.etat==="termine"))
    demanderResetMatch(mR.label,function(){
     if(mR.source==="poule")reinitialiserMatchPoule(mR.letter,mR.slotId,mR.phase||1);
     else reinitialiserMatchTableau(mR.defId);});
@@ -12934,7 +12938,12 @@ function poolMatchHTML(letter,s,slots){
     un bouton Score déplie la saisie. Match terminé : aucun
     bouton, le score affiché rouvre la modification au clic. */
  var action="";
- if(s.etat==="termine")action="";
+ if(s.etat==="termine")
+  action="<button type='button' class='match-reset'"+
+   " data-pm-action='reset-match' data-match='"+s.id+
+   "' aria-label='Réinitialiser le match M"+s.num+" de la poule "+
+   letter+" : effacer le score et remettre le match à lancer'>"+
+   "↺ Réinitialiser</button>";
  else if(s.etat==="encours")
   action="<button type='button' class='pm-scorebtn'"+
    " data-pm-action='score-open' data-match='"+s.id+
@@ -13219,12 +13228,14 @@ function poolMatchHTML(letter,s,slots){
    pmRow("b",rowScores[1])+
    (s.etat==="termine"
     ?"<div class='pm-multiduree'>"+meta+"</div>":"")+"</div>"+
-   (s.etat==="termine"?""
+   (s.etat==="termine"
+    ?"<span class='pm-rightcol'><span class='pm-action'>"+action+"</span></span>"
     :"<span class='pm-rightcol'>"+etatTop+
      (action?"<span class='pm-action'>"+action+"</span>":"")+
      "</span>")
   :pmRow("a")+"<span class='pm-contre'>contre</span>"+pmRow("b")+
-   (scoreCol||"<span class='pm-rightcol'>"+etatTop+
+   (scoreCol?scoreCol+"<span class='pm-rightcol'><span class='pm-action'>"+action+"</span></span>"
+    :"<span class='pm-rightcol'>"+etatTop+
     (action?"<span class='pm-action'>"+action+"</span>":"")+"</span>");
  return "<article class='pmatch "+s.etat+(multi?" multi":"")+
   (suivantId===s.id?" suivant":"")+"' data-pm-id='"+s.id+
@@ -13923,7 +13934,7 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
     ". Sauvegardé à l'instant.");
    return;}
   if(action==="reset-match"){
-   if(s.etat!=="encours")return;
+   if(s.etat!=="encours"&&s.etat!=="termine")return;
    demanderResetMatch("Poule "+letter+" · M"+s.num,function(){
     reinitialiserMatchPoule(letter,id,poolPhaseVue);});
    return;}
@@ -15065,6 +15076,11 @@ function bracketCardHTML(r){
     piste, de chronomètre, de balle ni de durée sur la
     carte. Bande : n° du match et « Terminé » seulement. */
  var piedMulti="";
+ if(r.etat==="termine")meta="<button type='button' class='match-reset bm-reset-ico'"+
+  " data-bm-action='reset-match' data-match='"+r.def.id+
+  "' title='Réinitialiser ce match'"+
+  " aria-label='Réinitialiser "+r.def.label+
+  " : effacer le score et remettre le match à lancer'>↺</button>";
  return "<article class='bm-card "+r.etat+(multiTab?" multi":"")+
   (r.def.finale?" finale":"")+"' data-bm-id='"+r.def.id+
   "' aria-label='"+r.def.label+"'>"+
@@ -15744,7 +15760,7 @@ document.getElementById("screen-tirage").addEventListener("click",
   if(action==="reset-match"){
    var idR=btn.getAttribute("data-match");
    var rR=bmResolved(idR).r;
-   if(!rR||rR.etat!=="encours")return;
+   if(!rR||(rR.etat!=="encours"&&rR.etat!=="termine"))return;
    demanderResetMatch(rR.def.label,function(){
     reinitialiserMatchTableau(idR);});
    return;}
@@ -16744,18 +16760,47 @@ function demanderResetMatch(label,fn){
     if(f)f();});}
  document.getElementById("resetTexte").textContent=label+
   " s'arrête : score, chronomètre, piste et balles repartent "+
-  "à zéro, et le match redevient « à lancer ». L'ordre se "+
+  "à zéro, et le match redevient « à lancer ». Les matchs "+
+  "qui dépendent de ce résultat (tour suivant, matchs de "+
+  "classement) sont aussi remis à lancer. L'ordre se "+
   "recalcule tout seul. Annuler, en haut, pourra défaire "+
   "cette réinitialisation.";
  resetMatchFn=fn;
  ov.hidden=false;
  document.getElementById("resetGarder").focus();}
+function bracketEffacerMatch(id){
+ bracketSetMatch(id,{etat:null,score:null,winner:null,wo:false,
+  abandon:false,balles:false,piste:null,lanceA:null,duree:null,
+  format:null,finiA:null});}
+function bracketAvalIds(idsDepart){
+ /* Tous les matchs qui dépendent, directement ou non, d'un
+    résultat effacé : vainqueur/perdant vers tour suivant ou
+    matchs de classement. */
+ var defs=bracketDefs(BRACKET_STATE.taille).tous;
+ var vus={},file=idsDepart.slice(),aval=[];
+ idsDepart.forEach(function(id){vus[id]=true;});
+ while(file.length){
+  var cur=file.shift();
+  defs.forEach(function(d){
+   if(vus[d.id])return;
+   var depend=[d.a,d.b].some(function(src){
+    return src&&(src.type==="winner"||src.type==="loser")&&
+     src.match===cur;});
+   if(depend){vus[d.id]=true;aval.push(d.id);file.push(d.id);}});}
+ return aval;}
+function bracketResetAval(idsDepart){
+ var n=0;
+ bracketAvalIds(idsDepart).forEach(function(id){
+  var st=bracketStateMatch(BRACKET_STATE.taille,id);
+  if(st.etat==="encours"||st.etat==="termine"){
+   bracketEffacerMatch(id);n++;}});
+ return n;}
 function reinitialiserMatchPoule(letter,id,phase){
  var ctx=poolCtx(phase||1);
  var s=resolvePool(letter,ctx.pools,ctx.state).filter(function(x){
   return x.id===id;})[0];
  if(!s)return;
- if(s.etat!=="encours"){
+ if(s.etat!=="encours"&&s.etat!=="termine"){
   toast("Rien à supprimer : ce match n'a pas encore de score.");
   return;}
  ctx.state[letter].m[id]={etat:"attente",score:null,wo:false,
@@ -16766,25 +16811,56 @@ function reinitialiserMatchPoule(letter,id,phase){
  if(poolPisteOpen===letter+"-"+id)poolPisteOpen=null;
  if(poolSelWinner&&poolSelWinner.letter===letter&&
     poolSelWinner.matchId===id)poolSelWinner=null;
+ /* Conséquences aval : le classement de poule change, donc
+    les qualifiés peuvent changer. Tout match du tableau ou
+    du barrage déjà lancé/terminé avec un qualifié de poule
+    repart à lancer, ainsi que sa suite. En poules-poules,
+    la 2e phase lancée/terminée repart aussi à lancer. */
+ var aval=0;
+ if(ctx.phase===1&&typeof poulesPuisPoules==="function"&&
+    poulesPuisPoules()&&typeof POOL2_STATE!=="undefined"){
+  Object.keys(POOL2_STATE||{}).forEach(function(l2){
+   var mm=POOL2_STATE[l2]&&POOL2_STATE[l2].m||{};
+   Object.keys(mm).forEach(function(mid){
+    if(mm[mid].etat==="encours"||mm[mid].etat==="termine"){
+     mm[mid]={etat:"attente",score:null,wo:false,abandon:false,
+      winner:null,balles:false,lanceA:null,duree:null,piste:null,
+      a:null,b:null,format:null,finiA:null};aval++;}});});}
+ var f=BRACKET_STATE.format;
+ if(f&&!f.direct){
+  var departs=[];
+  bracketDefs(BRACKET_STATE.taille).tous.forEach(function(d){
+   var dependPoule=[d.a,d.b].some(function(src){
+    return src&&(src.type==="second"||
+     (src.type==="entrant"&&src.seed>(f.tetes||0)));});
+   if(dependPoule)departs.push(d.id);});
+  departs.forEach(function(mid){
+   var st=bracketStateMatch(BRACKET_STATE.taille,mid);
+   if(st.etat==="encours"||st.etat==="termine"){
+    bracketEffacerMatch(mid);aval++;}});
+  aval+=bracketResetAval(departs);}
  refreshPool();
  if(typeof renderBracket==="function")renderBracket();
+ if(typeof renderPlanning==="function")renderPlanning();
  saveState();
- toast("Poule "+letter+(ctx.phase===2?" (2e phase)":"")+" · M"+s.num+" réinitialisé : match arrêté, "+
-  "score, chronomètre, piste et balles à zéro, prêt à relancer. "+
-  "Sauvegardé à l'instant, Annuler peut défaire.",5600);}
+ toast("Poule "+letter+(ctx.phase===2?" (2e phase)":"")+" · M"+s.num+" réinitialisé : score, "+
+  "chronomètre, piste et balles à zéro, prêt à relancer"+
+  (aval?" ; "+aval+" match"+(aval>1?"s":"")+" en aval remis à lancer":"")+
+  ". Sauvegardé à l'instant, Annuler peut défaire.",5600);}
 function reinitialiserMatchTableau(id){
  var r=bmResolved(id).r;
- if(!r||r.etat!=="encours")return;
- bracketSetMatch(id,{etat:null,score:null,winner:null,wo:false,
-  abandon:false,balles:false,piste:null,lanceA:null,duree:null,
-  format:null,finiA:null});
+ if(!r||(r.etat!=="encours"&&r.etat!=="termine"))return;
+ bracketEffacerMatch(id);
+ var aval=bracketResetAval([id]);
  if(bmOpen&&bmOpen.id===id)bmClose();
  renderBracket();
  if(typeof refreshPool==="function")refreshPool();
+ if(typeof renderPlanning==="function")renderPlanning();
  saveState();
- toast(r.def.label+" réinitialisé : match arrêté, score, "+
-  "chronomètre, piste et balles à zéro, prêt à relancer. "+
-  "Sauvegardé à l'instant, Annuler peut défaire.",5600);}
+ toast(r.def.label+" réinitialisé : score, "+
+  "chronomètre, piste et balles à zéro, prêt à relancer"+
+  (aval?" ; "+aval+" match"+(aval>1?"s":"")+" en aval remis à lancer":"")+
+  ". Sauvegardé à l'instant, Annuler peut défaire.",5600);}
 
 
 

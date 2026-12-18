@@ -12494,3 +12494,14 @@ body #screens #screen-creation .themebloc:hover{
 .convlegende .convicon.rouge,.convlegende .convicon.bleu{
  width:24px;height:24px;border-radius:7px;justify-content:center;
  margin-right:7px;vertical-align:middle}
+
+/* Version 68 : reset ↺ visible aussi sur match terminé,
+   Tableau final, Poules, Planning, classement. Petit,
+   discret, rouge au survol. */
+.plan-match.termine .match-reset{flex:none;width:30px;height:30px;
+ min-height:30px;padding:0;border-radius:50%;font-size:15px;
+ line-height:1;color:#93a3b1;background:transparent;
+ border:1px solid #d8e2ea;cursor:pointer;margin-left:auto}
+.plan-match.termine .match-reset:hover{border-color:#c62828;
+ color:#a61f1f;background:#fdecec}
+#screen-tirage .bm-card.termine .bm-head .match-reset{margin-left:auto}
