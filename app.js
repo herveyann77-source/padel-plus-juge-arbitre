@@ -16824,11 +16824,9 @@ function convDestHTML(blocId,cle,meta){
   "<button type='button' class='btn ghost' data-conv-copier-lien='"+
   cle+"' data-conv-bloc-lien='"+blocId+"'>Copier son lien "+
   "« Je confirme »</button>"+
-  (p.email?"<a class='btn ghost' href='mailto:"+pfEsc(p.email)+
-   "?subject="+encodeURIComponent("Convocation — "+
-    convTitreTournoi(convTournoi()))+
-   "&body="+encodeURIComponent(corpsPerso)+
-   "'>E-mail personnel</a>":"")+
+  (p.email?"<button type='button' class='btn ghost' "+
+   "data-conv-perso='"+cle+"' data-conv-bloc-perso='"+blocId+
+   "'>E-mail personnel mis en forme</button>":"")+
   (p.tel?"<a class='btn ghost' target='_blank' rel='noopener' "+
    "href='https://wa.me/"+pfWaNum(p.tel)+"?text="+
    encodeURIComponent(corpsPerso)+"'>WhatsApp personnel</a>":"")+
@@ -17187,7 +17185,9 @@ function convApercuClasse(t,bloc,relance){
   pfEsc(convTitreTournoi(t))+"</div></div>"+
   "<div style='padding:18px 20px'>"+
   "<p style='font-size:18px;font-weight:800;color:#0a2540;"+
-  "margin:0 0 14px'>Bonjour,</p>"+
+  "margin:0 0 14px'>Bonjour"+
+  (cle&&convJoueur(cle)?" "+pfEsc(fmtPrenom(convJoueur(cle).nom)):"")+
+  ",</p>"+
   "<div style='background:#0a2540;border-radius:14px;"+
   "text-align:center;padding:20px'>"+
   "<div style='letter-spacing:3px;font-weight:900;font-size:12px;"+
@@ -17232,6 +17232,163 @@ function convApercuClasse(t,bloc,relance){
   "<b>Yann HERVÉ</b><br>06 10 21 11 15</p>"+
   rgpdHTML()+
   "</div></div>";}
+
+/* E-mail de convocation mis en forme, comme les captures de
+   Yann : bandeau bleu nuit, grande heure, tableau tournoi /
+   lieu / formule / matchs (dynamiques, selon le tournoi
+   sélectionné), composition en tableau, gros bouton vert
+   « Je confirme mon inscription » avec l'adresse cachée
+   derrière le texte, bloc Padel+ Joueur habituel, signature
+   et RGPD. Styles en ligne et tableaux : la mise en forme
+   survit au collage dans Mail. Aucune longue adresse visible. */
+function convEmailHTML(bloc,relance,cle){
+ var t=convTournoi();
+ var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
+ var cp=t?clubPublic(t.club):null;
+ var compo=convComposition(bloc);
+ var titreCompo=bloc&&/poule/i.test(bloc.titre)
+  ?"COMPOSITION DE LA "+bloc.titre.toUpperCase()
+  :"COMPOSITION — "+(bloc?bloc.titre:"Toutes les équipes")
+   .toUpperCase();
+ var lien=convEsc(convLienConfirmation(cle||null,bloc));
+ function ligne(lab,val,sous){
+  return "<tr><td style='padding:11px 2px;border-bottom:1px "+
+   "solid #e3ebf2;color:#5a7186;font-size:15px'>"+lab+"</td>"+
+   "<td style='padding:11px 2px;border-bottom:1px solid "+
+   "#e3ebf2;text-align:right;font-weight:800;color:#0a2540;"+
+   "font-size:15px'>"+pfEsc(val)+
+   (sous?"<br><span style='font-weight:600;color:#5a7186;"+
+    "font-size:13px'>"+pfEsc(sous)+"</span>":"")+"</td></tr>";}
+ return "<table role='presentation' cellpadding='0' "+
+  "cellspacing='0' width='100%' style='border:0;border-collapse:"+
+  "separate;max-width:640px;margin:0 auto;font-family:"+
+  "-apple-system,Helvetica,Arial,sans-serif;color:#12293d'>"+
+  "<tr><td style='background:#0a2540;border-radius:16px 16px "+
+  "0 0;padding:20px 24px'>"+
+  "<div style='letter-spacing:3px;font-weight:900;font-size:"+
+  "12px;color:#b7f34d'>● "+(relance?"RELANCE":"CONVOCATION")+
+  "</div><div style='font-size:24px;font-weight:900;color:"+
+  "#ffffff;margin-top:5px'>"+pfEsc(convTitreTournoi(t))+
+  "</div></td></tr>"+
+  "<tr><td style='background:#ffffff;border:1px solid "+
+  "#d7e3ee;border-top:0;border-radius:0 0 16px 16px;"+
+  "padding:20px 24px'>"+
+  "<p style='font-size:18px;font-weight:800;color:#0a2540;"+
+  "margin:0 0 14px'>Bonjour,</p>"+
+  (relance?"<p style='font-size:16px;line-height:1.55;"+
+   "margin:0 0 14px'>Nous n'avons pas encore reçu votre "+
+   "confirmation pour ce tournoi.</p>":"")+
+  "<table role='presentation' cellpadding='0' cellspacing='0' "+
+  "width='100%'><tr><td style='background:#0a2540;"+
+  "border-radius:14px;text-align:center;padding:22px 16px'>"+
+  "<div style='letter-spacing:3px;font-weight:900;font-size:"+
+  "12px;color:#b7f34d'>TON HEURE DE CONVOCATION</div>"+
+  "<div style='color:#ffffff;font-size:54px;font-weight:900;"+
+  "line-height:1.1'>"+pfEsc(heure)+"</div>"+
+  "<div style='color:#cfe3f2;font-weight:700;font-size:16px'>"+
+  pfEsc(t?tdDateComplete(t):"")+"</div></td></tr></table>"+
+  "<table role='presentation' cellpadding='0' cellspacing='0' "+
+  "width='100%' style='margin-top:8px'>"+
+  ligne("Tournoi",convTitreTournoi(t))+
+  ligne("Lieu",t?t.club:"",cp?cp.adresse:"")+
+  ligne("Formule",convFormuleLabel())+
+  ligne("Matchs",convMatchsLabel())+"</table>"+
+  (compo.length
+   ?"<table role='presentation' cellpadding='0' "+
+    "cellspacing='0' width='100%' style='margin-top:18px'>"+
+    "<tr><td style='background:#eef0fa;border-radius:12px;"+
+    "padding:16px 18px'>"+
+    "<div style='letter-spacing:2px;font-weight:900;"+
+    "font-size:12px;color:#5b7a93;margin-bottom:6px'>● "+
+    pfEsc(titreCompo)+"</div>"+
+    "<table role='presentation' cellpadding='0' "+
+    "cellspacing='0' width='100%'>"+
+    compo.map(function(l,i){
+     return "<tr><td style='width:34px;padding:9px 0;"+
+      "border-bottom:1px solid #dde2f2;color:#5b7a93;"+
+      "font-weight:800;font-size:15px'>"+(i+1)+"</td>"+
+      "<td style='padding:9px 0;border-bottom:1px solid "+
+      "#dde2f2;font-weight:900;color:#0a2540;font-size:16px'>"+
+      pfEsc(l)+"</td></tr>";}).join("")+
+    "</table></td></tr></table>"+
+    "<p style='color:#5a7186;font-size:13.5px;line-height:1.5;"+
+    "margin:10px 0 0'>La composition peut être modifiée à "+
+    "tout moment par le juge-arbitre.</p>":"")+
+  "<table role='presentation' cellpadding='0' cellspacing='0' "+
+  "width='100%' style='margin-top:20px'><tr><td "+
+  "style='background:#159947;border-radius:12px;"+
+  "text-align:center'><a href='"+lien+"' target='_blank' "+
+  "rel='noopener' style='display:block;padding:18px 16px;"+
+  "color:#ffffff;text-decoration:none;font-weight:900;"+
+  "font-size:19px'>✓ Je confirme mon inscription</a>"+
+  "</td></tr></table>"+
+  "<p style='color:#5a7186;font-size:14px;margin:12px 0 0'>"+
+  "En cas d'empêchement, réponds à ce mail.</p>"+
+  "<table role='presentation' cellpadding='0' cellspacing='0' "+
+  "width='100%' style='margin-top:20px'><tr><td "+
+  "style='background:#07182e;border-radius:14px;padding:20px'>"+
+  "<div style='letter-spacing:2px;font-weight:900;"+
+  "color:#b7f34d;font-size:14px'>PADEL+ JOUEUR</div>"+
+  "<p style='color:#ffffff;line-height:1.55;font-size:15px;"+
+  "margin:10px 0 16px'>"+pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
+  "<a href='https://herveyann77-source.github.io/padel-plus/' "+
+  "target='_blank' rel='noopener' style='display:inline-block;"+
+  "background:#b7f34d;color:#07182e;font-weight:900;"+
+  "text-decoration:none;padding:13px 18px;border-radius:10px;"+
+  "font-size:15px'>Ouvrir mon appli Padel+</a> "+
+  "<a href='"+PADEL_JOUEUR_VIDEO+"' target='_blank' "+
+  "rel='noopener' style='display:inline-block;color:#ffffff;"+
+  "font-weight:800;text-decoration:none;padding:13px 6px;"+
+  "font-size:15px'>▶ Vidéo : envoyer ton score (28 s)</a>"+
+  "</td></tr></table>"+
+  "<p style='margin:20px 0 0;font-size:16px;line-height:1.55'>"+
+  "Sportivement,<br><b>Yann HERVÉ</b><br>06 10 21 11 15</p>"+
+  "<p style='color:#5a7186;font-size:12.5px;line-height:1.55;"+
+  "margin:18px 0 0;border-top:1px solid #e3ebf2;"+
+  "padding-top:12px'>"+
+  rgpdTexte().replace(/^\n\n—\n/,"")+"</p>"+
+  "</td></tr></table>";}
+/* Copie riche : HTML mis en forme + texte court de secours,
+   sans longue adresse. Repli par sélection si le presse-
+   papiers moderne est refusé (iPad). */
+function convCopierRiche(bloc,relance,apres,cle){
+ var html=convEmailHTML(bloc,relance,cle);
+ var lien=convLienConfirmation(cle||null,bloc);
+ var texte=convCorpsTexte(cle||null,bloc,relance)
+  .split(lien).join("(touchez le bouton vert « Je confirme "+
+   "mon inscription » dans la version mise en forme, ou "+
+   "répondez à ce mail)");
+ function secours(){
+  var d=document.createElement("div");
+  d.setAttribute("contenteditable","true");
+  d.style.cssText="position:fixed;left:-9999px;top:0;"+
+   "width:640px;background:#ffffff";
+  d.innerHTML=html;document.body.appendChild(d);
+  var sel=window.getSelection(),r=document.createRange();
+  r.selectNodeContents(d);sel.removeAllRanges();
+  sel.addRange(r);
+  var ok=false;
+  try{ok=document.execCommand("copy");}catch(err){ok=false;}
+  sel.removeAllRanges();d.remove();
+  apres(ok);}
+ if(navigator.clipboard&&navigator.clipboard.write&&
+    typeof ClipboardItem!=="undefined"){
+  var item=new ClipboardItem({
+   "text/html":new Blob([html],{type:"text/html"}),
+   "text/plain":new Blob([texte],{type:"text/plain"})});
+  navigator.clipboard.write([item]).then(function(){
+   apres(true);},secours);
+ }else secours();}
+function convConsigneHTML(id){
+ return "<div class='convconsigne'><span><b>2 gestes :</b> "+
+  "1. Touchez <b>Envoyer</b> — la convocation mise en forme "+
+  "est copiée et Mail s'ouvre en copie cachée. "+
+  "2. Dans Mail, touchez le message vide, <b>Coller</b>, "+
+  "puis Envoyer.</span>"+
+  "<button type='button' class='btn ghost convcopierbtn' "+
+  "data-conv-copier='"+id+"'>Copier la convocation mise "+
+  "en forme</button></div>";}
+
 function convApercuHTML(t,bloc,nb){
  var heure=convHeureFr(convHeure(t,bloc.id));
  var date=t?tdDateComplete(t).toLowerCase():"date à choisir";
@@ -17243,7 +17400,7 @@ function convApercuHTML(t,bloc,nb){
   "<b>Cci (copie cachée) :</b> "+nb+" joueur"+(nb>1?"s":"")+
   " — personne ne voit les adresses des autres<br>"+
   "<b>Objet :</b> "+objet+"</p>"+
-  convApercuClasse(t,bloc,false)+
+  convEmailHTML(bloc,false)+
   "</details>";}
 function convBlocHTML(t,bloc){
  var cles=convClesBloc(bloc),nb=convNbCoches(bloc);
@@ -17277,7 +17434,7 @@ function convBlocHTML(t,bloc){
   " la convocation — "+bloc.titre+", "+nb+" joueur"+
   (nb>1?"s":"")+" coché"+(nb>1?"s":"")+"'>"+
   (envoi?"Renvoyer":"Envoyer")+"</button></div>"+
-  convBadgeHTML(envoi,null,true)+
+  convBadgeHTML(envoi,null,true)+convConsigneHTML(bloc.id)+
   "<div class='convbody' id='convBody-"+bloc.id+"'"+
   (ouvert?"":" hidden")+">"+
   "<div class='convgrid'>"+cles.map(function(cle){
@@ -17353,7 +17510,7 @@ function convRelancerHTML(t){
   " la relance, "+nb+" joueur"+(nb>1?"s":"")+" coché"+
   (nb>1?"s":"")+"'>"+(envoi?"Renvoyer":"Envoyer")+
   "</button></div>"+
-  convBadgeHTML(envoi)+
+  convBadgeHTML(envoi)+convConsigneHTML("relance")+
   "<div class='convbody' id='convBody-relance'"+
   (ouvert?"":" hidden")+">"+
   (sans.length?"<div class='convgrid'>"+sans.map(function(cle){
@@ -17371,19 +17528,7 @@ function convRelancerHTML(t){
   "<b>Cci (copie cachée) :</b> "+nb+" joueur"+(nb>1?"s":"")+
   "<br><b>Objet :</b> Votre confirmation — "+
   convTitreTournoi(t)+"</p>"+
-  "<p>Bonjour,</p><p>Nous n'avons pas encore reçu votre "+
-  "confirmation pour le "+convTitreTournoi(t)+" du "+
-  (t?tdDateComplete(t).toLowerCase():"date à choisir")+
-  ". Merci de confirmer en répondant à cet e-mail.</p>"+
-  "<a class='convconfirm' style='display:block;text-align:center;"+
-  "background:#159947;color:#fff;text-decoration:none;"+
-  "padding:16px;border-radius:12px;font-weight:900;font-size:18px' "+
-  "target='_blank' rel='noopener' href='"+
-  convLienConfirmation(null,bloc)+"'>"+
-  "✅ Cliquez pour confirmer votre inscription</a>"+
-  "<p class='mut small'>En cas d'empêchement, réponds à ce mail. "+
-  "Lien personnel de chaque joueur dans Destinataires.</p>"+
-  rgpdHTML()+
+  convEmailHTML(bloc,true)+
   "</div></details>"+
   "</div></section>";}
 function convResultatsHTML(t){
@@ -17470,7 +17615,9 @@ function convTestHTML(){
   "data-conv-test aria-label='M&#39;envoyer un test de convocation, à moi seul, en copie cachée'>"+
   "M'envoyer un test</button>"+
   "<span>À vous seul ("+convDe()+"), en copie cachée. "+
-  "Aucun joueur n'est marqué convoqué.</span>"+
+  "Le test copie la mise en forme et ouvre Mail : collez "+
+  "dans le message vide, puis Envoyer. Aucun joueur n'est "+
+  "marqué convoqué.</span>"+
   "<button type='button' class='btn ghost convtestbtn' "+
   "data-conv-verifier>Vérifier les confirmations reçues</button></div>";}
 function renderConvocation(){
@@ -17533,6 +17680,38 @@ document.getElementById("screen-convocations")
    renderConvocation();saveState();
    toast(fmtNom(joueur.nom)+" ajouté aux destinataires, "+
     "coché. Sauvegardé à l'instant.");return;}
+  var persoConv=e.target.closest("[data-conv-perso]");
+  if(persoConv){
+   var pcle=persoConv.getAttribute("data-conv-perso");
+   var pbid=persoConv.getAttribute("data-conv-bloc-perso");
+   var pbloc=pbid==="relance"
+    ?{id:"relance",titre:"Relance",cles:convSansReponse()}
+    :convBlocs().filter(function(b){return b.id===pbid;})[0]
+     ||{id:pbid,titre:pbid};
+   var pj=convJoueur(pcle);
+   convCopierRiche(pbloc,pbid==="relance",function(ok){
+    window.location.href="mailto:"+
+     encodeURIComponent(pj.email)+"?subject="+
+     encodeURIComponent("Convocation — "+
+      convTitreTournoi(convTournoi()));
+    toast(ok?"Convocation personnelle copiée mise en forme : "+
+     "dans Mail, touchez le message vide, Coller, puis Envoyer."
+     :"Mail ouvert, mais la copie mise en forme a été "+
+     "refusée par l'appareil.",8000);},pcle);
+   return;}
+  var copierConv=e.target.closest("[data-conv-copier]");
+  if(copierConv){
+   var cid=copierConv.getAttribute("data-conv-copier");
+   var cbloc=cid==="relance"
+    ?{id:"relance",titre:"Relance",cles:convSansReponse()}
+    :convBlocs().filter(function(b){return b.id===cid;})[0];
+   if(cbloc)convCopierRiche(cbloc,cid==="relance",
+    function(ok){
+     toast(ok?"Convocation mise en forme copiée : collez-la "+
+      "dans Mail, dans le message vide."
+      :"Copie refusée par l'appareil : touchez Envoyer, "+
+      "Mail s'ouvrira en copie cachée.",6000);});
+   return;}
   var testConv=e.target.closest("[data-conv-test]");
   if(testConv){
    var tTest=convTournoi();
@@ -17548,14 +17727,17 @@ document.getElementById("screen-convocations")
     blocTest.titre.toLowerCase()+", "+
     (tTest?tdDateComplete(tTest).toLowerCase():"")+
     " à "+heureTest;
-   var corpsTest=convCorpsTexte(null,blocTest,false);
-   window.location.href="mailto:?bcc="+
-    encodeURIComponent(convDe())+
-    "&subject="+encodeURIComponent(objetTest)+
-    "&body="+encodeURIComponent(corpsTest);
-   toast("Test ouvert en copie cachée, à vous seul ("+convDe()+
-    ") : rien ne part sans votre clic sur Envoyer dans votre "+
-    "messagerie. Aucun joueur marqué convoqué.",7000);
+   convCopierRiche(blocTest,false,function(ok){
+    window.location.href="mailto:?bcc="+
+     encodeURIComponent(convDe())+
+     "&subject="+encodeURIComponent(objetTest);
+    toast(ok?"Test copié mis en forme, Mail ouvert en copie "+
+     "cachée à vous seul ("+convDe()+") : touchez le message "+
+     "vide, Coller, puis Envoyer. Aucun joueur marqué "+
+     "convoqué."
+     :"Mail ouvert en copie cachée à vous seul ("+convDe()+
+     "), mais la copie mise en forme a été refusée par "+
+     "l'appareil.",8000);});
    return;}
   var copieLien=e.target.closest("[data-conv-copier-lien]");
   if(copieLien){
@@ -17638,13 +17820,27 @@ document.getElementById("screen-convocations")
     return;}
    var mails=cles.map(function(cle){
     return convJoueur(cle).email;});
-   /* Le brouillon s'ouvre dans l'application de messagerie,
-      en copie cachée. Rien ne part sans le clic sur Envoyer
-      là-bas ; l'annotation « Envoyé » date l'ouverture. */
-   window.location.href="mailto:?bcc="+
-    encodeURIComponent(mails.join(","))+
-    "&subject="+encodeURIComponent(objet)+
-    "&body="+encodeURIComponent(corps);
+   /* Convocation et relance : la mise en forme est copiée,
+      Mail s'ouvre en copie cachée avec un message vide,
+      Yann colle puis envoie. Aucune longue adresse visible.
+      Résultats et message libre gardent leur texte. Rien ne
+      part sans son clic sur Envoyer dans Mail. */
+   var ouvrirMail=function(){
+    window.location.href="mailto:?bcc="+
+     encodeURIComponent(mails.join(","))+
+     "&subject="+encodeURIComponent(objet)+
+     (id==="resultats"||id==="libre"
+      ?"&body="+encodeURIComponent(corps):"");};
+   if(id==="resultats"||id==="libre")ouvrirMail();
+   else{
+    var blocCopie=id==="relance"
+     ?{id:"relance",titre:"Relance",cles:cles}
+     :blocEnvoye;
+    convCopierRiche(blocCopie,id==="relance",function(ok){
+     ouvrirMail();
+     if(!ok)toast("Copie mise en forme refusée par "+
+      "l'appareil : revenez dans Padel+ et touchez "+
+      "« Copier la convocation mise en forme ».",8000);});}
    var maintenant=new Date();
    CONV_STATE.prepares[id]=maintenant.getTime();
    if(id!=="resultats"&&id!=="libre")
@@ -17654,10 +17850,12 @@ document.getElementById("screen-convocations")
    if(typeof renderTeams==="function")
     renderTeams(document.getElementById("teamSearch").value);
    saveState();
-   toast("Brouillon ouvert en copie cachée pour "+mails.length+
+   toast("Mail ouvert en copie cachée pour "+mails.length+
     " joueur"+(mails.length>1?"s":"")+
-    " : rien ne part sans votre clic sur Envoyer dans votre "+
-    "messagerie. Annoté le "+
+    (id==="resultats"||id==="libre"
+     ?" : rien ne part sans votre clic sur Envoyer dans Mail."
+     :" : touchez le message vide, Coller, puis Envoyer "+
+      "dans Mail.")+" Annoté le "+
     convDateHeure(maintenant.getTime(),true)+".",7000);
    return;}});
 document.getElementById("screen-convocations")
