@@ -1239,6 +1239,23 @@ var CLUBS_PUBLICS={
  "USC Lésigny":{adresse:"Complexe de l'Entre Deux Parcs, avenue des Hyverneaux, 77150 Lésigny",
   tel:"07 45 25 33 49",email:"tc.lesigny@fft.fr"}};
 function clubPublic(nom){return CLUBS_PUBLICS[nom]||null;}
+/* Pistes par défaut par club, données par Yann le 18/12/2026 :
+   Carré Padel 4, Aldea 6, Coquelicot 4, Tennis Padel Ozoir 3,
+   USC Lésigny 2. Appliquées à la création (Nouveau tournoi et
+   Calendrier) et affichées quand un tournoi n'a pas encore de
+   nombre choisi. Un nombre choisi par Yann gagne toujours :
+   les tournois existants ne sont jamais écrasés, et tout reste
+   modifiable ensuite (fiche, Paramètres du tournoi). */
+var CLUB_PISTES_DEFAUT={"Carré Padel":"4","Aldea Padel":"6",
+ "Coquelicot Padel":"4","Tennis Padel Ozoir":"3",
+ "Tennis & Padel Ozoir":"3","USC Lésigny":"2"};
+function pistesDefautClub(club){
+ return CLUB_PISTES_DEFAUT[String(club||"").split(" — ")[0]]||null;}
+function pistesTournoi(t){
+ if(!t)return null;
+ var detail=tournoiDetailRead(calTournoiKey(t));
+ return String(t.pistes||t.terrains||detail.courts||
+  pistesDefautClub(t.club)||"")||null;}
 /* Coordonnées publiques du juge-arbitre, fiche Ten'Up du
    P100 Mixte Ozoir du 20/12/2026. Modifiables dans la fiche :
    ce que Yann saisit remplace toujours ces valeurs. */
@@ -3091,6 +3108,9 @@ function renderOpenTournoi(){
 function openTournoi(key,allerA){
  var t=calTournoiByKey(key);if(!t)return null;
  openTournoiKey=key;
+ var pistesOuvert=pistesTournoi(t);
+ if(pistesOuvert&&typeof setSeg==="function")
+  setSeg("segTerrains",pistesOuvert);
  chargerBucket(key);
  renderOpenTournoi();
  renderMesTournois();
@@ -7911,12 +7931,14 @@ function renderTournoiDetail(){
   tdNoteRow.hidden=!(verif&&(verif.note||verif.contact));
   if(verif)document.getElementById("tdNote").textContent=
    [verif.note,verif.contact].filter(Boolean).join(" · ");}
+ var pistesAffichees=pistesTournoi(t);
  document.querySelectorAll("[data-td-courts]").forEach(function(b){
-  var on=b.getAttribute("data-td-courts")===String(detail.courts||"");
+  var on=b.getAttribute("data-td-courts")===String(pistesAffichees||"");
   b.classList.toggle("on",on);
   b.setAttribute("aria-pressed",on?"true":"false");});
- document.getElementById("tdCourtsNote").textContent=detail.courts
-  ?detail.courts+" pistes":"À choisir";
+ document.getElementById("tdCourtsNote").textContent=pistesAffichees
+  ?pistesAffichees+" pistes"+((detail.courts||t.pistes||t.terrains)?"":" · par défaut du club")
+  :"À choisir";
  var link=document.getElementById("tdLink");
  var linkAffiche=tournoiLinkTenup(t,detail);
  if(link.value!==linkAffiche)link.value=linkAffiche;
@@ -7983,7 +8005,7 @@ document.getElementById("tdOverlay").addEventListener("click",function(e){
  if(courtBtn&&tdOpenKey){
   var detail=tournoiDetailFor(tdOpenKey);
   var v=courtBtn.getAttribute("data-td-courts");
-  detail.courts=detail.courts===v?"":v;
+  detail.courts=v;
   renderTournoiDetail();
   toast(detail.courts
    ?detail.courts+" pistes mises à disposition — sauvegardé à l'instant."
@@ -8059,8 +8081,9 @@ function tdTexteWhatsApp(t){
  lignes.push("Téléphone du juge-arbitre : "+jaPhone());
  lignes.push("E-mail du juge-arbitre : "+jaEmail());
  tenupLignesJoueurs(t).forEach(function(x){lignes.push(x);});
- if(detail.courts)
-  lignes.push(detail.courts+" pistes mises à disposition");
+ var pistesTxt=pistesTournoi(t);
+ if(pistesTxt)
+  lignes.push(pistesTxt+" pistes mises à disposition");
  var url=tdNormalizeLink(tournoiLinkTenup(t,detail));
  if(url)lignes.push(((tournoiTenupVerifie(t)||{}).note
   ?"Fiche Ten'Up : ":"Inscription sur Ten'Up : ")+url);
@@ -8102,7 +8125,7 @@ function tdPrepare(){
  function regler(seg,v){if(v)setSeg(seg,v);}
  regler("segCat",t.cat);
  regler("segSexe",t.genre==="Hommes"?"Messieurs":t.genre||"");
- if(detail.courts)regler("segTerrains",String(detail.courts));
+ regler("segTerrains",pistesTournoi(t));
  var lieux={"Carré Padel":"Carré Padel — Moissy-Cramayel",
   "Tennis & Padel Ozoir":"Tennis Padel Ozoir"};
  var lieu=document.getElementById("lieu");
@@ -8338,6 +8361,8 @@ function caSubmit(){
   cat:caState.cat,genre:caState.genre,moment:momentCa,
   club:caState.club,homologation:"",inscrits:0,
   tenupObligatoire:false,created:true,manuel:true,
+  pistes:pistesDefautClub(caState.club)||"",
+  terrains:pistesDefautClub(caState.club)||"",
   heureDebut:caState.heure||""};
  CREATED_TOURNOIS.push(nouveau);
  rebuildTournois();
@@ -8744,6 +8769,11 @@ CREATION_SEGS.forEach(function(id){
 });
 ["lieu","dateT","heureDebut","formatMatch"].forEach(function(id){
  document.getElementById(id).addEventListener("change",function(){
+  /* Club choisi : ses pistes par défaut se mettent toutes
+     seules, modifiables juste après dans Nombre de pistes. */
+  if(id==="lieu"){
+   var pistesClub=pistesDefautClub(this.value);
+   if(pistesClub)setSeg("segTerrains",pistesClub);}
   updateCreation();
   /* Club ou date touché : enregistrement automatique. */
   if(typeof syncCreationAuto==="function")
@@ -15859,7 +15889,7 @@ function ouvrirParamsTournoi(){
    var f=e.target.closest("[data-tp-field]");
    if(f)tpAppliquer(f.getAttribute("data-tp-field"),f.value);});}
  var genre=t.genre==="Hommes"?"Messieurs":t.genre||"Messieurs";
- var pistes=String(t.pistes||t.terrains||poolNbPistes());
+ var pistes=String(pistesTournoi(t)||poolNbPistes());
  var formatDef=document.getElementById("defFormat");
  var formatVal=t.formatMatch||
   (formatDef?matchFormatCode(formatDef.value):"D2");
