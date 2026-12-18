@@ -4470,168 +4470,349 @@ function renderVueJoueur(){
   "</div></div></div>";
 }
 
-/* 12 — Vue TV : l'écran du club, plein cadre bleu nuit.
-   Tournoi ouvert réel ou attente honnête. Matchs en cours par
-   piste à gauche ; à droite, rotation : convocations (sans
-   heure de match ni piste), classement des poules, finale. */
-function tvCourtMatch(m){
- function ligne(eq,score,gagne){
-  return "<div class='tvrow"+(gagne?" lead":"")+"'>"+
-   "<span class='tvteam'>"+(eq&&eq.lignes
-    ?eq.lignes.map(function(l,i){
-      return "<span"+(eq.teamId
-       ?nomClicAttrs(eq.teamId,i,l):"")+">"+l+"</span>";})
-     .join(" / ")
-    :(eq?eq.plain:"À venir"))+"</span>"+
-   "<span class='tvscore'>"+(score||"")+"</span></div>";}
- var scoreA="",scoreB="";
- if(m.etat==="termine"&&m.score&&m.score!=="WO"){
-  var sets=parseScore(m.score);
-  scoreA=sets.map(function(x){return x[0];}).join(" ");
-  scoreB=sets.map(function(x){return x[1];}).join(" ");}
- if(m.wo){scoreA=m.winnerSide===0?"WO":"";scoreB=m.winnerSide===1?"WO":"";}
- return "<div class='tvcourt'><p class='tvstage'>Piste "+
-  m.piste+" · "+m.label+"</p>"+
-  ligne(m.a,scoreA,m.winnerSide===0)+
-  ligne(m.b,scoreB,m.winnerSide===1)+"</div>";}
-function tvPoolSlide(letter,on){
- var lignes=poolStandings(letter);
- return "<div class='tvpool' data-tvpool='"+letter+"'"+
-  (on?"":" hidden")+"><h4>Classement — Poule "+letter+"</h4>"+
-  (lignes.length?lignes.map(function(s,i){
-   return "<div class='tvstand"+(i===0?" first":"")+"'>"+
+/* 12 — Vue TV : diaporama plein écran du club, même orientation
+   que l'ancienne Padel+ : en-tête logo / tournoi / heure /
+   progression, pages en rotation automatique selon la réalité
+   du tournoi seulement, bandeau des derniers résultats.
+   Aucun écran imaginaire, jamais « En direct ». Données réelles
+   du tournoi sélectionné, mises à jour à chaque score. */
+var TV_PAGES=[],TV_IDX=0,TV_PAUSED=false,TV_ELAPSED=0,TV_HOVER=false;
+var TV_DUREE=12;
+function tvEsc(s){return String(s==null?"":s)
+ .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function tvNomEq(eq,lab){
+ if(eq&&eq.lignes)return eq.lignes.map(tvEsc).join(" / ");
+ if(eq&&eq.plain)return tvEsc(eq.plain);
+ return tvEsc(lab||"À venir");}
+function tvScoreEq(m,side){
+ if(m.wo)return m.winnerSide===side?"WO":"";
+ if(m.etat!=="termine"||!m.score)return "";
+ var sets=parseScore(m.score);
+ return sets.map(function(x){return x[side];}).join(" ");}
+function tvMatchCard(m,cls){
+ var etat=m.etat==="encours"?"En cours"
+  :m.etat==="termine"?"Terminé":"À venir";
+ return "<div class='tvmatch "+(cls||"")+" etat-"+m.etat+"'>"+
+  "<p class='tvmatch-lab'><span>"+tvEsc(m.labelCourt||m.label)+
+  "</span><b>"+etat+"</b></p>"+
+  [0,1].map(function(side){
+   var eq=side?m.b:m.a,lab=side?m.bLab:m.aLab;
+   var gagne=m.etat==="termine"&&m.winnerSide===side;
+   return "<div class='tvmatch-row"+(gagne?" gagne":"")+"'>"+
+    "<span class='tvmatch-team'>"+tvNomEq(eq,lab)+"</span>"+
+    "<span class='tvmatch-score'>"+tvScoreEq(m,side)+
+    "</span></div>";}).join("")+"</div>";}
+function tvPageAccueil(t,plan,annule){
+ var finis=plan?plan.matchs.filter(function(m){
+  return m.etat==="termine";}).length:0;
+ var total=plan?plan.matchs.length:0;
+ var encours=plan?plan.matchs.filter(function(m){
+  return m.etat==="encours";}).length:0;
+ var pct=total?Math.round(finis/total*100):0;
+ return "<div class='tvwelcome'>"+
+  "<p class='tvkicker'>Bienvenue</p>"+
+  "<h4>"+tvEsc(t.club)+"</h4>"+
+  "<p class='tvwelcome-date'>"+tvEsc(tdDateComplete(t))+"</p>"+
+  (annule?"<p class='tvannule'>Tournoi annulé</p>":
+  "<div class='tvcounters'>"+
+  [[TEAMS.length,"équipes"],[plan?plan.nbPistes:0,"pistes"],
+   [encours,"matchs en cours"],[finis+" / "+total,"matchs terminés"]]
+   .map(function(c){return "<div class='tvcounter'><b>"+c[0]+
+    "</b><span>"+c[1]+"</span></div>";}).join("")+"</div>"+
+  "<div class='tvprogress' role='img' aria-label='Progression "+
+  pct+" pour cent'><i style='width:"+pct+"%'></i></div>"+
+  "<p class='tvwelcome-note'>Progression du tournoi : "+pct+" %</p>")+
+  "</div>";}
+function tvPagePlanning(plan){
+ var cols=[];
+ for(var p=1;p<=plan.nbPistes;p++){
+  var sur=plan.matchs.filter(function(m){return m.piste===p;})
+   .sort(function(a,b){return a.rot-b.rot;});
+  var courant=sur.filter(function(m){
+   return m.etat==="encours";})[0];
+  var suivants=sur.filter(function(m){
+   return m.etat!=="termine"&&m!==courant&&m.a&&m.b;})
+   .slice(0,courant?1:2);
+  cols.push("<div class='tvpiste'>"+
+   "<h5>PISTE "+p+"</h5>"+
+   (courant?tvMatchCard(courant,"courant")
+    :suivants.length?tvMatchCard(suivants.shift(),"prochain")
+    :"<p class='tvlibre'>Piste libre</p>")+
+   (suivants.length?"<p class='tvsuivants-lab'>Ensuite</p>"+
+    suivants.map(function(m){
+     return tvMatchCard(m,"suivant");}).join(""):"")+
+   "</div>");}
+ return "<div class='tvplanning' style='--tvpistes:"+
+  plan.nbPistes+"'>"+cols.join("")+"</div>";}
+function tvPagePoule(lettre,phase,f){
+ var pools=phase===2?POOLS2:POOLS;
+ var state=phase===2?POOL2_STATE:POOL_STATE;
+ var lignes=poolStandings(lettre,pools,state);
+ var nbQual=f?f.qualifies:1;
+ var dest=typeof destinationQualifies==="function"
+  ?destinationQualifies():"le tableau final";
+ return "<div class='tvpoule'><h4>"+
+  (phase===2?"2e phase · ":"")+"Poule "+lettre+"</h4>"+
+  "<div class='tvstand-head'><span></span><span>Équipe</span>"+
+  "<span>V · D</span><span>Sets</span><span>Jeux</span>"+
+  "<span>Points</span></div>"+
+  lignes.map(function(s,i){
+   var qual=phase!==2&&i<nbQual;
+   return "<div class='tvstand"+(qual?" qual":"")+"'>"+
     "<span class='tvrank'>"+(i+1)+"</span>"+
-    "<span class='tvteam'>"+teamName(s.id)+"</span>"+
-    "<span class='tvpts'><b>"+s.pts+"</b>points</span></div>";})
-   .join("")
-  :"<p class='tvnote'>Poule pas encore constituée.</p>")+"</div>";}
+    "<span class='tvstand-team'>"+tvEsc(teamPlain(s.id))+
+    (qual?" <em>→ "+tvEsc(dest)+"</em>":"")+"</span>"+
+    "<span>"+s.v+" · "+s.d+"</span>"+
+    "<span>"+(s.sets>0?"+":"")+s.sets+"</span>"+
+    "<span>"+(s.jeux>0?"+":"")+s.jeux+"</span>"+
+    "<span class='tvstand-pts'>"+s.pts+"</span></div>";}).join("")+
+  "</div>";}
+function tvPageResultats(finis){
+ return "<div class='tvresultats'><h4>Derniers résultats</h4>"+
+  "<div class='tvresultats-grid'>"+
+  finis.slice(0,6).map(function(m){
+   return tvMatchCard(m,"resultat");}).join("")+"</div></div>";}
+function tvTableauRounds(){
+ var data=bracketResolve(BRACKET_STATE.taille);
+ var cols={},ordre=[];
+ data.defs.principal.forEach(function(d){
+  var titre=d.colTitle||d.label;
+  if(!cols[titre]){cols[titre]=[];ordre.push(titre);}
+  cols[titre].push(d);});
+ return ordre.map(function(titre){
+  return{titre:titre,defs:cols[titre],data:data};});}
+function tvPageTableauRound(round){
+ var data=round.data;
+ return "<div class='tvtableau-round'><h4>Tableau final · "+
+  tvEsc(round.titre)+"</h4>"+
+  "<div class='tvtableau-grid'>"+
+  round.defs.map(function(d){
+   var r=data.resolu[d.id]||{};
+   return tvMatchCard({label:d.label,labelCourt:d.label,
+    etat:r.etat||"attente",a:r.a,b:r.b,
+    aLab:d.a&&d.a.label,bLab:d.b&&d.b.label,
+    score:r.st&&r.st.score,wo:r.st&&r.st.wo,
+    winnerSide:r.etat==="termine"&&r.winner
+     ?(r.winner.key===(r.a&&r.a.key)?0:1):null},"tabbig");
+  }).join("")+"</div></div>";}
+function tvPageClassement(finale){
+ var data=classementFinalData();
+ if(!data||!data.rows.length)return "";
+ var rows=data.rows.filter(function(r){return r.team;});
+ if(!rows.length)return "";
+ var podium=rows.slice(0,3),reste=rows.slice(3);
+ return "<div class='tvclassement'><h4>"+
+  (finale?"Classement final":"Classement")+"</h4>"+
+  "<div class='tvpodium'>"+podium.map(function(r,i){
+   return "<div class='tvpod place-"+(i+1)+"'><b>"+
+    (r.placeLabel||r.place)+"</b><span>"+
+    tvEsc(r.team.plain)+"</span>"+
+    (r.points!=null?"<em>"+r.points+" pts</em>":"")+
+    "</div>";}).join("")+"</div>"+
+  (reste.length?"<div class='tvclassement-list'>"+
+   reste.map(function(r){
+    return "<div class='tvclassement-row'><b>"+
+     (r.placeLabel||r.place)+"</b><span>"+
+     tvEsc(r.team.plain)+"</span>"+
+     (r.points!=null?"<em>"+r.points+" pts</em>":"")+
+     "</div>";}).join("")+"</div>":"")+"</div>";}
+function tvPageStats(plan){
+ var finis=plan.matchs.filter(function(m){
+  return m.etat==="termine";});
+ var durees=finis.filter(function(m){
+  return typeof m.duree==="number"&&m.duree>0;})
+  .map(function(m){return m.duree;});
+ function fmt(sec){var min=Math.round(sec/60);
+  return min>=60?Math.floor(min/60)+" h "+
+   String(min%60).padStart(2,"0"):min+" min";}
+ var moy=durees.length?durees.reduce(function(a,b){
+  return a+b;},0)/durees.length:null;
+ var long=durees.length?Math.max.apply(null,durees):null;
+ var jeux=0,sets=0;
+ finis.forEach(function(m){
+  parseScore(m.score).forEach(function(x){
+   jeux+=x[0]+x[1];sets++;});});
+ var wo=finis.filter(function(m){return m.wo;}).length;
+ var abandons=finis.filter(function(m){
+  return m.abandon;}).length;
+ var cartes=[[finis.length+" / "+plan.matchs.length,
+   "matchs terminés"],
+  [plan.matchs.filter(function(m){
+    return m.etat==="encours";}).length,"matchs en cours"],
+  [moy?fmt(moy):"—","durée moyenne"],
+  [long?fmt(long):"—","match le plus long"],
+  [jeux,"jeux joués"],[sets,"sets joués"],
+  [TEAMS.length,"équipes"],[plan.nbPistes,"pistes"]];
+ if(wo)cartes.push([wo,"WO"]);
+ if(abandons)cartes.push([abandons,"abandons"]);
+ return "<div class='tvstats'><h4>Statistiques du tournoi</h4>"+
+  "<div class='tvstats-grid'>"+cartes.map(function(c){
+   return "<div class='tvcounter'><b>"+c[0]+"</b><span>"+
+    c[1]+"</span></div>";}).join("")+"</div></div>";}
+function tvPagePyramide(t){
+ if(typeof REG_CATS==="undefined")return "";
+ var limites=["top 30 000 M · top 3 000 D interdits",
+  "top 10 000 M · top 1 000 D interdits",
+  "top 5 000 M · top 500 D interdits",
+  "top 1 000 M · top 100 D interdits",
+  "ouvert à tous, au poids de paire"];
+ return "<div class='tvpyramide'><h4>Pyramide des classements"+
+  " en France</h4><p class='tvpyr-note'>Classement individuel "+
+  "FFT, publié chaque mois. Le poids d'une paire est la somme "+
+  "des deux classements.</p>"+
+  REG_CATS.map(function(c,i){
+   var actuel=t&&t.cat===c.cat;
+   return "<div class='tvpyr-row"+(actuel?" actuel":"")+
+    "' style='--pyr:"+c.coul+";margin:0 "+(i*5)+"%'>"+
+    "<b>"+c.cat+"</b><span>"+limites[i]+"</span>"+
+    (actuel?"<em>Ce tournoi</em>":"")+"</div>";}).join("")+
+  "</div>";}
+function tvBuildPages(t,plan){
+ var pages=[];
+ var annule=tournoiAnnule(t);
+ pages.push({id:"accueil",nom:"Accueil",
+  html:tvPageAccueil(t,plan,annule)});
+ if(annule)return pages;
+ if(plan&&plan.matchs.length)
+  pages.push({id:"planning",nom:"Planning",
+   html:tvPagePlanning(plan)});
+ var f=BRACKET_STATE&&BRACKET_STATE.format
+  ?bracketFormatNormalise(BRACKET_STATE.format):null;
+ var direct=f&&f.direct;
+ var phase2=poulesPuisPoules()&&POOL2_FAITE;
+ if(!direct){
+  var lettres=poolLettres(phase2?POOLS2:POOLS);
+  lettres.forEach(function(l){
+   pages.push({id:"poule-"+(phase2?"2-":"")+l,
+    nom:(phase2?"2e phase · ":"")+"Poule "+l,
+    html:tvPagePoule(l,phase2?2:1,f)});});}
+ var finis=plan?plan.matchs.filter(function(m){
+  return m.etat==="termine";})
+  .sort(function(a,b){
+   return (b.finiA||0)-(a.finiA||0)||b.rot-a.rot;}):[];
+ if(finis.length)
+  pages.push({id:"resultats",nom:"Résultats",
+   html:tvPageResultats(finis)});
+ var termine=plan&&plan.matchs.length&&plan.matchs.every(
+  function(m){return m.etat==="termine";});
+ if(poulesPuisPoules()){
+  var cl=tvPageClassement(termine);
+  if(cl)pages.push({id:"classement",
+   nom:termine?"Classement final":"Classement",html:cl});}
+ else if(BRACKET_STATE&&BRACKET_STATE.taille)
+  tvTableauRounds().forEach(function(round,i){
+   pages.push({id:"tableau-"+i,
+    nom:"Tableau final · "+round.titre,
+    html:tvPageTableauRound(round)});});
+ if(termine&&!poulesPuisPoules()){
+  var cf=tvPageClassement(true);
+  if(cf)pages.push({id:"classement-final",
+   nom:"Classement final",html:cf});}
+ if(plan&&plan.matchs.length)
+  pages.push({id:"stats",nom:"Statistiques",
+   html:tvPageStats(plan)});
+ var pyr=tvPagePyramide(t);
+ if(pyr)pages.push({id:"pyramide",
+  nom:"Pyramide des classements",html:pyr});
+ return pages;}
 defScreen("tv","Vue TV","Vue TV",
  "<div class='tvfull' id='tvFull' aria-label='Écran TV du club'>"+
- "<div class='tvtop'>"+
+ "<header class='tvtop'>"+
  "<img class='padellogo tvlogo2' src='"+IMG_11+"' alt='Padel+'>"+
  "<div class='tvtitle'><h3 id='tvTitre'>Vue TV</h3>"+
  "<p id='tvSousTitre'>Aucun tournoi ouvert</p></div>"+
- "<div class='tvclub' id='tvClubLogo'></div></div>"+
- "<div class='tvbody'><div class='tvcourts' id='tvCourts'></div>"+
- "<div class='tvpanel' id='tvPanel'>"+
- "<div class='tvslide on' data-tvslide='convocations'>"+
- "<h4>Prochaines convocations</h4>"+
- "<div id='tvCalls'></div>"+
- "<p class='tvnote'>Présentez-vous au juge-arbitre à l'appel "+
- "de votre nom.</p></div>"+
- "<div class='tvslide' data-tvslide='poules'>"+
- "<div id='tvPools'></div>"+
- "<div class='tvpoolnav' id='tvPoolNav' role='group' "+
- "aria-label='Choisir la poule'></div></div>"+
- "<div class='tvslide' data-tvslide='finale'>"+
- "<div class='tvfinal' id='tvFinale'></div></div>"+
- "<div class='tvtabs' role='group' aria-label='Affichage TV'>"+
- "<button type='button' data-tvtab='convocations' class='on' "+
- "aria-pressed='true'>Convocations</button>"+
- "<button type='button' data-tvtab='poules' aria-pressed='false'>"+
- "Poules</button>"+
- "<button type='button' data-tvtab='finale' aria-pressed='false'>"+
- "Finale</button></div>"+
- "</div></div></div>"+
- "<div class='tvcontrols'>"+
- "<button type='button' class='btn' id='btnTvFull'>"+
- "Afficher en plein écran</button>"+
- "<button type='button' class='btn ghost' id='btnTvPause' "+
- "aria-pressed='false'>Mettre la rotation en pause</button>"+
+ "<div class='tvhead-right'><div class='tvclub' "+
+ "id='tvClubLogo'></div>"+
+ "<div class='tvclock'><b id='tvHeure'>--:--</b>"+
+ "<span id='tvPageNom'></span></div></div></header>"+
+ "<div class='tvprogressline'><i id='tvProgressBar'></i></div>"+
+ "<main class='tvstage' id='tvStage'></main>"+
+ "<div class='tvticker' id='tvTicker' hidden>"+
+ "<span class='tvticker-lab'>Derniers résultats</span>"+
+ "<div class='tvticker-rail'><div class='tvticker-track' "+
+ "id='tvTickerTrack'></div></div></div>"+
+ "<nav class='tvnav' aria-label='Navigation Vue TV'>"+
+ "<button type='button' id='btnTvPrev' "+
+ "aria-label='Page précédente'>‹</button>"+
+ "<button type='button' id='btnTvPause' aria-pressed='false' "+
+ "aria-label='Mettre le diaporama en pause'>❚❚</button>"+
+ "<button type='button' id='btnTvNext' "+
+ "aria-label='Page suivante'>›</button>"+
+ "<button type='button' id='btnTvFull' "+
+ "aria-label='Plein écran'>⛶</button>"+
+ "<button type='button' id='btnTvClose' "+
+ "aria-label='Fermer la Vue TV'>×</button></nav>"+
  "</div>");
+function tvHeureMaj(){
+ var el=document.getElementById("tvHeure");
+ if(!el)return;
+ var d=new Date();
+ el.textContent=String(d.getHours()).padStart(2,"0")+":"+
+  String(d.getMinutes()).padStart(2,"0");}
+function tvShowPage(idx){
+ if(!TV_PAGES.length)return;
+ TV_IDX=((idx%TV_PAGES.length)+TV_PAGES.length)%TV_PAGES.length;
+ TV_ELAPSED=0;
+ var page=TV_PAGES[TV_IDX];
+ var stage=document.getElementById("tvStage");
+ if(stage)stage.innerHTML="<section class='tvpage' data-tvpage='"+
+  page.id+"'>"+page.html+"</section>";
+ var nom=document.getElementById("tvPageNom");
+ if(nom)nom.textContent=page.nom+" · "+(TV_IDX+1)+" / "+
+  TV_PAGES.length;
+ var bar=document.getElementById("tvProgressBar");
+ if(bar)bar.style.width=((TV_IDX+1)/TV_PAGES.length*100)+"%";}
 function renderTV(){
  var titre=document.getElementById("tvTitre");
  if(!titre)return;
+ tvHeureMaj();
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
- var courts=document.getElementById("tvCourts");
- var calls=document.getElementById("tvCalls");
- var pools=document.getElementById("tvPools");
- var nav=document.getElementById("tvPoolNav");
- var finale=document.getElementById("tvFinale");
+ var stage=document.getElementById("tvStage");
+ var ticker=document.getElementById("tvTicker");
  if(!t||!TEAMS.length){
-  document.querySelectorAll("[data-tvtab]").forEach(function(b){
-   b.hidden=b.getAttribute("data-tvtab")!=="convocations";});
   titre.textContent="Vue TV";
   document.getElementById("tvSousTitre").textContent=
    "Aucun tournoi ouvert";
   document.getElementById("tvClubLogo").innerHTML="";
-  courts.innerHTML="<p class='tvattente'>En attente : ouvrez "+
-   "un tournoi avec des équipes constituées.</p>";
-  calls.innerHTML="<p class='tvnote'>Aucune convocation à "+
-   "afficher pour le moment.</p>";
-  pools.innerHTML="<p class='tvnote'>Aucune poule à afficher "+
-   "pour le moment.</p>";
-  nav.innerHTML="";
-  finale.innerHTML="<p class='tvstage'>Finale</p>"+
-   "<p class='tvteam'>Finale à venir</p>";
-  return;}
- var tvAnnule=tournoiAnnule(t);
- titre.innerHTML=t.cat+genreBadge(t)+(tvAnnule?annuleBadge():"");
+  TV_PAGES=[{id:"accueil",nom:"Accueil",
+   html:"<div class='tvwelcome'><p class='tvkicker'>"+
+    "Bienvenue</p><h4>Padel+</h4>"+
+    "<p class='tvwelcome-note'>Ouvrez un tournoi avec des "+
+    "équipes constituées pour afficher son diaporama.</p></div>"}];
+  if(ticker)ticker.hidden=true;
+  tvShowPage(0);return;}
+ var annule=tournoiAnnule(t);
+ titre.innerHTML=tvEsc(t.cat||"Tournoi")+genreBadge(t)+
+  (annule?annuleBadge():"");
  document.getElementById("tvSousTitre").textContent=
-  t.club+" · "+tdDateComplete(t)+(tvAnnule?" · Tournoi annulé":"");
- document.getElementById("tvClubLogo").innerHTML=clubLogo(t.club);
+  t.club+" · "+tdDateComplete(t)+
+  (annule?" · Tournoi annulé":"");
+ document.getElementById("tvClubLogo").innerHTML=
+  clubLogo(t.club);
  var plan=planBuild();
- var enCours=plan.matchs.filter(function(m){
-  return m.etat==="encours";})
-  .sort(function(a,b){return a.piste-b.piste;});
- var prochains=plan.matchs.filter(function(m){
-  return m.etat==="pret"&&m.a&&m.b;})
-  .sort(function(a,b){return a.rot-b.rot||a.piste-b.piste;})
-  .slice(0,4);
- courts.innerHTML=tvAnnule
-  ?"<p class='tvattente'>Tournoi annulé.</p>"
-  :enCours.length
-  ?enCours.map(tvCourtMatch).join("")
-  :prochains.length
-  ?"<p class='tvstage'>Prochains matchs</p>"+
-   prochains.map(tvCourtMatch).join("")
-  :"<p class='tvattente'>Aucun match en cours pour le moment.</p>";
- var blocs=(typeof convBlocs==="function")?convBlocs():[];
- calls.innerHTML=tvAnnule
-  ?"<p class='tvnote'>Tournoi annulé : aucune convocation.</p>"
-  :blocs.length?blocs.map(function(bl){
-   return "<div class='tvcall'><p class='tvstage'>"+bl.titre+
-    "</p><p class='tvteam'>"+horlogeConvSVG()+
-    "Convocation à "+
-    convHeureFr(convHeure(t,bl.id))+"</p></div>";}).join("")
-  :"<p class='tvnote'>Aucune convocation à afficher.</p>";
- var fTV=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
-  ?bracketFormatNormalise(BRACKET_STATE.format):null;
- var lettres=fTV&&fTV.direct?[]:poolLettres();
- if(lettres.indexOf(tvPool)<0)tvPool=lettres[0]||"A";
- document.querySelectorAll("[data-tvtab]").forEach(function(b){
-  var tab=b.getAttribute("data-tvtab");
-  b.hidden=(tab==="poules"&&!lettres.length)||
-   (tab==="finale"&&fTV&&
-    fTV.grandeFormule==="poules-poules");});
- pools.innerHTML=lettres.length
-  ?lettres.map(function(l){
-    return tvPoolSlide(l,l===tvPool);}).join("")
-  :"<p class='tvnote'>Tableau final : pas de poules.</p>";
- nav.innerHTML=lettres.map(function(l){
-  return "<button type='button' data-tvpoolbtn='"+l+"'"+
-   " class='"+(l===tvPool?"on":"")+"' aria-pressed='"+
-   (l===tvPool)+"'>Poule "+l+"</button>";}).join("");
- var data=fTV&&fTV.grandeFormule==="poules-poules"
-  ?{resolu:{}}:bracketResolve(BRACKET_STATE.taille);
- var f=data.resolu.f1;
- finale.innerHTML="<p class='tvstage'>Finale</p>"+
-  (f&&f.a?"<p class='tvteam'>"+f.a.lignes.map(function(l,i){
-     return "<span"+(f.a.teamId
-      ?nomClicAttrs(f.a.teamId,i,l):"")+">"+l+"</span>";})
-    .join(" / ")+"</p>"+
-   "<p class='tvvs'>contre</p>"+
-   "<p class='tvteam'>"+(f.b?f.b.lignes.map(function(l,i){
-     return "<span"+(f.b.teamId
-      ?nomClicAttrs(f.b.teamId,i,l):"")+">"+l+"</span>";})
-    .join(" / "):"À venir")+"</p>"+
-   (f.etat==="termine"&&f.winner
-    ?"<p class='tvnote'>Vainqueur : "+f.winner.lignes.map(
-      function(l,i){return "<span"+(f.winner.teamId
-       ?nomClicAttrs(f.winner.teamId,i,l):"")+">"+l+"</span>";})
-     .join(" / ")+"</p>":"")
-  :"<p class='tvteam'>Finale à venir</p>");
-}
+ var ancienId=TV_PAGES[TV_IDX]&&TV_PAGES[TV_IDX].id;
+ TV_PAGES=tvBuildPages(t,plan);
+ var finis=plan.matchs.filter(function(m){
+  return m.etat==="termine";})
+  .sort(function(a,b){
+   return (b.finiA||0)-(a.finiA||0)||b.rot-a.rot;})
+  .slice(0,8);
+ if(ticker){
+  ticker.hidden=!finis.length||annule;
+  if(finis.length&&!annule){
+   var items=finis.map(function(m){
+    return "<span class='tvticker-item'><b>"+
+     tvEsc(m.labelCourt||m.label)+"</b> "+
+     tvNomEq(m.a,m.aLab)+" <em>"+
+     tvEsc(m.wo?"WO":m.score||"")+"</em> "+
+     tvNomEq(m.b,m.bLab)+"</span>";}).join("");
+   document.getElementById("tvTickerTrack").innerHTML=
+    items+items;}}
+ var idx=TV_PAGES.map(function(p){return p.id;})
+  .indexOf(ancienId);
+ tvShowPage(idx>=0?idx:Math.min(TV_IDX,TV_PAGES.length-1));
+ if(stage)stage.setAttribute("aria-label",
+  "Diaporama du tournoi "+(t.cat||"")+" à "+t.club);}
 
 /* 13 — Statistiques : chiffres réels du tournoi ouvert.
    Aucune saison inventée. */
@@ -18437,83 +18618,69 @@ document.addEventListener("click",function(e){
 /* Anciennes sauvegardes Jour J : variables gardées pour la
    compatibilité, les fonctions vivent dans Poules et Planning. */
 var launched=0,currentScoreCourt=1;
-/* Vue TV : rotation douce du panneau de droite.
-   Convocations, puis classement des poules A à D, puis finale.
-   Un clic sur un onglet ou une poule est respecté un moment ;
-   survol, focus et pause arrêtent la rotation. */
-var TV_ORDER=["convocations","poules","finale"];
-var tvCurrent="convocations",tvPool="A",tvElapsed=0,tvHold=0;
-var tvPaused=false,tvHover=false;
-var tvReduced=window.matchMedia&&
- window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-function tvShow(name){
- tvCurrent=name;tvElapsed=0;
- document.querySelectorAll("[data-tvslide]").forEach(function(el){
-  el.classList.toggle("on",
-   el.getAttribute("data-tvslide")===name);});
- document.querySelectorAll("[data-tvtab]").forEach(function(b){
-  var on=b.getAttribute("data-tvtab")===name;
-  b.classList.toggle("on",on);
-  b.setAttribute("aria-pressed",on);});}
-function tvShowPool(letter){
- tvPool=letter;
- document.querySelectorAll("[data-tvpool]").forEach(function(el){
-  el.hidden=el.getAttribute("data-tvpool")!==letter;});
- document.querySelectorAll("[data-tvpoolbtn]").forEach(function(b){
-  var on=b.getAttribute("data-tvpoolbtn")===letter;
-  b.classList.toggle("on",on);
-  b.setAttribute("aria-pressed",on);});}
-document.querySelectorAll("[data-tvtab]").forEach(function(b){
- b.addEventListener("click",function(){
-  tvShow(b.getAttribute("data-tvtab"));tvHold=20;});});
-document.addEventListener("click",function(e){
- var b=e.target.closest("[data-tvpoolbtn]");
+/* Vue TV : diaporama automatique, navigation discrète.
+   Pause au survol/focus, flèches du clavier, espace = pause. */
+function tvPauseMaj(){
+ var b=document.getElementById("btnTvPause");
  if(!b)return;
- tvShowPool(b.getAttribute("data-tvpoolbtn"));tvHold=20;});
-var tvPanelEl=document.getElementById("tvPanel");
-if(tvPanelEl){
- tvPanelEl.addEventListener("mouseenter",function(){tvHover=true;});
- tvPanelEl.addEventListener("mouseleave",function(){tvHover=false;});
- tvPanelEl.addEventListener("focusin",function(){tvHover=true;});
- tvPanelEl.addEventListener("focusout",function(){tvHover=false;});}
-document.getElementById("btnTvPause").addEventListener("click",function(){
- tvPaused=!tvPaused;
- this.textContent=tvPaused?"Reprendre la rotation"
-  :"Mettre la rotation en pause";
- this.setAttribute("aria-pressed",tvPaused);
- toast(tvPaused?"Rotation TV en pause.":"Rotation TV reprise.");});
-document.getElementById("btnTvFull").addEventListener("click",function(){
- var el=document.getElementById("tvFull");
- if(el&&el.requestFullscreen){
-  var p=el.requestFullscreen();
-  if(p&&p.catch)p.catch(function(){
-   toast("Plein écran refusé ici : l'écran TV reste affiché en plein cadre.");});
- }else toast("Plein écran non disponible ici : l'écran TV reste affiché en plein cadre.");});
+ b.textContent=TV_PAUSED?"▶":"❚❚";
+ b.setAttribute("aria-pressed",TV_PAUSED);
+ b.setAttribute("aria-label",TV_PAUSED
+  ?"Reprendre le diaporama":"Mettre le diaporama en pause");}
+(function(){
+ var prev=document.getElementById("btnTvPrev");
+ var next=document.getElementById("btnTvNext");
+ var pause=document.getElementById("btnTvPause");
+ var full=document.getElementById("btnTvFull");
+ var close=document.getElementById("btnTvClose");
+ var stage=document.getElementById("tvStage");
+ if(prev)prev.addEventListener("click",function(){
+  tvShowPage(TV_IDX-1);});
+ if(next)next.addEventListener("click",function(){
+  tvShowPage(TV_IDX+1);});
+ if(pause)pause.addEventListener("click",function(){
+  TV_PAUSED=!TV_PAUSED;TV_ELAPSED=0;tvPauseMaj();
+  toast(TV_PAUSED?"Diaporama TV en pause."
+   :"Diaporama TV repris.");});
+ if(full)full.addEventListener("click",function(){
+  var el=document.getElementById("tvFull");
+  if(document.fullscreenElement){
+   if(document.exitFullscreen)document.exitFullscreen();return;}
+  if(el&&el.requestFullscreen){
+   var p=el.requestFullscreen();
+   if(p&&p.catch)p.catch(function(){
+    toast("Plein écran refusé ici : l'écran TV reste affiché en plein cadre.");});
+  }else toast("Plein écran non disponible ici : l'écran TV reste affiché en plein cadre.");});
+ if(close)close.addEventListener("click",function(){
+  if(document.fullscreenElement&&document.exitFullscreen)
+   document.exitFullscreen();
+  show("calendrier");});
+ if(stage){
+  stage.addEventListener("mouseenter",function(){
+   TV_HOVER=true;});
+  stage.addEventListener("mouseleave",function(){
+   TV_HOVER=false;});}
+ document.addEventListener("keydown",function(e){
+  var scr=document.getElementById("screen-tv");
+  if(!scr||!scr.classList.contains("on"))return;
+  if(e.key==="ArrowRight"){tvShowPage(TV_IDX+1);}
+  else if(e.key==="ArrowLeft"){tvShowPage(TV_IDX-1);}
+  else if(e.key===" "&&!/INPUT|TEXTAREA|SELECT/.test(
+   document.activeElement&&document.activeElement.tagName||"")){
+   e.preventDefault();TV_PAUSED=!TV_PAUSED;
+   TV_ELAPSED=0;tvPauseMaj();}});
+ tvPauseMaj();
+})();
 setInterval(function(){
  var scr=document.getElementById("screen-tv");
  if(!scr||!scr.classList.contains("on"))return;
- if(tvPaused||tvHover||tvReduced)return;
- if(tvHold>0){tvHold--;return;}
- tvElapsed++;
- if(tvCurrent==="poules"&&tvElapsed%4===0){
-  var lettresTV=poolLettres();
-  if(lettresTV.length){
-   var i=lettresTV.indexOf(tvPool);
-   tvShowPool(lettresTV[(i+1)%lettresTV.length]);}}
- var duree=tvCurrent==="poules"?17:10;
- if(tvElapsed>=duree){
-  /* Rotation sur les seuls écrans de la formule : pas de
-     « Poules » en tableau final, pas de « Finale » en
-     poules puis poules. */
-  var ordreTV=TV_ORDER.filter(function(nom){
-   var b=document.querySelector("[data-tvtab='"+nom+"']");
-   return b&&!b.hidden;});
-  if(!ordreTV.length)ordreTV=["convocations"];
-  var j=ordreTV.indexOf(tvCurrent);
-  tvShow(ordreTV[(j+1)%ordreTV.length]);}
+ tvHeureMaj();
+ if(TV_PAUSED||TV_HOVER||TV_PAGES.length<2)return;
+ if(window.matchMedia&&window.matchMedia(
+  "(prefers-reduced-motion: reduce)").matches)return;
+ TV_ELAPSED++;
+ if(TV_ELAPSED>=TV_DUREE)tvShowPage(TV_IDX+1);
 },1000);
-
-
 
 
 /* ================= Sauvegarde immédiate à la seconde =================
