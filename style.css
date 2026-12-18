@@ -11296,3 +11296,104 @@ body #screen-poules .pmatch:not(.multi) .pm-player{
 body #screen-poules .pmatch:not(.multi) .pm-names .pname{
  flex:1 1 auto;min-width:0;max-width:100%}
 body #screen-poules .pm-contre{flex:none;padding:0 2px}
+
+/* Version 51, demande Yann 18/12 : Planning, barre de titre
+   pleine largeur, tout en haut de la cellule, alignée sur
+   toutes les cartes. Avant, le match en cours gardait la
+   marge intérieure de la carte : sa barre bleue était rentrée
+   des deux côtés et décollée du haut, contrairement aux
+   matchs à venir et terminés. La carte ne porte plus de
+   marge : seul le corps du match est rentré. */
+body #screen-planning .plan-match:not(.libre){
+ padding:0;gap:0;overflow:hidden;border-width:1px}
+body #screen-planning .plan-match:not(.libre) .plan-top{
+ width:100%;height:36px;min-height:36px;box-sizing:border-box;
+ padding:5px 8px;border-radius:0;align-self:stretch;flex:none}
+body #screen-planning .plan-match:not(.libre) .plan-horaire{
+ padding:6px 8px 0;box-sizing:border-box}
+body #screen-planning .plan-match:not(.libre) .plan-teams{
+ padding:3px 8px 5px;box-sizing:border-box}
+body #screen-planning .plan-match:not(.libre) .plan-actions{
+ padding:8px 8px 10px;box-sizing:border-box}
+
+/* Version 51 suite, demande Yann 18/12 : PISTE 1, 2, 3
+   plus gros, gras, bien visibles. Bandeau bleu nuit, texte
+   blanc gras, fixe pendant le défilement du Planning, juste
+   sous la barre Retour / Annuler. */
+body #screen-planning .plan-headrow{
+ position:sticky;top:60px;z-index:20;align-items:stretch;
+ padding:6px 0;background:linear-gradient(90deg,transparent 0 84px,var(--fond) 84px)}
+body #screen-planning .plan-pistehead{
+ display:flex;align-items:center;justify-content:center;
+ min-height:44px;padding:6px 10px;box-sizing:border-box;
+ background:#0a2540;color:#ffffff;border-radius:10px;
+ font-size:20px;font-weight:900;letter-spacing:.08em;
+ text-transform:uppercase;text-align:center;line-height:1;
+ box-shadow:0 3px 10px rgba(10,37,64,.22)}
+@media(max-width:1080px){
+ body #screen-planning .plan-headrow{top:104px}}
+@media(max-width:680px){
+ body #screen-planning .plan-headrow{top:104px}
+ body #screen-planning .plan-pistehead{font-size:17px;min-height:40px}}
+
+/* Version 51 suite, demande Yann 18/12 : Planning seulement,
+   match fini en gris un soupçon plus clair, pour ne pas le
+   confondre avec la barre de titre bleu nuit. Rien d'autre
+   ne change : Poules et Tableau final gardent leur gris. */
+body #screen-planning .plan-match.termine{
+ background:linear-gradient(180deg,#565f68 0%,#48525b 100%);
+ border-color:#39424b}
+body #screen-planning .plan-match.termine .plan-top{
+ background:linear-gradient(180deg,#454f58,#3e474f)}
+
+/* Version 51 suite, demande Yann 18/12, tour des
+   arrière-plans verts partout : le fond reste blanc, seule
+   la cellule sous la souris passe en vert très léger.
+   Avant, survoler un bouton dans une carte peignait toute
+   la carte en vert, survoler un pli peignait tout le pli,
+   survoler une case de tableau peignait toute la ligne.
+   Les états validés ne bougent pas : terminé gris Planning,
+   finale, vainqueur, sélectionné turquoise, Nouveau
+   tournoi bleu, ligne annulée grisée. */
+body #screens .card:hover,
+body #screens details.fold:hover,
+body #screens details.pf-fold:hover{
+ background-color:#ffffff;box-shadow:none;transform:none}
+body #screens #screen-creation .card:hover,
+body #screens #screen-creation details.fold:hover{
+ background-color:transparent}
+/* Carte de match / ligne d'équipe / ligne d'indemnité :
+   quand une cellule intérieure est survolée (coupe, Lancer,
+   balle, nom, montant, statut), la carte reste blanche,
+   seule cette cellule réagit. Survolée elle-même, la carte
+   garde son vert très léger validé. */
+body #screens .pmatch:not(.termine):not(.encours):not(.suivant):not(.hl):has(button:hover,label:hover,input:hover):hover,
+body #screens .bm-card:not(.termine):not(.finale):has(button:hover,label:hover,input:hover):hover,
+body #screens .plan-match:not(.termine):not(.encours):has(button:hover,label:hover,input:hover):hover,
+body #screens .teamrow:has(.tp:hover):hover,
+body #screens .indcard:not(.annule):has(button:hover,label:hover,input:hover):hover,
+body #screens .eq-payteam:has(button:hover,label:hover,input:hover):hover{
+ background-color:#ffffff}
+/* Tableaux : seule la case sous la souris, pas toute la
+   ligne. Les lignes qualifiées gardent leur teinte. */
+body #screens table tbody tr:not(.qualifie-1):not(.qualifie-2):hover td:not(:hover){
+ background-color:transparent}
+body #screens table tbody tr td:hover{
+ background-color:#f2fdf9}
+body #screens table.pooltable tbody tr.qualifie-1:hover td:not(:hover),
+body #screens table.pooltable tbody tr.qualifie-2:hover td:not(:hover){
+ background-color:inherit}
+body #screens .tv .card:hover{
+ background:#0e2f4e;box-shadow:none;transform:none}
+
+/* Version 51 suite, demande Yann 18/12 : tournoi annulé,
+   la catégorie n'est barrée nulle part. La pastille
+   « Annulé » dit déjà tout. Calendrier, Mes tournois,
+   Mes clubs, Mes indemnités : même règle. */
+body .calpill.annule .calcat,
+body .mtrow.annule .mtcatnom,
+body .tblock.annule .tblock-cat,
+body .indcard.annule .indcat{
+ text-decoration:none}
+body #screen-planning .plan-match.encours{
+ background:#ffffff}
