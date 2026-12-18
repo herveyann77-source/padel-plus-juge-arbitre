@@ -13271,3 +13271,12 @@ details.calshare[open] .calshare-chevron{transform:rotate(90deg)}
 .calshare.alt .calshare-chevron{border-color:#4c7599;color:#ffffff}
 @media(max-width:820px){
  .calshare-body .calsharebtns .btn{flex:1 1 100%;white-space:normal}}
+
+/* v82 (Yann 19/12) : logo Padel+ reconstruit en vectoriel
+   net (l'image source était floue) — même dessin, mêmes
+   proportions, court-plus net à toutes les tailles.
+   Calendrier : trait très léger sous le titre du mois et
+   « tournois ce mois-ci », séparation avec le reste. */
+.calhead{border-bottom:1px solid rgba(143,176,199,.35);
+ padding-bottom:14px}
+.calwrap.alt .calhead{border-bottom-color:rgba(255,255,255,.18)}
