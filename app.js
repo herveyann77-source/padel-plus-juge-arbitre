@@ -596,6 +596,20 @@ var CLUB_LOGOS={
  "USC Lésigny":[IMG_4,"Logo USC Lésigny",0],
  "Tennis Padel Ozoir":[IMG_5,"Logo Tennis & Padel Ozoir",1],
  "Tennis & Padel Ozoir":[IMG_5,"Logo Tennis & Padel Ozoir",1]};
+/* Photo du complexe du club (convocation, confirmation, carte).
+   Sources dans donnees-4.js. Club sans photo vérifiée (Ozoir)
+   ou inconnu : photo neutre IMG_6. */
+var CLUB_PHOTOS={"Carré Padel":IMG_14,"Aldea Padel":IMG_15,
+ "Coquelicot Padel":IMG_16,"USC Lésigny":IMG_17};
+function clubPhoto(club){return CLUB_PHOTOS[club]||IMG_6;}
+/* Même photo en adresse publique pour l'e-mail : coller une
+   image intégrée de 150 Ko dans Mail serait trop lourd. */
+var CLUB_PHOTOS_URL={
+ "Carré Padel":"https://www.carrepadel.fr/media/images/gallery/9/big/22.webp",
+ "Aldea Padel":"https://aldeapadel.fr/assets/installations-x3IBypZZ.jpg",
+ "Coquelicot Padel":"https://poteau-app.com/_f/images/1op1seqs_v9GoYaSQ69n76cDpJZ~645842d0.webp",
+ "USC Lésigny":"https://poteau-app.com/_f/images/HuVsR4DCX41gj6LQAfqHq1P80y1~30a97b07.webp"};
+function clubPhotoURL(club){return CLUB_PHOTOS_URL[club]||null;}
 function clubLogo(club,cls){
  var l=CLUB_LOGOS[club];if(!l)return "";
  return "<img class='clublogo"+(l[2]?" blanc":"")+
@@ -2386,11 +2400,11 @@ function carteSpecTournoi(type,bloc){
  var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
  var relance=type==="relance";
  var sousConv=t?tdDateComplete(t)+" · "+t.club:"";
- return{photo:IMG_6,
+ return{photo:clubPhoto(t?t.club:""),
   kicker:relance?"Relance":"Convocation",titre:titre,
   sous:sousConv,club:t?t.club:"",
   grandes:[{label:"Votre convocation",valeur:heure},
-   {label:"Votre poule",valeur:bloc?bloc.titre:"Toutes les équipes"}],
+   {label:convBlocInfo(bloc).label,valeur:convBlocInfo(bloc).valeur}],
   texte:relance
    ?"Bonjour,\n\nNous n'avons pas encore reçu votre "+
     "confirmation pour ce tournoi. Merci de confirmer "+
@@ -2398,7 +2412,8 @@ function carteSpecTournoi(type,bloc){
     "inscription » du message."
    :"Bonjour,\n\nVous êtes convoqué à "+heure+
     (t?" à "+t.club:"")+
-    (bloc?" ("+bloc.titre.toLowerCase()+")":"")+
+    (bloc?" ("+convBlocInfo(bloc).label.toLowerCase()+
+     " : "+convBlocInfo(bloc).valeur+")":"")+
     ". Merci de confirmer votre inscription avec le bouton "+
     "« Je confirme mon inscription » du message. "+
     (typeof convNoteFormule==="function"
@@ -16837,6 +16852,37 @@ function convDestHTML(blocId,cle){
    :"<button type='button' class='convmini' disabled "+
    "title='Pas de téléphone connu'>WhatsApp</button>")+
   "</span></div>";}
+/* Libellé du groupe convoqué, toujours selon la formule
+   réelle du tournoi — jamais « poule » quand c'est un
+   tableau final, jamais « tableau » quand ce sont des
+   poules. Poules puis poules : la convocation part avant
+   la 1re phase, le libellé le dit. */
+function convBlocInfo(bloc){
+ var f=convFormatReel();
+ var titre=bloc?bloc.titre:"Toutes les équipes";
+ if(f.direct)
+  return{label:"Tableau final",
+   valeur:bloc&&bloc.id!=="TOUS"?titre:"Toutes les équipes",
+   compoTitre:"COMPOSITION DU TABLEAU FINAL",
+   note:"La composition du tableau final peut être "+
+    "modifiée à tout moment par le juge-arbitre."};
+ if(bloc&&/^TS/.test(bloc.id))
+  return{label:"Têtes de série",valeur:titre,
+   compoTitre:"COMPOSITION — "+titre.toUpperCase(),
+   note:"La composition peut être modifiée à tout "+
+    "moment par le juge-arbitre."};
+ if(bloc&&/^[A-H]$/.test(bloc.id)){
+  var pp=f.grandeFormule==="poules-poules";
+  return{label:"Votre poule",
+   valeur:pp?"1re phase · "+titre:titre,
+   compoTitre:"COMPOSITION DE LA "+
+    (pp?"1RE PHASE · ":"")+titre.toUpperCase(),
+   note:"La composition de la poule peut être modifiée "+
+    "à tout moment par le juge-arbitre."};}
+ return{label:"Votre groupe",valeur:titre,
+  compoTitre:"COMPOSITION — "+titre.toUpperCase(),
+  note:"La composition peut être modifiée à tout "+
+   "moment par le juge-arbitre."};}
 function convNoteFormule(){
  var f=typeof convFormatReel==="function"?convFormatReel():null;
  return f&&f.direct
@@ -16872,13 +16918,25 @@ function convLienConfirmation(cle,bloc){
  if(t){q.set("titre",convTitreTournoi(t));
   q.set("club",t.club);q.set("date",tdDateComplete(t));}
  q.set("heure",convHeureFr(convHeure(t,bloc?bloc.id:"TOUS")));
- q.set("poule",bloc?bloc.titre:"Toutes les équipes");
+ var infoLien=convBlocInfo(bloc);
+ q.set("poule",infoLien.valeur);
+ q.set("groupe_label",infoLien.label);
+ q.set("groupe",infoLien.valeur);
+ q.set("compo_titre",infoLien.compoTitre);
+ q.set("groupe_note",infoLien.note);
  q.set("formule",convFormuleLabel());
  q.set("matchs",convMatchsLabel());
  var cpLien=t?clubPublic(t.club):null;
  if(cpLien)q.set("lieu",cpLien.adresse);
  var compoLien=convComposition(bloc);
  if(compoLien.length)q.set("compo",compoLien.join("\n"));
+ if(!cle){var clesLien=bloc?convClesBloc(bloc).filter(
+   function(c){return convCoche(bloc.id,c);}):
+   convClesEquipes(TEAMS.map(function(eq){return eq.id;}));
+  var joueursLien=clesLien.map(function(c){
+   var pj=convJoueur(c);
+   return pj?c+"|"+fmtNom(pj.nom):"";}).filter(Boolean);
+  if(joueursLien.length)q.set("joueurs",joueursLien.join("\n"));}
  return base+"?"+q.toString();}
 function convTexteConfirmation(cle,bloc){
  return "\n\nJe confirme mon inscription :\n"+
@@ -16953,6 +17011,44 @@ function afficherPageConfirmation(){
  if(!q.get("confirmer"))return false;
  var club=q.get("club")||"",accent=carteClub(club).accent,
   coul=carteClub(club).kicker;
+ /* Libellé du groupe : explicite dans les nouveaux liens,
+    déduit de la formule pour les anciens liens déjà
+    envoyés — tableau final ne dit jamais « poule ». */
+ var groupeLabel=q.get("groupe_label")||"",
+  groupeValeur=q.get("groupe")||q.get("poule")||"",
+  compoTitre=q.get("compo_titre")||"",
+  groupeNote=q.get("groupe_note")||"";
+ if(!groupeLabel){
+  var formuleLien=q.get("formule")||"";
+  if(/^Tableau final/.test(formuleLien)||
+     groupeValeur==="Toutes les équipes"||
+     /^Tour [0-9]/.test(groupeValeur)){
+   groupeLabel="Tableau final";
+   compoTitre=compoTitre||"COMPOSITION DU TABLEAU FINAL";
+   groupeNote=groupeNote||"La composition du tableau "+
+    "final peut être modifiée à tout moment par le "+
+    "juge-arbitre.";}
+  else if(/^Poule [A-H]$/.test(groupeValeur)){
+   groupeLabel="Votre poule";
+   if(/^Poules puis poules/.test(formuleLien))
+    groupeValeur="1re phase · "+groupeValeur;
+   compoTitre=compoTitre||"COMPOSITION DE LA "+
+    groupeValeur.toUpperCase();
+   groupeNote=groupeNote||"La composition de la poule "+
+    "peut être modifiée à tout moment par le "+
+    "juge-arbitre.";}
+  else if(/^[Tt]êtes de série/.test(groupeValeur)){
+   groupeLabel="Têtes de série";
+   compoTitre=compoTitre||"COMPOSITION — "+
+    groupeValeur.toUpperCase();
+   groupeNote=groupeNote||"La composition peut être "+
+    "modifiée à tout moment par le juge-arbitre.";}
+  else{
+   groupeLabel="Votre groupe";
+   compoTitre=compoTitre||"COMPOSITION — "+
+    groupeValeur.toUpperCase();
+   groupeNote=groupeNote||"La composition peut être "+
+    "modifiée à tout moment par le juge-arbitre.";}}
  var nom=q.get("nom")||"";
  var zone=document.createElement("div");
  zone.id="pageConfirmation";
@@ -16963,7 +17059,7 @@ function afficherPageConfirmation(){
   "border-radius:22px;overflow:hidden;box-shadow:0 18px 50px "+
   "rgba(10,37,64,.25)'>"+
   "<div style='position:relative;height:230px;background:#0a2540'>"+
-  "<img src='"+IMG_6+"' alt='' style='width:100%;height:100%;"+
+  "<img src='"+clubPhoto(club)+"' alt='"+pfEsc(club)+"' style='width:100%;height:100%;"+
   "object-fit:cover;opacity:.92'>"+
   "<div style='position:absolute;left:20px;top:16px;background:"+
   "rgba(7,24,46,.8);border-radius:12px;padding:8px 14px'>"+
@@ -16973,6 +17069,8 @@ function afficherPageConfirmation(){
     "border-radius:12px;padding:6px 10px'><img src='"+
     CLUB_LOGOS[club][0]+"' alt='"+pfEsc(club)+
     "' style='height:44px;display:block'></div>":"")+
+  "<div style='position:absolute;left:0;right:0;bottom:0;height:150px;"+
+  "background:linear-gradient(transparent,rgba(7,24,46,.88))'></div>"+
   "<div style='position:absolute;left:24px;bottom:18px;color:#fff'>"+
   "<div style='letter-spacing:3px;font-weight:800;font-size:13px;"+
   "color:"+coul+"'>● CONVOCATION</div>"+
@@ -16992,21 +17090,39 @@ function afficherPageConfirmation(){
   "color:#0a2540'>"+pfEsc(q.get("heure")||"")+"</div></div>"+
   "<div style='flex:1;background:#eef6fb;border-radius:14px;"+
   "padding:16px;text-align:center'><div style='font-size:12px;"+
-  "font-weight:900;letter-spacing:2px;color:#5b7a93'>VOTRE "+
-  "POULE</div><div style='font-size:24px;font-weight:900;"+
-  "color:#0a2540;padding-top:6px'>"+pfEsc(q.get("poule")||"")+
+  "font-weight:900;letter-spacing:2px;color:#5b7a93'>"+
+  pfEsc(groupeLabel.toUpperCase())+
+  "</div><div style='font-size:24px;font-weight:900;"+
+  "color:#0a2540;padding-top:6px'>"+pfEsc(groupeValeur)+
   "</div></div></div>"+
   (q.get("confirmer")==="groupe"
-   ?"<label style='display:block;margin:12px 0 6px;color:#0a2540;"+
-    "font-weight:700'>Votre prénom et nom</label>"+
-    "<input id='confNom' type='text' style='width:100%;"+
-    "box-sizing:border-box;padding:13px;border:1px solid #c9d8e4;"+
-    "border-radius:10px;font-size:17px'>"+
-    "<label style='display:block;margin:12px 0 6px;color:#0a2540;"+
-    "font-weight:700'>Votre e-mail</label>"+
-    "<input id='confEmail' type='email' style='width:100%;"+
-    "box-sizing:border-box;padding:13px;border:1px solid #c9d8e4;"+
-    "border-radius:10px;font-size:17px'>":"")+
+   ?(function(){
+     var liste=(q.get("joueurs")||"").split("\n").filter(Boolean)
+      .map(function(l){var i=l.indexOf("|");
+       return i>0?{cle:l.slice(0,i),nom:l.slice(i+1)}
+        :{cle:"",nom:l};});
+     if(!liste.length)liste=(q.get("compo")||"").split("\n")
+      .filter(Boolean).reduce(function(acc,l){
+       l.split(" / ").forEach(function(n){
+        if(n.trim())acc.push({cle:"",nom:n.trim()});});
+       return acc;},[]);
+     return "<div style='margin:22px 0 8px;padding:18px 16px;"+
+      "background:#fff3b0;border:3px solid #f2c200;"+
+      "border-radius:14px;color:#0a2540;text-align:center;"+
+      "font-size:30px;line-height:1.25;font-weight:900'>"+
+      "Touchez votre nom pour valider votre inscription</div>"+
+      "<div id='confNoms' role='radiogroup' "+
+      "aria-label='Touchez votre nom pour valider votre "+
+      "inscription' style='display:grid;"+
+      "grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px'>"+
+      liste.map(function(j){
+       return "<button type='button' role='radio' "+
+        "aria-checked='false' data-conf-nom='"+pfEsc(j.nom)+"' "+
+        "data-conf-cle='"+pfEsc(j.cle)+"' style='padding:15px 14px;"+
+        "border:2px solid #c9d8e4;border-radius:12px;background:#fff;"+
+        "color:#0a2540;font-size:17px;font-weight:800;"+
+        "text-align:left;cursor:pointer'>"+pfEsc(j.nom)+"</button>";
+       }).join("")+"</div>";})():"")+
   (function(){
    function ligne(lab,val,sous){
     if(!val)return "";
@@ -17026,16 +17142,14 @@ function afficherPageConfirmation(){
      ?"<div style='background:#eef0fa;border-radius:12px;"+
       "padding:14px 16px;margin-top:16px'>"+
       "<div style='letter-spacing:2px;font-weight:900;font-size:12px;"+
-      "color:#5b7a93'>● COMPOSITION DE LA "+
-      pfEsc((q.get("poule")||"poule").toUpperCase())+"</div>"+
+      "color:#5b7a93'>● "+pfEsc(compoTitre)+"</div>"+
       compo.map(function(l){
        return "<div style='font-weight:900;color:#0a2540;"+
         "padding:9px 0;border-bottom:1px solid #dde2f2'>"+
         pfEsc(l)+"</div>";}).join("")+"</div>"+
-      "<p style='color:#5a7186;font-size:14px'>La composition de "+
-      "la poule peut être modifiée à tout moment par le "+
-      "juge-arbitre.</p>":"");})()+
-  "<label for='confAccord' style='display:flex;gap:14px;"+
+      "<p style='color:#5a7186;font-size:14px'>"+
+      pfEsc(groupeNote)+"</p>":"");})()+
+  (function(){try{if(localStorage.getItem("padel-accord-infos-donne")==="1")return "";}catch(e){}return "<label for='confAccord' style='display:flex;gap:14px;"+
   "align-items:flex-start;margin-top:22px;padding:18px;"+
   "border:3px solid #159947;border-radius:14px;"+
   "background:#eafaf0;cursor:pointer'>"+
@@ -17046,7 +17160,7 @@ function afficherPageConfirmation(){
   "tournois organisés par le juge-arbitre Yann HERVÉ, par "+
   "e-mail ou WhatsApp.</b><br><span style='font-size:14px;"+
   "color:#33506b'>Facultatif. Désinscription sur simple "+
-  "demande auprès de Yann HERVÉ.</span></span></label>"+
+  "demande auprès de Yann HERVÉ.</span></span></label>";})()+
   "<button id='confBouton' type='button' style='width:100%;"+
   "margin-top:20px;padding:18px;border:0;border-radius:14px;"+
   "background:#159947;color:#fff;font-size:20px;"+
@@ -17071,20 +17185,36 @@ function afficherPageConfirmation(){
   "<b>Yann HERVÉ</b><br>06 10 21 11 15</p>"+
   "</div></div>";
  document.body.appendChild(zone);
+ var confChoisi={nom:nom,cle:q.get("cle")||""};
+ zone.querySelectorAll("[data-conf-nom]").forEach(function(b){
+  b.addEventListener("click",function(){
+   confChoisi={nom:b.getAttribute("data-conf-nom"),
+    cle:b.getAttribute("data-conf-cle")||""};
+   zone.querySelectorAll("[data-conf-nom]").forEach(function(x){
+    var on=x===b;
+    x.setAttribute("aria-checked",on?"true":"false");
+    x.style.borderColor=on?"#159947":"#c9d8e4";
+    x.style.background=on?"#eafaf0":"#fff";
+    x.textContent=(on?"✓ ":"")+x.getAttribute("data-conf-nom");});
+   document.getElementById("confStatut").textContent="";});});
  document.getElementById("confBouton")
   .addEventListener("click",function(){
    var btn=this,st=document.getElementById("confStatut");
-   var nomSaisi=(document.getElementById("confNom")||{}).value||nom;
-   var emailSaisi=(document.getElementById("confEmail")||{}).value||"";
+   var nomSaisi=confChoisi.nom||"";
+   var emailSaisi="";
    if(q.get("confirmer")==="groupe"&&!nomSaisi.trim()){
-    st.textContent="Écrivez votre prénom et nom, puis touchez le bouton.";
+    st.textContent="Touchez votre nom pour valider votre inscription, puis le bouton vert.";
     return;}
    btn.disabled=true;btn.textContent="Envoi de la confirmation…";
    var accordCoche=!!(document.getElementById("confAccord")&&
     document.getElementById("confAccord").checked);
+   if(accordCoche){try{localStorage.setItem(
+    "padel-accord-infos-donne","1");}catch(e){}
+    var labAcc=document.querySelector("label[for='confAccord']");
+    if(labAcc)labAcc.style.display="none";}
    var ligne={jeton:q.get("confirmer"),
     tournoi_key:q.get("tournoi")||"",
-    joueur_cle:q.get("cle")||"",
+    joueur_cle:confChoisi.cle||q.get("cle")||"",
     nom:nomSaisi.trim(),email:emailSaisi.trim(),
     accord_infos:accordCoche};
    function repli(){
@@ -17182,12 +17312,9 @@ function convCorpsTexte(cle,bloc,relance){
   "Formule : "+convFormuleLabel(),
   "Matchs : "+convMatchsLabel()];
  if(compo.length){
-  lignes.push("",
-   "COMPOSITION DE LA "+(bloc?bloc.titre:"POULE").toUpperCase());
+  lignes.push("",convBlocInfo(bloc).compoTitre);
   compo.forEach(function(l){lignes.push(l);});
-  lignes.push("",
-   "La composition de la poule peut être modifiée à tout "+
-   "moment par le juge-arbitre.");}
+  lignes.push("",convBlocInfo(bloc).note);}
  if(relance)lignes.push("",
   "Nous n'avons pas encore reçu votre confirmation.");
  lignes.push("",
@@ -17248,14 +17375,14 @@ function convApercuClasse(t,bloc,relance){
    ?"<div style='background:#eef0fa;border-radius:12px;"+
     "padding:14px 16px;margin-top:16px'>"+
     "<div style='letter-spacing:2px;font-weight:900;font-size:12px;"+
-    "color:#5b7a93'>● COMPOSITION DE LA "+
-    pfEsc((bloc?bloc.titre:"poule").toUpperCase())+"</div>"+
+    "color:#5b7a93'>● "+pfEsc(convBlocInfo(bloc).compoTitre)+
+    "</div>"+
     compo.map(function(l){
      return "<div style='font-weight:900;color:#0a2540;"+
       "padding:9px 0;border-bottom:1px solid #dde2f2'>"+
       pfEsc(l)+"</div>";}).join("")+"</div>"+
-    "<p class='mut small'>La composition de la poule peut être "+
-    "modifiée à tout moment par le juge-arbitre.</p>":"")+
+    "<p class='mut small'>"+pfEsc(convBlocInfo(bloc).note)+
+    "</p>":"")+
   (relance?"<p>Nous n'avons pas encore reçu votre confirmation.</p>":"")+
   "<a style='display:block;text-align:center;background:#159947;"+
   "color:#fff;text-decoration:none;padding:17px;border-radius:12px;"+
@@ -17291,10 +17418,7 @@ function convEmailHTML(bloc,relance,cle){
  var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
  var cp=t?clubPublic(t.club):null;
  var compo=convComposition(bloc);
- var titreCompo=bloc&&/poule/i.test(bloc.titre)
-  ?"COMPOSITION DE LA "+bloc.titre.toUpperCase()
-  :"COMPOSITION — "+(bloc?bloc.titre:"Toutes les équipes")
-   .toUpperCase();
+ var titreCompo=convBlocInfo(bloc).compoTitre;
  var lien=convEsc(convLienConfirmation(cle||null,bloc));
  function ligne(lab,val,sous){
   return "<tr><td style='padding:11px 2px;border-bottom:1px "+
@@ -17308,7 +17432,11 @@ function convEmailHTML(bloc,relance,cle){
   "cellspacing='0' width='100%' style='border:0;border-collapse:"+
   "separate;max-width:640px;margin:0 auto;font-family:"+
   "-apple-system,Helvetica,Arial,sans-serif;color:#12293d'>"+
-  "<tr><td style='background:#0a2540;border-radius:16px 16px "+
+  "<tr><td style='padding:0'><img src='"+(clubPhotoURL(t?t.club:"")||clubPhoto(t?t.club:""))+
+  "' alt='"+pfEsc(t?t.club:"")+"' width='640' height='220' "+
+  "style='display:block;width:100%;height:220px;"+
+  "object-fit:cover;border-radius:16px 16px 0 0'></td></tr>"+
+  "<tr><td style='background:#0a2540;border-radius:0 "+
   "0 0;padding:20px 24px'>"+
   "<div style='letter-spacing:3px;font-weight:900;font-size:"+
   "12px;color:"+coul+"'>● "+(relance?"RELANCE":"CONVOCATION")+
@@ -17357,8 +17485,8 @@ function convEmailHTML(bloc,relance,cle){
       pfEsc(l)+"</td></tr>";}).join("")+
     "</table></td></tr></table>"+
     "<p style='color:#5a7186;font-size:13.5px;line-height:1.5;"+
-    "margin:10px 0 0'>La composition peut être modifiée à "+
-    "tout moment par le juge-arbitre.</p>":"")+
+    "margin:10px 0 0'>"+pfEsc(convBlocInfo(bloc).note)+
+    "</p>":"")+
   "<table role='presentation' cellpadding='0' cellspacing='0' "+
   "width='100%' style='margin-top:20px'><tr><td "+
   "style='background:#159947;border-radius:12px;"+
