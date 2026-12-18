@@ -1965,7 +1965,7 @@ function renderCalendar(){
         vendredi 22, Yann 18/12) : logo du club en gros,
         catégorie et genre en ligne 1, heure en ligne 2. */
      "<span class='l1'>"+clubLogo(t.club)+
-     "<span class='calcat'>"+t.cat+"</span>"+
+     (t.cat?"<span class='calcat'>"+t.cat+"</span>":"")+
      genreBadge(t,"genre-cal")+"</span>"+
      "<span class='l2row'>"+
      (tournoiHeureTxt(t)?"<span class='lheure'>"+

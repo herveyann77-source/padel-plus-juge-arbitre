@@ -9242,7 +9242,7 @@ body button,body a[href],body summary,body select,
 .calpill img.clublogo{height:38px;max-width:52px;background:#ffffff;
  padding:2px;border-radius:7px;object-fit:contain}
 .calday.has2 .calpill img.clublogo,
-.calday.hasmany .calpill img.clublogo{height:32px;max-width:46px}
+.calday.hasmany .calpill img.clublogo{height:36px;max-width:52px}
 @media(max-width:680px){
  .calpill img.clublogo{display:block;height:28px;max-width:40px}}
 /* Survol cartes : même fond vert très léger, spécificité
@@ -11514,3 +11514,34 @@ body #screen-afaire .clubgroup:not(:hover){
 .calmodeline{display:flex;justify-content:flex-end;margin:14px 0 4px}
 .calmodeseg button{min-width:118px;font-weight:700}
 @media(max-width:700px){.calmodeline{justify-content:center}.calmodeseg button{min-width:0;flex:1}.calmodeseg{display:flex;width:100%}}
+
+/* Calendrier : contenu des cases tournoi centré (Yann 18/12).
+   Logo club gros, catégorie et genre ligne 1 centrés,
+   heure ligne 2 centrée, respiration dans la cellule.
+   Même organisation partout, y compris sans catégorie. */
+.calpill{display:flex;flex-direction:column;align-items:center;
+ justify-content:center;text-align:center;padding:9px 6px}
+.calpill .l1{display:flex;align-items:center;justify-content:center;
+ gap:6px;width:100%;text-align:center}
+.calpill .l2row{display:flex;align-items:center;justify-content:center;
+ gap:6px;width:100%;margin-top:5px;text-align:center}
+.calpill .lheure{margin-left:0;text-align:center}
+.calpill img.clublogo{height:32px;max-width:38px;background:#ffffff;
+ padding:2px;border-radius:7px;object-fit:contain;flex:none;
+ box-sizing:border-box}
+.calday.has2 .calpill img.clublogo,
+.calday.hasmany .calpill img.clublogo{height:28px;max-width:38px}
+@media(max-width:820px){
+ .calpill{padding:6px 4px}
+ .calpill .l1{gap:4px}
+ .calpill img.clublogo{height:28px;max-width:40px}
+ .calday.has2 .calpill img.clublogo,
+ .calday.hasmany .calpill img.clublogo{height:26px;max-width:36px}}
+
+/* Cases Calendrier : plus de place pour le contenu centré */
+.calwrap{padding:16px}
+.calgrid{gap:5px}
+.calday{padding:6px 5px}
+.calpill .l1{gap:3px;font-size:14px}
+@media(max-width:820px){.calwrap{padding:10px 6px}.calgrid{gap:3px}
+ .calday{padding:5px 3px}.calpill .l1{font-size:12.5px;gap:3px}}
