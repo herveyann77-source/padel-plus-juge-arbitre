@@ -1406,10 +1406,11 @@ function confirmerAction(o){
    La période peut différer (Matinée contre Journée) : c'est
    exactement le doublon de Yann le dimanche 20 décembre. */
 function tournoiDoublonCandidat(cand,excludeKey){
- if(!cand||!cand.date||!cand.cat||!cand.club)return null;
+ if(!cand||!cand.date||!cand.club)return null;
  var trouves=CAL_TOURNOIS.filter(function(t){
   return calTournoiKey(t)!==excludeKey&&
-   t.date===cand.date&&t.club===cand.club&&t.cat===cand.cat&&
+   t.date===cand.date&&t.club===cand.club&&
+   (!cand.cat||t.cat===cand.cat)&&
    (!t.genre||!cand.genre||t.genre===cand.genre);});
  /* Un tournoi annulé avertit aussi, mais un tournoi vivant
     passe devant : c'est lui le vrai doublon. */
@@ -1851,7 +1852,8 @@ function calTexte(){
   var detail=calDetail(t);
   var link=tournoiLinkTenup(t,tournoiDetailRead(calTournoiKey(t)));
   return jour.charAt(0).toUpperCase()+jour.slice(1)+" "+(+p[2])+" "+
-   CAL_MOIS[calMonth]+" : "+t.cat+(detail?" "+detail:"")+" — "+t.club+
+   CAL_MOIS[calMonth]+" : "+[t.cat,detail].filter(Boolean)
+   .join(" ")+(t.cat||detail?" — ":"")+t.club+
    (tournoiAnnule(t)?" — ANNULÉ":"")+
    tenupLignesJoueurs(t).map(function(x){return "\n   "+x;}).join("")+
    (link?"\n   "+((tournoiTenupVerifie(t)||{}).note
@@ -1931,7 +1933,8 @@ function renderCalendar(){
    " title='Ajouter un tournoi le "+jourLabel+"'>+</button></span>"+
    duJour.map(function(t){
     var detail=calDetail(t),annule=tournoiAnnule(t);
-    var nom=t.cat+(detail?" "+detail:"")+" — "+t.club+
+    var nom=[t.cat,detail].filter(Boolean).join(" ")+
+     (t.cat||detail?" — ":"")+t.club+
      (annule?", annulé":"");
     return "<button type='button' class='calpill "+CLUB_TINTS[t.club]+
      (autreMois?" other":"")+(annule?" annule":"")+
@@ -2270,7 +2273,7 @@ function carteSpecCalendrier(){
   return{jour:String(+p[2]),
    jourNom:CAL_JOURS[(d.getDay()+6)%7].slice(0,3)+".",
    club:t.club,
-   principal:t.cat+(detail?" · "+detail:""),
+   principal:[t.cat,detail].filter(Boolean).join(" · "),
    secondaire:t.club,
    pastille:tournoiAnnule(t)?"Annulé":"À venir",
    annule:tournoiAnnule(t)};});
@@ -2853,7 +2856,8 @@ function chargerBucket(key){
 var mesTournoisOnglet="avenir";
 var TOURNOI_TABS=["equipes","poules","tirage","planning",
  "classement","convocations"];
-function tournoiNom(t){return t.cat+(t.genre?" "+t.genre:"")+" — "+t.club;}
+function tournoiNom(t){var tete=[t.cat,t.genre].filter(Boolean)
+ .join(" ");return tete?tete+" — "+t.club:t.club;}
 /* Genre en toutes lettres, comme dans Nouveau tournoi. */
 function genreLabel(t){
  return !t.genre?"":t.genre==="Hommes"?"Messieurs":t.genre;}
@@ -5686,6 +5690,7 @@ function clubIndem(nom){
  c.nom=base.nom;
  return c;}
 function fraisIndem(cat){
+ if(!cat)return 0;
  var v=clubsIndemState.frais[cat];
  return typeof v==="number"?v:(FRAIS_DEFAUT[cat]||62);}
 function tubeDefautIndem(){
@@ -5946,7 +5951,8 @@ function tournoiLibelle(){
  var f=clubsIndemState.fiche,t=tournoiFiche();
  if(!t)return f.cat+" — "+f.club;
  var detail=[t.genre,momentFr(t.moment)].filter(Boolean).join(" · ");
- return t.cat+(detail?" "+detail:"")+" — "+clubIndemNom(t.club)+
+ return [t.cat,detail].filter(Boolean).join(" ")+
+  (t.cat||detail?" — ":"")+clubIndemNom(t.club)+
   " — "+dateFrLongue(t.date);}
 /* Paiements du tournoi : une ligne par joueur, équipe par
    équipe, exactement comme dans Équipes. Rien à ressaisir. */
@@ -6056,7 +6062,9 @@ function ballesLabel(r){
   (r.c.marque?", "+indEsc(r.c.marque):"")+")";}
 function calcLignesHTML(r,surligner){
  var h=ligneCalc("Recettes encaissées",fmtEuros(r.recettes));
- h+=ligneCalc("Homologation ("+r.f.cat+")","− "+fmtEuros(r.homologation));
+ h+=ligneCalc(r.f.cat?"Homologation ("+r.f.cat+")"
+  :"Homologation (catégorie à renseigner)",
+  r.f.cat?"− "+fmtEuros(r.homologation):"à calculer");
  h+=ligneCalc(ballesLabel(r)+(r.c.horsBilan?" — hors bilan":""),
   r.c.horsBilan?fmtEuros(r.balles)+" (non déduit)"
    :"− "+fmtEuros(r.balles));
@@ -6370,7 +6378,8 @@ function ficheTexte(){
   "E-mail du club : "+c.email];
  if(c.tel)l.push("Téléphone du club : "+c.tel);
  l.push("","Recettes encaissées : "+fmtEuros(r.recettes),
-  "Homologation ("+f.cat+") : − "+fmtEuros(r.homologation),
+  f.cat?"Homologation ("+f.cat+") : − "+fmtEuros(r.homologation)
+   :"Homologation : à calculer (catégorie à renseigner)",
   ballesLabel(r)+" : "+(c.horsBilan
    ?fmtEuros(r.balles)+" (hors bilan, non déduit)"
    :"− "+fmtEuros(r.balles)));
@@ -6395,7 +6404,8 @@ function bilanTexte(){
  l.push("","Total encaissé : "+fmtEuros(r.recettes));
  Object.keys(r.parMode).forEach(function(mode){
   l.push("dont "+mode+" : "+fmtEuros(r.parMode[mode]));});
- l.push("Homologation ("+r.f.cat+") : − "+fmtEuros(r.homologation),
+ l.push(r.f.cat?"Homologation ("+r.f.cat+") : − "+fmtEuros(r.homologation)
+   :"Homologation : à calculer (catégorie à renseigner)",
   ballesLabel(r)+" : "+(r.c.horsBilan
    ?fmtEuros(r.balles)+" (hors bilan, non déduit)"
    :"− "+fmtEuros(r.balles)));
@@ -8136,7 +8146,7 @@ function caTournoisDuJour(date,excludeKey){
    (la période peut différer). Avertissement avant d'ajouter,
    Yann décide : créer quand même ou pas. */
 function caDuplicate(){
- if(!caState||!caState.club||!caState.cat||!caState.genre)return null;
+ if(!caState||!caState.club)return null;
  return tournoiDoublonCandidat({date:caState.date,
   cat:caState.cat,club:caState.club,genre:caState.genre,
   moment:caState.moment},caState.editKey);}
@@ -8175,8 +8185,6 @@ function renderCalAdd(){
  if(libre.value!==(caState.heure||""))libre.value=caState.heure||"";
  var manquants=[];
  if(!caState.club)manquants.push("le club");
- if(!caState.cat)manquants.push("la catégorie");
- if(!caState.genre)manquants.push("le genre");
  if(!caState.date)manquants.push("le jour");
  var doublon=caDuplicate();
  var err=document.getElementById("caError");
@@ -8189,7 +8197,8 @@ function renderCalAdd(){
   resume.textContent="Choisissez "+manquants.join(", ")+
    (caState.editKey?", puis Enregistrer.":", puis Ajouter.");
  }else{
-  resume.textContent=caState.cat+" "+caState.genre+" — "+
+  resume.textContent=[caState.cat,caState.genre].filter(Boolean)
+   .join(" ")+(caState.cat||caState.genre?" — ":"")+
    caState.club+" · "+tdDateComplete({date:caState.date})+
    " · "+caState.moment+
    (caState.heure?" · début à "+calHeureTxt(caState.heure):"");}
@@ -8276,7 +8285,7 @@ function caSubmit(){
     var cleEx=calTournoiKey(doublonCa);
     closeCalAdd();openTournoiDetail(cleEx,null);});
   return;}
- if(!caState.club||!caState.cat||!caState.genre||!caState.date){
+ if(!caState.club||!caState.date){
   renderCalAdd();return;}
  caDernier={club:caState.club,cat:caState.cat,genre:caState.genre,
   moment:caState.moment,heure:caState.heure||""};
@@ -8365,7 +8374,13 @@ document.getElementById("caOverlay").addEventListener("click",
    ["data-ca-heure","heure"]];
   for(var i=0;i<choix.length;i++){
    var b=e.target.closest("["+choix[i][0]+"]");
-   if(b){caState[choix[i][1]]=b.getAttribute(choix[i][0]);
+   if(b){var valChoix=b.getAttribute(choix[i][0]);
+    /* Recliquer la catégorie ou le genre déjà choisi le
+       désélectionne : rien en bleu, rien d'inventé, le
+       tournoi peut être créé sans catégorie ni genre. */
+    if((choix[i][1]==="cat"||choix[i][1]==="genre")&&
+       caState[choix[i][1]]===valChoix)valChoix="";
+    caState[choix[i][1]]=valChoix;
     if(choix[i][1]==="moment")caState.momentHoraires="";
     caDeleteArmed=false;caDoublonConfirme="";
     renderCalAdd();return;}}
@@ -18688,7 +18703,7 @@ function applyState(st){
  if(typeof renderIndemnites==="function")renderIndemnites();
  CREATED_TOURNOIS=Array.isArray(st.createdTournois)
   ?JSON.parse(JSON.stringify(st.createdTournois)).filter(function(t){
-    return t&&t.id&&t.date&&t.cat&&t.club;})
+    return t&&t.id&&t.date&&t.club;})
   :[];
  rebuildTournois();
  appliquerParamsStockes();

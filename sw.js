@@ -3,8 +3,8 @@
    elle est récupérée ; le cache ne sert que sans réseau.
    Changer CACHE à chaque mise en ligne force le nettoyage.
    Le numéro de CACHE = le numéro de version affiché (version.js). */
-const CACHE='padel-plus-juge-arbitre-v52';
-const FILES=['./','index.html','style.css','donnees-1.js','donnees-2.js','donnees-3.js','copie-supabase.js','version.js','app.js','manifest.webmanifest','icon.svg','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
+const CACHE='padel-plus-juge-arbitre-v53';
+const FILES=['./','index.html','style.css','donnees-1.js','donnees-2.js','donnees-3.js','copie-supabase.js','version.js','app.js','manifest.webmanifest','icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(
  caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(
