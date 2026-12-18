@@ -1050,34 +1050,34 @@ defScreen("afaire","Mes clubs","Mes clubs",
    paiement Ten'Up obligatoire quand Moja l'indique. Ces
    indications vivent dans la fiche du tournoi (un clic sur
    la pastille), pas dans le texte du calendrier envoyé aux
-   joueurs. « Journée » ou « Soirée » quand Moja le dit,
-   horaires pour Aldea. Pour Lésigny, Moja ne dit pas Hommes,
-   Dames ou Mixte : rien n'est inventé, seule la catégorie
-   et le moment sont affichés. */
+   joueurs. Plus de Matinée / Journée / Soirée (Yann
+   18/12) : l'heure suffit, elle dit la même chose sans
+   doublon. Horaires « 9 h 30 / 14 h 30 » pour Aldea,
+   gardés tels quels. Rien n'est inventé. */
 var CAL_TOURNOIS=[
- {date:"2026-11-19",cat:"P50",genre:"Hommes",moment:"Journée",club:"Tennis & Padel Ozoir",
+ {date:"2026-11-19",cat:"P50",genre:"Hommes",club:"Tennis & Padel Ozoir",
   homologation:"P 2027 57 77 0182 00310293",inscrits:2,tenupObligatoire:true},
- {date:"2026-12-10",cat:"P100",genre:"Hommes",moment:"Journée",club:"Tennis & Padel Ozoir",
+ {date:"2026-12-10",cat:"P100",genre:"Hommes",club:"Tennis & Padel Ozoir",
   homologation:"P 2027 57 77 0182 00310303",inscrits:2,tenupObligatoire:true},
- {date:"2026-12-12",cat:"P250",genre:"",moment:"Journée",club:"USC Lésigny",
+ {date:"2026-12-12",cat:"P250",genre:"",club:"USC Lésigny",
   homologation:"P 2027 57 77 0353 00330024",inscrits:0,tenupObligatoire:false},
- {date:"2026-12-18",cat:"P100",genre:"",moment:"Soirée",club:"USC Lésigny",
+ {date:"2026-12-18",cat:"P100",genre:"",club:"USC Lésigny",
   homologation:"P 2027 57 77 0353 00330031",inscrits:0,tenupObligatoire:false},
- {date:"2026-12-19",cat:"P500",genre:"Hommes",moment:"Journée",club:"USC Lésigny",
+ {date:"2026-12-19",cat:"P500",genre:"Hommes",club:"USC Lésigny",
   homologation:"P 2027 57 77 0353 00330032",inscrits:0,tenupObligatoire:false},
- {date:"2026-12-20",cat:"P100",genre:"Mixte",moment:"Journée",club:"Tennis & Padel Ozoir",
+ {date:"2026-12-20",cat:"P100",genre:"Mixte",heureDebut:"09:00",club:"Tennis & Padel Ozoir",
   homologation:"P 2027 57 77 0182 00320718",inscrits:8,tenupObligatoire:true},
- {date:"2026-12-27",cat:"P250",genre:"Hommes",moment:"Soirée",club:"Carré Padel",
+ {date:"2026-12-27",cat:"P250",genre:"Hommes",club:"Carré Padel",
   homologation:"P 2027 57 77 8007 00327725",inscrits:2,tenupObligatoire:false},
- {date:"2026-12-28",cat:"P500",genre:"Hommes",moment:"Journée",club:"Carré Padel",
+ {date:"2026-12-28",cat:"P500",genre:"Hommes",club:"Carré Padel",
   homologation:"P 2027 57 77 8007 00327726",inscrits:10,tenupObligatoire:false},
- {date:"2027-01-07",cat:"P250",genre:"Hommes",moment:"9 h 30 / 14 h 30",club:"Aldea Padel",
+ {date:"2027-01-07",cat:"P250",genre:"Hommes",moment:"9 h 30 / 14 h 30",heureDebut:"09:30",club:"Aldea Padel",
   homologation:"P 2027 57 91 0512 00346300",inscrits:0,tenupObligatoire:true},
- {date:"2027-01-14",cat:"P500",genre:"Hommes",moment:"9 h 30 / 14 h 30",club:"Aldea Padel",
+ {date:"2027-01-14",cat:"P500",genre:"Hommes",moment:"9 h 30 / 14 h 30",heureDebut:"09:30",club:"Aldea Padel",
   homologation:"P 2027 57 91 0512 00346303",inscrits:0,tenupObligatoire:true},
- {date:"2027-01-21",cat:"P250",genre:"Hommes",moment:"9 h 30 / 14 h 30",club:"Aldea Padel",
+ {date:"2027-01-21",cat:"P250",genre:"Hommes",moment:"9 h 30 / 14 h 30",heureDebut:"09:30",club:"Aldea Padel",
   homologation:"P 2027 57 91 0512 00346302",inscrits:0,tenupObligatoire:true},
- {date:"2027-01-28",cat:"P500",genre:"Hommes",moment:"9 h 30 / 14 h 30",club:"Aldea Padel",
+ {date:"2027-01-28",cat:"P500",genre:"Hommes",moment:"9 h 30 / 14 h 30",heureDebut:"09:30",club:"Aldea Padel",
   homologation:"P 2027 57 91 0512 00346304",inscrits:0,tenupObligatoire:true}];
 /* Les 12 tournois Moja ci-dessus sont la base. Un tournoi créé dans
    « Nouveau tournoi » s'ajoute à cette même liste : il apparaît donc
@@ -1184,6 +1184,11 @@ function rebuildTournois(){
   var params=tournoiParamsPourCle(calTournoiKey(t));
   if(params)TOURNOI_CHAMPS_IDENTITE.forEach(function(k){
    if(params[k]!=null)t[k]=params[k];});
+  /* Anciennes sauvegardes : la période Matinée / Journée /
+     Soirée disparaît partout, l'heure suffit. Les horaires
+     du type « 9 h 30 / 14 h 30 » restent, ce sont des heures. */
+  if(["Matinée","Journée","Soirée"].indexOf(t.moment)>=0)
+   t.moment="";
   return t;}
  CAL_TOURNOIS=CAL_BASE.map(function(t){return preparer(t,true);})
   .concat(CREATED_TOURNOIS.map(function(t){
@@ -1351,7 +1356,7 @@ function basculerAnnule(key){
      l'élément touché — tournoi, équipe, joueur, match de
      poule, match du tableau, match du Planning, destinataire
      de convocation — avec toujours « Supprimer » dedans. */
-var confirmActionFn=null,confirmExtraFn=null;
+var confirmActionFn=null,confirmExtraFn=null,confirmNonFn=null;
 function confirmerAction(o){
  var ov=document.getElementById("confirmOverlay");
  if(!ov){
@@ -1372,21 +1377,25 @@ function confirmerAction(o){
   document.body.appendChild(ov);
   ov.addEventListener("click",function(e){
    if(e.target===ov){ov.hidden=true;
-    confirmActionFn=null;confirmExtraFn=null;}});
+    confirmActionFn=null;confirmExtraFn=null;confirmNonFn=null;}});
   ov.addEventListener("keydown",function(e){
    if(e.key==="Escape"){ov.hidden=true;
-    confirmActionFn=null;confirmExtraFn=null;}});
+    confirmActionFn=null;confirmExtraFn=null;confirmNonFn=null;}});
   document.getElementById("confirmNon")
    .addEventListener("click",function(){
-    ov.hidden=true;confirmActionFn=null;confirmExtraFn=null;});
+    ov.hidden=true;var f=confirmNonFn;
+    confirmActionFn=null;confirmExtraFn=null;confirmNonFn=null;
+    if(f)f();});
   document.getElementById("confirmOui")
    .addEventListener("click",function(){
     ov.hidden=true;var f=confirmActionFn;
-    confirmActionFn=null;confirmExtraFn=null;if(f)f();});
+    confirmActionFn=null;confirmExtraFn=null;confirmNonFn=null;
+    if(f)f();});
   document.getElementById("confirmExtra")
    .addEventListener("click",function(){
     ov.hidden=true;var f=confirmExtraFn;
-    confirmActionFn=null;confirmExtraFn=null;if(f)f();});}
+    confirmActionFn=null;confirmExtraFn=null;confirmNonFn=null;
+    if(f)f();});}
  document.getElementById("confirmTitle").textContent=o.titre;
  document.getElementById("confirmTexte").textContent=o.texte;
  var oui=document.getElementById("confirmOui");
@@ -1399,8 +1408,9 @@ function confirmerAction(o){
  if(o.extra)extra.textContent=o.extra;
  confirmActionFn=o.onOui||null;
  confirmExtraFn=o.onExtra||null;
+ confirmNonFn=o.onNon||null;
  ov.hidden=false;
- document.getElementById("confirmNon").focus();}
+ (o.focusOui?oui:document.getElementById("confirmNon")).focus();}
 /* Le tournoi déjà là qui ressemble à celui qu'on crée :
    même club, même jour, même catégorie, genre compatible.
    La période peut différer (Matinée contre Journée) : c'est
@@ -1419,8 +1429,7 @@ function tournoiDoublonCandidat(cand,excludeKey){
  return trouves[0]||null;}
 function tournoiLigneCourte(t){
  return tournoiNom(t)+", "+tdDateComplete(t).toLowerCase()+
-  (t.moment?" · "+momentFr(t.moment):"")+
-  (t.heureDebut?" · début à "+calHeureTxt(t.heureDebut):"")+
+  (tournoiHeureTxt(t)?" · "+tournoiHeureTxt(t):"")+
   (tournoiAnnule(t)?" (annulé)":"");}
 function avertirDoublon(existant,onCreer,onOuvrir){
  confirmerAction({
@@ -1613,7 +1622,7 @@ function lpOptionsTournoi(key){
  var t=calTournoiByKey(key);if(!t)return null;
  var annule=tournoiAnnule(t);
  return{titre:tournoiNom(t),
-  sous:tdDateComplete(t)+(t.moment?" · "+momentFr(t.moment):"")+
+  sous:tdDateComplete(t)+(tournoiHeureTxt(t)?" · "+tournoiHeureTxt(t):"")+
    (annule?" · Annulé":""),
   options:[
    {label:"Ouvrir le tournoi",fn:function(){
@@ -1839,8 +1848,7 @@ function calHeureTxt(h){
 function calGenreClass(genre){
  return genre==="Hommes"?"messieurs":String(genre||"").toLowerCase();}
 function calDetail(t){
- return [t.genre,momentFr(t.moment),
-  t.heureDebut?"début à "+calHeureTxt(t.heureDebut):""]
+ return [t.genre,tournoiHeureTxt(t)]
   .filter(Boolean).join(" · ");}
 function calTexte(){
  var titre="Calendrier des tournois — "+
@@ -1898,16 +1906,11 @@ function renderCalendar(){
  var parJour={};
  CAL_TOURNOIS.forEach(function(t){
   (parJour[t.date]=parJour[t.date]||[]).push(t);});
- /* Deux tournois le même jour : matinée avant journée avant
-    soirée, puis par heure de début. La case se scinde alors
-    en deux moitiés égales (classe has2). */
- var ordreMomentCal={"Matinée":0,"Journée":1,"Soirée":2};
+ /* Deux tournois le même jour : par heure de début, la
+    case se scinde en deux moitiés égales (classe has2). */
  Object.keys(parJour).forEach(function(k){
   parJour[k].sort(function(a,b){
-   var ma=ordreMomentCal[a.moment],mb=ordreMomentCal[b.moment];
-   ma=ma===undefined?1:ma;mb=mb===undefined?1:mb;
-   if(ma!==mb)return ma-mb;
-   var ha=a.heureDebut||"",hb=b.heureDebut||"";
+   var ha=a.heureDebut||"99:99",hb=b.heureDebut||"99:99";
    if(ha!==hb)return ha<hb?-1:1;
    return a.cat<b.cat?-1:a.cat>b.cat?1:0;});});
  var html=dow;
@@ -1941,14 +1944,16 @@ function renderCalendar(){
      "' data-cal-tournoi='"+calTournoiKey(t)+"'"+
      " title='Ouvrir le tournoi dans Équipes : "+nom+"'"+
      " aria-label='Ouvrir le tournoi "+nom+" dans Équipes'>"+
+     /* Même organisation dans toutes les cases (modèle
+        vendredi 22, Yann 18/12) : logo du club en gros,
+        catégorie et genre en ligne 1, heure en ligne 2. */
      "<span class='l1'>"+clubLogo(t.club)+
      "<span class='calcat'>"+t.cat+"</span>"+
-     genreBadge(t,"genre-cal")+
-     (t.heureDebut?"<span class='lheure'>"+calHeureTxt(t.heureDebut)+
-      "</span>":"")+"</span>"+
-     ((t.moment||annule)?"<span class='l2row'>"+
-      (t.moment&&!annule?"<span class='lmoment'>"+momentFr(t.moment)+
-       "</span>":"")+(annule?annuleBadge():"")+"</span>":"")+
+     genreBadge(t,"genre-cal")+"</span>"+
+     "<span class='l2row'>"+
+     (tournoiHeureTxt(t)?"<span class='lheure'>"+
+       tournoiHeureTxt(t)+"</span>":"<span class='lheure'>&nbsp;</span>")+
+     (annule?annuleBadge():"")+"</span>"+
      "</button>";}).join("")+"</div>";}
  grid.innerHTML=html;
  var texte=calTexte();
@@ -2267,8 +2272,7 @@ function carteSpecCalendrier(){
  var lignes=tournois.slice(0,7).map(function(t){
   var p=t.date.split("-"),
    d=new Date(+p[0],+p[1]-1,+p[2],12);
-  var detail=[t.genre,momentFr(t.moment),
-   t.heureDebut?"début "+calHeureTxt(t.heureDebut):""]
+  var detail=[t.genre,tournoiHeureTxt(t)]
    .filter(Boolean).join(" · ");
   return{jour:String(+p[2]),
    jourNom:CAL_JOURS[(d.getDay()+6)%7].slice(0,3)+".",
@@ -2317,7 +2321,7 @@ function carteSpecTournoi(type,bloc){
  var t=convTournoi();
  var titre=t?t.cat+(t.genre?" "+t.genre:""):"Tournoi";
  var sous=t?tdDateComplete(t)+
-  (t.moment?" · "+momentFr(t.moment):"")+" · "+t.club:"";
+  (tournoiHeureTxt(t)?" · "+tournoiHeureTxt(t):"")+" · "+t.club:"";
  if(type==="resultats"){
   var data=typeof classementFinalData==="function"
    ?classementFinalData():null;
@@ -2685,8 +2689,8 @@ function nbPoules(formule){
  return formule.split("+").length;}
 defScreen("creation","Tournois","Nouveau tournoi",
  /* Un seul bloc, choix visibles, dans l'ordre décidé par Yann.
-    Premier temps : Catégorie, Genre, Club, Date, Période
-    (Matinée / Journée / Soirée). Deuxième temps : le bloc Formule
+    Premier temps : Catégorie, Genre, Club, Date.
+    Deuxième temps : le bloc Formule
     (Nombre d'équipes, Nombre de têtes de série, Nombre de pistes,
     Heure de début du tournoi, Format du match), puis les formules
     proposées selon le nombre d'équipes, la conseillée en avant,
@@ -2698,7 +2702,6 @@ defScreen("creation","Tournois","Nouveau tournoi",
  crowA("Club","<select id='lieu' aria-label='Club du tournoi'>"+
  ["Carré Padel — Moissy-Cramayel","Aldea Padel","Coquelicot Padel","Tennis Padel Ozoir","USC Lésigny"].map(function(l){return "<option>"+l+"</option>";}).join("")+"</select>")+
  crowA("Date","<input type='date' id='dateT' value='"+CAL_TODAY+"' aria-label='Jour du tournoi'>")+
- crowA("Période",segHTML("segMoment",["Matinée","Journée","Soirée"],"Journée"))+
  "<div class='formulebloc'><h3 class='formuletitle'>Formule</h3>"+
  crowA("Nombre d'équipes",equipesHTML("20"))+
  crowA("Nombre de têtes de série","<div class='seg' id='segTetes'></div>")+
@@ -2864,16 +2867,24 @@ function genreLabel(t){
 /* Heures à la française, même pour un ancien libellé collé :
    « 9h30 / 14h30 » devient « 9 h 30 / 14 h 30 ». */
 function momentFr(m){
- return String(m||"").replace(/(\d{1,2})\s*h\s*(\d{2})/g,"$1 h $2")
+ var s=String(m||"");
+ if(["Matinée","Journée","Soirée"].indexOf(s)>=0)return "";
+ return s.replace(/(\d{1,2})\s*h\s*(\d{2})/g,"$1 h $2")
   .replace(/(\d{1,2}):(\d{2})/g,"$1 h $2");}
+/* L'heure du tournoi, seule : horaires « 9 h 30 / 14 h 30 »
+   quand ils existent, sinon l'heure de début. Jamais de
+   Matinée / Journée / Soirée en plus (Yann 18/12). */
+function tournoiHeureTxt(t){
+ if(!t)return "";
+ var h=momentFr(t.moment);
+ if(h)return h;
+ return t.heureDebut?calHeureTxt(t.heureDebut):"";}
 function tournoiSousTitre(t){
  var parts=[];
  if(t.date===CAL_TODAY)parts.push("<span class='auj'>Aujourd'hui</span>");
- /* Tournoi annulé : plus de Journée / Soirée (Yann 18/12),
-    la pastille Annulé dit tout. La période reste dans la
-    fiche, modifiable, et revient si le tournoi est rétabli. */
- if(t.moment&&!tournoiAnnule(t))parts.push(momentFr(t.moment));
- if(t.heureDebut)parts.push("Début à "+t.heureDebut.replace(":"," h ").replace(/^0/,""));
+ var heureST=tournoiHeureTxt(t);
+ if(heureST)parts.push(momentFr(t.moment)?heureST:
+  "Début à "+heureST);
  if(t.convocation)parts.push("Convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""));
  return parts.join(" · ");}
 /* Mois dépliables : le mois en cours arrive ouvert, les autres
@@ -2895,13 +2906,9 @@ function moisPastilleHTML(cle){
   "<b>"+(abrev[+p[1]-1]||"")+"</b><small>"+(p[0]||"")+"</small></span>";}
 function renderMesTournois(){
  var zone=document.getElementById("mesTournoisList");if(!zone)return;
- var ordreMoment={"Matinée":0,"Journée":1,"Soirée":2};
  var list=CAL_TOURNOIS.slice().sort(function(a,b){
   if(a.date!==b.date)return a.date<b.date?-1:1;
-  var ma=ordreMoment[a.moment],mb=ordreMoment[b.moment];
-  ma=ma===undefined?1:ma;mb=mb===undefined?1:mb;
-  if(ma!==mb)return ma-mb;
-  var ha=a.heureDebut||"",hb=b.heureDebut||"";
+  var ha=a.heureDebut||"99:99",hb=b.heureDebut||"99:99";
   return ha<hb?-1:ha>hb?1:0;});
  /* Onglets À venir / Terminés : À venir = aujourd'hui et après,
     ordre chronologique ; Terminés = avant aujourd'hui, du plus
@@ -3053,14 +3060,13 @@ function renderOpenTournoi(){
    document.getElementById("navTournoiName").innerHTML=
     t.cat+genreBadge(t)+(tournoiAnnule(t)?annuleBadge():"");
    document.getElementById("navTournoiDate").textContent=
-    tdDateComplete(t)+(t.moment?" · "+momentFr(t.moment):"");}}
+    tdDateComplete(t)+(tournoiHeureTxt(t)?" · "+tournoiHeureTxt(t):"");}}
  var retour=document.getElementById("navRetourTournois");
  if(retour)retour.hidden=!t;
  document.querySelectorAll("[data-openbar]").forEach(function(bar){
   bar.hidden=!t;
   if(!t){bar.innerHTML="";return;}
-  var sous=[tdDateComplete(t),momentFr(t.moment),
-   t.heureDebut?"début à "+t.heureDebut.replace(":"," h ").replace(/^0/,""):"",
+  var sous=[tdDateComplete(t),tournoiHeureTxt(t),
    t.convocation?"convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""):""]
    .filter(Boolean).join(" · ");
   var titreBar=bar.getAttribute("data-openbar-title")==="Tableau final"
@@ -3076,7 +3082,7 @@ function renderOpenTournoi(){
    "</p></div>"+
    "<button class='tp-openbtn' type='button' data-tp-open "+
    "aria-label='Paramètres du tournoi : pistes, heure de début, "+
-   "catégorie, genre, club, date, période, qualifiés, classement "+
+   "catégorie, genre, club, date, qualifiés, classement "+
    "des poules, format par défaut'>Paramètres du tournoi</button>";});
  /* Le menu flottant du bas suit le tournoi sélectionné : présent seulement
     quand un tournoi est ouvert, absent sinon. */
@@ -5950,7 +5956,7 @@ function dateFrLongue(iso){
 function tournoiLibelle(){
  var f=clubsIndemState.fiche,t=tournoiFiche();
  if(!t)return f.cat+" — "+f.club;
- var detail=[t.genre,momentFr(t.moment)].filter(Boolean).join(" · ");
+ var detail=[t.genre,tournoiHeureTxt(t)].filter(Boolean).join(" · ");
  return [t.cat,detail].filter(Boolean).join(" ")+
   (t.cat||detail?" — ":"")+clubIndemNom(t.club)+
   " — "+dateFrLongue(t.date);}
@@ -6699,7 +6705,7 @@ function indCarteHTML(t){
      gardée pour que la pastille reste sur le même axe que
      « Dans le salaire ». */
   "<span class='indperiod'>"+
-  (t.moment&&!annule?indEsc(momentFr(t.moment)):"")+"</span>"+
+  (!annule?indEsc(tournoiHeureTxt(t)):"")+"</span>"+
   (annule?"<span class='annule-badge'>Annulé</span>"
    :salaire?"<span class='salaire-badge'>Dans le salaire</span>":"")+
   "</span>"+(salaire?"":caseException)+"</span>"+
@@ -7877,12 +7883,9 @@ function renderTournoiDetail(){
  document.getElementById("tdClub").textContent=t.club;
  document.getElementById("tdTitle").innerHTML=t.cat+tdGenreHTML(t);
  document.getElementById("tdDate").innerHTML="<b>"+tdDateComplete(t)+"</b>";
- var horaires=/\d+\s*h\s*\d+/.test(t.moment||"");
- document.getElementById("tdMomentLab").textContent=
-  horaires||t.convocation?"Horaires":"Période";
+ document.getElementById("tdMomentLab").textContent="Horaires";
  document.getElementById("tdMoment").textContent=
-  [momentFr(t.moment),
-   t.heureDebut?"début à "+t.heureDebut.replace(":"," h ").replace(/^0/,""):"",
+  [tournoiHeureTxt(t),
    t.convocation?"Convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""):""]
   .filter(Boolean).join(" · ")||"—";
  var phone=document.getElementById("tdPhone");
@@ -7962,20 +7965,16 @@ function closeTournoiDetail(){
  if(tdTrigger&&document.contains(tdTrigger))tdTrigger.focus();
  tdTrigger=null;
 }
-/* Calendrier : toucher un tournoi dans sa case jour
-   l'ouvre directement, sélectionné, dans Équipes.
-   Toucher le jour vide ou son + garde la création
-   (gestionnaire du jour, plus bas, qui ignore la
-   pastille tournoi). L'appui long garde son menu :
+/* Calendrier : toucher un tournoi dans sa case jour ouvre
+   sa fiche d'informations, avec « Ouvrir le tournoi » et
+   « Modifier » bien visibles. Toucher le jour vide ou son +
+   garde la création (gestionnaire du jour, plus bas, qui
+   ignore la pastille tournoi). L'appui long garde son menu :
    modifier, copier, annuler, supprimer. */
 document.addEventListener("click",function(e){
  var pill=e.target.closest("[data-cal-tournoi]");
  if(!pill)return;
- var t=openTournoi(pill.getAttribute("data-cal-tournoi"),
-  "equipes");
- if(t)toast("Tournoi sélectionné : "+tournoiNom(t)+", "+
-  tdDateComplete(t).toLowerCase()+".");
- saveState();
+ openTournoiDetail(pill.getAttribute("data-cal-tournoi"),pill);
 });
 document.getElementById("tdOverlay").addEventListener("click",function(e){
  if(e.target.closest("[data-td-close]")||e.target.closest("#tdBack")||
@@ -8000,6 +7999,12 @@ document.getElementById("tdOverlay").addEventListener("click",function(e){
   renderTournoiDetail();return;}
  if(e.target.closest("#tdCopy")){tdCopyInfos();return;}
  if(e.target.closest("#tdPrepare")){tdPrepare();return;}
+ if(e.target.closest("#tdOpen")&&tdOpenKey){
+  var cleOuvrir=tdOpenKey;closeTournoiDetail();
+  var tOuvrir=openTournoi(cleOuvrir,"equipes");
+  if(tOuvrir)toast("Tournoi sélectionné : "+tournoiNom(tOuvrir)+", "+
+   tdDateComplete(tOuvrir).toLowerCase()+".");
+  saveState();return;}
  if(e.target.closest("#tdEdit")&&tdOpenKey){
   var cleEdit=tdOpenKey;closeTournoiDetail();openCalEdit(cleEdit);return;}
  var delBtn=e.target.closest("#tdDelete");
@@ -8042,9 +8047,8 @@ document.getElementById("tdOverlay").addEventListener("keydown",function(e){
 function tdTexteWhatsApp(t){
  var detail=tournoiDetailRead(calTournoiKey(t));
  var cp=clubPublic(t.club);
- var lignes=[t.cat+(t.genre?" "+t.genre:"")+
-   (t.moment&&!/\d+\s*h\s*\d+/.test(t.moment)?" — "+momentFr(t.moment):""),
-  tdDateComplete(t)+(t.moment&&/\d+\s*h\s*\d+/.test(t.moment)?" · "+momentFr(t.moment):""),
+ var lignes=[t.cat+(t.genre?" "+t.genre:""),
+  tdDateComplete(t)+(tournoiHeureTxt(t)?" · "+tournoiHeureTxt(t):""),
   t.club];
  if(cp){
   lignes.push(cp.adresse);
@@ -8098,8 +8102,6 @@ function tdPrepare(){
  function regler(seg,v){if(v)setSeg(seg,v);}
  regler("segCat",t.cat);
  regler("segSexe",t.genre==="Hommes"?"Messieurs":t.genre||"");
- if(["Matinée","Journée","Soirée"].indexOf(t.moment)>=0)
-  regler("segMoment",t.moment);
  if(detail.courts)regler("segTerrains",String(detail.courts));
  var lieux={"Carré Padel":"Carré Padel — Moissy-Cramayel",
   "Tennis & Padel Ozoir":"Tennis Padel Ozoir"};
@@ -8149,7 +8151,7 @@ function caDuplicate(){
  if(!caState||!caState.club)return null;
  return tournoiDoublonCandidat({date:caState.date,
   cat:caState.cat,club:caState.club,genre:caState.genre,
-  moment:caState.moment},caState.editKey);}
+  moment:caState.horaires||""},caState.editKey);}
 var caDoublonConfirme="";
 function renderCalAdd(){
  if(!caState)return;
@@ -8166,8 +8168,7 @@ function renderCalAdd(){
  if(deja.length)ex.innerHTML="<b>Déjà ce jour-là :</b> "+
   deja.map(function(t){
    return t.cat+(t.genre?" "+t.genre:"")+" — "+t.club+
-    (t.moment?" · "+momentFr(t.moment):"")+
-    (t.heureDebut?" · "+calHeureTxt(t.heureDebut):"");}).join(" &nbsp;·&nbsp; ")+
+    (tournoiHeureTxt(t)?" · "+tournoiHeureTxt(t):"");}).join(" &nbsp;·&nbsp; ")+
   (deja.length===1
    ?"<br>Un deuxième tournoi tiendra dans l'autre moitié de la case."
    :"");
@@ -8179,7 +8180,6 @@ function renderCalAdd(){
  marquer("data-ca-club",caState.club);
  marquer("data-ca-cat",caState.cat);
  marquer("data-ca-genre",caState.genre);
- marquer("data-ca-moment",caState.momentHoraires?"":caState.moment);
  marquer("data-ca-heure",caState.heure||"");
  var libre=document.getElementById("caHeureLibre");
  if(libre.value!==(caState.heure||""))libre.value=caState.heure||"";
@@ -8188,10 +8188,12 @@ function renderCalAdd(){
  if(!caState.date)manquants.push("le jour");
  var doublon=caDuplicate();
  var err=document.getElementById("caError");
- err.classList.toggle("show",!!doublon);
- if(doublon)err.textContent="Attention, doublon possible : "+
+ var messagesCa=[];
+ if(doublon)messagesCa.push("Attention, doublon possible : "+
   "il y a déjà "+tournoiLigneCourte(doublon)+
-  ". Ajouter quand même vous demandera de confirmer.";
+  ". Ajouter quand même vous demandera de confirmer.");
+ err.classList.toggle("show",!!messagesCa.length);
+ err.textContent=messagesCa.join(" ");
  var resume=document.getElementById("caSummary");
  if(manquants.length){
   resume.textContent="Choisissez "+manquants.join(", ")+
@@ -8200,14 +8202,13 @@ function renderCalAdd(){
   resume.textContent=[caState.cat,caState.genre].filter(Boolean)
    .join(" ")+(caState.cat||caState.genre?" — ":"")+
    caState.club+" · "+tdDateComplete({date:caState.date})+
-   " · "+caState.moment+
-   (caState.heure?" · début à "+calHeureTxt(caState.heure):"");}
- if(caState.editKey&&caState.momentHoraires){
+   (caState.horaires?" · "+momentFr(caState.horaires):
+    caState.heure?" · début à "+calHeureTxt(caState.heure):"");}
+ if(caState.editKey&&caState.horaires){
   ex.hidden=false;
   ex.innerHTML=(deja.length?ex.innerHTML+"<br>":"")+
-   "<b>Horaires actuels :</b> "+momentFr(caState.momentHoraires)+
-   ". Touchez Matinée, Journée ou Soirée seulement si vous "+
-   "voulez les remplacer par une période.";}
+   "<b>Horaires actuels :</b> "+momentFr(caState.horaires)+
+   ". Choisir une autre heure les remplace.";}
  var add=document.getElementById("caAdd");
  add.disabled=!!manquants.length;
  add.textContent=caState.editKey
@@ -8228,21 +8229,16 @@ function openCalWindow(state,trigger){
 function openCalAdd(date,trigger){
  var d=caDernier||{};
  openCalWindow({date:date,club:d.club||"",cat:d.cat||"",
-  genre:d.genre||"",moment:d.moment||"Journée",
+  genre:d.genre||"",horaires:"",
   heure:d.heure||"",editKey:null},trigger);}
 function openCalEdit(key){
  var t=calTournoiByKey(key);
  if(!t)return false;
- /* Horaires Moja du type « 9 h 30 / 14 h 30 » : ce n'est pas
-    une période Matinée/Journée/Soirée. On les garde tels quels
-    tant que Yann ne touche pas à la période. */
- var momentHoraires=t.moment&&
-  ["Matinée","Journée","Soirée"].indexOf(t.moment)<0
-  ?t.moment:"";
+ /* Horaires du type « 9 h 30 / 14 h 30 » : gardés tels
+    quels tant que Yann ne choisit pas une autre heure. */
  openCalWindow({date:t.date,club:t.club,cat:t.cat,
   genre:t.genre==="Messieurs"?"Hommes":t.genre||"",
-  moment:momentHoraires||t.moment||"Journée",
-  momentHoraires:momentHoraires,
+  horaires:momentFr(t.moment),
   heure:t.heureDebut||"",editKey:key},null);
  return true;}
 function closeCalAdd(){
@@ -8273,11 +8269,14 @@ function caApresChangement(date){
  if(typeof renderClassementFinal==="function")
   renderClassementFinal();
  if(tdOpenKey)renderTournoiDetail();}
+function avantHeureCa(){
+ var t=caState&&caState.editKey?calTournoiByKey(caState.editKey):null;
+ return t?(t.heureDebut||""):"";}
 function caSubmit(){
  if(!caState)return;
  var doublonCa=caDuplicate();
  var signatureCa=caState.date+"|"+caState.cat+"|"+
-  caState.club+"|"+caState.genre+"|"+caState.moment;
+  caState.club+"|"+caState.genre+"|"+(caState.heure||"");
  if(doublonCa&&caDoublonConfirme!==signatureCa){
   avertirDoublon(doublonCa,function(){
    caDoublonConfirme=signatureCa;caSubmit();},
@@ -8288,7 +8287,11 @@ function caSubmit(){
  if(!caState.club||!caState.date){
   renderCalAdd();return;}
  caDernier={club:caState.club,cat:caState.cat,genre:caState.genre,
-  moment:caState.moment,heure:caState.heure||""};
+  heure:caState.heure||""};
+ /* Horaires « 9 h 30 / 14 h 30 » conservés seulement si
+    l'heure n'a pas changé ; sinon la nouvelle heure suffit. */
+ var momentCa=(caState.horaires&&
+  caState.heure===(avantHeureCa()))?caState.horaires:"";
  if(caState.editKey){
   var cleModif=caState.editKey;
   var avant=calTournoiByKey(cleModif);
@@ -8305,7 +8308,7 @@ function caSubmit(){
   detailModif.params.club=caState.club;
   detailModif.params.cat=caState.cat;
   detailModif.params.genre=caState.genre;
-  detailModif.params.moment=caState.moment;
+  detailModif.params.moment=momentCa;
   detailModif.params.heureDebut=caState.heure||"";
   /* Tournoi créé : son objet sauvegardé suit aussi, pour que
      toutes les lectures disent la même chose. */
@@ -8314,7 +8317,7 @@ function caSubmit(){
   if(cree){
    cree.date=caState.date;cree.club=caState.club;
    cree.cat=caState.cat;cree.genre=caState.genre;
-   cree.moment=caState.moment;
+   cree.moment=momentCa;
    cree.heureDebut=caState.heure||"";}
   rebuildTournois();
   var t=calTournoiByKey(cleModif)||avant;
@@ -8332,7 +8335,7 @@ function caSubmit(){
    "Annuler en haut peut défaire.",5600);
   saveState();return;}
  var nouveau={id:tournoiNouvelId("manuel"),date:caState.date,
-  cat:caState.cat,genre:caState.genre,moment:caState.moment,
+  cat:caState.cat,genre:caState.genre,moment:momentCa,
   club:caState.club,homologation:"",inscrits:0,
   tenupObligatoire:false,created:true,manuel:true,
   heureDebut:caState.heure||""};
@@ -8355,7 +8358,7 @@ function caDeleteTournoi(key){
 /* Clic sur un jour du calendrier : la fenêtre de création
    s'ouvre pour ce jour-là. Un clic sur la pastille d'un
    tournoi ne passe pas ici : il ouvre directement le
-   tournoi dans Équipes. */
+   fiche du tournoi. */
 document.addEventListener("click",function(e){
  var addBtn=e.target.closest("[data-cal-day-add]");
  if(addBtn){
@@ -8370,8 +8373,7 @@ document.getElementById("caOverlay").addEventListener("click",
      e.target.closest("#caCancel")){closeCalAdd();return;}
   if(!caState)return;
   var choix=[["data-ca-club","club"],["data-ca-cat","cat"],
-   ["data-ca-genre","genre"],["data-ca-moment","moment"],
-   ["data-ca-heure","heure"]];
+   ["data-ca-genre","genre"],["data-ca-heure","heure"]];
   for(var i=0;i<choix.length;i++){
    var b=e.target.closest("["+choix[i][0]+"]");
    if(b){var valChoix=b.getAttribute(choix[i][0]);
@@ -8381,7 +8383,6 @@ document.getElementById("caOverlay").addEventListener("click",
     if((choix[i][1]==="cat"||choix[i][1]==="genre")&&
        caState[choix[i][1]]===valChoix)valChoix="";
     caState[choix[i][1]]=valChoix;
-    if(choix[i][1]==="moment")caState.momentHoraires="";
     caDeleteArmed=false;caDoublonConfirme="";
     renderCalAdd();return;}}
   if(e.target.closest("#caAdd")){caSubmit();return;}
@@ -8394,7 +8395,8 @@ document.getElementById("caDate").addEventListener("change",function(){
 document.getElementById("caHeureLibre").addEventListener("input",
  function(){
   if(!caState)return;
-  caState.heure=this.value;caDeleteArmed=false;renderCalAdd();});
+  caState.heure=this.value;caDeleteArmed=false;
+  renderCalAdd();});
 document.getElementById("caOverlay").addEventListener("keydown",
  function(e){
   if(e.key==="Escape"){e.preventDefault();closeCalAdd();return;}
@@ -8599,13 +8601,10 @@ function fermerEquipes(){
   manuel.addEventListener("keydown",function(e){
    if(e.key==="Enter"){e.preventDefault();manuel.blur();}});}
 })();
-var CREATION_SEGS=["segCat","segSexe","segMoment","segEquipes",
+var CREATION_SEGS=["segCat","segSexe","segEquipes",
  "segTetes","segGrandeFormule","segPoules","segQualifies","segMeilleurs","segDepartage",
  "segDepartageFormat","segClassement",
  "segTerrains"];
-document.getElementById("segMoment").setAttribute("role","group");
-document.getElementById("segMoment").setAttribute("aria-label",
- "Période du tournoi : matinée, journée ou soirée");
 document.getElementById("segSexe").setAttribute("role","group");
 document.getElementById("segSexe").setAttribute("aria-label",
  "Genre : Messieurs, Dames ou Mixte");
@@ -8741,14 +8740,14 @@ CREATION_SEGS.forEach(function(id){
      Les autres choix modifient le même tournoi s'il
      existe déjà, sans en créer un avant l'heure. */
   if(typeof syncCreationAuto==="function")
-   syncCreationAuto(id==="segCat");});
+   syncCreationAuto(id==="segCat",id);});
 });
 ["lieu","dateT","heureDebut","formatMatch"].forEach(function(id){
  document.getElementById(id).addEventListener("change",function(){
   updateCreation();
   /* Club ou date touché : enregistrement automatique. */
   if(typeof syncCreationAuto==="function")
-   syncCreationAuto(id==="lieu"||id==="dateT");});});
+   syncCreationAuto(id==="lieu"||id==="dateT",id);});});
 
 /* Mes tournois : un clic sur une ligne ouvre le tournoi et amène
    dans Équipes, ses sous-onglets désormais visibles dans le menu. */
@@ -8789,7 +8788,7 @@ function valeursCreation(){
  return{date:document.getElementById("dateT").value,
   cat:segValue("segCat"),
   genre:sexe==="Messieurs"?"Hommes":sexe,
-  club:club,moment:segValue("segMoment")||"Journée",
+  club:club,moment:"",
   heureDebut:document.getElementById("heureDebut").value,
   format:direct?"Tableau final":
    grande==="poules-poules"?"Poules puis poules":
@@ -8811,7 +8810,7 @@ function valeursCreation(){
   terrains:segValue("segTerrains")};}
 function signatureCreation(v){
  return v.date+"|"+v.cat+"|"+v.club+"|"+v.genre+
-  "|"+v.moment;}
+  "|"+(v.heureDebut||"");}
 function appliquerValeursCreation(v){
  setSeg("segCat",v.cat);
  setSeg("segSexe",v.genre==="Hommes"?"Messieurs":v.genre);
@@ -8821,7 +8820,6 @@ function appliquerValeursCreation(v){
  if(lieu)lieu.value=lieux[v.club]||v.club;
  var dateEl=document.getElementById("dateT");
  if(dateEl)dateEl.value=v.date;
- setSeg("segMoment",v.moment||"Journée");
  setSeg("segGrandeFormule",
   v.grandeFormule||"poules-tableau");
  setSeg("segEquipes",String(v.equipes||"20"));
@@ -8859,7 +8857,7 @@ function ouvrirExistantCreation(existant){
  if(t)toast("Tournoi existant ouvert : "+
   tournoiLigneCourte(t)+".",5200);
  saveState();}
-function syncCreationAuto(declencheur){
+function syncCreationAuto(declencheur,source){
  var v=valeursCreation();
  if(!v.cat||!v.club)return;
  if(!v.date){
@@ -15899,8 +15897,6 @@ function ouvrirParamsTournoi(){
     ?"Tennis & Padel Ozoir":t.club,"Club du tournoi"))+
   row("Date","<input type='date' data-tp-field='date' value='"+
    t.date+"' aria-label='Jour du tournoi'>")+
-  row("Période",tpSegHTML("moment",
-   ["Matinée","Journée","Soirée"],t.moment))+
   (avecPoulesTp?row("Qualifiés par poule",tpSegHTML("qualifies",
    [["1","1er seulement"],["2","1er et 2e"]],
    String(t.qualifies||segValue("segQualifies")||"1"))):"")+
@@ -15942,6 +15938,8 @@ function ouvrirParamsTournoi(){
   function(){ov.hidden=true;});
  document.getElementById("tpClose").focus();}
 function tpAppliquer(champ,valeur){
+ tpAppliquerInterne(champ,valeur);}
+function tpAppliquerInterne(champ,valeur){
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  if(!t)return;
  var ancienneCle=openTournoiKey;
@@ -15949,6 +15947,7 @@ function tpAppliquer(champ,valeur){
  if(champ==="club"&&valeur==="Tennis Padel Ozoir")
   valeur="Tennis & Padel Ozoir";
  t[champ]=valeur;
+ if(champ==="heureDebut")t.moment="";
  if(champ==="pistes")t.terrains=valeur;
 
 
@@ -17994,7 +17993,7 @@ var TEXT_IDS=["importState",
  "confCount","waitCount","playerConfirmState",
  "clotureState","pendingList"];
 var BTN_IDS=["btnPlayerConfirm","btnCloture","btnArchive"];
-var SEG_IDS=["segCat","segSexe","segMoment","segEquipes","segTetes","segGrandeFormule","segPoules","segQualifies","segMeilleurs","segDepartage","segDepartageFormat","segClassement","segTerrains","poolTabs"];
+var SEG_IDS=["segCat","segSexe","segEquipes","segTetes","segGrandeFormule","segPoules","segQualifies","segMeilleurs","segDepartage","segDepartageFormat","segClassement","segTerrains","poolTabs"];
 function fieldEls(){
  return Array.prototype.filter.call(
   document.querySelectorAll("#screens input,#screens select,#screens textarea"),
@@ -18257,7 +18256,7 @@ function comparableState(st){
   delete c.fields.heureT;
   if(!c.fields.heureDebut)c.fields.heureDebut={v:"09:00",c:false};}
  if(c.segs){
-  if(!c.segs.segMoment)c.segs.segMoment="Journée";
+  delete c.segs.segMoment;
   var nEq=+c.segs.segEquipes||16;
   if(!c.segs.segTetes)c.segs.segTetes=String(tetesPour(nEq)[1]);
   if(c.segs.segFormat==="Tableau direct")c.segs.segPoules="direct";
@@ -18543,7 +18542,6 @@ function actionLabel(prev,next){
    :"la création du tournoi, ajouté à Mes tournois et au Calendrier";}
  if(txtChanged("importState"))return "le contrôle des joueurs importés de Moja";
  var segNames={segCat:"Catégorie",segSexe:"Messieurs / Dames / Mixte",
-  segMoment:"Période",
   segEquipes:"Nombre d'équipes",
   segTetes:"Nombre de têtes de série",segPoules:"Formules proposées",
   segQualifies:"Qualifiés par poule",
@@ -18825,7 +18823,6 @@ function applyState(st){
  if(!st.formatDefautD2){
   if(fmEl&&fmEl.value==="D1")fmEl.value="D2";
   if(defEl&&defEl.value==="D1")defEl.value="D2";}
- setSeg("segMoment",(st.segs&&st.segs.segMoment)||"Journée");
  if(st.segs&&st.segs.segEquipes)setSeg("segEquipes",st.segs.segEquipes);
  if(st.segs&&st.segs.segQualifies)setSeg("segQualifies",st.segs.segQualifies);
  /* Ancien choix « Tableau final » : il devient une des formules

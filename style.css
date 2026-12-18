@@ -9575,8 +9575,8 @@ body #screen-afaire .tblock:hover .tblock-date{
 @media(max-width:820px){
  .calpill{padding:4px 3px}
  .calpill .l1{font-size:12.5px;gap:3px}
- .calpill img.clublogo{display:none}
- .calpill .l2,.calpill .lmoment{font-size:11px}
+ .calpill img.clublogo{display:block;height:26px;max-width:36px}
+ .calpill .l2{font-size:11px}
  .caltoday{padding:0 12px;font-size:15px}
 }
 
@@ -9645,7 +9645,17 @@ body .pooltab.pH,body .eqcol.pH,body .planrow.pH{--pool:#8f6b3e}
 /* Calendrier : « Aujourd'hui » dans la case, jamais coupé */
 .calnum{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .calnum .aujourdhui{white-space:normal;line-height:1.15}
-.calpill img.clublogo{height:18px;max-width:24px}
+.calpill img.clublogo{height:28px;max-width:34px;background:#ffffff;
+ padding:2px;border-radius:7px;object-fit:contain;flex:none}
+.calday.has2 .calpill img.clublogo,
+.calday.hasmany .calpill img.clublogo{height:26px;max-width:32px}
+.calpill .l1{flex-wrap:nowrap;font-size:14.5px;gap:3px}
+body .calpill .genre.genre-cal{min-width:16px;height:16px}
+body .calpill .genre.genre-cal.mixte{min-width:25px}
+body .calpill .genre.genre-cal svg{width:11px;height:11px}
+body .calpill .genre.genre-cal.mixte svg{width:20px;height:11px}
+.calpill .l2row{min-height:18px;margin-top:3px;flex-wrap:nowrap}
+.calpill .lheure{margin-left:0;font-size:11.5px;white-space:nowrap}
 @media(max-width:820px){
  .calnum .aujourdhui{display:inline;font-size:10.5px}
 }
@@ -11492,3 +11502,10 @@ body #screen-mestournois details.mtmonthbloc>summary.mtmonthhead:not(:hover),
 body #screen-indemnites details.indmonth:not(:hover),
 body #screen-afaire .clubgroup:not(:hover){
  border-color:#93aec4}
+
+/* Fiche Calendrier : Ouvrir / Modifier bien visibles sous l'en-tête */
+.td-mainactions{display:flex;gap:10px;margin:0 0 16px}
+.td-mainactions .actbtn{flex:1 1 0;min-height:50px;font-size:16px;font-weight:700}
+.td-mainactions .actbtn.td-primary{background:var(--turq);border-color:var(--turq);color:#063b32}
+.td-mainactions .actbtn.td-primary:hover{background:#2fe6c4}
+@media(max-width:680px){.td-mainactions{flex-direction:column}}
