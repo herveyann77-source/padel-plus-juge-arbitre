@@ -1284,14 +1284,25 @@ function jaEmail(){return tournoiDetails.email||JA_PUBLIC.email;}
    encoder la liste entière donnait %2C entre adresses,
    Mail lisait une seule adresse invalide et personne ne
    recevait le message groupé. */
-function mailtoGroupe(mails,objet,corps){
- var vus={},bcc=[];
+function nettoyerEmail(m){
+ var s=String(m||"").trim().toLowerCase()
+  .replace(/^mailto:/,"").replace(/\s+/g,"");
+ var trouve=s.match(/[^,;<>]+@[^,;<>]+/);
+ s=trouve?trouve[0]:"";
+ return s.replace(/[.,;]+$/,"");}
+function adressesPropres(mails){
+ var vus={},out=[];
  (mails||[]).forEach(function(m){
-  m=String(m||"").trim();
-  if(m&&m.toLowerCase()!=="yann.padel@icloud.com"&&
-     !vus[m.toLowerCase()]){
-   vus[m.toLowerCase()]=true;
-   bcc.push(encodeURIComponent(m));}});
+  m=nettoyerEmail(m);
+  if(m&&m!=="yann.padel@icloud.com"&&!vus[m]){
+   vus[m]=true;out.push(m);}});
+ return out;}
+function mailtoGroupe(mails,objet,corps){
+ /* @ jamais code %40 dans la liste Cci : Mail sur iPad
+    peut ne pas relire une liste codee et vider la copie
+    cachee, Yann recoit sa copie en A et les joueurs rien. */
+ var bcc=adressesPropres(mails).map(function(m){
+  return encodeURIComponent(m).replace(/%40/g,"@");});
  return "mailto:yann.padel@icloud.com?"+
   (bcc.length?"bcc="+bcc.join(",")+"&":"")+
   "subject="+encodeURIComponent(objet||"")+
@@ -1896,7 +1907,7 @@ document.addEventListener("contextmenu",function(e){
  if(!ctx)return;
  e.preventDefault();
  ouvrirMenuLP(ctx.titre,ctx.sous,ctx.options);});
-/* Aujourd'hui : la vraie date du jour de l'appareil. */
+/* Aujourd'hui : la vraie date du jour de l’appareil. */
 function dateAujourdhuiISO(){
  var d=new Date();
  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+
@@ -18400,7 +18411,10 @@ function convConsigneHTML(id){
   "puis Envoyer.</span>"+
   "<button type='button' class='btn ghost convcopierbtn' "+
   "data-conv-copier='"+id+"'>Copier la convocation mise "+
-  "en forme</button></div>";}
+  "en forme</button>"+
+  "<button type='button' class='btn ghost convcopierbtn' "+
+  "data-conv-copier-adresses='"+id+"'>Copier les adresses "+
+  "Cci</button></div>";}
 
 function convApercuHTML(t,bloc,nb){
  var heure=convHeureFr(convHeure(t,bloc.id));
@@ -18722,7 +18736,34 @@ document.getElementById("screen-convocations")
     toast(ok?"Convocation personnelle copiée mise en forme : "+
      "dans Mail, touchez le message vide, Coller, puis Envoyer."
      :"Mail ouvert, mais la copie mise en forme a été "+
-     "refusée par l'appareil.",8000);},pcle);
+     "refusée par l’appareil.",8000);},pcle);
+   return;}
+  var copierAdr=e.target.closest(
+   "[data-conv-copier-adresses]");
+  if(copierAdr){
+   var aid=copierAdr.getAttribute(
+    "data-conv-copier-adresses");
+   var abloc=aid==="relance"
+    ?{id:"relance",cles:convSansReponse()}
+    :convBlocs().filter(function(b){
+      return b.id===aid;})[0];
+   if(abloc){
+    var acles=convClesBloc(abloc).filter(function(cle){
+     return convCoche(aid,cle);});
+    var adresses=adressesPropres(acles.map(function(cle){
+     var j=convJoueur(cle);return j?j.email:"";}));
+    var texteAdr=adresses.join(", ");
+    var finiAdr=function(ok){
+     toast(ok?adresses.length+" adresses copiées : dans "+
+      "Mail, touchez Cc/Cci, collez dans Cci, vérifiez "+
+      "les noms, puis revenez copier la convocation "+
+      "mise en forme et collez-la dans le message."
+      :"Copie refusée par l’appareil.",9000);};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+     navigator.clipboard.writeText(texteAdr)
+      .then(function(){finiAdr(true);},
+       function(){finiAdr(false);});
+    else finiAdr(false);}
    return;}
   var copierConv=e.target.closest("[data-conv-copier]");
   if(copierConv){
@@ -18760,7 +18801,7 @@ document.getElementById("screen-convocations")
      "convoqué."
      :"Mail ouvert en copie cachée à vous seul ("+convDe()+
      "), mais la copie mise en forme a été refusée par "+
-     "l'appareil.",8000);});
+     "l’appareil.",8000);});
    return;}
   var copieLien=e.target.closest("[data-conv-copier-lien]");
   if(copieLien){
