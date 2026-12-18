@@ -12483,3 +12483,14 @@ body #screens #screen-creation .themebloc:hover{
 .tvfull .tvpoules-duo .tvpoule-corps .tvstand{padding-top:3.5px;padding-bottom:3.5px}
 .tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{line-height:1.08}
 .tvfull .tvpoule .tvqual-badge{white-space:nowrap}
+
+/* Présence 4 temps (v67) : enveloppe rouge = convocation
+   envoyée, enveloppe bleue = confirmé. Même colonne fixe,
+   couleurs franches lisibles de loin, fond très léger. */
+.convicon.rouge{background:#fdecec;border:1.5px solid #d92d20;color:#d92d20}
+.convicon.bleu{background:#e8f1fd;border:1.5px solid #175cd3;color:#175cd3}
+.convicon[data-conv-cycle].rouge:hover{background:#fbdcdc}
+.convicon[data-conv-cycle].bleu:hover{background:#d6e6fb}
+.convlegende .convicon.rouge,.convlegende .convicon.bleu{
+ width:24px;height:24px;border-radius:7px;justify-content:center;
+ margin-right:7px;vertical-align:middle}
