@@ -11509,3 +11509,8 @@ body #screen-afaire .clubgroup:not(:hover){
 .td-mainactions .actbtn.td-primary{background:var(--turq);border-color:var(--turq);color:#063b32}
 .td-mainactions .actbtn.td-primary:hover{background:#2fe6c4}
 @media(max-width:680px){.td-mainactions{flex-direction:column}}
+
+/* Bascule Calendrier / Liste en haut de la page Calendrier */
+.calmodeline{display:flex;justify-content:flex-end;margin:14px 0 4px}
+.calmodeseg button{min-width:118px;font-weight:700}
+@media(max-width:700px){.calmodeline{justify-content:center}.calmodeseg button{min-width:0;flex:1}.calmodeseg{display:flex;width:100%}}

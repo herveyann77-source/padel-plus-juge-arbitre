@@ -1351,7 +1351,7 @@ function basculerAnnule(key){
  toast(annule
   ?"Tournoi annulé : "+tournoiNom(t)+", "+
    tdDateComplete(t).toLowerCase()+
-   ". Il reste au Calendrier et dans Mes tournois, données "+
+   ". Il reste au Calendrier, données "+
    "conservées — sauvegardé à l'instant, Annuler en haut peut défaire."
   :"Annulation retirée : "+tournoiNom(t)+", "+
    tdDateComplete(t).toLowerCase()+
@@ -1488,7 +1488,7 @@ function demanderSuppressionTournoi(key){
  confirmerAction({
   titre:"Supprimer définitivement ce tournoi ?",
   texte:tournoiLigneCourte(t)+". "+
-   "Il disparaîtra complètement : Mes tournois, Calendrier, "+
+   "Il disparaîtra complètement : Calendrier, "+
    "Mes indemnités et Mes clubs. Ce n'est pas « Annuler ce "+
    "tournoi », qui garde une ligne « Annulé ». "+
    "Seul Annuler en haut, juste après, pourra le remettre.",
@@ -2426,6 +2426,25 @@ document.addEventListener("click",function(e){
   "carte-"+type+".png");});
 defScreen("calendrier","Tournois","Calendrier",
  photoHero("","Calendrier","")+
+ "<div class='calmodeline'><div class='calviewseg calmodeseg' role='group' aria-label='Affichage : calendrier ou liste'>"+
+ "<button type='button' data-cal-mode='calendrier' class='on' aria-pressed='true'>Calendrier</button>"+
+ "<button type='button' data-cal-mode='liste' aria-pressed='false'>Liste</button>"+
+ "</div></div>"+
+ "<div id='calModeListe' hidden>"+
+ "<div class='mthead'><div class='shead'>"+
+ "<h2 class='stitle'>Liste des tournois</h2>"+
+ "<p class='ssub'><span id='mesTournoisCount'></span></p></div>"+
+ "<div class='mttabs' role='tablist'"+
+ " aria-label='Tournois à venir ou terminés'>"+
+ "<button type='button' role='tab' data-mt-onglet='avenir'"+
+ " aria-selected='true' class='on'>À venir"+
+ " <span class='mttabn' id='mtNbAvenir'></span></button>"+
+ "<button type='button' role='tab' data-mt-onglet='termines'"+
+ " aria-selected='false'>Terminés"+
+ " <span class='mttabn' id='mtNbTermines'></span></button>"+
+ "</div></div>"+
+ "<div class='mtlist' id='mesTournoisList'></div></div>"+
+ "<div id='calModeCal'>"+
  "<div class='calwrap' id='calWrap'>"+
  "<div class='calhead'><div><h3 id='calTitle'>décembre 2026</h3>"+
  "<p class='calcount' id='calCount'></p></div>"+
@@ -2456,7 +2475,7 @@ defScreen("calendrier","Tournois","Calendrier",
  "<p class='calstatus' id='calStatus' role='status'></p>"+
  "<div class='calpreview'><label for='calPreview'>Texte, si besoin</label>"+
  "<textarea id='calPreview' readonly></textarea></div>"+
- "</div>");
+ "</div></div>");
 
 /* 2 — Création : deux versions à comparer, mêmes réglages des deux côtés.
    Version A : un seul bloc, choix visibles, un clic. Version B : bandes déroulantes. */
@@ -3063,7 +3082,7 @@ function renderOpenTournoi(){
    if(id==="tirage"){
     var lab=item.querySelector("span");
     if(lab)lab.textContent=libelleTableauTournoi(t);}}});
- ["calendrier","creation","mestournois"]
+ ["calendrier","creation"]
   .forEach(function(id){
   var item=document.querySelector(
    ".subitem[data-nav='"+id+"']:not(.navretour)");
@@ -3124,21 +3143,6 @@ function openTournoi(key,allerA){
  if(allerA)show(allerA);
  return t;
 }
-defScreen("mestournois","Tournois","Mes tournois",
- "<div class='mthead'><div class='shead'>"+
- "<h2 class='stitle'>Mes tournois</h2>"+
- "<p class='ssub'><span id='mesTournoisCount'></span></p></div>"+
- "<div class='mttabs' role='tablist'"+
- " aria-label='Tournois à venir ou terminés'>"+
- "<button type='button' role='tab' data-mt-onglet='avenir'"+
- " aria-selected='true' class='on'>À venir"+
- " <span class='mttabn' id='mtNbAvenir'></span></button>"+
- "<button type='button' role='tab' data-mt-onglet='termines'"+
- " aria-selected='false'>Terminés"+
- " <span class='mttabn' id='mtNbTermines'></span></button>"+
- "</div></div>"+
- "<div class='mtlist' id='mesTournoisList'></div>");
-
 /* 3 — Équipes : l'import Moja vit ici, en haut. Pas d'onglet séparé :
    bouton « Importer de Moja », contrôles pliés dedans, et les équipes
    déjà rangées dans l'organisation du tournoi : d'abord la colonne
@@ -7255,7 +7259,7 @@ document.addEventListener("click",function(e){
  else if(action==="recu"){
   if(clubsIndemState.fiche.tournoiKey&&
      clubsIndemState.fiche.tournoiKey!==openTournoiKey){
-   toast("Ouvrez d'abord ce tournoi dans Mes tournois : le "+
+   toast("Ouvrez d'abord ce tournoi dans Calendrier, vue Liste : le "+
     "calcul se fait sur ses équipes, pas sur un autre tournoi.");
    return;}
   var inpR=document.getElementById("ficheRecuLe");
@@ -7279,7 +7283,7 @@ document.addEventListener("click",function(e){
   var t3=key2?calTournoiByKey(key2):null;
   if(!t3)return;
   if(key2!==openTournoiKey||!TEAMS.length){
-   toast("Ouvrez d'abord ce tournoi dans Mes tournois, avec "+
+   toast("Ouvrez d'abord ce tournoi dans Calendrier, vue Liste, avec "+
     "ses équipes constituées : le total se calcule sur elles.");
    return;}
   var ind3=indemnitePour(t3);
@@ -7413,7 +7417,7 @@ document.addEventListener("change",function(e){
 var navEl=document.getElementById("nav"),screensEl=document.getElementById("screens");
 var SECTIONS=[
  {group:"Mes clubs",first:"afaire",simple:true},
- {group:"Tournois",first:"mestournois"},
+ {group:"Tournois",first:"calendrier"},
  {group:"Mes indemnités",first:"indemnites",simple:true},
  {group:"Communication",first:"tousjoueurs"},
  {group:"Plus",first:"joueur"},
@@ -7437,12 +7441,12 @@ navEl.innerHTML=SECTIONS.map(function(sec,i){
  {
   var siblings=SCREENS.filter(function(s){
    return s.group===sec.group&&s.id!=="accueil"&&
-    s.id!=="aideformule";});
+    s.id!=="aideformule"&&s.id!=="mestournois";});
   /* Suite du tournoi sélectionné, dans l'ordre du travail :
      Équipes, Poules, Tableau final, Planning, Classement
      final, Convocation. */
   if(sec.group==="Tournois"){
-   var ordreTournois=["calendrier","creation","mestournois",
+   var ordreTournois=["calendrier","creation",
     "equipes","poules","tirage","planning","classement",
     "convocations"];
    siblings.sort(function(a,b){
@@ -7466,8 +7470,8 @@ navEl.innerHTML=SECTIONS.map(function(sec,i){
     "<span class='nt-name' id='navTournoiName'></span>"+
     "<span class='nt-date' id='navTournoiDate'></span></div>"+subs+
     "<button class='subitem navretour' type='button'"+
-    " data-nav='mestournois' id='navRetourTournois' hidden>"+
-    "<span>← Mes tournois</span></button>";}
+    " data-nav='calendrier' id='navRetourTournois' hidden>"+
+    "<span>← Calendrier</span></button>";}
  }
  var open=false;
  return "<div class='navsec"+(open?" open":"")+"' data-navsec='"+sec.group+"'>"+
@@ -7548,7 +7552,23 @@ function updateWorkTools(){
   ?"Défaire "+last.label:"Rien à annuler";
  ab.setAttribute("aria-label",last?"Annuler "+last.label:"Annuler, rien à annuler");
 }
+var calMode="calendrier";
+function setCalMode(mode){
+ calMode=mode==="liste"?"liste":"calendrier";
+ document.querySelectorAll("[data-cal-mode]").forEach(function(b){
+  var on=b.getAttribute("data-cal-mode")===calMode;
+  b.classList.toggle("on",on);
+  b.setAttribute("aria-pressed",on?"true":"false");});
+ var liste=document.getElementById("calModeListe");
+ var cal=document.getElementById("calModeCal");
+ if(liste)liste.hidden=calMode!=="liste";
+ if(cal)cal.hidden=calMode!=="calendrier";
+ if(calMode==="liste")renderMesTournois();}
+document.addEventListener("click",function(e){
+ var b=e.target.closest("[data-cal-mode]");
+ if(b)setCalMode(b.getAttribute("data-cal-mode"));});
 function show(id){
+ if(id==="mestournois"){id="calendrier";setCalMode("liste");}
  if(id==="score"||id==="jourj")id="poules";
  if(id==="import")id="equipes";
  /* Quitter Nouveau tournoi termine le brouillon en cours
@@ -7578,7 +7598,7 @@ function show(id){
  /* Équipes, Poules, Tableau final et Planning n'existent que
     pour un tournoi sélectionné : sans tournoi sélectionné, on revient à
     Mes tournois. */
- if(TOURNOI_TABS.indexOf(id)>=0&&!openTournoiKey)id="mestournois";
+ if(TOURNOI_TABS.indexOf(id)>=0&&!openTournoiKey)id="calendrier";
  if(id==="poules"&&openTournoiKey&&
     !poulesReellesTournoi(calTournoiByKey(openTournoiKey)))
   id="tirage";
@@ -7676,7 +7696,7 @@ document.addEventListener("click",function(e){
     if(openTournoiKey)
      show(TOURNOI_TABS.indexOf(SCREENS[current].id)>=0
       ?SCREENS[current].id:"equipes");
-    else show("mestournois");
+    else show("calendrier");
    }else show(section.first);
   }
   return;}
@@ -8925,7 +8945,7 @@ function syncCreationAuto(declencheur,source){
    caApresChangement(v.date);
   toast("Tournoi enregistré : "+tournoiNom(t)+", "+
    tdDateComplete(t).toLowerCase()+
-   ". Il est dans Mes tournois et au Calendrier. "+
+   ". Il est au Calendrier, en vue Calendrier et en vue Liste. "+
    "Continuez ici : chaque changement modifie "+
    "ce même tournoi.",6200);
   return;}
@@ -15872,7 +15892,7 @@ function tpSelectHTML(champ,options,valeur,label){
   "</select>";}
 function ouvrirParamsTournoi(){
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
- if(!t){toast("Ouvrez d'abord un tournoi dans Mes tournois.");return;}
+ if(!t){toast("Ouvrez d'abord un tournoi dans Calendrier, vue Liste.");return;}
  var ov=document.getElementById("tpOverlay");
  if(!ov){
   ov=document.createElement("div");
@@ -17086,7 +17106,7 @@ function renderComm(){
  if(!joueursComm.length){
   zone.innerHTML="<p class='eq-vide'>Aucun joueur pour le "+
    "moment.<br>Ouvrez un tournoi avec des équipes constituées "+
-   "dans Mes tournois : ses joueurs apparaîtront ici.</p>";
+   "dans Calendrier, vue Liste : ses joueurs apparaîtront ici.</p>";
   return;}
  var groupes=[["tous","Tous les joueurs"]]
   .concat(convBlocs().map(function(bl){
@@ -18569,7 +18589,7 @@ function actionLabel(prev,next){
   var ajoute=(next.createdTournois||[])[nbApres-1];
   return ajoute&&ajoute.manuel
    ?"l'ajout du tournoi au calendrier"
-   :"la création du tournoi, ajouté à Mes tournois et au Calendrier";}
+   :"la création du tournoi, ajouté au Calendrier";}
  if(txtChanged("importState"))return "le contrôle des joueurs importés de Moja";
  var segNames={segCat:"Catégorie",segSexe:"Messieurs / Dames / Mixte",
   segEquipes:"Nombre d'équipes",
