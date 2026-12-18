@@ -4526,8 +4526,12 @@ function tvMatchCard(m,cls){
    var eq=side?m.b:m.a,lab=side?m.bLab:m.aLab;
    var gagne=m.etat==="termine"&&m.winnerSide===side;
    var badge=side?m.bBadge:m.aBadge;
+   /* Arbre : emplacement badge toujours présent, même vide,
+      pour que tous les noms démarrent au même x. */
+   var slotBadge=(cls==="arbre"||cls==="classligne");
    return "<div class='tvmatch-row"+(gagne?" gagne":"")+"'>"+
     (badge?"<span class='tvmatch-badge'>"+tvEsc(badge)+
+     "</span>":slotBadge?"<span class='tvmatch-badge vide'>"+
      "</span>":"")+
     "<span class='tvmatch-team'>"+tvNomEq(eq,lab,cls==="arbre")+"</span>"+
     "<span class='tvmatch-score'>"+tvScoreEq(m,side)+
@@ -4636,7 +4640,7 @@ function tvBadgeEquipe(eq){
     if(st[j].id===eq.teamId)return l+(j+1);
    return l;}}
  return "";}
-function tvArbreCarte(def,data){
+function tvArbreCarte(def,data,uneLigne){
  var r=data.resolu[def.id]||{};
  return tvMatchCard({label:def.label,labelCourt:def.shortLabel||def.label,
   etat:r.etat||"attente",a:r.a,b:r.b,
@@ -4644,7 +4648,8 @@ function tvArbreCarte(def,data){
   aLab:def.a&&def.a.label,bLab:def.b&&def.b.label,
   score:r.st&&r.st.score,wo:r.st&&r.st.wo,
   winnerSide:r.etat==="termine"&&r.winner
-   ?(r.winner.key===(r.a&&r.a.key)?0:1):null},"arbre");}
+   ?(r.winner.key===(r.a&&r.a.key)?0:1):null},
+  uneLigne?"classligne":"arbre");}
 function tvArbreHtml(titre,defs,data){
  var cols={},ordre=[];
  defs.forEach(function(d){
@@ -4703,16 +4708,16 @@ function tvClassementHtml(defs,data){
    "<div class='tvclass-col'><h5>Demi-finales de classement</h5>"+
    "<div class='tvclass-semis'>"+semis.map(function(d){
     return "<div class='tvclass-noeud semi'>"+
-     tvArbreCarte(d,data)+"</div>";}).join("")+"</div></div>"+
+     tvArbreCarte(d,data,true)+"</div>";}).join("")+"</div></div>"+
    "<div class='tvclass-col'><h5>Finale · Places 5 et 6</h5>"+
    "<div class='tvclass-finale'><div class='tvclass-noeud fin'>"+
-   tvArbreCarte(finale,data)+"</div></div></div></div>"+
+   tvArbreCarte(finale,data,true)+"</div></div></div></div>"+
    sep("Places 3 et 4")+
    "<div class='tvclass-bas'><div class='tvclass-noeud seul'>"+
-   tvArbreCarte(p34,data)+"</div></div>"+
+   tvArbreCarte(p34,data,true)+"</div></div>"+
    sep("Places 7 et 8")+
    "<div class='tvclass-bas'><div class='tvclass-noeud seul'>"+
-   tvArbreCarte(p78,data)+"</div></div></div>";}
+   tvArbreCarte(p78,data,true)+"</div></div></div>";}
  var separes=defs.filter(function(d){
   return d.id==="c34"||d.label==="Places 3 et 4"||
    d.vue==="grille";});
@@ -4722,7 +4727,7 @@ function tvClassementHtml(defs,data){
   (reste.length?tvArbreHtml("Matchs de classement",reste,data):"")+
   separes.map(function(d){
    return sep(d.label)+"<div class='tvclass-bas'>"+
-    "<div class='tvclass-noeud seul'>"+tvArbreCarte(d,data)+
+    "<div class='tvclass-noeud seul'>"+tvArbreCarte(d,data,true)+
     "</div></div>";}).join("")+"</div>";}
 function tvPagesArbre(){
  var data=bracketResolve(BRACKET_STATE.taille);
@@ -21045,11 +21050,14 @@ var floatTimer=null,floatSuppressed=false;
 function floatEl(){return floatMenuEl||document.getElementById("floatMenu");}
 function updateFloatMenu(){
  var el=floatEl();if(!el)return;
- var dispo=!!openTournoiKey;
- el.classList.toggle("available",dispo);
- if(!dispo)el.classList.remove("show");
  var ecran=document.querySelector(".screen.on");
  var id=ecran?ecran.id.replace("screen-",""):"";
+ /* Vue TV : sa barre du bas a déjà Précédent / Suivant /
+    Fermer ; le menu flottant la recouvrait et volait le
+    survol et le clic de Précédent (Yann 18/12). */
+ var dispo=!!openTournoiKey&&id!=="tv";
+ el.classList.toggle("available",dispo);
+ if(!dispo)el.classList.remove("show");
  var tFloat=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  el.querySelectorAll("[data-nav]").forEach(function(b){
   var navId=b.getAttribute("data-nav");
@@ -21079,6 +21087,8 @@ function panneauOuvertFloat(){
  return false;}
 function showFloatMenu(duree){
  var el=floatEl();if(!el||!openTournoiKey)return;
+ var ecran=document.querySelector(".screen.on");
+ if(ecran&&ecran.id==="screen-tv"){hideFloatMenu();return;}
  /* Un panneau ouvert (Actions des Équipes, fiche, fenêtre) garde
     ses boutons : le menu flottant ne vient jamais voler le clic
     destiné au bouton du bas du panneau. */

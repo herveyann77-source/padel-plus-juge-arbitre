@@ -12985,3 +12985,123 @@ body .bar-cartes>*{flex:0 1 calc(50% - 7px);min-width:0}
  .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-team{
   font-size:13px;line-height:1.08}
  .tvfull .tvclass-sep{margin:6px 0 3px}}
+
+/* Version 71, demande Yann 18/12 : uniquement la page
+   Vue TV « Matchs de classement · arbre » (5 matchs).
+   L'espace de la page est mieux utilisé : les cinq cartes
+   se répartissent sur la hauteur disponible, noms un peu
+   plus gros, cartes du bas un peu plus larges. Rien
+   d'autre dans l'application ne bouge. */
+.tvfull .tvclass-arbre:not(.generique){
+ justify-content:space-evenly;padding:2px 4px 0}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-semis{
+ gap:10px}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-noeud.semi{
+ padding:0}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-noeud.fin{
+ display:flex}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-noeud.fin>.tvmatch{
+ flex:1;min-width:0}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-sep{
+ margin:4px 0 0}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-sep span{
+ font-size:15px;padding:3px 20px}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-bas{
+ align-items:stretch}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-noeud.seul{
+ width:min(78%,920px);display:flex}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-noeud.seul>.tvmatch{
+ flex:1;min-width:0}
+.tvfull .tvclass-arbre:not(.generique) .tvmatch.arbre{
+ display:flex;flex-direction:column;justify-content:center;
+ padding:8px 15px}
+.tvfull .tvclass-arbre:not(.generique) .tvmatch.arbre .tvmatch-team{
+ font-size:15.5px;line-height:1.14}
+.tvfull .tvclass-arbre:not(.generique) .tvmatch.arbre .tvmatch-row{
+ padding:4px 0}
+.tvfull .tvclass-arbre:not(.generique) .tvmatch.arbre .tvmatch-lab{
+ font-size:12.5px;margin-bottom:5px}
+.tvfull .tvclass-arbre:not(.generique) .tvclass-col h5{
+ font-size:17px;padding:4px 4px;margin-bottom:5px}
+@media(min-width:1401px){
+ .tvfull .tvclass-arbre:not(.generique) .tvmatch.arbre .tvmatch-team{
+  font-size:21px}
+ .tvfull .tvclass-arbre:not(.generique) .tvclass-col h5{
+  font-size:23px;padding:8px 4px}
+ .tvfull .tvclass-arbre:not(.generique) .tvclass-sep span{
+  font-size:20px}}
+@media(max-width:900px){
+ .tvfull .tvclass-arbre:not(.generique) .tvclass-noeud.seul{
+  width:94%}
+ .tvfull .tvclass-arbre:not(.generique) .tvmatch.arbre .tvmatch-team{
+  font-size:15px}}
+/* v71 suite : sur cette page seulement, chaque équipe sur
+   une ligne (NOM Prénom / NOM Prénom) : noms plus gros,
+   cartes propres, aucun débordement avec les vrais noms. */
+.tvfull .tvclass-arbre:not(.generique) .tvmatch-team .pname{
+ display:inline;white-space:nowrap}
+.tvfull .tvclass-arbre:not(.generique) .tvmatch-team .sep{
+ display:inline;color:var(--turq);margin:0 2px}
+.tvfull .tvclass-arbre:not(.generique) .tvmatch.arbre .tvmatch-team{
+ font-size:15px;line-height:1.18;white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis}
+@media(min-width:1401px){
+ .tvfull .tvclass-arbre:not(.generique) .tvmatch.arbre .tvmatch-team{
+  font-size:20px}}
+@media(max-width:900px){
+ .tvfull .tvclass-arbre:not(.generique) .tvmatch.arbre .tvmatch-team{
+  font-size:14px}}
+/* v71 suite : cartes « classligne » de la page classement,
+   même habillage que les cartes arbre. */
+.tvfull .tvmatch.classligne{padding:6px 14px;border-radius:13px;
+ background:linear-gradient(160deg,rgba(18,58,94,.92),
+  rgba(7,30,54,.92))}
+.tvfull .tvclass-arbre .tvmatch.classligne{height:100%}
+.tvfull .tvmatch.classligne .tvmatch-team{
+ font-size:15px;line-height:1.18;white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis}
+.tvfull .tvmatch.classligne .tvmatch-score{
+ font-size:clamp(22px,2.1vw,36px)}
+.tvfull .tvmatch.classligne .tvmatch-row{padding:2px 0}
+.tvfull .tvmatch.classligne .tvmatch-lab{margin-bottom:3px;
+ font-size:11.5px}
+.tvfull .tvmatch.classligne.etat-termine{border-color:#22c55e}
+.tvfull .tvmatch.classligne.etat-encours{border-color:#ffd94d;
+ box-shadow:0 0 0 3px rgba(255,217,77,.35)}
+@media(min-width:1401px){
+ .tvfull .tvmatch.classligne .tvmatch-team{font-size:20px}}
+@media(max-width:900px){
+ .tvfull .tvmatch.classligne .tvmatch-team{font-size:14px}}
+
+/* v71 suite : badges arbre TS / B / n° largeur fixe identique,
+   texte centré : tous les noms alignés au même x, au pixel.
+   Badge vide = emplacement réservé transparent (demi, finale). */
+.tvfull .tvmatch-badge{width:54px;min-width:54px;max-width:54px;
+ box-sizing:border-box;text-align:center;padding:3px 0;
+ white-space:nowrap;overflow:hidden}
+.tvfull .tvmatch-badge.vide{background:transparent}
+
+/* v71 suite : titres Places 3 et 4 / Places 7 et 8 même
+   couleur turquoise pleine que Demi-finales / Finale,
+   homogène (Yann 18/12). */
+.tvfull .tvclass-sep span{background:var(--turq);
+ color:#04231c;border-color:var(--turq)}
+
+/* v71 suite : Précédent et Suivant transparents au repos
+   (la couleur de la barre dessous se voit), verts au
+   survol, même effet des deux côtés, texte lisible
+   (Yann 18/12). */
+body #screen-tv .tvfull #btnTvPrev,
+body #screen-tv .tvfull #btnTvNext{
+ background:transparent;color:#ffffff;
+ border:2px solid rgba(255,255,255,.55)}
+body #screen-tv .tvfull #btnTvPrev:hover,
+body #screen-tv .tvfull #btnTvPrev:active,
+body #screen-tv .tvfull #btnTvPrev:focus-visible,
+body #screen-tv .tvfull #btnTvNext:hover,
+body #screen-tv .tvfull #btnTvNext:active,
+body #screen-tv .tvfull #btnTvNext:focus-visible{
+ background:var(--turq);color:#04231c;
+ border-color:var(--turq)}
+body #screen-tv .tvfull #btnTvPrev span,
+body #screen-tv .tvfull #btnTvNext span{color:inherit}
