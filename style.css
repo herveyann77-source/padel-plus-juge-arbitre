@@ -13212,3 +13212,62 @@ html,body,.app,.main,.workhead{background:var(--fond)}
    teinté validé. Cellules de match blanches inchangées. */
 #screen-planning .plan-match.libre{
  border:2px dashed #8aaec6}
+
+/* v81 suite (Yann 18/12) : Planning, l'heure estimée passe
+   à droite de la cellule, à l'opposé des noms. Les équipes
+   descendent légèrement et respirent sous l'horaire.
+   Barre de titre bleue inchangée, pas de surcharge. */
+body #screen-planning .plan-match:not(.libre) .plan-horaire{
+ text-align:right;padding:7px 10px 0}
+body #screen-planning .plan-match:not(.libre) .plan-teams{
+ padding-top:9px}
+
+/* v81 suite 2 (Yann 18/12) : Planning, même idée que la
+   capture validée — heure estimée à droite de la cellule,
+   et les équipes restent à gauche, jamais décalées vers le
+   centre ni vers la droite. Vaut pour tous les états du
+   match (à venir, en attente, en cours, terminé). */
+body #screen-planning .plan-match:not(.libre) .plan-horaire{
+ text-align:right}
+body #screen-planning .plan-match:not(.libre) .plan-teams{
+ text-align:left;align-items:stretch}
+body #screen-planning .plan-match:not(.libre) .plan-team{
+ justify-content:flex-start;text-align:left}
+body #screen-planning .plan-match:not(.libre) .plan-team .nom{
+ text-align:left}
+
+/* v81 suite 3 (Yann 19/12) : Planning, équipes décalées
+   très légèrement vers la gauche (marge gauche 8 -> 4 px),
+   heure estimée à droite inchangée. */
+body #screen-planning .plan-match:not(.libre) .plan-teams{
+ padding-left:4px}
+
+/* v81 suite 4 (Yann 19/12) : « Envoyer ce calendrier aux
+   joueurs » replié par défaut — le titre seul. Déplié :
+   partager la carte image, copier le texte, copier les
+   e-mails. Rien d'autre, pas d'énorme pavé sous le calendrier. */
+details.calshare{padding:0;overflow:hidden;background:#ffffff}
+details.calshare>summary{display:flex;align-items:center;
+ justify-content:space-between;gap:16px;cursor:pointer;
+ list-style:none;padding:18px clamp(16px,2.6vw,26px);
+ font-size:23px;font-weight:800;color:var(--navy)}
+details.calshare>summary::-webkit-details-marker{display:none}
+details.calshare>summary:hover{background:#f2fdf9}
+.calshare-chevron{flex:none;display:grid;place-items:center;
+ width:38px;height:38px;border-radius:50%;border:1.5px solid #aec6da;
+ color:var(--navy);font-size:28px;line-height:1;
+ transition:transform .18s ease}
+details.calshare[open] .calshare-chevron{transform:rotate(90deg)}
+.calshare-body{padding:0 clamp(16px,2.6vw,26px) 22px}
+.calshare-body>p{margin-top:0}
+.calshare-body .calsharebtns{margin-top:16px}
+.calshare-body .calsharebtns .btn{flex:1 1 0;white-space:nowrap}
+.calshare-note{font-size:15px!important;margin-top:14px!important}
+.calpreview-hidden{position:absolute;width:1px;height:1px;
+ opacity:0;pointer-events:none}
+.calshare.alt{background:#081e33}
+.calshare.alt>summary{color:#ffffff}
+.calshare.alt>summary:hover{background:#123a5e}
+.calshare.alt .calshare-chevron{border-color:#4c7599;color:#ffffff}
+@media(max-width:820px){
+ .calshare-body .calsharebtns .btn{flex:1 1 100%;white-space:normal}}

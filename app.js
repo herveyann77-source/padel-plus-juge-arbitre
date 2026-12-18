@@ -2037,12 +2037,6 @@ function renderCalendar(){
  grid.innerHTML=html;
  var texte=calTexte();
  document.getElementById("calPreview").value=texte;
- document.getElementById("calWhatsApp").href=
-  "https://wa.me/?text="+encodeURIComponent(texte);
- document.getElementById("calMail").href=mailtoGroupe([],
-  "Calendrier des tournois — "+
-   CAL_MOIS[calMonth].charAt(0).toUpperCase()+CAL_MOIS[calMonth].slice(1)+
-   " "+calYear,texte);
 }
 /* ===== Cartes image pour les envois aux joueurs (v38) =====
    Présentation validée par Yann : photo, logo Padel+, logo et
@@ -2343,6 +2337,164 @@ async function partagerCarte(spec,nomFichier){
   if(e&&e.name==="AbortError")return;
   toast("Carte image impossible sur cet appareil. "+
    "Rien n'a été envoyé.",6000);}}
+/* Calendrier envoyé aux joueurs : image du calendrier lui-même,
+   exactement comme Yann le voit à l'écran (même mois, mêmes
+   cases, mêmes logos, catégories, genres et heures), jamais
+   une autre présentation ni une liste raccourcie. Seuls les
+   boutons de commande de l'écran (mois précédent/suivant,
+   Clair/Sombre, + d'ajout) sont retirés de l'image. */
+async function genererCalendrierExact(){
+ var source=document.getElementById("calWrap");
+ var grille=document.getElementById("calGrid");
+ var entete=source?source.querySelector(".calhead"):null;
+ if(!source||!grille||!entete)throw new Error("calendrier absent");
+ var sr=source.getBoundingClientRect();
+ var hr=entete.getBoundingClientRect();
+ var gr=grille.getBoundingClientRect();
+ var csSource=window.getComputedStyle(source);
+ var padBas=parseFloat(csSource.paddingBottom)||20;
+ /* Les boutons de commande entre le titre et la grille ne
+    partent pas chez les joueurs : la grille remonte juste
+    sous le titre, tout le reste garde ses mesures d'écran. */
+ var decalage=(hr.bottom+14)-gr.top;
+ var largeur=Math.ceil(sr.width);
+ var hauteur=Math.ceil(gr.bottom+decalage-sr.top+padBas);
+ var echelle=Math.min(2,2400/largeur);
+ var canvas=document.createElement("canvas");
+ canvas.width=Math.round(largeur*echelle);
+ canvas.height=Math.round(hauteur*echelle);
+ var ctx=canvas.getContext("2d");
+ ctx.scale(echelle,echelle);
+ ctx.fillStyle="#dfe9f2";
+ ctx.fillRect(0,0,largeur,hauteur);
+ function rel(el,dy){
+  var r=el.getBoundingClientRect();
+  return{x:r.left-sr.left,y:r.top-sr.top+(dy||0),
+   w:r.width,h:r.height};}
+ function boite(el,dy){
+  var r=rel(el,dy),cs=window.getComputedStyle(el);
+  var rayon=Math.min(parseFloat(cs.borderTopLeftRadius)||0,r.w/2,r.h/2);
+  ctx.save();
+  if(cs.opacity&&+cs.opacity<1)ctx.globalAlpha=+cs.opacity;
+  carteRond(ctx,r.x,r.y,r.w,r.h,rayon);
+  if(el.classList&&el.classList.contains("mixte")&&
+     el.classList.contains("genre")){
+   ctx.clip();
+   ctx.fillStyle="#0b63b8";
+   ctx.fillRect(r.x,r.y,r.w/2,r.h);
+   ctx.fillStyle="#d63384";
+   ctx.fillRect(r.x+r.w/2,r.y,r.w/2,r.h);
+  }else if(cs.backgroundColor&&
+     cs.backgroundColor!=="rgba(0, 0, 0, 0)"&&
+     cs.backgroundColor!=="transparent"){
+   ctx.fillStyle=cs.backgroundColor;ctx.fill();}
+  var bord=parseFloat(cs.borderTopWidth)||0;
+  if(bord>0&&cs.borderTopStyle!=="none"){
+   ctx.lineWidth=bord;
+   ctx.strokeStyle=cs.borderTopColor;ctx.stroke();}
+  ctx.restore();
+  return r;}
+ function texte(el,dy,align,contenu){
+  if(!el)return;
+  var r=rel(el,dy),cs=window.getComputedStyle(el);
+  if(cs.display==="none"||cs.visibility==="hidden")return;
+  ctx.save();
+  if(cs.opacity&&+cs.opacity<1)ctx.globalAlpha=+cs.opacity;
+  ctx.fillStyle=cs.color;
+  ctx.font=cs.fontStyle+" "+cs.fontWeight+" "+
+   cs.fontSize+" "+cs.fontFamily;
+  ctx.textBaseline="middle";
+  ctx.textAlign=align||"left";
+  var x=align==="center"?r.x+r.w/2:
+   align==="right"?r.x+r.w:r.x;
+  ctx.fillText(contenu!==undefined?contenu:
+   el.textContent.trim(),x,r.y+r.h/2+1);
+  ctx.restore();}
+ /* Cadre du calendrier, titre du mois et nombre de tournois. */
+ boite(source,0);
+ /* Le cadre dessiné fait la hauteur d'écran ; on le repeint
+    à la hauteur réelle de l'image, sans les commandes. */
+ ctx.save();
+ carteRond(ctx,0,0,largeur,hauteur,
+  parseFloat(csSource.borderTopLeftRadius)||14);
+ ctx.lineWidth=parseFloat(csSource.borderTopWidth)||2;
+ ctx.strokeStyle=csSource.borderTopColor;ctx.stroke();
+ ctx.restore();
+ texte(document.getElementById("calTitle"),0);
+ texte(document.getElementById("calCount"),0);
+ /* Jours de la semaine, exactement comme à l'écran. */
+ grille.querySelectorAll(".caldow").forEach(function(el){
+  var visible=el.querySelector(".full");
+  if(!visible||window.getComputedStyle(visible).display==="none")
+   visible=el.querySelector(".short");
+  texte(visible||el,decalage,"center");});
+ /* Cases des jours. */
+ grille.querySelectorAll(".calday").forEach(function(jour){
+  boite(jour,decalage);
+  var num=jour.querySelector(".calnum");
+  if(num){
+   var b=num.querySelector("b");
+   if(b){boite(b,decalage);texte(b,decalage,"center");}
+   else{
+    var noeud=Array.prototype.filter.call(num.childNodes,
+     function(n){return n.nodeType===3&&n.textContent.trim();})[0];
+    texte(num,decalage,"left",noeud?noeud.textContent.trim():"");}
+   texte(num.querySelector(".aujourdhui"),decalage);}});
+ /* Tournois : même case colorée, même logo, même catégorie,
+    même pastille genre, même heure, même badge Annulé. */
+ var logos={};
+ var pills=Array.prototype.slice.call(
+  grille.querySelectorAll(".calpill"));
+ for(var i=0;i<pills.length;i++){
+  var pill=pills[i];
+  boite(pill,decalage);
+  var img=pill.querySelector("img.clublogo");
+  if(img&&img.getAttribute("src")){
+   var src=img.getAttribute("src");
+   if(!(src in logos))logos[src]=await carteImg(src);
+   var r=boite(img,decalage);
+   if(logos[src]){
+    ctx.save();
+    carteRond(ctx,r.x,r.y,r.w,r.h,4);ctx.clip();
+    carteContenir(ctx,logos[src],r.x,r.y,r.w,r.h);
+    ctx.restore();}}
+  texte(pill.querySelector(".calcat"),decalage);
+  var genre=pill.querySelector(".genre");
+  if(genre){
+   boite(genre,decalage);
+   var symbole=genre.classList.contains("mixte")?"♂♀":
+    genre.classList.contains("dames")?"♀":
+    genre.classList.contains("messieurs")?"♂":"?";
+   texte(genre,decalage,"center",symbole);}
+  texte(pill.querySelector(".lheure"),decalage);
+  var annule=pill.querySelector(".annule-badge");
+  if(annule){boite(annule,decalage);texte(annule,decalage,"center");}}
+ return canvas;}
+async function partagerCalendrierExact(nomFichier){
+ try{
+  var canvas=await genererCalendrierExact();
+  var blob=await new Promise(function(res){
+   canvas.toBlob(res,"image/png");});
+  if(!blob)throw new Error("image");
+  var fichier=new File([blob],nomFichier,{type:"image/png"});
+  var titre="Calendrier des tournois — "+
+   CAL_MOIS[calMonth].charAt(0).toUpperCase()+
+   CAL_MOIS[calMonth].slice(1)+" "+calYear;
+  if(navigator.canShare&&navigator.canShare({files:[fichier]})){
+   await navigator.share({files:[fichier],title:titre,text:titre});
+   toast("Calendrier partagé, exactement comme à l'écran.");
+   return;}
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=nomFichier;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+  toast("Calendrier téléchargé sur cet appareil, exactement "+
+   "comme à l'écran. Rien n'a été envoyé.",7000);
+ }catch(e){
+  if(e&&e.name==="AbortError")return;
+  toast("Image du calendrier impossible sur cet appareil. "+
+   "Rien n'a été envoyé.",6000);}}
 function carteSpecCalendrier(){
  var mois=CAL_MOIS[calMonth];
  var nomMois=mois.charAt(0).toUpperCase()+mois.slice(1)+
@@ -2467,7 +2619,7 @@ document.addEventListener("click",function(e){
  if(!btn)return;
  var type=btn.getAttribute("data-carte");
  if(type==="calendrier"){
-  partagerCarte(carteSpecCalendrier(),
+  partagerCalendrierExact(
    "calendrier-"+calYear+"-"+
    String(calMonth+1).padStart(2,"0")+".png");
   return;}
@@ -2525,29 +2677,24 @@ defScreen("calendrier","Tournois","Calendrier",
  "</div><span class='caladdhint'>Cliquez sur un jour pour ajouter un tournoi</span></div>"+
  "<div class='calgrid' id='calGrid' aria-label='Calendrier du mois'></div>"+
  "</div>"+
- "<div class='calshare' id='calShare'><h3>Envoyer ce calendrier aux joueurs</h3>"+
- "<p>La carte image du mois : photo, logo Padel+, logo de chaque "+
- "club. Partagez-la vers WhatsApp ou Mail en un geste. "+
- "Rien ne part sans votre clic.</p>"+
+ "<details class='calshare' id='calShare'>"+
+ "<summary><span>Envoyer ce calendrier aux joueurs</span>"+
+ "<span class='calshare-chevron' aria-hidden='true'>›</span></summary>"+
+ "<div class='calshare-body'>"+
+ "<p>La carte image reprend le calendrier exactement comme "+
+ "affiché ci-dessus.</p>"+
  "<div class='calsharebtns'>"+
  "<button class='btn' type='button' data-carte='calendrier'>"+
  "Partager la carte image</button>"+
  "<button class='btn ghost' type='button' id='calCopy'>Copier le texte</button>"+
- "<a class='btn ghost' id='calWhatsApp' href='#' target='_blank' rel='noopener'>WhatsApp</a>"+
- "<a class='btn ghost' id='calMail' href='#'>Envoyer par mail (Cci)</a>"+
- "<button class='btn ghost' type='button' id='calAccordCopy'>Copier les e-mails des joueurs avec accord</button>"+
+ "<button class='btn ghost' type='button' id='calAccordCopy'>Copier les e-mails</button>"+
  "</div>"+
- "<p><b>Envoi hors tournoi :</b> calendrier et publicité "+
- "uniquement aux joueurs avec <b>Accord</b> coché dans Tous "+
- "les joueurs. Mail toujours en <b>Cci (copie cachée)</b> : "+
- "ajoutez les joueurs en Cci, jamais en À ni en Cc, aucun "+
- "destinataire ne voit les autres. WhatsApp : liste de "+
- "diffusion (chacun reçoit en privé), jamais un groupe où "+
- "les numéros sont visibles par tous.</p>"+
+ "<p class='calshare-note'>Joueurs avec accord uniquement. "+
+ "E-mails à coller en <b>Cci (copie cachée)</b>.</p>"+
  "<p class='calstatus' id='calStatus' role='status'></p>"+
- "<div class='calpreview'><label for='calPreview'>Texte, si besoin</label>"+
- "<textarea id='calPreview' readonly></textarea></div>"+
- "</div></div>");
+ "<textarea class='calpreview-hidden' id='calPreview' readonly "+
+ "aria-hidden='true' tabindex='-1'></textarea>"+
+ "</div></details></div>");
 
 /* 2 — Création : deux versions à comparer, mêmes réglages des deux côtés.
    Version A : un seul bloc, choix visibles, un clic. Version B : bandes déroulantes. */
@@ -6262,17 +6409,8 @@ function renderReglement(){
  var zone=document.getElementById("reglementZone");if(!zone)return;
  var limites=[["P25",30000,3000],["P50",10000,1000],["P100",5000,500],["P250",1000,100]];
  zone.innerHTML=
-  "<details class='fold' open><summary>La charte complète par catégorie</summary>"+
+  "<details class='fold'><summary>La charte complète par catégorie</summary>"+
   "<div class='foldbody'>"+regCharteHTML()+"</div></details>"+
-  "<details class='fold'><summary>Bon à savoir</summary><div class='foldbody'>"+
-  "<ul style='line-height:1.75;margin:4px 0;padding-left:20px'>"+
-  "<li><b>Moins de paires que le minimum :</b> le tournoi passe dans la catégorie qui correspond au nombre réel de paires. Moins de 4 paires : pas d'homologation.</li>"+
-  "<li><b>Wild cards :</b> aucune du P25 au P500. En P1000, une seule, pour le tableau final : demande à J-5, 23 h 59, décision du comité à J-4 avant midi, placée selon son poids de paire.</li>"+
-  "<li><b>Forfait avant le tirage, sans liste d'attente :</b> le juge-arbitre peut compléter les poules ou les qualifications jusqu'à une heure avant le début, à condition que la paire ajoutée figure au dernier rang.</li>"+
-  "<li><b>Au-dessus du P500 :</b> homologation 6 semaines avant en P1000, 8 semaines en P2000 et P3000.</li>"+
-  "<li><b>Tournois jeunes hors TNJ :</b> homologation gratuite.</li></ul>"+
-  "<p class='regsrc'>Source : Guide de la compétition padel 2027, chapitres I et III (FFT). Le guide officiel fait foi.</p>"+
-  "</div></details>"+
   "<details class='fold'><summary>Limites de classement — guide 2027, lecture seule</summary><div class='foldbody'>"+
   "<p class='mut' style='line-height:1.6'>Un joueur classé dans le top indiqué, borne incluse, ne peut pas jouer la catégorie. "+
   "Le guide officiel fait foi.</p>"+
@@ -9051,7 +9189,7 @@ document.getElementById("calCopy").addEventListener("click",function(){
   toast("Calendrier copié — prêt à coller dans WhatsApp.");
   clearTimeout(btn._h);
   btn._h=setTimeout(function(){
-   btn.textContent="Copier pour WhatsApp";
+   btn.textContent="Copier le texte";
    st.classList.remove("show");},4200);}
  function secours(){
   var zone=document.getElementById("calPreview");
