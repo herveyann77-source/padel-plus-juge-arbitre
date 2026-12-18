@@ -13105,3 +13105,21 @@ body #screen-tv .tvfull #btnTvNext:focus-visible{
  border-color:var(--turq)}
 body #screen-tv .tvfull #btnTvPrev span,
 body #screen-tv .tvfull #btnTvNext span{color:inherit}
+
+/* v72 : Vue TV Planning, noms un sous l'autre sans slash
+   (voir tvMatchCard), un peu moins gros mais lisibles de loin
+   (Yann 18/12). */
+.tvfull .tvplanning .tvmatch-team{
+ font-size:clamp(18px,1.55vw,28px);line-height:1.16}
+.tvfull .tvplanning .tvmatch.suivant .tvmatch-team{
+ font-size:clamp(15px,1.2vw,22px);line-height:1.14}
+
+/* v72 suite : Vue TV Planning, trait extrêmement fin sous le
+   titre du match (1/4 n°1 · À VENIR), séparant le titre des
+   noms (Yann 18/12). Même filet discret que celui entre les
+   deux équipes. */
+.tvfull .tvplanning .tvmatch-lab{
+ border-bottom:1px solid rgba(143,176,199,.35);
+ padding-bottom:7px;margin-bottom:3px}
+.tvfull .tvplanning .tvmatch.suivant .tvmatch-lab{
+ padding-bottom:4px;margin-bottom:1px}

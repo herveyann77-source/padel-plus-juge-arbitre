@@ -4533,7 +4533,8 @@ function tvMatchCard(m,cls){
     (badge?"<span class='tvmatch-badge'>"+tvEsc(badge)+
      "</span>":slotBadge?"<span class='tvmatch-badge vide'>"+
      "</span>":"")+
-    "<span class='tvmatch-team'>"+tvNomEq(eq,lab,cls==="arbre")+"</span>"+
+    "<span class='tvmatch-team'>"+tvNomEq(eq,lab,
+     cls==="arbre"||/(^| )planning( |$)/.test(cls||""))+"</span>"+
     "<span class='tvmatch-score'>"+tvScoreEq(m,side)+
     "</span></div>";}).join("")+"</div>";}
 function tvPageAccueil(t,plan,annule){
@@ -4569,12 +4570,12 @@ function tvPagePlanning(plan){
    .slice(0,courant?1:2);
   cols.push("<div class='tvpiste'>"+
    "<h5>PISTE "+p+"</h5>"+
-   (courant?tvMatchCard(courant,"courant")
-    :suivants.length?tvMatchCard(suivants.shift(),"prochain")
+   (courant?tvMatchCard(courant,"planning courant")
+    :suivants.length?tvMatchCard(suivants.shift(),"planning prochain")
     :"<p class='tvlibre'>LIBRE</p>")+
    (suivants.length?"<p class='tvsuivants-lab'>Ensuite</p>"+
     suivants.map(function(m){
-     return tvMatchCard(m,"suivant");}).join(""):"")+
+     return tvMatchCard(m,"planning suivant");}).join(""):"")+
    "</div>");}
  return "<div class='tvplanning' style='--tvpistes:"+
   plan.nbPistes+"'>"+cols.join("")+"</div>";}
