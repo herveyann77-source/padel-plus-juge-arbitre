@@ -3446,13 +3446,25 @@ function planTeamHTML(m,cote){
    "'><span class='plan-scores' aria-hidden='true'>"+
    chiffres+"</span></button>";}
  if(!e)
-  return "<p class='plan-team attente-nom'><span class='nom'>"+
-   (lab||"À déterminer")+"</span>"+score+"</p>";
+  return "<p class='plan-team attente-nom'>"+
+   "<span class='plan-coupe vide' aria-hidden='true'></span>"+
+   "<span class='nom'>"+(lab||"À déterminer")+"</span>"+score+"</p>";
+ /* Coupe par équipe, comme au Tableau final : match en cours,
+    toucher la coupe du vainqueur ouvre le choix du score,
+    vainqueur déjà coché. Terminé : coupe dorée du vainqueur.
+    Plus de bouton Score au Planning. */
+ var coupe=m.etat==="encours"
+  ?"<button type='button' class='plan-coupe'"+
+   " data-plan-coupe='"+m.key+"' data-cote='"+cote+
+   "' title='"+e.plain+" a gagné : touchez la coupe, puis le score'"+
+   " aria-label='"+e.plain+" a gagné : touchez la coupe, puis le score'>🏆</button>"
+  :"<span class='plan-coupe"+(gagne?"":" vide")+
+   "' aria-hidden='true'>"+(gagne?"🏆":"")+"</span>";
  return "<p class='plan-team"+(gagne?" gagnant":"")+
   (m.etat==="termine"&&!gagne?" perdant":"")+
   /* Noms l'un sous l'autre au Planning : pas de slash.
      Le slash ne sert que côte à côte sur une ligne. */
-  "'><span class='nom'>"+e.lignes.map(function(l,i){
+  "'>"+coupe+"<span class='nom'>"+e.lignes.map(function(l,i){
    return "<span class='plan-pname'"+
     (e.teamId?nomClicAttrs(e.teamId,i,l).replace(
      " class='nom-clic'",""):"")+">"+l+"</span>";}).join("")+
@@ -3477,13 +3489,12 @@ function planMatchHTML(m,suivant){
    "' data-pm-timer='"+m.lanceA+"'><span class='pm-tdot'></span>"+
    "<span class='pm-tlab' data-pm-tlab>"+tp.lab+"</span>"+
    "<span class='pm-tval' data-pm-tval>"+tp.val+"</span></span>"+
-   "<button type='button' class='plan-scorebtn'"+
-   " data-plan-score='"+m.key+"' aria-label='Entrer le score : "+
-   m.label+"'>Score</button>"+
-   "<button type='button' class='match-reset'"+
-   " data-plan-reset='"+m.key+"' aria-label='Réinitialiser "+
-   m.label+" : arrêter le match et le remettre à lancer'>"+
-   "Réinitialiser</button>";}
+   /* Flèche retour à la place de Score, comme au Tableau
+      final : le score se rentre par la coupe de l'équipe. */
+   "<button type='button' class='match-reset plan-reset-fleche'"+
+   " data-plan-reset='"+m.key+"' title='Réinitialiser : arrêter "+
+   "le match et le remettre à lancer' aria-label='Réinitialiser "+
+   m.label+" : arrêter le match et le remettre à lancer'>↺</button>";}
  else
   actions="<span class='plan-next'>Piste "+m.piste+
    (m.duree?" · durée "+Math.round(m.duree/60)+" min":"")+"</span>"+
@@ -3788,7 +3799,7 @@ function planLancer(piste){
 function planScoreRefs(m){
  return m.source==="poule"
   ?[m.a.teamId,m.b.teamId]:[m.a.key,m.b.key];}
-function planOuvrirScore(key){
+function planOuvrirScore(key,cote){
  var m=planBuild().byKey[key];
  if(!m||(m.etat!=="termine"&&m.etat!=="encours")||!m.a||!m.b)return;
  if(m.etat==="termine"&&m.verrouille){
@@ -3799,7 +3810,8 @@ function planOuvrirScore(key){
   return;}
  planMoveKey=null;planLaunchKey=null;planLaunchFormat=null;
  planScoreKey=key;
- planScoreWinner=m.etat==="termine"?m.winnerRef:null;
+ planScoreWinner=m.etat==="termine"?m.winnerRef
+  :(cote!=null?planScoreRefs(m)[cote]:null);
  planScoreAbandon=false;planScoreAutre=false;
  planScoreAbandonSel=null;
  planScoreSaisie=saisieNeuve();planScoreSpecial=null;
@@ -3979,6 +3991,11 @@ function planAppliquerScore(scoreGagnant,wo,abandon){
 document.addEventListener("click",function(e){
  /* Correction du score : clic sur le score d'un match terminé,
     puis la fenêtre en 2 clics, comme dans les Poules. */
+ var coupeBtn=e.target.closest("[data-plan-coupe]");
+ if(coupeBtn){
+  planOuvrirScore(coupeBtn.getAttribute("data-plan-coupe"),
+   +coupeBtn.getAttribute("data-cote"));
+  return;}
  var scoreBtn=e.target.closest("[data-plan-score]");
  if(scoreBtn){
   planOuvrirScore(scoreBtn.getAttribute("data-plan-score"));
@@ -7394,10 +7411,10 @@ function show(id){
  racine.style.scrollBehavior="auto";
  window.scrollTo(0,0);
  racine.style.scrollBehavior=defilDoux;
- /* Équipes vient d'apparaître : ajuster les noms à la largeur
-    réelle des colonnes pour qu'aucun ne soit coupé. */
- if(SCREENS[idx].id==="equipes")
-  requestAnimationFrame(function(){fitTeamNames();});
+ /* L'écran vient d'apparaître : ajuster les noms à la largeur
+    réelle des cartes, nom et prénom côte à côte, jamais coupés. */
+ requestAnimationFrame(function(){
+  if(typeof fitTeamNames==="function")fitTeamNames();});
  /* Tableau final vient d'apparaître : redessiner les traits
     de l'arbre à la taille réelle des cartes. */
  if(SCREENS[idx].id==="classement"&&
@@ -8601,13 +8618,21 @@ function teamRowHTML(id,badge,f){
   "<span class='"+pay.cls+"'>"+pay.libelle+"</span>"+
   "<span class='paymode'>· "+pay.mode+"</span></span>"+
   "</article>";}
-/* Noms en entier, jamais coupés : si un prénom + nom dépasse
-   la largeur de sa colonne, on réduit sa taille juste ce qu'il
-   faut pour qu'il tienne en entier sur une seule ligne. La
-   cellule garde la même hauteur, donc l'alignement des 5
-   colonnes ne bouge pas. */
+/* Nom et prénom côte à côte, en entier, jamais coupés, sur
+   toutes les cartes : Équipes, Poules, Tableau final, Planning,
+   Classement final, Convocation, Tous les joueurs, Vue TV.
+   Si un nom très long dépasse la largeur de sa carte, on réduit
+   sa taille juste ce qu'il faut pour qu'il tienne sur une seule
+   ligne. La carte garde la même hauteur, l'alignement ne bouge
+   pas. */
+var NOMS_CARTES_SELECTEUR=[
+ "#teamOrg .tpname",".tsname",".poolplayer .nom-clic",
+ ".pm-names .pname","#screen-tirage .bm-names .nom-clic",
+ ".plan-pname",".cf-names b",".convnom .nom-clic",
+ ".tj-nom",".tvteam .nom-clic",".tvteam .pname",
+ ".bar-noms .nom-clic",".eq-paynom",".comm-nom"].join(",");
 function fitTeamNames(){
- var noms=document.querySelectorAll("#teamOrg .tpname");
+ var noms=document.querySelectorAll(NOMS_CARTES_SELECTEUR);
  var mesure=document.createRange();
  function largeurTexte(el){
   mesure.selectNodeContents(el);
@@ -8621,17 +8646,41 @@ function fitTeamNames(){
   return droite>gauche?droite-gauche:0;}
  for(var i=0;i<noms.length;i++){
   var el=noms[i];
+  if(!el.getClientRects().length)continue;
   el.style.fontSize="";
   /* Un pixel de sécurité : même un demi-pixel de trop compte. */
   var dispo=el.clientWidth-1,besoin=largeurTexte(el);
   if(dispo<=0||besoin<=dispo)continue;
   var taille=parseFloat(window.getComputedStyle(el).fontSize)||15;
-  var reduite=Math.max(9.5,Math.floor(taille*dispo/besoin*99)/100);
+  var mini=el.classList.contains("plan-pname")?8
+   :(el.classList.contains("tpname")?8.5:9.5);
+  var reduite=Math.max(mini,Math.floor(taille*dispo/besoin*99)/100);
   el.style.fontSize=reduite+"px";
   /* Second passage, au cas où l'arrondi laisserait un pixel de trop. */
-  while(largeurTexte(el)>dispo&&reduite>9.5){
+  while(largeurTexte(el)>dispo&&reduite>mini){
    reduite=Math.round((reduite-0.25)*100)/100;
    el.style.fontSize=reduite+"px";}}}
+var fitNomsTimer=null;
+function fitNomsCartesBientot(){
+ clearTimeout(fitNomsTimer);
+ fitNomsTimer=setTimeout(fitTeamNames,60);}
+/* Après chaque nouvel affichage de cartes (score rentré, groupe
+   de convocation déplié, recherche…), les noms sont réajustés.
+   Les chronomètres, qui ne changent que du texte, sont ignorés. */
+if(window.MutationObserver){
+ var fitNomsObserver=new MutationObserver(function(mutations){
+  for(var i=0;i<mutations.length;i++){
+   var ajoutes=mutations[i].addedNodes;
+   for(var j=0;j<ajoutes.length;j++){
+    var n=ajoutes[j];
+    if(n.nodeType!==1)continue;
+    if(n.matches&&n.matches(NOMS_CARTES_SELECTEUR)){
+     fitNomsCartesBientot();return;}
+    if(n.querySelector&&n.querySelector(NOMS_CARTES_SELECTEUR)){
+     fitNomsCartesBientot();return;}}}});
+ var zoneEcrans=document.getElementById("screens");
+ if(zoneEcrans)fitNomsObserver.observe(zoneEcrans,
+  {childList:true,subtree:true});}
 /* Constitution réelle des équipes : quand le nombre attendu
    est atteint (format du tournoi), les équipes en attente sont
    triées par poids (classement joueur 1 + joueur 2), les têtes
@@ -13553,32 +13602,39 @@ function bracketCardHTML(r){
       Pas de bouton Score : la coupe de chaque équipe,
       clic vainqueur puis score. */
    var t=poolTimerState(r.st.lanceA||Date.now());
+   /* Version 50, demande Yann 18/12 : une seule ligne fine,
+      Quart, format, piste, chronomètre et balle alignés au
+      centre, même hauteur. Réinitialiser en toute petite
+      icône en bout de ligne. */
    meta=pisteBtn+
     "<span class='pm-timer bm-timer "+t.phase+
     "' data-pm-timer='"+r.st.lanceA+"'><span class='pm-tdot'>"+
     "</span><span class='pm-tlab' data-pm-tlab>"+t.lab+
     "</span><span class='pm-tval' data-pm-tval>"+t.val+
     "</span></span>"+
-    "<span class='bm-break'></span>"+
+    "<span class='bm-push'>"+bracketBallHTML(r)+"</span>"+
     "<button type='button' class='match-reset bm-reset-ico'"+
     " data-bm-action='reset-match' data-match='"+r.def.id+
     "' title='Réinitialiser'"+
     " aria-label='Réinitialiser "+r.def.label+
-    " : arrêter le match et le remettre à lancer'>↺</button>"+
-    "<span class='bm-push'>"+bracketBallHTML(r)+"</span>";}
+    " : arrêter le match et le remettre à lancer'>↺</button>";}
   else{
+   /* Version 50, demande Yann 18/12 : le bouton « Lancer »
+      disparaît, remplacé par une petite flèche ronde au
+      bout de la bande. Match lancé, la flèche laisse la
+      place à la flèche retour ↺ au même endroit ; score
+      rentré, tout disparaît sauf le score. */
    meta=pisteBtn+bracketBallHTML(r)+
-    "<button type='button' class='bm-lancer'"+
+    "<button type='button' class='bm-lancer bm-lancer-fleche'"+
     " data-bm-action='lancer' data-match='"+r.def.id+
-    "' aria-label='Lancer : "+r.def.label+
-    ", choisir le format du match et une piste libre'>Lancer</button>";}}
+    "' title='Lancer' aria-label='Lancer : "+r.def.label+
+    ", choisir le format du match et une piste libre'>▶</button>";}}
  var multiTab=saisieMultiSets(matchFormatEffectif(r.st.format,r.def));
- var piedMulti=multiTab&&r.etat==="termine"
-  ?"<div class='bm-multifoot'>"+
-   (typeof r.st.duree==="number"
-    ?"<span class='bm-multiduree'>durée "+
-     Math.round(r.st.duree/60)+" min</span>":"")+
-   bracketBallHTML(r)+"</div>":"";
+ /* Version 50, demande Yann 18/12 : match terminé, tout
+    disparaît sauf le score, comme sa capture — plus de
+    piste, de chronomètre, de balle ni de durée sur la
+    carte. Bande : n° du match et « Terminé » seulement. */
+ var piedMulti="";
  return "<article class='bm-card "+r.etat+(multiTab?" multi":"")+
   (r.def.finale?" finale":"")+"' data-bm-id='"+r.def.id+
   "' aria-label='"+r.def.label+"'>"+

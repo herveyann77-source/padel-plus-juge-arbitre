@@ -11115,3 +11115,184 @@ body .indside .indmontant-acalculer input[type=number]{padding:0 12px}
 #screen-tirage .bm-row .bm-trophee{
  width:26px;height:26px;min-height:26px;align-self:center}
 #screen-tirage button.bm-coupe{min-height:26px;height:26px}
+
+/* Version 50, demande Yann 18/12 : bande grise de la carte
+   Tableau final fine, une seule ligne, tout aligné au centre
+   au pixel — Quart, format, piste, chronomètre, balle.
+   Avant : match en cours sur deux lignes, chrono trop haut,
+   balle sur la deuxième ligne, bande beaucoup trop grosse.
+   Terminé : bande n° + « Terminé » seulement, que le score. */
+#screen-tirage .bm-head{flex-wrap:nowrap;align-items:center;
+ gap:5px;padding:2px 10px;min-height:28px;height:28px;
+ box-sizing:border-box;line-height:1}
+#screen-tirage .bm-head>*{align-self:center;line-height:1}
+#screen-tirage .bm-label{font-size:11.5px;line-height:1}
+#screen-tirage .bm-head .mf-badge{font-size:10.5px;line-height:1;
+ padding:1px 5px}
+#screen-tirage .bm-etat{font-size:11px;line-height:1}
+#screen-tirage .bm-piste{min-height:20px;height:20px;
+ padding:0 7px;font-size:11px;line-height:1;
+ display:inline-flex;align-items:center}
+#screen-tirage .bm-head .bm-timer{display:inline-flex;
+ align-items:center;gap:4px;height:20px;line-height:1}
+#screen-tirage .bm-head .bm-timer .pm-tdot{width:6px;height:6px;
+ flex:none}
+#screen-tirage .bm-head .bm-timer .pm-tlab{font-size:9px;
+ letter-spacing:.02em;line-height:1}
+#screen-tirage .bm-head .bm-timer .pm-tval{font-size:12px;
+ line-height:1;font-variant-numeric:tabular-nums}
+#screen-tirage .bm-head .bm-balles{width:20px;height:20px;
+ min-height:20px;display:inline-grid;place-items:center}
+#screen-tirage .bm-head .bm-balles .balldot,
+#screen-tirage .bm-head .bm-balles .balldot svg{
+ width:16px;height:16px;display:block}
+#screen-tirage .bm-reset-ico{width:20px;height:20px;
+ min-height:20px;font-size:12px;flex:none}
+#screen-tirage .bm-lancer{min-height:22px;height:22px;
+ padding:0;font-size:12px;line-height:1}
+#screen-tirage .bm-card.encours .bm-head{gap:5px;padding:2px 10px}
+/* Version 50 suite : la vieille marge basse du chronomètre
+   le remontait de 5 px au-dessus de la ligne ; marge zéro,
+   centre exact. Réinitialiser vraiment petit, 20 px. */
+#screen-tirage .bm-head .bm-timer{margin:0}
+#screen-tirage .bm-card.encours .bm-head .bm-timer .pm-tval{
+ font-size:12px}
+body #screen-tirage .bm-head .bm-reset-ico{width:20px;height:20px;
+ min-height:20px;min-width:20px;padding:0}
+body #screen-tirage .bm-head .bm-piste{min-height:20px}
+/* Version 50 suite, demande Yann 18/12 : « Lancer »
+   disparaît, petite flèche ronde turquoise au bout de la
+   bande, même endroit que la flèche retour du match en
+   cours. Score rentré : tout disparaît sauf le score. */
+body #screen-tirage .bm-head .bm-lancer-fleche{width:22px;
+ min-width:22px;height:22px;min-height:22px;padding:0 0 0 2px;
+ border-radius:50%;font-size:10px;line-height:1;
+ display:inline-grid;place-items:center;flex:none}
+
+/* Version 50 suite, demande Yann 18/12 : toujours le nom à
+   côté du prénom, sur toutes les cartes. Un joueur = une seule
+   ligne, nom et prénom côte à côte, jamais l'un sous l'autre,
+   jamais coupés. Les noms très longs sont réduits juste ce
+   qu'il faut par fitTeamNames(). */
+body .tpname,body .tsname,body .poolplayer .nom-clic,
+body .pm-names .pname,body #screen-tirage .bm-names .nom-clic,
+body .plan-pname,body .cf-names b,body .convnom .nom-clic,
+body .tj-nom,body .tvteam .nom-clic,body .tvteam .pname,
+body .bar-noms .nom-clic,body .eq-paynom,body .comm-nom{
+ white-space:nowrap;overflow:hidden;text-overflow:clip;
+ overflow-wrap:normal;word-break:normal}
+body #screen-tirage .bm-names span{white-space:nowrap}
+body .plan-pname{display:block}
+body .cf-names b{display:block}
+body .tj-nom{max-width:100%}
+/* Équipes : 5 groupes en 5 colonnes écrasaient les noms
+   jusqu'à les couper. Trois colonnes larges, noms entiers et
+   dominants ; à 700 px, trois colonnes aussi, menu masqué. */
+body #screen-equipes .orgcols.orgcols-5{
+ grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:680px){
+ body #screen-equipes .orgcols.orgcols-4,
+ body #screen-equipes .orgcols.orgcols-5{
+  grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){
+ body #screen-equipes .orgcols.orgcols-2,
+ body #screen-equipes .orgcols.orgcols-3,
+ body #screen-equipes .orgcols.orgcols-4,
+ body #screen-equipes .orgcols.orgcols-5{
+  grid-template-columns:minmax(0,1fr)}}
+/* Équipes : le nom prend toute la largeur de la carte, le
+   classement passe dessous à droite. Plus de chevron qui vole
+   la place du nom. Le € reste accolé au nom. */
+body #screen-equipes .teamplayers .tp{
+ height:52px;min-height:52px;padding:2px 10px}
+body #screen-equipes .teamplayers .tpnamebtn{
+ display:grid;grid-template-columns:minmax(0,1fr);
+ grid-template-rows:24px 16px;align-content:center;gap:0;
+ height:48px;min-width:0}
+body #screen-equipes .teamplayers .tpname{
+ grid-row:1;align-self:center;line-height:24px;min-width:0}
+body #screen-equipes .teamplayers .tprankline{
+ grid-row:2;justify-self:end;align-self:center;margin:0;
+ line-height:16px}
+body #screen-equipes .teamplayers .tprankline .tprank{
+ line-height:16px}
+body #screen-equipes .teamplayers .tpchev{display:none}
+/* Équipes en attente : même règle, nom pleine largeur,
+   classement dessous à droite. */
+body #screen-equipes .teamplayers .tp:has(>.tpname){
+ display:grid;grid-template-columns:minmax(0,1fr);
+ grid-template-rows:24px 16px;align-content:center}
+body #screen-equipes .teamplayers .tp:has(>.tpname)>.tpname{
+ grid-row:1;line-height:24px;min-width:0}
+body #screen-equipes .teamplayers .tp:has(>.tpname)>.tprankline{
+ grid-row:2;justify-self:end;margin:0;line-height:16px}
+body #screen-equipes .teamplayers .tpname{font-size:15.5px}
+body #screen-convocations .convmeta{overflow-wrap:anywhere}
+
+/* Version 50 suite, demande Yann 18/12 : Planning comme le
+   Tableau final. Titre toujours bleu nuit, coupe par équipe,
+   flèche retour à la place de Score. Terminé garde le gris
+   foncé validé du Planning. */
+body #screen-planning .plan-match:not(.termine):not(.libre) .plan-top{
+ background:#0a2540;color:#ffffff}
+body #screen-planning .plan-match:not(.termine):not(.libre) .plan-phase{
+ background:#ffffff;color:#0a2540}
+body #screen-planning .plan-match:not(.termine):not(.libre) .plan-top .mf-badge{
+ background:transparent;color:#a9c2d6}
+body #screen-planning .plan-match:not(.termine):not(.libre) .plan-etat{
+ background:#ffffff;color:#0a2540}
+body #screen-planning .plan-team{
+ display:grid;grid-template-columns:26px minmax(0,1fr) auto;
+ column-gap:8px;align-items:center}
+body #screen-planning .plan-team .nom{min-width:0}
+body #screen-planning .plan-coupe{
+ width:26px;height:26px;min-height:26px;flex:none;
+ display:inline-grid;place-items:center;align-self:center;
+ border-radius:50%;font-size:14px;line-height:1}
+body #screen-planning button.plan-coupe{
+ padding:0;border:1.5px solid #d8e2ea;background:#f7fafc;
+ cursor:pointer;filter:grayscale(1);opacity:.55}
+body #screen-planning button.plan-coupe:hover,
+body #screen-planning button.plan-coupe:focus-visible{
+ filter:none;opacity:1;border-color:#c9a227;background:#fffdf4;
+ transform:scale(1.08)}
+body #screen-planning .plan-match.encours .plan-actions{
+ display:flex;align-items:center;gap:8px}
+body #screen-planning .plan-match.encours .plan-timer{
+ flex:1 1 auto;justify-content:center;margin:0}
+body #screen-planning .plan-reset-fleche{
+ width:30px;height:30px;min-height:30px;flex:none;padding:0;
+ border-radius:50%;font-size:16px;line-height:1;
+ color:#5a6b7d;background:#ffffff;border:1px solid #d8e2ea;
+ cursor:pointer}
+body #screen-planning .plan-reset-fleche:hover{
+ border-color:#c62828;color:#a61f1f;background:#fdecec}
+body #screen-planning .plan-top{padding:5px 7px;gap:4px;flex-wrap:nowrap}
+body #screen-planning .plan-phase{font-size:10.5px;padding:2px 6px;white-space:nowrap}
+body #screen-planning .plan-etat{font-size:9.5px;padding:2px 6px;white-space:nowrap}
+body #screen-planning .plan-top .mf-badge{font-size:9.5px;padding:0;white-space:nowrap}
+body #screen-planning .plan-horaire{font-size:11px;padding-left:8px;padding-right:8px;white-space:nowrap}
+body #screen-planning .plan-teams,
+body #screen-planning .plan-match.termine .plan-teams{padding-left:8px;padding-right:8px}
+body #screen-planning .plan-team{grid-template-columns:22px minmax(0,1fr) auto;column-gap:6px}
+body #screen-planning .plan-coupe{width:22px;height:22px;min-height:22px;font-size:12px}
+body #screen-planning .plan-scoreclick{width:auto;justify-self:end}
+body #screen-planning .plan-match.termine .plan-team .nom{padding-left:0}
+body #screen-planning .plan-match.encours .plan-actions{flex-wrap:nowrap;padding-left:8px;padding-right:8px}
+body #screen-planning .plan-match.encours .plan-timer{min-width:0;overflow:hidden;white-space:nowrap}
+body #screen-planning .plan-scores{width:auto}
+body #screen-planning .plan-match.termine .plan-team{
+ grid-template-columns:22px minmax(0,1fr) auto;column-gap:6px}
+body #screen-planning .plan-phase,
+body #screen-planning .plan-etat,
+body #screen-planning .plan-top .mf-badge{flex:none}
+@media(max-width:760px){
+ body #screen-equipes .orgcols.orgcols-5{
+  grid-template-columns:repeat(2,minmax(0,1fr))}}
+body #screen-poules .pmatch:not(.multi) .pm-names{
+ min-width:0;width:100%}
+body #screen-poules .pmatch:not(.multi) .pm-player{
+ display:flex;align-items:center;min-width:0;max-width:100%}
+body #screen-poules .pmatch:not(.multi) .pm-names .pname{
+ flex:1 1 auto;min-width:0;max-width:100%}
+body #screen-poules .pm-contre{flex:none;padding:0 2px}
