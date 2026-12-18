@@ -11059,3 +11059,59 @@ body .indside .indmontant-acalculer input[type=number]{padding:0 12px}
 #screen-tirage .bm-card.multi .bm-names span{font-size:14.5px}
 #screen-tirage .bm-card.multi .bm-team{
  grid-template-columns:24px 34px minmax(0,1fr);column-gap:5px}
+
+/* Version 49, demande Yann 18/12 : logo terrain+ beaucoup
+   plus gros, limite plus gros que PADEL. Même logo exact de
+   Yann, terrain+ agrandi x2 dans l'image, affiché pleine
+   largeur du menu. Mes indemnités avant Communication. */
+.side .logo{padding:2px 4px 16px}
+.side .logo .padellogo{width:196px;max-width:100%}
+.topbar .padellogo{width:168px;max-width:52vw}
+
+/* Version 49, demande Yann 18/12 : chronomètre à côté de la
+   piste, Score à la place du chronomètre. Bande du match en
+   cours resserrée en petit pour que Quart + format + piste +
+   échauffement tiennent sur la première ligne ; Score début
+   de deuxième ligne, balle à droite. Noms inchangés. */
+#screen-tirage .bm-card.encours .bm-head{gap:3px 4px;padding:3px 10px}
+#screen-tirage .bm-card.encours .bm-label{font-size:11.5px}
+#screen-tirage .bm-card.encours .bm-head .mf-badge{font-size:10.5px}
+#screen-tirage .bm-card.encours .bm-piste{padding:2px 7px;font-size:11px}
+#screen-tirage .bm-card.encours .bm-head .bm-timer{gap:4px}
+#screen-tirage .bm-card.encours .bm-head .bm-timer .pm-tdot{width:6px;height:6px}
+#screen-tirage .bm-card.encours .bm-head .bm-timer .pm-tlab{font-size:9px;letter-spacing:.02em}
+#screen-tirage .bm-card.encours .bm-head .bm-timer .pm-tval{font-size:12.5px}
+
+/* Version 49, demande Yann 18/12 : coupe par équipe, clic
+   vainqueur puis score, pas de bouton Score. La coupe sort
+   du bouton équipe : colonne fixe à gauche, badge et noms
+   alignés comme avant. En cours : coupe grisée cerclée,
+   dorée au survol ; terminé : coupe dorée du vainqueur. */
+#screen-tirage .bm-team{grid-template-columns:36px minmax(0,1fr)}
+#screen-tirage .bm-card.multi .bm-team{grid-template-columns:34px minmax(0,1fr)}
+#screen-tirage .bm-row{gap:8px}
+#screen-tirage .bm-trophee{flex:none;width:26px;height:26px}
+#screen-tirage button.bm-coupe{display:inline-grid;place-items:center;
+ padding:0;border:1.5px solid #d8e2ea;border-radius:50%;
+ background:#f7fafc;font-size:14px;line-height:1;cursor:pointer;
+ filter:grayscale(1);opacity:.55}
+#screen-tirage button.bm-coupe:hover,
+#screen-tirage button.bm-coupe:focus-visible{filter:none;opacity:1;
+ border-color:#c9a227;background:#fffdf4;transform:scale(1.08)}
+#screen-tirage .bm-row .bm-trophee{align-self:center}
+
+/* Version 49, capture Yann 18/12 : tableau terminé comme
+   sa capture — coupe dorée entourée à gauche du vainqueur,
+   cadre vert fin autour de toute la ligne gagnante, score
+   vert à droite dans le cadre, score du perdant aligné
+   dessous. Finale : cadre doré. Coupe en cours : cercle
+   rond, pas ovale. */
+#screen-tirage .bm-card.termine .bm-row.gagnante{
+ margin:4px 6px;padding:5px 6px;background:#f4fbf5;
+ box-shadow:inset 0 0 0 1.5px #2fa84f;border-radius:9px}
+#screen-tirage .bm-card.finale.termine{border-color:#d9a51f}
+#screen-tirage .bm-card.finale.termine .bm-row.gagnante{
+ background:#fffaf0;box-shadow:inset 0 0 0 1.5px #d9a51f}
+#screen-tirage .bm-row .bm-trophee{
+ width:26px;height:26px;min-height:26px;align-self:center}
+#screen-tirage button.bm-coupe{min-height:26px;height:26px}

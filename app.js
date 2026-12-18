@@ -7204,8 +7204,8 @@ var navEl=document.getElementById("nav"),screensEl=document.getElementById("scre
 var SECTIONS=[
  {group:"Mes clubs",first:"afaire",simple:true},
  {group:"Tournois",first:"mestournois"},
- {group:"Communication",first:"tousjoueurs"},
  {group:"Mes indemnités",first:"indemnites",simple:true},
+ {group:"Communication",first:"tousjoueurs"},
  {group:"Plus",first:"joueur"},
  {group:"Vue TV",first:"tv",simple:true},
  {group:"Réglages",first:"reglages",simple:true}];
@@ -12652,7 +12652,12 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
  setInterval(function(){
   document.querySelectorAll("[data-pm-timer]").forEach(function(el){
    var t=poolTimerState(+el.getAttribute("data-pm-timer"));
-   el.className="pm-timer "+t.phase;
+   /* Garder la classe de la carte (bm-timer, plan-timer) :
+      sans elle, le chrono du tableau perdait son style fin
+      au bout d'une seconde et la bande s'épaississait. */
+   var extra=el.classList.contains("bm-timer")?" bm-timer"
+    :el.classList.contains("plan-timer")?" plan-timer":"";
+   el.className="pm-timer"+extra+" "+t.phase;
    var lab=el.querySelector("[data-pm-tlab]"),
        val=el.querySelector("[data-pm-tval]");
    if(lab)lab.textContent=t.lab;
@@ -13437,14 +13442,27 @@ function bracketBallHTML(r){
 function bracketRowHTML(r,cote){
  var eq=cote==="a"?r.a:r.b,src=cote==="a"?r.def.a:r.def.b;
  if(!eq)
-  return "<div class='bm-row attente'><span class='bm-team'>"+
+  return "<div class='bm-row attente'>"+
    "<span class='bm-trophee vide' aria-hidden='true'></span>"+
+   "<span class='bm-team'>"+
    "<span class='bm-badge attente'>?</span>"+
    "<span class='bm-names'><span>"+src.label+"</span></span>"+
    "</span></div>";
  var gagne=r.etat==="termine"&&r.winner&&r.winner.key===eq.key;
  var perdu=r.etat==="termine"&&!gagne;
- var noms="<span class='bm-trophee"+(gagne?"":" vide")+"' aria-hidden='true'>"+(gagne?"🏆":"")+"</span>"+"<span class='bm-badge"+(eq.ts?" ts":"")+"'>"+eq.badge+
+ /* Coupe par équipe (demande Yann 18/12) : match en cours,
+    chaque équipe a sa coupe ; toucher la coupe du vainqueur
+    ouvre directement le choix du score, vainqueur déjà
+    coché. Plus de bouton Score sur la carte. Terminé : la
+    coupe dorée entourée du vainqueur, comme validé. */
+ var coupe=r.etat==="encours"
+  ?"<button type='button' class='bm-trophee bm-coupe'"+
+   " data-bm-action='coupe' data-match='"+r.def.id+
+   "' data-team='"+eq.key+"' data-cote='"+cote+
+   "' title='"+eq.plain+" a gagné : touchez la coupe, puis le score'"+
+   " aria-label='"+eq.plain+" a gagné : touchez la coupe, puis le score'>🏆</button>"
+  :"<span class='bm-trophee"+(gagne?"":" vide")+"' aria-hidden='true'>"+(gagne?"🏆":"")+"</span>";
+ var noms="<span class='bm-badge"+(eq.ts?" ts":"")+"'>"+eq.badge+
   "</span><span class='bm-names'>"+
   eq.lignes.map(function(l,i){
    return "<span"+(eq.teamId
@@ -13506,7 +13524,7 @@ function bracketRowHTML(r,cote){
     (r.verrouille?"":", touchez pour modifier")+"'>"+boxes+
     "</button>";}}
  return "<div class='bm-row"+(gagne?" gagnante":perdu?" perdante":"")+
-  "'>"+team+score+"</div>";}
+  "'>"+coupe+team+score+"</div>";}
 function bracketCardHTML(r){
  /* Carte fine, noms dominants (demande Yann 18/12) : une
     seule bande du haut, petite et sur une ligne — n° du
@@ -13529,24 +13547,25 @@ function bracketCardHTML(r){
    (piste?"piste "+piste+", touchez pour changer":"choisir la piste")+
    "'>"+(piste?"Piste "+piste:"Piste ?")+"</button>";
   if(r.etat==="encours"){
+   /* Demande Yann 18/12 : le chronomètre à côté de la
+      piste, sur la première ligne ; La balle passe à droite de la deuxième ligne pour
+      laisser la place au chrono sur la première ligne.
+      Pas de bouton Score : la coupe de chaque équipe,
+      clic vainqueur puis score. */
    var t=poolTimerState(r.st.lanceA||Date.now());
    meta=pisteBtn+
-    "<span class='bm-push'>"+bracketBallHTML(r)+"</span>"+
-    "<span class='bm-break'></span>"+
     "<span class='pm-timer bm-timer "+t.phase+
     "' data-pm-timer='"+r.st.lanceA+"'><span class='pm-tdot'>"+
     "</span><span class='pm-tlab' data-pm-tlab>"+t.lab+
     "</span><span class='pm-tval' data-pm-tval>"+t.val+
     "</span></span>"+
-    "<button type='button' class='bm-scorebtn bm-push'"+
-    " data-bm-action='score-open' data-match='"+r.def.id+
-    "' aria-label='Entrer le score : "+r.def.label+
-    "'>Score</button>"+
+    "<span class='bm-break'></span>"+
     "<button type='button' class='match-reset bm-reset-ico'"+
     " data-bm-action='reset-match' data-match='"+r.def.id+
     "' title='Réinitialiser'"+
     " aria-label='Réinitialiser "+r.def.label+
-    " : arrêter le match et le remettre à lancer'>↺</button>";}
+    " : arrêter le match et le remettre à lancer'>↺</button>"+
+    "<span class='bm-push'>"+bracketBallHTML(r)+"</span>";}
   else{
    meta=pisteBtn+bracketBallHTML(r)+
     "<button type='button' class='bm-lancer'"+
@@ -14342,6 +14361,10 @@ document.getElementById("screen-tirage").addEventListener("click",
   if(action==="equipe-score"){
    bmOpenModal(id,"score",btn.getAttribute("data-team"));
    return;}
+  if(action==="coupe"){
+   /* Coupe de l'équipe gagnante : score, vainqueur coché. */
+   if(r.etat!=="encours")return;
+   bmOpenModal(id,"score",btn.getAttribute("data-team"));return;}
   if(action==="score-open"){
    if(r.verrouille)return;
    bmOpenModal(id,"score",
