@@ -4791,7 +4791,7 @@ function tvPagesStats(plan){
   if(p&&p.plain)defaites[p.plain]=(defaites[p.plain]||0)+1;});
  var invaincus=Object.keys(victoires).filter(function(n){
   return !defaites[n];});
- var balles=plan.matchs.filter(function(m){return m.balles;}).length;
+ var restants=plan.matchs.length-finis.length;
  function nomMatch(m){
   return m?tvNomEq(m.a,m.aLab)+" — "+tvNomEq(m.b,m.bLab):"—";}
  function scoreMatch(m){return m?(m.wo?"WO":m.score||""):"";}
@@ -4803,7 +4803,7 @@ function tvPagesStats(plan){
   [serre?scoreMatch(serre.m):"—","score le plus serré","Le suspense"],
   [large?scoreMatch(large.m):"—","plus grosse victoire","La démonstration"],
   [invaincus.length,"équipes invaincues","Les intouchables"],
-  [balles,"balles neuves données","Le stock fond"],
+  [restants,"matchs restants à jouer","La ligne droite"],
   [plusJeuxMatch?plusJeuxMatch.total+" jeux":"—",
    "match avec le plus de jeux","Le plus de jeux"],
   [moinsJeuxMatch?moinsJeuxMatch.total+" jeux":"—",

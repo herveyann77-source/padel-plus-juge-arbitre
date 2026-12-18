@@ -12985,3 +12985,182 @@ body .bar-cartes>*{flex:0 1 calc(50% - 7px);min-width:0}
  .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-team{
   font-size:13px;line-height:1.08}
  .tvfull .tvclass-sep{margin:6px 0 3px}}
+
+/* Version 71, demande Yann 18/12 : Vue TV, utiliser la page
+   entière. Cartes et noms agrandis, hauteur disponible
+   remplie sur toutes les pages (arbre, classement, stats,
+   poules, planning, résultats, accueil, historique, points,
+   pyramide). Aucun grand vide en bas : chaque page s'étire
+   sur toute la hauteur du cadre, les cartes grandissent et
+   les noms suivent la hauteur d'écran. */
+#screen-tv .tvfull{height:calc(100dvh - 84px)}
+.tvfull .tvstage{flex:1;min-height:0}
+.tvfull .tvpage{height:100%;min-height:0}
+.tvfull .tvpage>*{height:100%;min-height:0}
+/* cartes de match : contenu centré, noms selon la hauteur */
+.tvfull .tvmatch{display:flex;flex-direction:column;
+ justify-content:center;min-height:0}
+.tvfull .tvmatch.arbre .tvmatch-team{
+ font-size:clamp(17px,2.6vh,30px);line-height:1.16}
+.tvfull .tvmatch.arbre .tvmatch-lab{
+ font-size:clamp(12px,1.7vh,18px);margin-bottom:8px}
+.tvfull .tvmatch.arbre .tvmatch-row{padding:6px 0}
+.tvfull .tvmatch.arbre .tvmatch-score{
+ font-size:clamp(26px,4vh,48px)}
+/* arbre tableau final : colonnes pleine hauteur, cartes étirées */
+.tvfull .tvarbre{height:100%}
+.tvfull .tvarbre-cols{flex:1;min-height:0}
+.tvfull .tvarbre-col{min-height:0}
+.tvfull .tvarbre-matchs{flex:1;min-height:0}
+.tvfull .tvarbre-noeud{align-items:stretch}
+.tvfull .tvarbre-noeud>.tvmatch{height:100%}
+/* classement : haut et bas se partagent toute la hauteur */
+.tvfull .tvclass-arbre{height:100%;justify-content:stretch}
+.tvfull .tvclass-haut{flex:1.55;min-height:0}
+.tvfull .tvclass-col{min-height:0}
+.tvfull .tvclass-semis{flex:1;min-height:0}
+.tvfull .tvclass-noeud.semi{align-items:stretch}
+.tvfull .tvclass-noeud.semi>.tvmatch{height:100%}
+.tvfull .tvclass-finale{min-height:0}
+.tvfull .tvclass-noeud.fin{display:flex;flex:1;min-height:0}
+.tvfull .tvclass-noeud.fin>.tvmatch{flex:1;height:100%}
+.tvfull .tvclass-bas{flex:.85;min-height:0;align-items:stretch}
+.tvfull .tvclass-noeud.seul{display:flex;min-height:0}
+.tvfull .tvclass-noeud.seul>.tvmatch{flex:1;height:100%}
+.tvfull .tvclass-arbre .tvmatch.arbre{padding:14px 20px}
+.tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-team{
+ font-size:clamp(19px,3vh,34px);line-height:1.18}
+.tvfull .tvclass-sep{flex:none;margin:14px 0 10px}
+.tvfull .tvclass-sep span{font-size:clamp(17px,2.4vh,26px);
+ padding:6px 28px}
+.tvfull .tvclass-col h5{flex:none;
+ font-size:clamp(19px,2.8vh,30px);padding:10px 6px;margin-bottom:12px}
+/* statistiques : grille pleine hauteur, chiffres énormes */
+.tvfull .tvstats-page{height:100%}
+.tvfull .tvstats-page .tvstats-grid{flex:1;min-height:0}
+.tvfull .tvstats-page .tvcounter{height:100%}
+.tvfull .tvstats-page .tvcounter b{
+ font-size:clamp(64px,11vh,140px)}
+.tvfull .tvstats-page .tvcounter span{
+ font-size:clamp(22px,3.4vh,38px)}
+.tvfull .tvstats-page .tvcounter em{
+ font-size:clamp(18px,2.8vh,32px)}
+/* poules : tableaux étirés, lignes qui remplissent */
+.tvfull .tvpoules-duo{height:100%}
+.tvfull .tvpoules-duo .tvpoule{display:flex;flex-direction:column;
+ min-height:0}
+.tvfull .tvpoule{display:flex;flex-direction:column;height:100%}
+.tvfull .tvpoule-corps{flex:1;min-height:0;align-items:stretch}
+.tvfull .tvpoule-classement{display:flex;flex-direction:column;
+ height:100%;min-height:0}
+.tvfull .tvpoule-classement .tvstand{flex:1;align-items:center}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{
+ font-size:clamp(23px,3.4vh,40px)}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+ font-size:clamp(20px,2.8vh,32px)}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-pts{
+ font-size:clamp(32px,4.6vh,56px)}
+.tvfull .tvpoule-corps .tvstand-team{
+ font-size:clamp(28px,4.4vh,52px)}
+.tvfull .tvqr-carte{display:flex;flex-direction:column;
+ align-items:center;justify-content:center;height:100%}
+/* planning : pistes pleine hauteur, cartes étirées */
+.tvfull .tvplanning{height:100%;align-items:stretch}
+.tvfull .tvpiste{min-height:0}
+.tvfull .tvpiste .tvmatch{flex:1;min-height:0}
+.tvfull .tvpiste .tvmatch-team{
+ font-size:clamp(22px,3.2vh,40px)}
+.tvfull .tvpiste h5{flex:none;font-size:clamp(24px,3.4vh,40px);
+ padding:12px 6px}
+.tvfull .tvlibre{font-size:clamp(34px,6vh,72px);margin:auto}
+/* résultats, classement final, historique, points, pyramide */
+.tvfull .tvresultats,.tvfull .tvclassement,.tvfull .tvhist,
+.tvfull .tvpyramide,.tvfull .tvpoints{height:100%}
+.tvfull .tvresultats-grid{flex:1;min-height:0;align-content:stretch}
+.tvfull .tvresultats-grid .tvmatch{height:100%}
+.tvfull .tvresultats .tvmatch-team{
+ font-size:clamp(23px,3.4vh,42px)}
+.tvfull .tvclassement-list{flex:1;min-height:0;align-content:stretch;
+ grid-auto-rows:1fr}
+.tvfull .tvclassement-row{height:100%}
+.tvfull .tvpodium{flex:none}
+.tvfull .tvhist-list{flex:1;min-height:0;justify-content:stretch}
+.tvfull .tvhist-row{flex:1;min-height:0}
+.tvfull .tvhist-cartes{flex:1;min-height:0;align-content:stretch}
+.tvfull .tvhist-carte{display:flex;flex-direction:column;
+ align-items:center;justify-content:center;height:100%}
+.tvfull .tvhist-barres{flex:1;min-height:0;justify-content:stretch}
+.tvfull .tvhist-barre{flex:1;min-height:0}
+.tvfull .tvhist-duel{flex:1;min-height:0;align-content:stretch}
+.tvfull .tvhist-duel-carte{display:flex;flex-direction:column;
+ align-items:center;justify-content:center;height:100%}
+.tvfull .tvpoints-grid{flex:1;min-height:0;align-content:stretch}
+.tvfull .tvpoints-case{display:flex;flex-direction:column;
+ align-items:center;justify-content:center;height:100%}
+.tvfull .tvpyramide .tvpyr-row{flex:1;min-height:0;margin-bottom:10px}
+/* accueil : compteurs étirés */
+.tvfull .tvwelcome{height:100%;justify-content:center;gap:2.2vh}
+.tvfull .tvcounters{align-items:stretch}
+.tvfull .tvcounter{display:flex;flex-direction:column;
+ align-items:center;justify-content:center;
+ padding:clamp(18px,3.4vh,40px) 12px}
+.tvfull .tvcounter b{font-size:clamp(48px,8vh,104px)}
+.tvfull .tvchoix{height:100%}
+.tvfull .tvchoix-grid{flex:1;min-height:0;align-content:stretch}
+.tvfull .tvchoix-item{height:100%}
+/* écran partagé / petit : on garde des tailles tenables */
+@media(max-height:640px){
+ .tvfull .tvmatch.arbre .tvmatch-team{font-size:15px}
+ .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-team{font-size:16px}
+ .tvfull .tvstats-page .tvcounter b{font-size:52px}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{font-size:20px}}
+/* v71 suite : aucune carte ne déborde de sa case, aucun
+   chevauchement quand les cartes remplissent la page. */
+.tvfull .tvmatch{overflow:hidden}
+.tvfull .tvarbre-matchs{grid-template-rows:repeat(var(--tvrows,1),minmax(0,1fr))}
+.tvfull .tvarbre-noeud{min-height:0;overflow:visible}
+.tvfull .tvmatch.arbre .tvmatch-team{font-size:clamp(16px,2.25vh,27px)}
+.tvfull .tvclass-arbre>*{min-height:0}
+.tvfull .tvclass-haut{flex:1.35;overflow:hidden}
+.tvfull .tvclass-semis{grid-template-rows:repeat(2,minmax(0,1fr))}
+.tvfull .tvclass-noeud{min-height:0}
+.tvfull .tvclass-bas{flex:.72}
+.tvfull .tvclass-arbre .tvmatch.arbre{padding:10px 18px}
+.tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-team{
+ font-size:clamp(18px,2.55vh,30px);line-height:1.14}
+.tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-row{padding:4px 0}
+.tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-lab{margin-bottom:5px}
+/* v71 suite, demande Yann 18/12 : Précédent et Suivant de la
+   même manière, tous deux turquoise de l'app, même changement
+   de couleur au survol, texte bleu nuit toujours lisible. */
+body #screen-tv .tvfull #btnTvPrev,
+body #screen-tv .tvfull #btnTvNext{
+ background:var(--turq);color:#04231c;border-color:var(--turq)}
+body #screen-tv .tvfull #btnTvPrev:hover,
+body #screen-tv .tvfull #btnTvPrev:active,
+body #screen-tv .tvfull #btnTvPrev:focus-visible,
+body #screen-tv .tvfull #btnTvNext:hover,
+body #screen-tv .tvfull #btnTvNext:active,
+body #screen-tv .tvfull #btnTvNext:focus-visible{
+ background:#2fe6c4;color:#04231c;border-color:#2fe6c4}
+body #screen-tv .tvfull #btnTvPrev span,
+body #screen-tv .tvfull #btnTvNext span{color:#04231c}
+/* v71 suite : grilles flexibles, les cases se partagent la
+   hauteur sans chacune prendre 100 %. */
+.tvfull .tvpoints-grid{align-items:stretch}
+.tvfull .tvpoints-case{height:auto;min-height:0}
+.tvfull .tvhist-cartes{align-items:stretch}
+.tvfull .tvhist-carte{height:auto;min-height:0}
+.tvfull .tvresultats-grid{align-items:stretch}
+.tvfull .tvresultats-grid .tvmatch{height:auto;min-height:0}
+.tvfull .tvhist-duel{align-items:stretch}
+.tvfull .tvhist-duel-carte{height:auto;min-height:0}
+.tvfull .tvchoix-grid{align-items:stretch}
+.tvfull .tvchoix-item{height:auto;min-height:0}
+.tvfull .tvclass-noeud.semi .tvmatch.arbre .tvmatch-team,
+.tvfull .tvclass-noeud.seul .tvmatch.arbre .tvmatch-team,
+.tvfull .tvclass-noeud.fin .tvmatch.arbre .tvmatch-team{
+ font-size:clamp(18px,2.55vh,30px);line-height:1.14}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{
+ font-size:clamp(20px,2.55vh,32px)}
+.tvfull .tvpoule-corps .tvstand{min-height:0;overflow:hidden}
