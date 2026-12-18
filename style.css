@@ -12608,3 +12608,380 @@ body #screen-equipes .teamplayers .tp:has(>.tpname)>.tprankline{
    pour que les noms longs réduits ne jurent pas à côté des
    noms courts en très gros. */
 body #screen-equipes .teamplayers .tpname{font-size:13.5px}
+
+/* Version 70, demande Yann 18/12 : Planning, séparation
+   extrêmement discrète entre les deux équipes, au milieu
+   de la carte du match, pour identifier les deux équipes
+   d'un coup d'œil. Filet de 1 px fondu aux extrémités,
+   posé dans l'espace existant entre les deux équipes :
+   aucun décalage, aucune hauteur en plus. Sur fond blanc
+   (à venir, en cours) bleu nuit à peine visible ; sur le
+   gris foncé des matchs terminés, blanc à peine visible.
+   Planning uniquement. */
+body #screen-planning .plan-teams>.plan-team:nth-child(2){
+ position:relative}
+body #screen-planning .plan-teams>.plan-team:nth-child(2)::before{
+ content:"";position:absolute;left:4px;right:4px;top:-3.5px;
+ height:1px;pointer-events:none;
+ background:linear-gradient(90deg,transparent,
+  rgba(10,37,64,.13) 14%,rgba(10,37,64,.13) 86%,transparent)}
+body #screen-planning .plan-match.termine
+ .plan-teams>.plan-team:nth-child(2)::before{
+ background:linear-gradient(90deg,transparent,
+  rgba(255,255,255,.24) 14%,rgba(255,255,255,.24) 86%,transparent)}
+
+/* Version 70 suite, demande Yann 18/12 : Vue TV matchs de
+   classement en vrai arbre. Demi-finales de classement
+   reliées par des traits (horizontaux + barre verticale)
+   à la finale Places 5 et 6, centrée en face des deux
+   demi-finales. Dessous, bien distincts : un trait avec
+   « Places 3 et 4 », la carte centrée ; un autre trait
+   avec « Places 7 et 8 », la carte centrée. Même page,
+   noms gros, rien d'autre ne bouge. */
+.tvfull .tvclass-arbre{display:flex;flex-direction:column;
+ height:100%;min-height:0;justify-content:center}
+.tvfull .tvclass-haut{display:grid;flex:none;
+ grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+ gap:76px}
+.tvfull .tvclass-col{display:flex;flex-direction:column;
+ min-height:0}
+.tvfull .tvclass-col h5{margin:0 0 10px;text-align:center;
+ color:#04231c;background:var(--turq);border-radius:11px;
+ padding:7px 6px;font-size:clamp(17px,1.6vw,26px);
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvfull .tvclass-semis{position:relative;display:grid;
+ grid-template-rows:1fr 1fr;gap:14px}
+/* barre verticale qui joint les deux demi-finales */
+.tvfull .tvclass-semis::after{content:"";position:absolute;
+ right:-39px;top:25%;bottom:25%;width:3px;border-radius:99px;
+ background:rgba(45,212,191,.85)}
+.tvfull .tvclass-noeud{position:relative;min-width:0}
+/* trait de chaque demi-finale vers la barre */
+.tvfull .tvclass-noeud.semi::after{content:"";position:absolute;
+ right:-39px;top:50%;width:39px;height:3px;border-radius:99px;
+ background:rgba(45,212,191,.85)}
+.tvfull .tvclass-finale{flex:1;display:flex;
+ flex-direction:column;justify-content:center}
+/* trait de la barre vers la finale Places 5 et 6 */
+.tvfull .tvclass-noeud.fin::before{content:"";position:absolute;
+ left:-38px;top:50%;width:38px;height:3px;border-radius:99px;
+ background:rgba(45,212,191,.85)}
+/* trait de séparation avec le titre des places, bien distinct */
+.tvfull .tvclass-sep{display:flex;align-items:center;gap:18px;
+ margin:16px 0 10px}
+.tvfull .tvclass-sep::before,.tvfull .tvclass-sep::after{
+ content:"";flex:1;height:2px;border-radius:99px;
+ background:linear-gradient(90deg,transparent,
+  rgba(45,212,191,.75),transparent)}
+.tvfull .tvclass-sep span{flex:none;color:#a7f3e2;
+ border:2px solid rgba(45,212,191,.75);border-radius:99px;
+ padding:4px 22px;font-size:clamp(16px,1.5vw,24px);
+ font-weight:900;letter-spacing:.04em;white-space:nowrap}
+.tvfull .tvclass-bas{display:flex;justify-content:center}
+.tvfull .tvclass-noeud.seul{width:min(64%,760px)}
+.tvfull .tvclass-arbre .tvmatch.arbre{height:100%}
+.tvfull .tvclass-arbre.generique .tvarbre{flex:1;min-height:0}
+@media(max-width:1400px){
+ .tvfull .tvclass-haut{gap:56px}
+ .tvfull .tvclass-semis::after{right:-29px}
+ .tvfull .tvclass-noeud.semi::after{right:-29px;width:29px}
+ .tvfull .tvclass-noeud.fin::before{left:-28px;width:28px}
+ .tvfull .tvclass-col h5{padding:5px 4px;margin-bottom:8px;
+  font-size:19px}
+ .tvfull .tvclass-semis{gap:10px}
+ .tvfull .tvclass-sep{margin:11px 0 7px;gap:14px}
+ .tvfull .tvclass-sep span{font-size:16px;padding:3px 18px}}
+@media(max-width:900px){
+ .tvfull .tvclass-haut{gap:40px}
+ .tvfull .tvclass-semis::after{right:-21px}
+ .tvfull .tvclass-noeud.semi::after{right:-21px;width:21px}
+ .tvfull .tvclass-noeud.fin::before{left:-20px;width:20px}
+ .tvfull .tvclass-noeud.seul{width:92%}}
+
+/* Version 70 suite, demande Yann 18/12 : arbres Vue TV,
+   traits entiers bien construits, tableau final ET
+   classement. Chaque paire de matchs : trait horizontal
+   de chaque carte jusqu'au milieu du couloir, barre
+   verticale qui joint les deux centres, puis trait
+   horizontal jusqu'au centre du match suivant. Aucun
+   trait coupé, aucun bout qui pend dans le vide. */
+.tvfull .tvarbre-cols{--tvgap:26px;gap:var(--tvgap)}
+.tvfull .tvarbre-matchs{--tvrowgap:10px;display:grid;
+ grid-template-rows:repeat(var(--tvrows,1),minmax(0,1fr));
+ gap:var(--tvrowgap);justify-content:stretch}
+.tvfull .tvarbre-noeud{display:flex;align-items:center;
+ min-height:0}
+.tvfull .tvarbre-noeud>.tvmatch{flex:1;min-width:0}
+/* anciens bouts de traits : remplacés par les traits entiers */
+.tvfull .tvarbre-col:not(.derniere) .tvarbre-noeud::after,
+.tvfull .tvarbre-col:not(:first-child) .tvarbre-noeud::before{
+ content:none}
+.tvfull .tvlien-in,.tvfull .tvlien-out{position:absolute;
+ pointer-events:none;z-index:1}
+.tvfull .tvlien-in{left:calc(var(--tvgap)/-2);top:50%;
+ width:calc(var(--tvgap)/2);height:3px;margin-top:-1.5px;
+ border-radius:99px;background:rgba(45,212,191,.85)}
+.tvfull .tvlien-out{right:calc(var(--tvgap)/-2);top:0;
+ width:calc(var(--tvgap)/2);height:100%}
+.tvfull .tvlien-out::before{content:"";position:absolute;
+ left:0;right:0;top:50%;height:3px;margin-top:-1.5px;
+ border-radius:99px;background:rgba(45,212,191,.85)}
+/* barre verticale de la paire : du centre du match du haut
+   au centre du match du bas, au milieu du couloir */
+.tvfull .tvarbre-noeud.paire-haut .tvlien-out::after{
+ content:"";position:absolute;right:0;top:50%;width:3px;
+ height:calc(100% + var(--tvrowgap));border-radius:99px;
+ background:rgba(45,212,191,.85)}
+/* match seul vers la colonne suivante : trait plein couloir */
+.tvfull .tvarbre-noeud.envoie-seul .tvlien-out{
+ right:calc(var(--tvgap)*-1);width:var(--tvgap)}
+/* classement : barre verticale au milieu du couloir,
+   centres exacts (pas d'écart entre les deux demi-finales,
+   la respiration est dans chaque case) */
+.tvfull .tvclass-semis{gap:0}
+.tvfull .tvclass-noeud.semi{padding:7px 0;display:flex}
+.tvfull .tvclass-noeud.semi>.tvmatch{flex:1;min-width:0}
+.tvfull .tvclass-semis::after{right:-38px}
+.tvfull .tvclass-noeud.semi::after{right:-38px;width:38px}
+.tvfull .tvclass-noeud.fin::before{left:-38px;width:38px}
+@media(max-width:1400px){
+ .tvfull .tvarbre-matchs{--tvrowgap:7px}
+ .tvfull .tvclass-noeud.semi{padding:5px 0}
+ .tvfull .tvclass-semis::after{right:-28px}
+ .tvfull .tvclass-noeud.semi::after{right:-28px;width:28px}
+ .tvfull .tvclass-noeud.fin::before{left:-28px;width:28px}}
+@media(max-width:1280px){
+ .tvfull .tvarbre-cols{--tvgap:18px}}
+@media(max-width:900px){
+ .tvfull .tvclass-semis::after{right:-20px}
+ .tvfull .tvclass-noeud.semi::after{right:-20px;width:20px}
+ .tvfull .tvclass-noeud.fin::before{left:-20px;width:20px}}
+/* grand écran : les 5 matchs de classement tiennent sur
+   la page, noms toujours gros */
+@media(min-width:1401px){
+ .tvfull .tvclass-col h5{padding:6px 4px;margin-bottom:8px;
+  font-size:22px}
+ .tvfull .tvclass-sep{margin:10px 0 6px}
+ .tvfull .tvclass-sep span{font-size:19px;padding:3px 20px}
+ .tvfull .tvclass-arbre .tvmatch.arbre{padding:8px 14px}
+ .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-team{
+  font-size:20px;line-height:1.12}
+ .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-row{
+  padding:3px 0}
+ .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-lab{
+  font-size:13px;margin-bottom:3px}}
+
+/* Version 70 suite, demande Yann 18/12 : survol des boutons
+   Vue TV (Précédent, Suivant, tous) : fond blanc et texte
+   invisible, corrigé. Fond bleu nuit, texte blanc, au
+   repos comme au survol et à l'appui ; Suivant reste
+   turquoise texte bleu nuit ; Pause reste jaune. Même
+   règle sur les fonds sombres du logiciel : menu de
+   gauche, menu des pages TV, choix du tournoi TV :
+   texte toujours lisible au survol. */
+.tvfull .tvnav button{-webkit-appearance:none;appearance:none;
+ background:rgba(7,30,54,.92);color:#ffffff;
+ border:2px solid rgba(255,255,255,.55)}
+.tvfull .tvnav button:hover,.tvfull .tvnav button:active,
+.tvfull .tvnav button:focus-visible{
+ background:#0d5468;color:#ffffff;border-color:var(--turq)}
+.tvfull .tvnav button span{color:inherit}
+#btnTvNext{background:var(--turq);color:#04231c;
+ border-color:var(--turq)}
+#btnTvNext:hover,#btnTvNext:active,#btnTvNext:focus-visible{
+ background:#2fe6c4;color:#04231c;border-color:#2fe6c4}
+#btnTvPause{border-color:#ffd94d;color:#ffd94d}
+#btnTvPause:hover,#btnTvPause:active,#btnTvPause:focus-visible{
+ background:rgba(255,217,77,.20);color:#ffd94d;
+ border-color:#ffd94d}
+.tvfull .tvpagesmenu button{-webkit-appearance:none;
+ appearance:none;background:rgba(18,58,94,.92);color:#ffffff}
+.tvfull .tvpagesmenu button:hover,
+.tvfull .tvpagesmenu button:active{
+ background:#0d5468;color:#ffffff;border-color:var(--turq)}
+.tvfull .tvchoix-item:hover,.tvfull .tvchoix-item:active{
+ background:#0d5468;color:#ffffff}
+body .side .navbtn:hover,body .side .subitem:hover,
+body .side .hidemenu:hover,body .side .navtoggle:hover{
+ background:#123a5e;color:#ffffff}
+body .side .navbtn:hover span,body .side .subitem:hover span{
+ color:#ffffff}
+.tvfull .tvpagesmenu-grid button.actuel:hover{
+ background:rgba(113,86,0,.65);color:#ffffff;border-color:#ffd94d}
+.tvfull .tvchoix-actions button:hover,
+.tvfull .tvchoix-actions button:active{
+ background:#2fe6c4;color:#04231c;border-color:#2fe6c4}
+
+/* classement arbre : tient dans la page, iPad et grand
+   écran, sans déborder sur l'en-tête ni sur le bandeau */
+.tvfull .tvclass-arbre{justify-content:flex-start}
+@media(max-width:1400px){
+ .tvfull .tvclass-col h5{margin-bottom:6px;padding:4px}
+ .tvfull .tvclass-noeud.semi{padding:4px 0}
+ .tvfull .tvclass-sep{margin:8px 0 5px}
+ .tvfull .tvclass-sep span{padding:2px 16px;font-size:15px}
+ .tvfull .tvclass-arbre .tvmatch.arbre{padding:6px 11px}
+ .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-team{
+  font-size:14px;line-height:1.1}
+ .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-row{
+  padding:2px 0}
+ .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-lab{
+  font-size:11px;margin-bottom:2px}}
+@media(min-width:1401px){
+ .tvfull .tvclass-col h5{font-size:20px;margin-bottom:6px}
+ .tvfull .tvclass-sep{margin:8px 0 4px}
+ .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-team{
+  font-size:18px}}
+
+/* Version 70 suite, demande Yann 18/12 : Vue TV
+   statistiques séparées en 3 pages de 4, en très gros,
+   rotation 6 secondes sur ces pages. */
+.tvfull .tvstats-page{display:flex;flex-direction:column;
+ height:100%;min-height:0}
+.tvfull .tvstats-num{color:#a7f3e2;font-size:.62em;
+ font-weight:800;white-space:nowrap}
+.tvfull .tvstats-page .tvstats-grid{flex:1;min-height:0;
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ grid-template-rows:repeat(2,minmax(0,1fr));gap:18px}
+.tvfull .tvstats-page .tvcounter{display:flex;
+ flex-direction:column;align-items:center;justify-content:center;
+ padding:18px 14px;border-radius:20px}
+.tvfull .tvstats-page .tvcounter b{
+ font-size:clamp(56px,6vw,104px);line-height:1}
+.tvfull .tvstats-page .tvcounter span{
+ font-size:clamp(21px,2vw,32px);margin-top:12px}
+.tvfull .tvstats-page .tvcounter em{
+ font-size:clamp(18px,1.7vw,27px);margin-top:8px}
+.tvfull .tvstats-page .tvstats-details{display:grid;
+ margin-top:16px;gap:10px 22px}
+@media(max-width:1400px){
+ .tvfull .tvstats-page .tvstats-grid{gap:12px}
+ .tvfull .tvstats-page .tvcounter{padding:10px}
+ .tvfull .tvstats-page .tvcounter b{font-size:52px}
+ .tvfull .tvstats-page .tvcounter span{font-size:19px;
+  margin-top:7px}
+ .tvfull .tvstats-page .tvcounter em{font-size:16px;
+  margin-top:4px}
+ .tvfull .tvstats-page .tvstats-details{display:grid;
+  margin-top:10px}
+ .tvfull .tvstats-page .tvstats-details p{
+  padding:7px 13px}
+ .tvfull .tvstats-page .tvstats-details b{font-size:16px}
+ .tvfull .tvstats-page .tvstats-details span{font-size:15px}}
+/* classement arbre grand écran : demi-finales resserrées
+   pour que les 5 matchs tiennent sur la page */
+@media(min-width:1401px){
+ .tvfull .tvclass-noeud.semi .tvmatch.arbre .tvmatch-team{
+  font-size:15px;line-height:1.08}
+ .tvfull .tvclass-noeud.semi{padding:4px 0}
+ .tvfull .tvclass-arbre .tvmatch.arbre{padding:6px 12px}}
+@media(min-width:1401px){
+ .tvfull .tvclass-col h5{margin-bottom:4px;padding:3px}
+ .tvfull .tvclass-noeud.semi .tvmatch.arbre .tvmatch-team{
+  font-size:14px}
+ .tvfull .tvclass-noeud.seul .tvmatch.arbre .tvmatch-team{
+  font-size:16px}
+ .tvfull .tvclass-sep{margin:6px 0 3px}}
+
+/* Version 70 suite : survol Vue TV, la règle générale
+   « fond vert très léger » ne doit jamais peindre les
+   boutons sombres de la Vue TV (texte blanc invisible).
+   Sélecteur avec l'écran TV : il prime, texte lisible. */
+body #screen-tv .tvfull .tvnav button:hover,
+body #screen-tv .tvfull .tvnav button:active{
+ background:#0d5468;color:#ffffff;border-color:var(--turq)}
+body #screen-tv .tvfull #btnTvNext:hover,
+body #screen-tv .tvfull #btnTvNext:active{
+ background:#2fe6c4;color:#04231c;border-color:#2fe6c4}
+body #screen-tv .tvfull #btnTvPause:hover,
+body #screen-tv .tvfull #btnTvPause:active{
+ background:rgba(255,217,77,.20);color:#ffd94d;
+ border-color:#ffd94d}
+body #screen-tv .tvfull .tvpagesmenu-grid button:hover,
+body #screen-tv .tvfull .tvchoix-item:hover,
+body #screen-tv .tvfull .tvchoix-actions button:hover{
+ color:#ffffff}
+body #screen-tv .tvfull .tvchoix-actions button:hover{
+ color:#04231c}
+
+/* Version 70 suite, demande Yann 18/12 : grilles
+   symétriques partout, Vue TV et logiciel. Même nombre
+   par ligne (8 = 4 + 4), lignes équilibrées ; s'il reste
+   des éléments, ils restent dessous, centrés, à la même
+   largeur que ceux du dessus. Jamais une dernière ligne
+   collée à gauche. */
+.tvfull .tvcounters{display:flex;flex-wrap:wrap;
+ justify-content:center}
+.tvfull .tvcounters .tvcounter{flex:1 1 0;min-width:0}
+.tvfull .tvresultats-grid{display:flex;flex-wrap:wrap;
+ justify-content:center}
+.tvfull .tvresultats-grid .tvmatch{
+ flex:0 1 calc(50% - 8px);min-width:0}
+.tvfull .tvpagesmenu-grid{display:flex;flex-wrap:wrap;
+ justify-content:center}
+.tvfull .tvpagesmenu-grid button{
+ flex:0 1 calc(33.333% - 7px);min-width:0}
+.tvfull .tvchoix-grid{display:flex;flex-wrap:wrap;
+ justify-content:center}
+.tvfull .tvchoix-grid .tvchoix-item{
+ flex:0 1 calc(50% - 6px);min-width:0}
+.tvfull .tvhist-cartes{display:flex;flex-wrap:wrap;
+ justify-content:center;align-content:center}
+.tvfull .tvhist-cartes .tvhist-carte{
+ flex:0 1 calc(33.333% - 14px);min-width:0}
+.tvfull .tvpoints-grid{display:flex;flex-wrap:wrap;
+ justify-content:center;align-content:center}
+.tvfull .tvpoints-grid .tvpoints-case{
+ flex:0 1 calc(25% - 11px);min-width:0}
+.tvfull .tvstats-page .tvstats-details{display:flex;
+ flex-wrap:wrap;justify-content:center}
+.tvfull .tvstats-page .tvstats-details p{
+ flex:0 1 calc(50% - 11px);min-width:0}
+@media(max-width:1280px){
+ .tvfull .tvpagesmenu-grid button{
+  flex-basis:calc(50% - 5px)}
+ .tvfull .tvchoix-grid .tvchoix-item{flex-basis:100%}}
+@media(max-width:900px){
+ .tvfull .tvresultats-grid .tvmatch{flex-basis:100%}
+ .tvfull .tvhist-cartes .tvhist-carte{
+  flex-basis:calc(50% - 10px)}
+ .tvfull .tvpoints-grid .tvpoints-case{
+  flex-basis:calc(50% - 7px)}
+ .tvfull .tvstats-page .tvstats-details p{flex-basis:100%}}
+/* logiciel : Équipes (8 = 4 + 4, reste centré),
+   indemnités (3 sommes), tableau classement, barrage */
+body .orgdirect-cartes,body .orgdirect-attente{
+ display:flex;flex-wrap:wrap;justify-content:center}
+body .orgdirect-cartes .teamrow,
+body .orgdirect-attente .teamrow{
+ flex:0 1 calc(25% - 6px);min-width:0}
+body .orgdirect-attente .orghead{flex:1 1 100%}
+@media(max-width:1023px){
+ body .orgdirect-cartes .teamrow,
+ body .orgdirect-attente .teamrow{
+  flex-basis:calc(50% - 4px)}}
+@media(max-width:560px){
+ body .orgdirect-cartes .teamrow,
+ body .orgdirect-attente .teamrow{flex-basis:100%}}
+body .indtot{display:flex;flex-wrap:wrap;
+ justify-content:center}
+body .indtot .card{flex:0 1 calc(33.333% - 10px);min-width:0}
+@media(max-width:760px){
+ body .indtot .card{flex-basis:calc(50% - 7px)}}
+body #screen-tirage .bm-grid{display:flex;flex-wrap:wrap;
+ justify-content:center}
+body #screen-tirage .bm-grid>*{
+ flex:0 1 calc(50% - 7px);min-width:0}
+body .bar-cartes{display:flex;flex-wrap:wrap;
+ justify-content:center}
+body .bar-cartes>*{flex:0 1 calc(50% - 7px);min-width:0}
+@media(max-width:760px){
+ body #screen-tirage .bm-grid>*,body .bar-cartes>*{
+  flex-basis:100%}}
+@media(max-width:1400px){
+ .tvfull .tvclass-col h5{padding:3px;margin-bottom:4px}
+ .tvfull .tvclass-noeud.semi{padding:3px 0}
+ .tvfull .tvclass-arbre .tvmatch.arbre{padding:5px 10px}
+ .tvfull .tvclass-arbre .tvmatch.arbre .tvmatch-team{
+  font-size:13px;line-height:1.08}
+ .tvfull .tvclass-sep{margin:6px 0 3px}}

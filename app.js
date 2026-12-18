@@ -4657,14 +4657,73 @@ function tvArbreHtml(titre,defs,data){
   ordre.map(function(cle,i){
    var ds=cols[cle].slice().sort(function(a,b){
     return (a.order||0)-(b.order||0);});
-   var titreCol=ds[0].colTitle||ds[0].label;
+   var titreCol=ds[0].colTitle||
+    String(ds[0].label).replace(/ n°\d+$/,"");
+   /* Traits entiers : chaque paire de matchs reliée par
+      horizontaux + barre verticale au milieu du couloir,
+      puis horizontal jusqu'au match suivant. Paire seulement
+      quand la colonne suivante compte moitié moins de matchs. */
+   var nbSuivant=i<ordre.length-1?cols[ordre[i+1]].length:0;
+   var parPaires=nbSuivant>0&&ds.length===nbSuivant*2;
    return "<div class='tvarbre-col"+(i===ordre.length-1?" derniere":"")+"'>"+
     "<h5>"+tvEsc(titreCol)+"</h5>"+
-    "<div class='tvarbre-matchs'>"+
-    ds.map(function(d){
-     return "<div class='tvarbre-noeud'>"+
+    "<div class='tvarbre-matchs' style='--tvrows:"+ds.length+"'>"+
+    ds.map(function(d,j){
+     var cls="tvarbre-noeud"+
+      (parPaires?(j%2?" paire-bas":" paire-haut"):"")+
+      (i>0?" recoit":"")+(i<ordre.length-1?" envoie":"")+
+      (i<ordre.length-1&&!parPaires?" envoie-seul":"");
+     return "<div class='"+cls+"'>"+
+      (i>0?"<i class='tvlien-in'></i>":"")+
+      (i<ordre.length-1?"<i class='tvlien-out'></i>":"")+
       tvArbreCarte(d,data)+"</div>";}).join("")+
     "</div></div>";}).join("")+"</div></div>";}
+/* Matchs de classement, vrai arbre (Yann 18/12) : les
+   demi-finales de classement reliées par des traits à la
+   finale Places 5 et 6, en haut de la page. Dessous, bien
+   distincts, un trait puis Places 3 et 4, un autre trait
+   puis Places 7 et 8. Tout sur la même page. Autres
+   tailles : arbre des colonnes, Places 3 et 4 séparées
+   dessous par un trait. */
+function tvClassementHtml(defs,data){
+ function parLabel(lab){return defs.filter(function(d){
+  return d.label===lab;})[0];}
+ var semis=defs.filter(function(d){
+  return /^Demi-finale classement/.test(d.label);})
+  .sort(function(a,b){return (a.order||0)-(b.order||0);});
+ var finale=parLabel("Places 5 et 6");
+ var p34=parLabel("Places 3 et 4");
+ var p78=parLabel("Places 7 et 8");
+ function sep(titre){
+  return "<div class='tvclass-sep'><span>"+tvEsc(titre)+
+   "</span></div>";}
+ if(semis.length===2&&finale&&p34&&p78&&defs.length===5){
+  return "<div class='tvclass-arbre'>"+
+   "<div class='tvclass-haut'>"+
+   "<div class='tvclass-col'><h5>Demi-finales de classement</h5>"+
+   "<div class='tvclass-semis'>"+semis.map(function(d){
+    return "<div class='tvclass-noeud semi'>"+
+     tvArbreCarte(d,data)+"</div>";}).join("")+"</div></div>"+
+   "<div class='tvclass-col'><h5>Finale · Places 5 et 6</h5>"+
+   "<div class='tvclass-finale'><div class='tvclass-noeud fin'>"+
+   tvArbreCarte(finale,data)+"</div></div></div></div>"+
+   sep("Places 3 et 4")+
+   "<div class='tvclass-bas'><div class='tvclass-noeud seul'>"+
+   tvArbreCarte(p34,data)+"</div></div>"+
+   sep("Places 7 et 8")+
+   "<div class='tvclass-bas'><div class='tvclass-noeud seul'>"+
+   tvArbreCarte(p78,data)+"</div></div></div>";}
+ var separes=defs.filter(function(d){
+  return d.id==="c34"||d.label==="Places 3 et 4"||
+   d.vue==="grille";});
+ var reste=defs.filter(function(d){
+  return separes.indexOf(d)<0;});
+ return "<div class='tvclass-arbre generique'>"+
+  (reste.length?tvArbreHtml("Matchs de classement",reste,data):"")+
+  separes.map(function(d){
+   return sep(d.label)+"<div class='tvclass-bas'>"+
+    "<div class='tvclass-noeud seul'>"+tvArbreCarte(d,data)+
+    "</div></div>";}).join("")+"</div>";}
 function tvPagesArbre(){
  var data=bracketResolve(BRACKET_STATE.taille);
  var pages=[];
@@ -4675,7 +4734,7 @@ function tvPagesArbre(){
  if(classement.length)
   pages.push({id:"arbre-classement",
    nom:"Matchs de classement · arbre",
-   html:tvArbreHtml("Matchs de classement",classement,data)});
+   html:tvClassementHtml(classement,data)});
  return pages;}
 function tvPageClassement(finale){
  var data=classementFinalData();
@@ -4698,7 +4757,7 @@ function tvPageClassement(finale){
      tvEsc(r.team.plain)+"</span>"+
      (r.points!=null?"<em>"+r.points+" pts</em>":"")+
      "</div>";}).join("")+"</div>":"")+"</div>";}
-function tvPageStats(plan){
+function tvPagesStats(plan){
  var finis=plan.matchs.filter(function(m){
   return m.etat==="termine";});
  function fmt(sec){var min=Math.round(sec/60);
@@ -4763,15 +4822,33 @@ function tvPageStats(plan){
   plusJeuxMatch?["Le plus de jeux",nomMatch(plusJeuxMatch.m)]:null,
   moinsJeuxMatch?["Le moins de jeux",nomMatch(moinsJeuxMatch.m)]:null]
   .filter(Boolean);
- return "<div class='tvstats'><h4>Statistiques du tournoi</h4>"+
-  "<div class='tvstats-grid'>"+cartes.map(function(c){
-   return "<div class='tvcounter'><b>"+c[0]+"</b><span>"+
-    c[1]+"</span><em>"+c[2]+"</em></div>";}).join("")+"</div>"+
-  (details.length?"<div class='tvstats-details'>"+
-   details.map(function(d){
-    return "<p><b>"+tvEsc(d[0])+"</b><span>"+
-     tvEsc(d[1])+"</span></p>";}).join("")+"</div>":"")+
-  "</div>";}
+ /* Statistiques séparées en 3 pages de 4, en très gros,
+    rotation plus rapide (6 s) : le tournoi, les durées,
+    les scores. Les noms des matchs concernés restent
+    sous les chiffres de leur page. */
+ var groupes=[
+  {titre:"Statistiques · le tournoi",idx:[0,1,6,7],det:["Les intouchables"]},
+  {titre:"Statistiques · les durées",idx:[2,3,10,11],det:["Le marathon"]},
+  {titre:"Statistiques · les scores",idx:[4,5,8,9],
+   det:["Le suspense","La démonstration",
+    "Le plus de jeux","Le moins de jeux"]}];
+ return groupes.map(function(g,gi){
+  var det=details.filter(function(d){
+   return g.det.indexOf(d[0])>=0;});
+  return {id:"stats-"+(gi+1),nom:g.titre,duree:6,
+   html:"<div class='tvstats tvstats-page'><h4>"+g.titre+
+    " <span class='tvstats-num'>"+(gi+1)+" / "+
+    groupes.length+"</span></h4>"+
+    "<div class='tvstats-grid'>"+g.idx.map(function(i){
+     var c=cartes[i];
+     return "<div class='tvcounter'><b>"+c[0]+"</b><span>"+
+      c[1]+"</span><em>"+c[2]+"</em></div>";}).join("")+
+    "</div>"+
+    (det.length?"<div class='tvstats-details'>"+
+     det.map(function(d){
+      return "<p><b>"+tvEsc(d[0])+"</b><span>"+
+       tvEsc(d[1])+"</span></p>";}).join("")+"</div>":"")+
+    "</div>"};});}
 /* Historique réel du logiciel : tous les tournois du
    calendrier avec leurs compartiments, lus sans changer le
    tournoi ouvert. Rien n'est inventé : une page sans assez
@@ -5277,8 +5354,7 @@ function tvBuildPages(t,plan){
   if(cf)pages.push({id:"classement-final",
    nom:"Classement final",html:cf});}
  if(plan&&plan.matchs.length)
-  pages.push({id:"stats",nom:"Statistiques",
-   html:tvPageStats(plan)});
+  tvPagesStats(plan).forEach(function(pg){pages.push(pg);});
  tvPagesHistorique(t,plan).forEach(function(pg){
   pages.push(pg);});
  var pts=tvPagePoints(t);
@@ -5337,6 +5413,9 @@ function tvChoixTournoisHtml(titre,note){
   (!prochains.length&&!recents.length?
    "<p class='tvchoix-note'>Aucun tournoi au calendrier : "+
    "créez-en un dans Nouveau tournoi.</p>":"")+"</div>";}
+function tvDureePage(){
+ var pg=TV_PAGES[TV_IDX];
+ return pg&&pg.duree?pg.duree:TV_DUREE;}
 function tvRotationMaj(){
  var lab=document.getElementById("tvNavRotation");
  var bar=document.getElementById("tvNavProgress");
@@ -5346,9 +5425,9 @@ function tvRotationMaj(){
   else if(TV_PAUSED)
    lab.textContent="En pause — touchez Reprendre";
   else lab.textContent="Rotation automatique · page suivante dans "+
-   Math.max(1,TV_DUREE-TV_ELAPSED)+" s";}
+   Math.max(1,tvDureePage()-TV_ELAPSED)+" s";}
  if(bar)bar.style.width=(TV_PAGES.length<2||TV_PAUSED?0:
-  Math.min(100,TV_ELAPSED/TV_DUREE*100))+"%";}
+  Math.min(100,TV_ELAPSED/tvDureePage()*100))+"%";}
 function tvMenuMaj(){
  var menu=document.getElementById("tvPagesMenu");
  if(!menu)return;
@@ -19834,7 +19913,7 @@ setInterval(function(){
  tvHeureMaj();
  if(TV_PAUSED||TV_PAGES.length<2){tvRotationMaj();return;}
  TV_ELAPSED++;
- if(TV_ELAPSED>=TV_DUREE)tvShowPage(TV_IDX+1);
+ if(TV_ELAPSED>=tvDureePage())tvShowPage(TV_IDX+1);
  else tvRotationMaj();
 },1000);
 
