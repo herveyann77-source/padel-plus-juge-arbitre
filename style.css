@@ -13206,3 +13206,9 @@ html,body,.app,.main,.workhead{background:var(--fond)}
 .calwrap,.calshare,#screen-poules .poolview,
 #screen-poules .poolmatches,#screen-poules .poolresults,
 .bcol,.clubgroup,.timeline{background:var(--fond)}
+
+/* v80 (Yann 18/12) : cases vides du Planning (« Libre ») —
+   contour pointillé un tout petit peu plus visible sur le fond
+   teinté validé. Cellules de match blanches inchangées. */
+#screen-planning .plan-match.libre{
+ border:2px dashed #8aaec6}
