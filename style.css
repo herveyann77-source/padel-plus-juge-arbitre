@@ -651,7 +651,7 @@ select,input[type=text],input[type=date],input[type=time],input[type=number],inp
 --turq:#14d8b4;--turq2:#0aa887;--turq-txt:#00705c;--blue:#0a2540;--amber:#c62828;--red:#c62828;
 --alerte:#c62828;--alerte-txt:#a61f1f;--alerte-bg:#fdecec;--alerte-line:#e0a3a3;
 --fait:#0e7a3d;--fait-bg:#e6f4ec;--fait-line:#8fc7a8;
---txt:#0a2540;--mut:#3f5c74;--mut2:#4c6d86;--court:#0d4f8b;--fond:#e4edf4;
+--txt:#0a2540;--mut:#3f5c74;--mut2:#4c6d86;--court:#0d4f8b;--fond:#dde9f2;
 --shadow:0 3px 12px rgba(10,37,64,.13)}
 body{background:var(--fond);color:var(--txt)}
 a{color:#0b5fa5}
@@ -2965,7 +2965,7 @@ html{scroll-padding-top:64px}
    hautes et moins larges, et de l'air entre les blocs. La fiche
    joueur d'abord, puis la même finesse sur tous les écrans.
    La Vue TV garde ses très gros caractères : elle se lit de loin. */
-:root{--frame:#b3c6d6;--line:#c9d8e4;--fond:#e4edf4;
+:root{--frame:#b3c6d6;--line:#c9d8e4;--fond:#dde9f2;
  --shadow:0 1px 3px rgba(10,37,64,.07)}
 body{font-size:16.5px;line-height:1.5}
 h1,h2,h3,h4{font-weight:700}
@@ -13175,3 +13175,34 @@ body #screen-tv .tvfull #btnTvNext span{color:inherit}
 @media(prefers-reduced-motion:reduce){
  .drawfilm .df-piste .df-beams,.drawfilm .df-piste .df-spot{
   animation:none}}
+
+
+/* v79 : fond général = niveau 1 (#d7e5f0) éclairci de 1 %
+   (#dbe7f1), puis encore de 1 % (#dfe9f2) à la demande de
+   Yann (18/12). Tout l'arrière-plan de la page, sous le titre
+   Planning comme ailleurs, prend cette couleur ; les cellules
+   restent blanches. */
+:root{--fond:#dfe9f2}
+html,body,.main{background:var(--fond)}
+
+/* v79 suite (Yann 18/12) : la barre résumé du Planning
+   (« 12 matchs · 3 pistes · Début 9 h 00 … ») prend la même
+   couleur que le fond général ; le cadre autour est gardé,
+   légèrement renforcé, pour l'identifier malgré tout. */
+.plan-sum{background:var(--fond);border:1px solid #aec6da}
+
+/* v79 suite (Yann 18/12) : TOUT l'arrière-plan de la page
+   prend la couleur validée, partout, y compris les zones
+   blanches forcées des six pages du tournoi et les marges
+   autour du contenu. Seules les cellules et cartes restent
+   blanches. Vue TV garde son fond bleu nuit. */
+html,body,.app,.main,.workhead{background:var(--fond)}
+.screen:not(#screen-tv){
+ background:var(--fond);
+ box-shadow:0 0 0 100vmax var(--fond);
+ clip-path:inset(0 -100vmax -100vmax)}
+/* Grands contenants qui portent des cellules : ils font partie
+   de l'arrière-plan, pas des cellules. Cadre conservé. */
+.calwrap,.calshare,#screen-poules .poolview,
+#screen-poules .poolmatches,#screen-poules .poolresults,
+.bcol,.clubgroup,.timeline{background:var(--fond)}
