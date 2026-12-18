@@ -1263,6 +1263,24 @@ var JA_PUBLIC={nom:"Yann HERVÉ",tel:"06 10 21 11 15",
  email:"herveyann77@yahoo.com"};
 function jaPhone(){return tournoiDetails.phone||JA_PUBLIC.tel;}
 function jaEmail(){return tournoiDetails.email||JA_PUBLIC.email;}
+/* Mention RGPD complète, en bas de chaque e-mail / message
+   aux joueurs (Yann, 18/12). Convocation d'un tournoi où le
+   joueur est inscrit : organisation, cette mention suffit.
+   Hors tournoi (calendrier, publicité, Tous les joueurs) :
+   seuls les joueurs avec Accord coché reçoivent. */
+function rgpdTexte(){
+ return "\n\n—\nProtection des données (RGPD) : responsable "+
+  "du traitement : Yann HERVÉ, juge-arbitre. Vos données "+
+  "(nom, coordonnées, classement, licence) sont utilisées "+
+  "uniquement pour l'organisation des tournois de padel et "+
+  "ne sont jamais cédées à des tiers. Vous disposez d'un "+
+  "droit d'accès, de rectification, de suppression et "+
+  "d'opposition, en écrivant à Yann HERVÉ "+
+  "(06 10 21 11 15 / herveyann77@yahoo.com / "+
+  "yann.padel@icloud.com). Conservation : 3 ans. Vous "+
+  "pouvez aussi saisir la CNIL (www.cnil.fr).";}
+function rgpdHTML(){
+ return "<p class='convgdpr'>"+rgpdTexte().replace(/^\n\n—\n/,"")+"</p>";}
 /* Liens Ten'Up vérifiés publiquement, un par un. Les autres
    tournois gardent le champ lien à coller dans la fiche :
    aucun lien deviné. */
@@ -1899,7 +1917,7 @@ function calTexte(){
     (c.email?"\nE-mail du club : "+c.email:"");});}
  texte+="\n\nJuge-arbitre : "+JA_PUBLIC.nom+
   "\nTéléphone du juge-arbitre : "+jaPhone()+
-  "\nE-mail du juge-arbitre : "+jaEmail();
+  "\nE-mail du juge-arbitre : "+jaEmail()+rgpdTexte();
  return texte;}
 function renderCalendar(){
  var grid=document.getElementById("calGrid");if(!grid)return;
@@ -1977,7 +1995,8 @@ function renderCalendar(){
  document.getElementById("calPreview").value=texte;
  document.getElementById("calWhatsApp").href=
   "https://wa.me/?text="+encodeURIComponent(texte);
- document.getElementById("calMail").href="mailto:?subject="+
+ document.getElementById("calMail").href="mailto:?bcc="+
+  encodeURIComponent(jaEmail())+"&subject="+
   encodeURIComponent("Calendrier des tournois — "+
    CAL_MOIS[calMonth].charAt(0).toUpperCase()+CAL_MOIS[calMonth].slice(1)+
    " "+calYear)+"&body="+encodeURIComponent(texte);
@@ -2366,21 +2385,22 @@ function carteSpecTournoi(type,bloc){
    partageTexte:CONV_STATE.libreObjet.trim()||titre};}
  var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
  var relance=type==="relance";
+ var sousConv=t?tdDateComplete(t)+" · "+t.club:"";
  return{photo:IMG_6,
   kicker:relance?"Relance":"Convocation",titre:titre,
-  sous:sous,club:t?t.club:"",
+  sous:sousConv,club:t?t.club:"",
   grandes:[{label:"Votre convocation",valeur:heure},
-   {label:"Club",valeur:t?t.club:""}],
+   {label:"Votre poule",valeur:bloc?bloc.titre:"Toutes les équipes"}],
   texte:relance
    ?"Bonjour,\n\nNous n'avons pas encore reçu votre "+
     "confirmation pour ce tournoi. Merci de confirmer "+
-    "votre inscription en répondant à l'e-mail de "+
-    "convocation."
+    "votre inscription avec le bouton « Je confirme mon "+
+    "inscription » du message."
    :"Bonjour,\n\nVous êtes convoqué à "+heure+
     (t?" à "+t.club:"")+
     (bloc?" ("+bloc.titre.toLowerCase()+")":"")+
-    ". Merci de confirmer votre inscription en répondant "+
-    "à l'e-mail de convocation. "+
+    ". Merci de confirmer votre inscription avec le bouton "+
+    "« Je confirme mon inscription » du message. "+
     (typeof convNoteFormule==="function"
      ?convNoteFormule():""),
   bouton:"Je confirme mon inscription",
@@ -2470,8 +2490,16 @@ defScreen("calendrier","Tournois","Calendrier",
  "Partager la carte image</button>"+
  "<button class='btn ghost' type='button' id='calCopy'>Copier le texte</button>"+
  "<a class='btn ghost' id='calWhatsApp' href='#' target='_blank' rel='noopener'>WhatsApp</a>"+
- "<a class='btn ghost' id='calMail' href='#'>Envoyer par mail</a>"+
+ "<a class='btn ghost' id='calMail' href='#'>Envoyer par mail (Cci)</a>"+
+ "<button class='btn ghost' type='button' id='calAccordCopy'>Copier les e-mails des joueurs avec accord</button>"+
  "</div>"+
+ "<p><b>Envoi hors tournoi :</b> calendrier et publicité "+
+ "uniquement aux joueurs avec <b>Accord</b> coché dans Tous "+
+ "les joueurs. Mail toujours en <b>Cci (copie cachée)</b> : "+
+ "ajoutez les joueurs en Cci, jamais en À ni en Cc, aucun "+
+ "destinataire ne voit les autres. WhatsApp : liste de "+
+ "diffusion (chacun reçoit en privé), jamais un groupe où "+
+ "les numéros sont visibles par tous.</p>"+
  "<p class='calstatus' id='calStatus' role='status'></p>"+
  "<div class='calpreview'><label for='calPreview'>Texte, si besoin</label>"+
  "<textarea id='calPreview' readonly></textarea></div>"+
@@ -3222,9 +3250,12 @@ defScreen("communication","Communication","Nouveau message",
    return "<button class='actbtn' data-comm-channel='"+c[0]+"' type='button'>"+c[1]+"</button>";}).join("")+
  "</div><div id='commApercu'></div>"+
  "<p class='mut small' style='margin-top:12px'>"+
- "E-mail toujours en copie cachée (Cci) : aucun destinataire "+
- "ne voit les autres. Le brouillon s'ouvre dans votre "+
- "application, rien ne part sans votre clic sur Envoyer.</p></div>");
+ "<b>Hors tournoi, seuls les joueurs avec Accord coché "+
+ "dans Tous les joueurs reçoivent</b> ; les autres sont "+
+ "retirés, avec avertissement. E-mail toujours en copie "+
+ "cachée (Cci). WhatsApp en liste de diffusion, jamais en "+
+ "groupe. SMS groupé : numéros parfois visibles, préférez "+
+ "l'e-mail Cci. Rien ne part sans votre clic.</p></div>");
 
 /* 7 bis — Planning du jour, refait : colonnes Piste 1 à N selon
    le nombre de pistes du tournoi, lignes de rotations « suivi
@@ -7813,6 +7844,27 @@ document.getElementById("calCopy").addEventListener("click",function(){
   navigator.clipboard.writeText(texte).then(confirme,secours);
  }else secours();
 });
+document.getElementById("calAccordCopy")
+ .addEventListener("click",function(){
+  var mails=[],vus={};
+  tousJoueursData().filter(tjAccord).forEach(function(j){
+   if(j.email&&!vus[j.email.toLowerCase()]){
+    vus[j.email.toLowerCase()]=true;mails.push(j.email);}});
+  var st=document.getElementById("calStatus");
+  if(!mails.length){
+   st.textContent="Aucun joueur avec Accord coché et e-mail "+
+    "pour le moment : cochez l'accord dans Tous les joueurs, "+
+    "seulement quand le joueur l'a donné.";
+   st.classList.add("show");return;}
+  function confirme(){
+   st.textContent=mails.length+" e-mail"+(mails.length>1?"s":"")+
+    " de joueurs avec accord copié"+(mails.length>1?"s":"")+
+    " : collez-les en Cci (copie cachée), jamais en À ni en Cc.";
+   st.classList.add("show");toast(st.textContent,7000);}
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+   navigator.clipboard.writeText(mails.join(", "))
+    .then(confirme,function(){toast("Copie impossible ici.");});
+  else toast("Copie impossible ici.");});
 
 /* Calendrier : « Clair » (par défaut, le calendrier actuel inchangé),
    « Sombre » (contraste inversé, fond bleu nuit) ou « Auto » (suit le
@@ -8109,7 +8161,7 @@ function tdTexteWhatsApp(t){
   ?"Fiche Ten'Up : ":"Inscription sur Ten'Up : ")+url);
  if(t.tenupObligatoire)lignes.push("Paiement Ten'Up obligatoire");
  lignes.push("Padel+");
- return lignes.join("\n");}
+ return lignes.join("\n")+rgpdTexte();}
 function tdCopyInfos(){
  var t=calTournoiByKey(tdOpenKey);if(!t)return;
  var texte=tdTexteWhatsApp(t);
@@ -10836,6 +10888,14 @@ function pfWaNum(tel){
  var d=pfDigits(tel).replace(/^\+/,"");
  if(d.charAt(0)==="0")d="33"+d.slice(1);
  return d;}
+function accordCaseHTML(coche,attrs){
+ return "<label class='pf-accord' style='display:flex;gap:10px;"+
+  "align-items:flex-start;margin:14px 0;padding:12px 14px;"+
+  "border:1px solid #c9d8e4;border-radius:10px;background:#f7fbfd;"+
+  "cursor:pointer'><input type='checkbox' "+attrs+
+  (coche?" checked":"")+" style='width:22px;height:22px;"+
+  "margin-top:2px;flex:none'><span><b>Accord informations</b><br>"+
+  "<span class='mut small'>"+ACCORD_TEXTE+"</span></span></label>";}
 function pfContactLinks(p,partner){
  var prenom=pfPrenom(p.nom),prenom2=pfPrenom(partner.nom);
  var msgSolo="Bonjour "+prenom+", c'est Yann HERVÉ, juge-arbitre. ";
@@ -10949,6 +11009,9 @@ function openPlayerModal(t,idx,fromBtn){
   "<div class='pf-field'><span class='pf-lab'>Club</span>"+
   "<span class='pf-val' id='pfClubVal'>"+pfEsc(p.club)+"</span></div>"+
   "</div>"+
+  accordCaseHTML(accordParIdentite(p.email,p.nom,p.licence),
+   "data-pf-accord aria-label='Accord informations de "+
+   pfEsc(fmtNom(p.nom))+"'")+
   "<div class='pf-contact' aria-label='Contacter'>"+
   cbtn("main",links.equipe,PF_ICONS.equipe,"SMS à l'équipe",
    pfEsc(pfPrenom(p.nom))+" + "+pfEsc(pfPrenom(partner.nom)),"pfBtnEquipe")+
@@ -10957,7 +11020,9 @@ function openPlayerModal(t,idx,fromBtn){
   cbtn("mail",links.mail,PF_ICONS.mail,"E-mail",pfEsc(prenom),"pfBtnMail")+
   "</div>"+
   "<p class='pf-note'>Le message s'ouvre tout prêt dans votre "+
-  "application : rien ne part tant que vous n'appuyez pas sur Envoyer.</p>"+
+  "application : rien ne part tant que vous n'appuyez pas sur "+
+  "Envoyer. SMS à l'équipe : les deux partenaires voient le "+
+  "numéro l'un de l'autre.</p>"+
   "<details class='pf-fold'><summary>Modifier les informations"+
   "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
   "<div class='pf-foldbody'>"+
@@ -11138,8 +11203,13 @@ function ouvrirFicheIndividuelle(d,fromBtn){
   ligne("Téléphone",p.tel)+ligne("E-mail",p.email)+
   ligne("Licence",d.licence)+ligne("Club",d.club)+
   ligne("Naissance",d.naissance?pfDateFr(d.naissance):"")+
-  ligne("Accord informations",d.accord)+
   "</div>"+
+  accordCaseHTML(d.accordId?accordParIdentite(p.email,p.nom,d.licence)
+   :accordParIdentite(p.email,p.nom,d.licence),
+   "data-pf-accord-fiche data-accord-email='"+pfEsc(p.email)+
+   "' data-accord-nom='"+pfEsc(p.nom)+"' data-accord-licence='"+
+   pfEsc(d.licence||"")+"' aria-label='Accord informations de "+
+   pfEsc(fmtNom(p.nom))+"'")+
   "<div class='pf-contact' aria-label='Contacter'>"+
   cbtn("",links.sms,PF_ICONS.sms,"SMS")+
   cbtn("wa",links.wa,PF_ICONS.wa,"WhatsApp")+
@@ -11236,7 +11306,7 @@ function ficheDepuisNom(el){
    nom:j.nom,rank:j.rank,licence:j.licence,tel:j.tel,
    email:j.email,club:j.club,naissance:j.naissance,
    genre:j.genre,partenaire:j.partenaire,
-   accord:tjAccord(j)?"Oui":"Non",
+   accord:tjAccord(j)?"Oui":"Non",accordId:j.id,
    contexte:j.nbTournois+" tournoi"+
     (j.nbTournois>1?"s":""),
    tournois:j.participations.map(function(part){
@@ -16323,7 +16393,7 @@ function convSeedEnvois(){return {};}
 function convSeedConfirmations(){return {};}
 var CONV_STATE=convNormalise(null);
 function convNormalise(x){
- var d={mode:"convoquer",heures:{},decoches:{},ajoutes:{},
+ var d={mode:"convoquer",heures:{},decoches:{},ajoutes:{},jetons:{},
   prepares:{},envois:convSeedEnvois(),confirmations:null,
   presences:{},
   libreObjet:"",libreTexte:"",libreCible:"tous",
@@ -16332,7 +16402,7 @@ function convNormalise(x){
  if(!x||typeof x!=="object")return d;
  if(["convoquer","relancer","resultats","libre"]
   .indexOf(x.mode)>=0)d.mode=x.mode;
- ["heures","decoches","ajoutes","prepares","envois",
+ ["heures","decoches","ajoutes","jetons","prepares","envois",
   "confirmations","presences"].forEach(function(k){
   if(x[k]&&typeof x[k]==="object")
    d[k]=JSON.parse(JSON.stringify(x[k]));});
@@ -16557,7 +16627,10 @@ function convOuvrirHTML(id,ouvert){
 function convDestHTML(blocId,cle,meta){
  var p=convJoueur(cle);if(!p)return "";
  var on=convCoche(blocId,cle);
- return "<button type='button' class='convdest"+(on?"":" off")+
+ var blocDest=convBlocs().filter(function(b){
+  return b.id===blocId;})[0]||{id:blocId,titre:blocId};
+ var corpsPerso=convCorpsTexte(cle,blocDest,blocId==="relance");
+ return "<div class='convdestwrap'><button type='button' class='convdest"+(on?"":" off")+
   "' data-conv-dest='"+blocId+"' data-conv-cle='"+cle+
   "' aria-pressed='"+on+"' aria-label='"+(on?"Décocher ":"Cocher ")+
   fmtNom(p.nom)+", "+convEtatLabel(cle).toLowerCase()+
@@ -16565,7 +16638,20 @@ function convDestHTML(blocId,cle,meta){
   "<span><span class='convnom'>"+convPointHTML(cle)+
   "<span"+nomClicAttrs(cle.split("-")[0],cle.split("-")[1],p.nom)+
   ">"+fmtNom(p.nom)+"</span></span>"+
-  "<span class='convmeta'>"+meta+"</span></span></button>";}
+  "<span class='convmeta'>"+meta+"</span></span></button>"+
+  "<span style='display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px'>"+
+  "<button type='button' class='btn ghost' data-conv-copier-lien='"+
+  cle+"' data-conv-bloc-lien='"+blocId+"'>Copier son lien "+
+  "« Je confirme »</button>"+
+  (p.email?"<a class='btn ghost' href='mailto:"+pfEsc(p.email)+
+   "?subject="+encodeURIComponent("Convocation — "+
+    convTitreTournoi(convTournoi()))+
+   "&body="+encodeURIComponent(corpsPerso)+
+   "'>E-mail personnel</a>":"")+
+  (p.tel?"<a class='btn ghost' target='_blank' rel='noopener' "+
+   "href='https://wa.me/"+pfWaNum(p.tel)+"?text="+
+   encodeURIComponent(corpsPerso)+"'>WhatsApp personnel</a>":"")+
+  "</span></div>";}
 function convMetaJoueur(cle){
  var p=convJoueur(cle);
  return "avec "+fmtNom(p.partnerNom)+" · "+
@@ -16575,6 +16661,396 @@ function convNoteFormule(){
  return f&&f.direct
   ?"Le tableau peut être modifié par le juge-arbitre."
   :"Les poules peuvent être modifiées par le juge-arbitre.";}
+/* « Je confirme mon inscription » réel : jeton personnel par
+   joueur, lien vers cette même page hébergée, enregistrement
+   Supabase insert-only (table padel_plus_confirmations, voir
+   supabase-preparation/02-confirmations.sql). Tant que la
+   table n'est pas créée, la page propose la réponse par
+   e-mail, honnêtement. L'enveloppe se pose toute seule dans
+   l'application à la réception (Vérifier les confirmations,
+   et à l'ouverture de Convocation). */
+function convJeton(cle){
+ if(!CONV_STATE.jetons)CONV_STATE.jetons={};
+ if(!CONV_STATE.jetons[cle]){
+  var a=new Uint8Array(16);
+  if(window.crypto&&crypto.getRandomValues)
+   crypto.getRandomValues(a);
+  else for(var i=0;i<16;i++)a[i]=Math.floor(Math.random()*256);
+  CONV_STATE.jetons[cle]=Array.from(a).map(function(x){
+   return ("0"+x.toString(16)).slice(-2);}).join("");
+  saveState(true);}
+ return CONV_STATE.jetons[cle];}
+function convLienConfirmation(cle,bloc){
+ var t=convTournoi(),p=cle?convJoueur(cle):null;
+ var base=location.origin+location.pathname;
+ var q=new URLSearchParams();
+ q.set("confirmer",cle?convJeton(cle):"groupe");
+ q.set("tournoi",openTournoiKey||"");
+ if(cle)q.set("cle",cle);
+ if(p)q.set("nom",fmtNom(p.nom));
+ if(t){q.set("titre",convTitreTournoi(t));
+  q.set("club",t.club);q.set("date",tdDateComplete(t));}
+ q.set("heure",convHeureFr(convHeure(t,bloc?bloc.id:"TOUS")));
+ q.set("poule",bloc?bloc.titre:"Toutes les équipes");
+ q.set("formule",convFormuleLabel());
+ q.set("matchs",convMatchsLabel());
+ var cpLien=t?clubPublic(t.club):null;
+ if(cpLien)q.set("lieu",cpLien.adresse);
+ var compoLien=convComposition(bloc);
+ if(compoLien.length)q.set("compo",compoLien.join("\n"));
+ return base+"?"+q.toString();}
+function convTexteConfirmation(cle,bloc){
+ return "\n\nJe confirme mon inscription :\n"+
+  convLienConfirmation(cle,bloc)+
+  "\n(Touchez le lien, puis le bouton « Je confirme mon "+
+  "inscription ». Si le lien ne marche pas, répondez "+
+  "simplement à cet e-mail.)";}
+var convVerifEnCours=false,convVerifDernier=0;
+function verifierConfirmations(manuel){
+ if(convVerifEnCours||!openTournoiKey)return;
+ if(!manuel&&Date.now()-convVerifDernier<60000)return;
+ if(!window.PadelPlusSupabase||
+    !PadelPlusSupabase.lireConfirmations)return;
+ convVerifEnCours=true;convVerifDernier=Date.now();
+ PadelPlusSupabase.lireConfirmations(openTournoiKey)
+  .then(function(lignes){
+   convVerifEnCours=false;
+   var parJeton={};
+   Object.keys(CONV_STATE.jetons||{}).forEach(function(cle){
+    parJeton[CONV_STATE.jetons[cle]]=cle;});
+   var nouvelles=0;
+   (lignes||[]).forEach(function(l){
+    var cle=parJeton[l.jeton]||l.joueur_cle||"";
+    if(!cle||!convJoueur(cle)){
+     var cible=null;
+     TEAMS.forEach(function(eq){[0,1].forEach(function(idx){
+      var j=getPlayer(eq,idx);
+      if((l.email&&j.email&&
+          j.email.toLowerCase()===String(l.email).toLowerCase())||
+         (l.nom&&tjNorm(j.nom)===tjNorm(l.nom)))
+       cible=eq.id+"-"+idx;});});
+     cle=cible||"";}
+    if(cle&&convJoueur(cle)&&
+       !CONV_STATE.confirmations[cle]){
+     CONV_STATE.confirmations[cle]=
+      Date.parse(l.confirme_le)||Date.now();
+     nouvelles++;}});
+   if(nouvelles){
+    saveState();renderConvocation();
+    if(typeof renderTeams==="function")
+     renderTeams(document.getElementById("teamSearch").value);
+    toast(nouvelles+" confirmation"+(nouvelles>1?"s":"")+
+     " reçue"+(nouvelles>1?"s":"")+" : enveloppe posée "+
+     "automatiquement.",7000);}
+   else if(manuel)
+    toast("Confirmations vérifiées : rien de nouveau.",5000);})
+  .catch(function(){
+   convVerifEnCours=false;
+   if(manuel)toast("Confirmations pas encore branchées : "+
+    "créez la table Supabase (guide fourni), en attendant "+
+    "les joueurs répondent par e-mail et l'enveloppe se "+
+    "pose à la main dans Équipes.",8000);});}
+function afficherPageConfirmation(){
+ var q=new URLSearchParams(location.search);
+ if(!q.get("confirmer"))return false;
+ var club=q.get("club")||"",accent=carteClub(club).accent;
+ var nom=q.get("nom")||"";
+ var zone=document.createElement("div");
+ zone.id="pageConfirmation";
+ zone.setAttribute("style","position:fixed;inset:0;z-index:9999;"+
+  "overflow:auto;background:#eef4f8;font-family:Arial,sans-serif");
+ zone.innerHTML=
+  "<div style='max-width:560px;margin:24px auto;background:#fff;"+
+  "border-radius:22px;overflow:hidden;box-shadow:0 18px 50px "+
+  "rgba(10,37,64,.25)'>"+
+  "<div style='position:relative;height:230px;background:#0a2540'>"+
+  "<img src='"+IMG_6+"' alt='' style='width:100%;height:100%;"+
+  "object-fit:cover;opacity:.92'>"+
+  "<div style='position:absolute;left:20px;top:16px;background:"+
+  "rgba(7,24,46,.8);border-radius:12px;padding:8px 14px'>"+
+  "<img src='"+IMG_11+"' alt='Padel+' style='height:38px;display:block'></div>"+
+  (club&&CLUB_LOGOS[club]
+   ?"<div style='position:absolute;right:20px;top:16px;background:#fff;"+
+    "border-radius:12px;padding:6px 10px'><img src='"+
+    CLUB_LOGOS[club][0]+"' alt='"+pfEsc(club)+
+    "' style='height:44px;display:block'></div>":"")+
+  "<div style='position:absolute;left:24px;bottom:18px;color:#fff'>"+
+  "<div style='letter-spacing:3px;font-weight:800;font-size:13px;"+
+  "color:#b7f34d'>● CONVOCATION</div>"+
+  "<div style='font-size:32px;font-weight:900'>"+
+  pfEsc(q.get("titre")||"Tournoi de padel")+"</div>"+
+  "<div style='font-size:17px'>"+pfEsc(q.get("date")||"")+
+  (club?" · "+pfEsc(club):"")+"</div></div></div>"+
+  "<div style='height:8px;background:"+accent+"'></div>"+
+  "<div style='padding:24px'>"+
+  (nom?"<p style='font-size:19px;color:#0a2540'>Bonjour <b>"+
+   pfEsc(nom.split(" ")[0])+"</b>,</p>":"<p style='font-size:19px;color:#0a2540'>Bonjour,</p>")+
+  "<div style='display:flex;gap:14px;margin:18px 0'>"+
+  "<div style='flex:1;background:#eef6fb;border-radius:14px;"+
+  "padding:16px;text-align:center'><div style='font-size:12px;"+
+  "font-weight:900;letter-spacing:2px;color:#5b7a93'>VOTRE "+
+  "CONVOCATION</div><div style='font-size:34px;font-weight:900;"+
+  "color:#0a2540'>"+pfEsc(q.get("heure")||"")+"</div></div>"+
+  "<div style='flex:1;background:#eef6fb;border-radius:14px;"+
+  "padding:16px;text-align:center'><div style='font-size:12px;"+
+  "font-weight:900;letter-spacing:2px;color:#5b7a93'>VOTRE "+
+  "POULE</div><div style='font-size:24px;font-weight:900;"+
+  "color:#0a2540;padding-top:6px'>"+pfEsc(q.get("poule")||"")+
+  "</div></div></div>"+
+  (q.get("confirmer")==="groupe"
+   ?"<label style='display:block;margin:12px 0 6px;color:#0a2540;"+
+    "font-weight:700'>Votre prénom et nom</label>"+
+    "<input id='confNom' type='text' style='width:100%;"+
+    "box-sizing:border-box;padding:13px;border:1px solid #c9d8e4;"+
+    "border-radius:10px;font-size:17px'>"+
+    "<label style='display:block;margin:12px 0 6px;color:#0a2540;"+
+    "font-weight:700'>Votre e-mail</label>"+
+    "<input id='confEmail' type='email' style='width:100%;"+
+    "box-sizing:border-box;padding:13px;border:1px solid #c9d8e4;"+
+    "border-radius:10px;font-size:17px'>":"")+
+  (function(){
+   function ligne(lab,val,sous){
+    if(!val)return "";
+    return "<div style='display:flex;justify-content:space-between;"+
+     "gap:18px;padding:11px 2px;border-bottom:1px solid #e3ebf2'>"+
+     "<span style='color:#5a7186'>"+lab+"</span>"+
+     "<span style='text-align:right;font-weight:800;color:#0a2540'>"+
+     pfEsc(val)+(sous?"<br><span style='font-weight:600;"+
+     "color:#5a7186;font-size:13px'>"+pfEsc(sous)+"</span>":"")+
+     "</span></div>";}
+   var compo=(q.get("compo")||"").split("\n").filter(Boolean);
+   return ligne("Tournoi",q.get("titre")||"")+
+    ligne("Lieu",club,q.get("lieu")||"")+
+    ligne("Formule",q.get("formule")||"")+
+    ligne("Matchs",q.get("matchs")||"")+
+    (compo.length
+     ?"<div style='background:#eef0fa;border-radius:12px;"+
+      "padding:14px 16px;margin-top:16px'>"+
+      "<div style='letter-spacing:2px;font-weight:900;font-size:12px;"+
+      "color:#5b7a93'>● COMPOSITION DE LA "+
+      pfEsc((q.get("poule")||"poule").toUpperCase())+"</div>"+
+      compo.map(function(l){
+       return "<div style='font-weight:900;color:#0a2540;"+
+        "padding:9px 0;border-bottom:1px solid #dde2f2'>"+
+        pfEsc(l)+"</div>";}).join("")+"</div>"+
+      "<p style='color:#5a7186;font-size:14px'>La composition de "+
+      "la poule peut être modifiée à tout moment par le "+
+      "juge-arbitre.</p>":"");})()+
+  "<button id='confBouton' type='button' style='width:100%;"+
+  "margin-top:20px;padding:18px;border:0;border-radius:14px;"+
+  "background:#159947;color:#fff;font-size:20px;"+
+  "font-weight:900;cursor:pointer'>✅ Cliquez pour confirmer "+
+  "votre inscription</button>"+
+  "<p style='color:#5a7186'>En cas d'empêchement, réponds à "+
+  "ce mail.</p>"+
+  "<div style='background:#07182e;border-radius:14px;padding:18px;"+
+  "color:#fff;margin-top:16px'>"+
+  "<div style='letter-spacing:2px;font-weight:900;color:#b7f34d'>"+
+  "PADEL+ JOUEUR</div><p style='line-height:1.55'>"+
+  pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
+  "<a target='_blank' rel='noopener' href='"+PADEL_JOUEUR_VIDEO+
+  "' style='display:inline-block;background:#b7f34d;color:#07182e;"+
+  "font-weight:900;text-decoration:none;padding:12px 16px;"+
+  "border-radius:10px'>▶ Vidéo : envoyer ton score (28 s)</a></div>"+
+  "<p id='confStatut' role='status' style='color:#33506b;"+
+  "font-size:16px;min-height:24px'></p>"+
+  "<p style='color:#5a7186;font-size:13px'>"+
+  rgpdTexte().replace(/^\n\n—\n/,"")+"</p>"+
+  "<p style='color:#0a2540'>Sportivement,<br>"+
+  "<b>Yann HERVÉ</b><br>06 10 21 11 15</p>"+
+  "</div></div>";
+ document.body.appendChild(zone);
+ document.getElementById("confBouton")
+  .addEventListener("click",function(){
+   var btn=this,st=document.getElementById("confStatut");
+   var nomSaisi=(document.getElementById("confNom")||{}).value||nom;
+   var emailSaisi=(document.getElementById("confEmail")||{}).value||"";
+   if(q.get("confirmer")==="groupe"&&!nomSaisi.trim()){
+    st.textContent="Écrivez votre prénom et nom, puis touchez le bouton.";
+    return;}
+   btn.disabled=true;btn.textContent="Envoi de la confirmation…";
+   var ligne={jeton:q.get("confirmer"),
+    tournoi_key:q.get("tournoi")||"",
+    joueur_cle:q.get("cle")||"",
+    nom:nomSaisi.trim(),email:emailSaisi.trim()};
+   function repli(){
+    btn.disabled=false;
+    btn.textContent="Je confirme mon inscription";
+    st.innerHTML="La confirmation automatique n'est pas "+
+     "encore branchée. <a href='mailto:herveyann77@yahoo.com"+
+     "?subject="+encodeURIComponent("Je confirme mon inscription — "+
+      (q.get("titre")||"tournoi"))+
+     "&body="+encodeURIComponent("Bonjour Yann, je confirme "+
+      "mon inscription. "+(nomSaisi||""))+
+     "'>Touchez ici pour confirmer par e-mail</a> : "+
+     "votre réponse suffit.";
+   }
+   if(!window.PadelPlusSupabase||
+      !PadelPlusSupabase.confirmerInscription){repli();return;}
+   PadelPlusSupabase.confirmerInscription(ligne)
+    .then(function(){
+     btn.textContent="✓ Inscription confirmée";
+     st.textContent="Merci ! Votre confirmation est bien "+
+      "enregistrée, le juge-arbitre la voit automatiquement.";})
+    .catch(repli);});
+ return true;}
+function convFormuleLabel(){
+ var f=convFormatReel(),t=convTournoi();
+ var nbEq=f.equipes||TEAMS.length;
+ if(f.direct)
+  return "Tableau final — "+nbEq+" équipes";
+ var tailles=taillesPoules(f.poules);
+ var detail=tailles.length+" poule"+(tailles.length>1?"s":"")+
+  " ("+tailles.map(function(x){return x+" équipes";}).join(", ")+
+  "), "+nbEq+" équipes"+
+  (f.tetes?", "+f.tetes+" têtes de série exemptées":"");
+ if(f.grandeFormule==="poules-poules"||
+    (t&&t.grandeFormule==="poules-poules"))
+  return "Poules puis poules — "+detail;
+ return "Poules puis tableau final — "+detail;}
+function convMatchsLabel(){
+ var t=convTournoi();
+ var el=document.getElementById("formatMatch");
+ var code=(t&&t.formatMatch)?matchFormatCode(t.formatMatch)
+  :(el?matchFormatCode(el.value):"D2");
+ var simples={A1:"3 sets à 6 jeux, avec avantage",
+  A2:"3 sets à 6 jeux, point décisif",
+  B1:"2 sets à 6 jeux, super tie-break au 3e, avec avantage",
+  B2:"2 sets à 6 jeux, super tie-break au 3e, point décisif",
+  C1:"2 sets à 4 jeux, super tie-break au 3e, avec avantage",
+  C2:"2 sets à 4 jeux, super tie-break au 3e, point décisif",
+  D1:"1 set à 9 jeux, avec avantage",
+  D2:"1 set à 9 jeux, point décisif",
+  E:"1 super tie-break à 10 points",
+  F:"1 set à 4 jeux, point décisif",
+  S6:"1 set à 6 jeux"};
+ return code+" · "+(simples[code]||matchFormatLabel(code));}
+var PADEL_JOUEUR_TEXTE="Tous tes tournois sur ton téléphone : "+
+ "ta poule, tes résultats en direct, et ton téléphone sonne "+
+ "quand c'est à toi de jouer. Entre avec ta licence et choisis "+
+ "un code à 4 chiffres, puis touche « Moi » 🔔 Me prévenir ».";
+var PADEL_JOUEUR_VIDEO=
+ "https://herveyann77-source.github.io/padel-plus/aide/envoyer-score.mp4";
+function convComposition(bloc){
+ var ids=bloc&&bloc.ids?bloc.ids:
+  (bloc?convClesBloc(bloc).map(function(c){
+   return +c.split("-")[0];}):[]);
+ var vus={},lignes=[];
+ ids.forEach(function(id){
+  if(vus[id])return;vus[id]=true;
+  var eq=TEAMS.filter(function(x){return x.id===id;})[0];
+  if(eq)lignes.push(fmtNom(eq.p1)+" / "+fmtNom(eq.p2));});
+ return lignes;}
+function convCorpsTexte(cle,bloc,relance){
+ var t=convTournoi(),p=cle?convJoueur(cle):null;
+ var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
+ var cp=t?clubPublic(t.club):null;
+ var compo=convComposition(bloc);
+ var lignes=[
+  "CONVOCATION",
+  convTitreTournoi(t),
+  "",
+  "Bonjour"+(p?" "+fmtPrenom(p.nom):"")+",",
+  "",
+  "TON HEURE DE CONVOCATION : "+heure,
+  t?tdDateComplete(t):"",
+  "",
+  "Tournoi : "+convTitreTournoi(t),
+  "Lieu : "+(t?t.club:"")+(cp?" — "+cp.adresse:""),
+  "Formule : "+convFormuleLabel(),
+  "Matchs : "+convMatchsLabel()];
+ if(compo.length){
+  lignes.push("",
+   "COMPOSITION DE LA "+(bloc?bloc.titre:"POULE").toUpperCase());
+  compo.forEach(function(l){lignes.push(l);});
+  lignes.push("",
+   "La composition de la poule peut être modifiée à tout "+
+   "moment par le juge-arbitre.");}
+ if(relance)lignes.push("",
+  "Nous n'avons pas encore reçu votre confirmation.");
+ lignes.push("",
+  "✅ Cliquez pour confirmer votre inscription :",
+  convLienConfirmation(cle,bloc),
+  "",
+  "En cas d'empêchement, réponds à ce mail.",
+  "",
+  "PADEL+ JOUEUR",
+  PADEL_JOUEUR_TEXTE,
+  "",
+  "Le jour du tournoi, pour envoyer ton score depuis ta piste "+
+  "(vidéo de 28 s) :",
+  PADEL_JOUEUR_VIDEO,
+  "",
+  "Sportivement,",
+  "Yann HERVÉ",
+  "06 10 21 11 15");
+ return lignes.join("\n")+rgpdTexte();}
+function convApercuClasse(t,bloc,relance){
+ var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
+ var cp=t?clubPublic(t.club):null;
+ var compo=convComposition(bloc);
+ function ligne(lab,val,sous){
+  return "<div style='display:flex;justify-content:space-between;"+
+   "gap:18px;padding:11px 2px;border-bottom:1px solid #e3ebf2'>"+
+   "<span style='color:#5a7186'>"+lab+"</span>"+
+   "<span style='text-align:right;font-weight:800;color:#0a2540'>"+
+   pfEsc(val)+(sous?"<br><span style='font-weight:600;"+
+   "color:#5a7186;font-size:13px'>"+pfEsc(sous)+"</span>":"")+
+   "</span></div>";}
+ return "<div style='border:1px solid #d7e3ee;border-radius:16px;"+
+  "overflow:hidden;background:#fff'>"+
+  "<div style='background:#0a2540;color:#fff;padding:16px 20px'>"+
+  "<div style='letter-spacing:3px;font-weight:900;font-size:12px;"+
+  "color:#b7f34d'>● "+(relance?"RELANCE":"CONVOCATION")+"</div>"+
+  "<div style='font-size:23px;font-weight:900;margin-top:4px'>"+
+  pfEsc(convTitreTournoi(t))+"</div></div>"+
+  "<div style='padding:18px 20px'>"+
+  "<p style='font-size:18px;font-weight:800;color:#0a2540;"+
+  "margin:0 0 14px'>Bonjour,</p>"+
+  "<div style='background:#0a2540;border-radius:14px;"+
+  "text-align:center;padding:20px'>"+
+  "<div style='letter-spacing:3px;font-weight:900;font-size:12px;"+
+  "color:#b7f34d'>TON HEURE DE CONVOCATION</div>"+
+  "<div style='color:#fff;font-size:52px;font-weight:900;"+
+  "line-height:1.1'>"+pfEsc(heure)+"</div>"+
+  "<div style='color:#cfe3f2;font-weight:700'>"+
+  pfEsc(t?tdDateComplete(t):"")+"</div></div>"+
+  ligne("Tournoi",convTitreTournoi(t))+
+  ligne("Lieu",t?t.club:"",cp?cp.adresse:"")+
+  ligne("Formule",convFormuleLabel())+
+  ligne("Matchs",convMatchsLabel())+
+  (compo.length
+   ?"<div style='background:#eef0fa;border-radius:12px;"+
+    "padding:14px 16px;margin-top:16px'>"+
+    "<div style='letter-spacing:2px;font-weight:900;font-size:12px;"+
+    "color:#5b7a93'>● COMPOSITION DE LA "+
+    pfEsc((bloc?bloc.titre:"poule").toUpperCase())+"</div>"+
+    compo.map(function(l){
+     return "<div style='font-weight:900;color:#0a2540;"+
+      "padding:9px 0;border-bottom:1px solid #dde2f2'>"+
+      pfEsc(l)+"</div>";}).join("")+"</div>"+
+    "<p class='mut small'>La composition de la poule peut être "+
+    "modifiée à tout moment par le juge-arbitre.</p>":"")+
+  (relance?"<p>Nous n'avons pas encore reçu votre confirmation.</p>":"")+
+  "<a style='display:block;text-align:center;background:#159947;"+
+  "color:#fff;text-decoration:none;padding:17px;border-radius:12px;"+
+  "font-weight:900;font-size:18px;margin-top:16px' target='_blank' "+
+  "rel='noopener' href='"+convLienConfirmation(null,bloc)+"'>"+
+  "✅ Cliquez pour confirmer votre inscription</a>"+
+  "<p class='mut small'>En cas d'empêchement, réponds à ce mail.</p>"+
+  "<div style='background:#07182e;border-radius:14px;padding:18px;"+
+  "color:#fff;margin-top:16px'>"+
+  "<div style='letter-spacing:2px;font-weight:900;color:#b7f34d'>"+
+  "PADEL+ JOUEUR</div><p style='line-height:1.55'>"+
+  pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
+  "<a target='_blank' rel='noopener' href='"+PADEL_JOUEUR_VIDEO+
+  "' style='display:inline-block;background:#b7f34d;color:#07182e;"+
+  "font-weight:900;text-decoration:none;padding:12px 16px;"+
+  "border-radius:10px'>▶ Vidéo : envoyer ton score (28 s)</a></div>"+
+  "<p style='margin-top:18px'>Sportivement,<br>"+
+  "<b>Yann HERVÉ</b><br>06 10 21 11 15</p>"+
+  rgpdHTML()+
+  "</div></div>";}
 function convApercuHTML(t,bloc,nb){
  var heure=convHeureFr(convHeure(t,bloc.id));
  var date=t?tdDateComplete(t).toLowerCase():"date à choisir";
@@ -16582,25 +17058,12 @@ function convApercuHTML(t,bloc,nb){
   bloc.titre.toLowerCase()+", "+date+" à "+heure;
  return "<details class='convapercu'><summary>"+
   "Aperçu du message — "+bloc.titre+"</summary>"+
-  "<div class='convmail'>"+
   "<p class='convde'><b>De :</b> "+convDe()+"<br>"+
   "<b>Cci (copie cachée) :</b> "+nb+" joueur"+(nb>1?"s":"")+
   " — personne ne voit les adresses des autres<br>"+
   "<b>Objet :</b> "+objet+"</p>"+
-  "<p>Bonjour,</p>"+
-  "<p>Vous êtes convoqué le <b>"+date+" à "+heure+"</b> à "+
-  (t?t.club:"Carré Padel")+", pour le "+convTitreTournoi(t)+
-  " ("+bloc.titre.toLowerCase()+").</p>"+
-  "<p>Merci de confirmer votre inscription en touchant le "+
-  "bouton ci-dessous. "+convNoteFormule()+"</p>"+
-  "<button type='button' class='convconfirm' disabled>"+
-  "Je confirme mon inscription</button>"+
-  "<p class='mut small'>Aperçu : ce bouton n'est pas encore "+
-  "en service.</p>"+
-  "<p class='convgdpr'>Vos données sont utilisées uniquement "+
-  "pour l'organisation de ce tournoi, conformément au RGPD. "+
-  "Suppression sur simple demande auprès du juge-arbitre.</p>"+
-  "</div></details>";}
+  convApercuClasse(t,bloc,false)+
+  "</details>";}
 function convBlocHTML(t,bloc){
  var cles=convClesBloc(bloc),nb=convNbCoches(bloc);
  var envoi=convEnvoiGroupe(bloc),ouvert=!!CONV_OUVERTS[bloc.id];
@@ -16731,13 +17194,15 @@ function convRelancerHTML(t){
   "confirmation pour le "+convTitreTournoi(t)+" du "+
   (t?tdDateComplete(t).toLowerCase():"date à choisir")+
   ". Merci de confirmer en répondant à cet e-mail.</p>"+
-  "<button type='button' class='convconfirm' disabled>"+
-  "Je confirme mon inscription</button>"+
-  "<p class='mut small'>Aperçu : ce bouton n'est pas encore "+
-  "en service.</p>"+
-  "<p class='convgdpr'>Vos données sont utilisées uniquement "+
-  "pour l'organisation de ce tournoi, conformément au RGPD. "+
-  "Suppression sur simple demande auprès du juge-arbitre.</p>"+
+  "<a class='convconfirm' style='display:block;text-align:center;"+
+  "background:#159947;color:#fff;text-decoration:none;"+
+  "padding:16px;border-radius:12px;font-weight:900;font-size:18px' "+
+  "target='_blank' rel='noopener' href='"+
+  convLienConfirmation(null,bloc)+"'>"+
+  "✅ Cliquez pour confirmer votre inscription</a>"+
+  "<p class='mut small'>En cas d'empêchement, réponds à ce mail. "+
+  "Lien personnel de chaque joueur dans Destinataires.</p>"+
+  rgpdHTML()+
   "</div></details>"+
   "</div></section>";}
 function convResultatsHTML(t){
@@ -16772,9 +17237,7 @@ function convResultatsHTML(t){
   "<p>Bonjour "+fmtPrenom(p.nom)+",</p>"+
   "<p>Merci pour votre participation au "+convTitreTournoi(t)+
   ". Le classement final du tournoi est joint à ce message.</p>"+
-  "<p class='convgdpr'>Vos données sont utilisées uniquement "+
-  "pour l'organisation de ce tournoi, conformément au RGPD. "+
-  "Suppression sur simple demande auprès du juge-arbitre.</p>"+
+  rgpdHTML()+
   "</div></div>"+
   "<div class='convenvoyer'>"+
   "<button type='button' class='btn ghost' data-carte='resultats'>"+
@@ -16826,7 +17289,9 @@ function convTestHTML(){
   "data-conv-test aria-label='M&#39;envoyer un test de convocation, à moi seul, en copie cachée'>"+
   "M'envoyer un test</button>"+
   "<span>À vous seul ("+convDe()+"), en copie cachée. "+
-  "Aucun joueur n'est marqué convoqué.</span></div>";}
+  "Aucun joueur n'est marqué convoqué.</span>"+
+  "<button type='button' class='btn ghost convtestbtn' "+
+  "data-conv-verifier>Vérifier les confirmations reçues</button></div>";}
 function renderConvocation(){
  var zone=document.getElementById("convZone");
  if(!zone)return;
@@ -16848,7 +17313,8 @@ function renderConvocation(){
   :CONV_STATE.mode==="resultats"?convResultatsHTML(t)
   :CONV_STATE.mode==="libre"?convLibreHTML(t)
   :convConvoquerHTML(t);
- zone.innerHTML=convTestHTML()+convModesHTML()+corps;}
+ zone.innerHTML=convTestHTML()+convModesHTML()+corps;
+ verifierConfirmations(false);}
 document.getElementById("screen-convocations")
  .addEventListener("click",function(e){
   var mode=e.target.closest("[data-conv-mode]");
@@ -16901,16 +17367,7 @@ document.getElementById("screen-convocations")
     blocTest.titre.toLowerCase()+", "+
     (tTest?tdDateComplete(tTest).toLowerCase():"")+
     " à "+heureTest;
-   var corpsTest="Bonjour,\n\nVous êtes convoqué le "+
-    (tTest?tdDateComplete(tTest).toLowerCase():"")+" à "+
-    heureTest+" à "+(tTest?tTest.club:"")+", pour le "+
-    convTitreTournoi(tTest)+" ("+
-    blocTest.titre.toLowerCase()+").\n\n"+
-    "Merci de confirmer votre inscription en répondant à "+
-    "cet e-mail. "+convNoteFormule()+
-    "\n\n—\nVos données sont utilisées uniquement "+
-    "pour l'organisation de ce tournoi, conformément au RGPD. "+
-    "Suppression sur simple demande auprès du juge-arbitre.";
+   var corpsTest=convCorpsTexte(null,blocTest,false);
    window.location.href="mailto:?bcc="+
     encodeURIComponent(convDe())+
     "&subject="+encodeURIComponent(objetTest)+
@@ -16919,6 +17376,17 @@ document.getElementById("screen-convocations")
     ") : rien ne part sans votre clic sur Envoyer dans votre "+
     "messagerie. Aucun joueur marqué convoqué.",7000);
    return;}
+  var copieLien=e.target.closest("[data-conv-copier-lien]");
+  if(copieLien){
+   var cleLien=copieLien.getAttribute("data-conv-copier-lien");
+   var blocLien=convBlocs().filter(function(b){
+    return b.id===copieLien.getAttribute("data-conv-bloc-lien");
+   })[0]||{id:"TOUS",titre:"Toutes les équipes"};
+   tjCopier(convLienConfirmation(cleLien,blocLien),
+    "Le lien personnel Je confirme");
+   return;}
+  if(e.target.closest("[data-conv-verifier]")){
+   verifierConfirmations(true);return;}
   var envoyer=e.target.closest("[data-conv-envoyer]");
   if(envoyer&&!envoyer.disabled){
    var id=envoyer.getAttribute("data-conv-envoyer");
@@ -16928,18 +17396,13 @@ document.getElementById("screen-convocations")
      "Le message libre reste possible pour prévenir les joueurs.");
     return;}
    var cles=[],objet="",corps="";
-   var rgpd="\n\n—\nVos données sont utilisées uniquement "+
-    "pour l'organisation de ce tournoi, conformément au RGPD. "+
-    "Suppression sur simple demande auprès du juge-arbitre.";
+   var rgpd=rgpdTexte();
    if(id==="relance"){
     cles=convSansReponse().filter(function(cle){
      return convCoche("relance",cle);});
     objet="Votre confirmation — "+convTitreTournoi(tEnv);
-    corps="Bonjour,\n\nNous n'avons pas encore reçu votre "+
-     "confirmation pour le "+convTitreTournoi(tEnv)+" du "+
-     (tEnv?tdDateComplete(tEnv).toLowerCase():"")+
-     ". Merci de confirmer votre inscription en répondant à "+
-     "cet e-mail."+rgpd;}
+    corps=convCorpsTexte(null,
+     {id:"relance",titre:"Relance"},true);}
    else if(id==="resultats"){
     cles=convClesEquipes(TEAMS.map(function(eq){return eq.id;}));
     objet="Vos résultats — "+convTitreTournoi(tEnv);
@@ -16976,13 +17439,7 @@ document.getElementById("screen-convocations")
      blocEnvoye.titre.toLowerCase()+", "+
      (tEnv?tdDateComplete(tEnv).toLowerCase():"")+
      " à "+heureEnv;
-    corps="Bonjour,\n\nVous êtes convoqué le "+
-     (tEnv?tdDateComplete(tEnv).toLowerCase():"")+" à "+
-     heureEnv+" à "+(tEnv?tEnv.club:"")+", pour le "+
-     convTitreTournoi(tEnv)+" ("+
-     blocEnvoye.titre.toLowerCase()+").\n\n"+
-     "Merci de confirmer votre inscription en répondant à "+
-     "cet e-mail. "+convNoteFormule()+rgpd;}
+    corps=convCorpsTexte(null,blocEnvoye,false);}
    if(!cles.length){
     toast("Aucun destinataire coché : rien à envoyer.");
     return;}
@@ -17049,6 +17506,7 @@ document.getElementById("screen-convocations")
    CONV_STATE[libre.getAttribute("data-conv-libre")]=libre.value;
    saveState(true);}});
 renderConvocation();
+afficherPageConfirmation();
 
 /* Messages généraux : choix des destinataires parmi les
    joueurs des tournois (e-mail et téléphone déjà en fiche
@@ -17158,11 +17616,21 @@ function commTelIntl(tel){
  if(d.charAt(0)==="0")return "+33"+d.slice(1);
  return d;}
 function commPreparer(canal){
- var sel=commSelection();
+ var selBrut=commSelection();
+ var sel=selBrut.filter(function(j){
+  return accordParIdentite(j.email,j.nom,"");});
+ var sansAccordComm=selBrut.length-sel.length;
  var objet=(document.getElementById("commObjet")||{}).value||"";
  var texte=(document.getElementById("commTexte")||{}).value||"";
- if(!sel.length){
+ if(!selBrut.length){
   toast("Cochez d'abord au moins un destinataire.");return;}
+ if(!sel.length){
+  document.getElementById("commApercu").innerHTML=
+   "<p class='tj-avert'><b>Envoi bloqué :</b> aucun "+
+   "destinataire coché n'a l'Accord coché dans Tous les "+
+   "joueurs. Hors tournoi, seuls les joueurs qui ont donné "+
+   "leur accord reçoivent. "+ACCORD_TEXTE+"</p>";
+  return;}
  if(!texte.trim()){
   toast("Écrivez d'abord votre message.");return;}
  if(canal!=="E-mail"&&!objet.trim())objet="";
@@ -17174,10 +17642,9 @@ function commPreparer(canal){
   if(!mails.length){
    toast("Aucun destinataire coché n'a d'e-mail en fiche.");
    return;}
-  var corps=texte+"\n\n—\nVous recevez ce message en copie "+
-   "cachée (Cci) : aucun destinataire ne voit les autres. "+
-   "Vos coordonnées ne sont utilisées que pour les tournois "+
-   "de padel de Yann Hervé (RGPD).";
+  var corps=texte+"\n\nVous recevez ce message en copie "+
+   "cachée (Cci) : aucun destinataire ne voit les autres."+
+   rgpdTexte();
   lien="mailto:?bcc="+encodeURIComponent(mails.join(","))+
    "&subject="+encodeURIComponent(objet)+
    "&body="+encodeURIComponent(corps);
@@ -17199,16 +17666,36 @@ function commPreparer(canal){
    toast("Aucun destinataire coché n'a de téléphone en fiche.");
    return;}
   if(wa.length>1){
-   ap.innerHTML="<p class='comm-apercu'><b>WhatsApp :</b> "+
-    wa.length+" destinataires cochés, mais WhatsApp envoie "+
-    "à une personne à la fois. Pour un envoi groupé, prenez "+
-    "l'e-mail en copie cachée ou le SMS.</p>";
-   return;}
+   window.__commCopie={
+    numeros:wa.map(function(j){return j.tel;}).join("\n"),
+    message:(objet?objet+"\n":"")+texte};
+   ap.innerHTML="<p class='tj-avert'><b>WhatsApp :</b> copiez "+
+    "les numéros pour votre <b>liste de diffusion</b> "+
+    "(chacun reçoit en privé), jamais un groupe où les "+
+    "numéros sont visibles par tous.</p>"+
+    "<p class='comm-apercu'><b>WhatsApp groupé :</b> "+
+    wa.length+" destinataires avec accord<br>"+
+    pfEsc((objet?objet+"\n":"")+texte).replace(/\n/g,"<br>")+
+    "</p><button type='button' class='actbtn' "+
+    "data-comm-copier='numeros'>Copier les numéros</button> "+
+    "<button type='button' class='actbtn' "+
+    "data-comm-copier='message'>Copier le message</button>";
+   COMM_STATE.prepare={canal:canal,at:Date.now(),nb:wa.length};
+   saveState();return;}
   lien="https://wa.me/"+commTelIntl(wa[0].tel).replace("+","")+
    "?text="+encodeURIComponent((objet?objet+"\n":"")+texte);
   libelle="Ouvrir WhatsApp pour "+fmtNom(wa[0].nom);}
  COMM_STATE.prepare={canal:canal,at:Date.now(),nb:sel.length};
- ap.innerHTML="<p class='comm-apercu'>"+
+ var avertComm=(sansAccordComm
+  ?"<p class='tj-avert'><b>Attention :</b> "+sansAccordComm+
+   " destinataire"+(sansAccordComm>1?"s":"")+" sans accord "+
+   (sansAccordComm>1?"sont retirés":"est retiré")+
+   " de cet envoi.</p>":"")+
+  (canal==="SMS"&&sel.length>1
+  ?"<p class='tj-avert'><b>Attention SMS groupé :</b> les "+
+   "numéros et les réponses peuvent être visibles par tous. "+
+   "Préférez l'e-mail en copie cachée.</p>":"");
+ ap.innerHTML=avertComm+"<p class='comm-apercu'>"+
   (canal==="E-mail"
    ?"<b>Cci (copie cachée) :</b> "+sel.length+" joueur"+
     (sel.length>1?"s":"")+"<br>":"")+
@@ -17230,6 +17717,14 @@ document.addEventListener("click",function(e){
   else commClesGroupe(id).forEach(function(cle){
    COMM_STATE.coches[cle]=true;});
   renderComm();saveState();return;}
+ var copieComm=e.target.closest("[data-comm-copier]");
+ if(copieComm){
+  var texteComm=window.__commCopie&&
+   window.__commCopie[copieComm.getAttribute("data-comm-copier")];
+  if(texteComm)tjCopier(texteComm,
+   copieComm.getAttribute("data-comm-copier")==="numeros"
+   ?"Les numéros":"Le message");
+  return;}
  var ch=e.target.closest("[data-comm-channel]");
  if(ch){commPreparer(ch.getAttribute("data-comm-channel"));
   return;}
@@ -17470,6 +17965,25 @@ function tjCoche(j){
 function tjAccord(j){
  return !!(JOUEURS_STATE.accords[j.id]||
   JOUEURS_STATE.accords[j.aliasNom]);}
+var ACCORD_TEXTE="Si vous souhaitez recevoir des "+
+ "informations concernant les futurs tournois organisés "+
+ "par le juge-arbitre Yann HERVÉ, cochez cette case. Vous "+
+ "pourrez recevoir des e-mails ou des messages WhatsApp. "+
+ "Désinscription sur simple demande auprès de Yann HERVÉ "+
+ "(06 10 21 11 15 / herveyann77@yahoo.com).";
+function joueurAccordParIdentite(email,nom,licence){
+ if(typeof tousJoueursData!=="function")return null;
+ var liste=tousJoueursData();
+ var lic=licence?tjLicence(licence):"";
+ var mail=String(email||"").trim().toLowerCase();
+ var kn=tjNorm(nom||"");
+ return liste.filter(function(x){
+  return (lic&&x.licence===lic)||
+   (mail&&x.email&&x.email.toLowerCase()===mail)||
+   (kn&&tjNorm(x.nom)===kn);})[0]||null;}
+function accordParIdentite(email,nom,licence){
+ var j=joueurAccordParIdentite(email,nom,licence);
+ return j?tjAccord(j):false;}
 function tjPoser(store,j,valeur){
  if(valeur){store[j.id]=true;store[j.aliasNom]=true;}
  else{delete store[j.id];delete store[j.aliasNom];}}
@@ -17630,12 +18144,14 @@ function renderTousJoueurs(){
   "<button class='actbtn' type='button' data-tj-canal='SMS'>"+
   "SMS groupé</button></div>"+
   "<div id='tjApercu'></div>"+
-  "<p class='mut small' style='margin-top:12px'>E-mail toujours "+
-  "en copie cachée (Cci) : aucun destinataire ne voit les "+
-  "autres. WhatsApp n'ouvre pas d'envoi groupé depuis "+
-  "Padel+ : le bouton copie les numéros et le message, à "+
-  "coller dans votre liste de diffusion WhatsApp. Rien ne "+
-  "part sans votre clic dans votre application.</p></div>";
+  "<p class='mut small' style='margin-top:12px'><b>Accord : "+
+  "</b>"+ACCORD_TEXTE+"<br><b>Hors tournoi, seuls les "+
+  "joueurs avec Accord coché reçoivent</b> ; les autres sont "+
+  "retirés, avec avertissement. E-mail toujours en copie "+
+  "cachée (Cci). WhatsApp : liste de diffusion, jamais un "+
+  "groupe où les numéros sont visibles. SMS groupé : "+
+  "numéros parfois visibles, préférez l'e-mail en Cci. "+
+  "Rien ne part sans votre clic.</p></div>";
  zone.innerHTML=html;
  var ap=document.getElementById("tjApercu");
  if(ap&&JOUEURS_STATE.prepare)
@@ -17675,10 +18191,18 @@ function tjPreparer(canal){
  var ap=document.getElementById("tjApercu");
  var sansAccord=sel.filter(function(j){
   return !tjAccord(j);}).length;
- var avert=sansAccord?"<p class='tj-avert'>"+sansAccord+
-  " joueur"+(sansAccord>1?"s":"")+" coché"+
-  (sansAccord>1?"s":"")+" sans accord dans la colonne "+
-  "Accord : vérifiez avant d'envoyer de la publicité.</p>":"";
+ sel=sel.filter(tjAccord);
+ if(!sel.length){
+  ap.innerHTML="<p class='tj-avert'><b>Envoi bloqué :</b> "+
+   "aucun joueur coché n'a l'Accord coché. Hors tournoi "+
+   "(calendrier, publicité), seuls les joueurs qui ont "+
+   "donné leur accord reçoivent. "+ACCORD_TEXTE+"</p>";
+  return;}
+ var avert=sansAccord?"<p class='tj-avert'><b>Attention :</b> "+
+  sansAccord+" joueur"+(sansAccord>1?"s":"")+" coché"+
+  (sansAccord>1?"s":"")+" sans accord "+
+  (sansAccord>1?"sont retirés":"est retiré")+" de cet envoi. "+
+  "Seuls les joueurs avec Accord coché reçoivent.</p>":"";
  if(canal==="E-mail"){
   var mails=[],vus={};
   sel.forEach(function(j){
@@ -17686,10 +18210,9 @@ function tjPreparer(canal){
     vus[j.email.toLowerCase()]=true;mails.push(j.email);}});
   if(!mails.length){
    toast("Aucun joueur coché n'a d'e-mail en fiche.");return;}
-  var corps=texte+"\n\n—\nVous recevez ce message en copie "+
-   "cachée (Cci) : aucun destinataire ne voit les autres. "+
-   "Vos coordonnées ne sont utilisées que pour les tournois "+
-   "de padel de Yann Hervé (RGPD).";
+  var corps=texte+"\n\nVous recevez ce message en copie "+
+   "cachée (Cci) : aucun destinataire ne voit les autres."+
+   rgpdTexte();
   var lien="mailto:?bcc="+encodeURIComponent(mails.join(","))+
    "&subject="+encodeURIComponent(objet)+
    "&body="+encodeURIComponent(corps);
@@ -17719,12 +18242,21 @@ function tjPreparer(canal){
   var lienSms="sms:"+nums.join(",")+"?&body="+
    encodeURIComponent((objet?objet+"\n":"")+texte);
   JOUEURS_STATE.prepare={canal:canal,at:Date.now(),nb:nums.length};
-  ap.innerHTML=avert+"<p class='comm-apercu'><b>SMS groupé :</b> "+
+  window.__tjCopie={numeros:nums.join("\n"),
+   message:(objet?objet+"\n":"")+texte};
+  ap.innerHTML=avert+"<p class='tj-avert'><b>Attention SMS "+
+   "groupé :</b> selon le téléphone, les numéros et les "+
+   "réponses peuvent être visibles par tous. Le plus sûr : "+
+   "e-mail en copie cachée, ou copiez les numéros et "+
+   "envoyez un par un.</p>"+
+   "<p class='comm-apercu'><b>SMS groupé :</b> "+
    nums.length+" joueur"+(nums.length>1?"s":"")+"<br>"+
    pfEsc((objet?objet+"\n":"")+texte).replace(/\n/g,"<br>")+"</p>"+
    "<a class='actbtn comm-envoyer' href='"+pfEsc(lienSms)+"'>"+
    "Ouvrir le brouillon SMS ("+nums.length+" destinataire"+
-   (nums.length>1?"s":"")+")</a>"+
+   (nums.length>1?"s":"")+")</a> "+
+   "<button type='button' class='actbtn' data-tj-copier='numeros'>"+
+   "Copier les numéros</button>"+
    "<p class='comm-prepare'>✓ Brouillon préparé le "+
    convDateHeure(JOUEURS_STATE.prepare.at,true)+
    " — rien ne part sans votre clic sur Envoyer.</p>";
@@ -17743,9 +18275,10 @@ function tjPreparer(canal){
    message:message};
   ap.innerHTML=avert+"<p class='comm-apercu'><b>WhatsApp "+
    "groupé :</b> "+wa.length+" joueur"+(wa.length>1?"s":"")+
-   ". WhatsApp n'ouvre pas d'envoi groupé depuis Padel+ : "+
-   "copiez les numéros pour votre liste de diffusion "+
-   "WhatsApp, puis le message.<br><br>"+
+   ". Copiez les numéros pour votre <b>liste de diffusion</b> "+
+   "WhatsApp (chacun reçoit en privé), jamais un groupe où "+
+   "les numéros sont visibles par tous. Puis copiez le "+
+   "message.<br><br>"+
    pfEsc(message).replace(/\n/g,"<br>")+"</p>"+
    "<button type='button' class='actbtn' data-tj-copier='numeros'>"+
    "Copier les "+wa.length+" numéros</button> "+
@@ -17826,6 +18359,25 @@ document.addEventListener("input",function(e){
    e.target.value;
   saveState(true);}});
 renderTousJoueurs();
+document.addEventListener("change",function(e){
+ var c=e.target.closest("[data-pf-accord],[data-pf-accord-fiche]");
+ if(!c)return;
+ var email,nom,licence;
+ if(c.hasAttribute("data-pf-accord-fiche")){
+  email=c.getAttribute("data-accord-email");
+  nom=c.getAttribute("data-accord-nom");
+  licence=c.getAttribute("data-accord-licence");}
+ else{
+  if(!pfCurrent)return;
+  var tAcc=T(pfCurrent.teamId);
+  var pAcc=getPlayer(tAcc,pfCurrent.idx);
+  email=pAcc.email;nom=pAcc.nom;licence=pAcc.licence;}
+ var jAcc=joueurAccordParIdentite(email,nom,licence)||
+  {id:"nom:"+tjNorm(nom),aliasNom:"nom:"+tjNorm(nom),nom:nom};
+ tjPoser(JOUEURS_STATE.accords,jAcc,c.checked);
+ saveState();renderTousJoueurs();
+ toast(fmtNom(nom)+" : accord "+(c.checked?"coché":"décoché")+
+  ", sauvegardé à l'instant.");});
 
 renderTeams(document.getElementById("teamSearch").value);
 /* Présence dans Équipes, règle de Yann : point gris =
