@@ -29,7 +29,15 @@ function fmtNomPoule(nom){
  return parts.length>1
   ?parts.slice(1).join(" ").toLocaleUpperCase("fr")+" "+fmtPrenom(parts[0])
   :fmtPrenom(parts[0]);}
-function teamName(id){var t=T(id);return "<span class='pname'>"+fmtNom(t.p1)+"</span>"+(t.p2?" <span class='sep'>/</span> <span class='pname'>"+fmtNom(t.p2)+"</span>":"");}
+function nomClicAttrs(teamId,idx,nom){
+ return " class='nom-clic' data-fiche-joueur='"+teamId+"-"+idx+
+  "' role='button' tabindex='0' title='Ouvrir la fiche de "+
+  fmtNom(nom)+"' aria-label='Ouvrir la fiche de "+fmtNom(nom)+"'";}
+function teamName(id){var t=T(id);
+ return "<span class='pname'"+nomClicAttrs(id,0,t.p1)+">"+
+  fmtNom(t.p1)+"</span>"+
+  (t.p2?" <span class='sep'>/</span> <span class='pname'"+
+   nomClicAttrs(id,1,t.p2)+">"+fmtNom(t.p2)+"</span>":"");}
 function teamPlain(id){var t=T(id);return fmtNom(t.p1)+(t.p2?" / "+fmtNom(t.p2):"");}
 /* Fiche joueur : données d'exemple par joueur (téléphone, e-mail,
    club, naissance, paiement individuel) et corrections de Yann,
@@ -138,7 +146,7 @@ function poolCtx(phase){
 var ORG_TS=[];
 var ORG_POOLS={A:[],B:[],C:[],D:[]};
 function orgPlace(id){
- /* Tableau direct : pas de poule, l'équipe est TS ou n°. */
+ /* Tableau final : pas de poule, l'équipe est TS ou n°. */
  if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
     BRACKET_STATE.format&&BRACKET_STATE.format.direct){
   var nbTS=typeof bracketNbTS==="function"
@@ -668,6 +676,15 @@ function genreBadge(o,extra){
  return "<span class='genre "+cls+(extra?" "+extra:"")+
   "' role='img' aria-label='"+mot+"' title='"+mot+"'>"+
   genreSymbole(cls)+"</span>";
+}
+/* Choix du genre (Nouveau tournoi, Paramètres du tournoi) :
+   la même pastille coloriée que partout — bleu Messieurs,
+   rose Dames, mi-moitié Mixte — dans un emplacement de
+   largeur fixe, le mot aligné juste à côté. */
+function genreChoixHTML(g){
+ return "<span class='genre-choix'>"+
+  genreBadge({cat:"P250",genre:g})+"</span>"+
+  "<span class='genre-mot'>"+g+"</span>";
 }
 /* L'action d'un tournoi : petit bouton fin au contour turquoise, texte
    court (« Envoyer », « Rentré sur Moja »). Le libellé complet reste en
@@ -2331,14 +2348,17 @@ function selectHTML(id,opts,def,label){
   var v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?(o[2]||o[1]):o;
   return "<option value='"+v+"'"+(v===def?" selected":"")+">"+t+"</option>";}).join("")+"</select>";
 }
-var OPT_CAT=["P25","P50","P100","P250","P500"],OPT_SEXE=[["Messieurs","♂ Messieurs"],["Dames","♀ Dames"],["Mixte","♂♀ Mixte"]];
-var OPT_EQUIPES=[["5","5","5 équipes"],["6","6","6 équipes"],["8","8","8 équipes"],
- ["10","10","10 équipes"],["12","12","12 équipes"],["16","16","16 équipes"],
- ["20","20","20 équipes"],["24","24","24 équipes"],["32","32","32 équipes"]];
+var OPT_CAT=["P25","P50","P100","P250","P500"],OPT_SEXE=[["Messieurs",genreChoixHTML("Messieurs")],["Dames",genreChoixHTML("Dames")],["Mixte",genreChoixHTML("Mixte")]];
+/* Tous les nombres d'équipes possibles, de 5 à 32, pas
+   seulement les pairs : un tournoi à 7, 9, 13 ou 27 équipes
+   se crée comme les autres. */
+var OPT_EQUIPES=(function(){var o=[];
+ for(var n=5;n<=32;n++)o.push([String(n),String(n),n+" équipes"]);
+ return o;})();
 /* Nombre de têtes de série possibles selon le nombre d'équipes,
    choix visible en un clic. Le premier nombre après la liste est
    celui pré-sélectionné, le plus logique. */
-var OPT_TETES={5:[[0,1,2],2],6:[[0,2,4],2],8:[[0,2,4],4],10:[[0,2,4,5],4],
+var OPT_TETES={5:[[0,1,2],2],6:[[0,2],2],8:[[0,2,4],4],10:[[0,2,4,5],4],
  12:[[0,3,4,6],4],16:[[0,4,6,8],8],20:[[0,4,5,8,10],4],24:[[0,6,8,12],8],
  32:[[0,8,16],16]};
 /* Formules de poules possibles selon le nombre d'équipes EN
@@ -2365,7 +2385,17 @@ var OPT_POULES={
  20:[["5x4","5 poules de 4"]],
  24:[["6x4","6 poules de 4"]],
  32:[["8x4","8 poules de 4"]]};
-function tetesPour(n){return OPT_TETES[n]||OPT_TETES[16];}
+function tetesPour(n){
+ n=+n||16;
+ if(OPT_TETES[n])return OPT_TETES[n];
+ /* Nombres hors liste historique (7, 9, 11, 13… 31) :
+    choix larges, jamais plus de la moitié des équipes
+    exemptées, toujours au moins 3 équipes en poules. */
+ var opts=[0,2,4,6,8,10,12,16].filter(function(ts){
+  return ts<=n/2&&n-ts>=3;});
+ var def=n<=6?2:(n<=23?4:8);
+ if(opts.indexOf(def)<0)def=opts[opts.length-1]||0;
+ return [opts,def];}
 /* Formules proposées pour n équipes en poules, simples comme
    Yann les dit, dans son ordre : 1 poule de 3, 2 poules de 3,
    1 poule de 4, 2 poules de 4, 3 poules de 4, 4 poules de 4,
@@ -2435,9 +2465,15 @@ function poulesPour(n){
   var ma=a.reduce(function(x,y){return x+y;},0)/a.length,
       mb=b.reduce(function(x,y){return x+y;},0)/b.length;
   if(Math.abs(ma-4)!==Math.abs(mb-4))return Math.abs(ma-4)-Math.abs(mb-4);
+  /* À moyenne égale, la plus équilibrée d'abord : pour
+     13 équipes, « 1 poule de 5 et 2 poules de 4 » avant
+     « 2 poules de 5 et 1 poule de 3 ». */
+  var ea=Math.max.apply(null,a)-Math.min.apply(null,a),
+      eb=Math.max.apply(null,b)-Math.min.apply(null,b);
+  if(ea!==eb)return ea-eb;
   return a.length-b.length;});
  /* Mixtes : deux choix simples au maximum, pas une longue
-    liste à déchiffrer. Avec le tableau direct, tout tient
+    liste à déchiffrer. Avec le tableau final, tout tient
     en trois lignes visibles. */
  var out=parts.map(function(a){return [formuleValeur(a),formuleLabel(a)];});
  var hist=(OPT_POULES[n]||[])[0];
@@ -2450,7 +2486,7 @@ function poulesPour(n){
  FORMULES_CACHE[n]=out;
  return out;}
 function pouleLabel(n,v){
- if(v==="direct")return "Tableau direct";
+ if(v==="direct")return "Tableau final";
  var o=poulesPour(n).filter(function(x){return x[0]===v;})[0];
  if(o)return o[1];
  /* Ancienne formule déjà sauvegardée, plus proposée dans la
@@ -2531,9 +2567,19 @@ defScreen("creation","Tournois","Nouveau tournoi",
  crowA("Grande formule",segHTML("segGrandeFormule",
   [["poules-tableau","Poules puis tableau final"],
    ["poules-poules","Poules puis poules"],
-   ["direct","Tableau final direct"]],"poules-tableau"))+
+   ["direct","Tableau final"]],"poules-tableau"))+
  crowA("Formules de poules au choix","<div class='seg formules' id='segPoules'></div>",
   "rowFormulesPoules")+
+ /* Au moment précis où Yann peut bloquer : un seul bouton,
+    visible, qui ouvre Aide formule déjà réglée sur ses
+    équipes, ses pistes et son heure de début. Appliquer
+    une formule le ramène ici, choix fait. */
+ "<div class='aide-formule-cta'>"+
+ "<button type='button' class='aide-formule-btn' data-aide-open "+
+ "aria-label='Ouvrir Aide formule pour comparer les formules'>"+
+ "<span>Je ne trouve pas ma formule</span>"+
+ "<span class='aide-formule-arrow' aria-hidden='true'>›</span>"+
+ "</button></div>"+
  crowA("Qualifiés par poule",
   segHTML("segQualifies",[["1","1er seulement"],["2","1er et 2e"]],"1"),
   "rowQualifies")+
@@ -2555,8 +2601,6 @@ defScreen("creation","Tournois","Nouveau tournoi",
  crowA("Résultat","<p class='qualifresume' id='qualifResume'></p>",
   "rowResultat")+
  "</section>"+
- "<details class='fold' style='margin-top:16px'><summary>Aide formule — comparer les formules, moins de matchs d'abord</summary>"+
- "<div class='foldbody'><div id='aideZoneCreation'></div></div></details>"+
  "<div class='card creation-sticky' style='margin-top:16px;border-color:var(--turq2)'><div style='display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center'>"+
  "<img class='clublogo resume' id='creationClubLogo' src='"+IMG_1+"' alt='Logo Carré Padel'><div style='flex:1;min-width:240px'><h3 id='creationResume' style='font-size:26px'>P250"+genreBadge({cat:"P250",genre:"Messieurs"})+" — Carré Padel · Journée</h3>"+
  "<p class='mut' id='creationDetail'>20 équipes, 4 têtes de série, 4 pistes, début à 9 h 00, 4 poules de 4, matchs en D2.</p></div>"+
@@ -2817,7 +2861,7 @@ function renderMesTournois(){
    final, Planning, Classement final, Convocation, et le retour
    vers Mes tournois pour sortir. */
 /* Menu selon le réel : Poules seulement s'il y a de vraies
-   poules ; tableau direct = « Tableau final direct ». */
+   poules ; tableau final = « Tableau final ». */
 function formatTournoiOuvert(t){
  if(t&&typeof bracketFormatTournoi==="function")
   return bracketFormatTournoi(t);
@@ -2833,7 +2877,7 @@ function poulesReellesTournoi(t){
   (typeof poolLettres==="function"&&poolLettres().length>0);}
 function libelleTableauTournoi(t){
  var f=formatTournoiOuvert(t);
- return f&&f.direct?"Tableau final direct":"Tableau final";}
+ return f&&f.direct?"Tableau final":"Tableau final";}
 function renderOpenTournoi(){
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  if(!t)openTournoiKey=null;
@@ -2846,7 +2890,8 @@ function renderOpenTournoi(){
    if(id==="tirage"){
     var lab=item.querySelector("span");
     if(lab)lab.textContent=libelleTableauTournoi(t);}}});
- ["calendrier","creation","mestournois"].forEach(function(id){
+ ["calendrier","creation","aideformule","mestournois"]
+  .forEach(function(id){
   var item=document.querySelector(
    ".subitem[data-nav='"+id+"']:not(.navretour)");
   if(item)item.hidden=!!t;});
@@ -2954,7 +2999,7 @@ defScreen("tirage","Tournois","Tableau final",
   "Les têtes de série entrent directement dans le tableau final, les qualifiés des poules les rejoignent",
   "Tête de série n°1 placée en bas du tableau","Tête de série n°2 placée en haut du tableau",
   "Nombre de têtes de série du tableau final selon le guide FFT 2027 : la moitié des places du tour d'entrée de la meilleure équipe (quarts de finale : 4, huitièmes : 8), les suivantes placées par chapeaux 3-4, 5 à 8, 9 à 16",
-  "En tableau final direct, même avec « 0 · Aucune » tête de série exemptée des poules, les meilleures équipes au poids sont les têtes de série du tableau et sont placées selon leur poids",
+  "En tableau final, même avec « 0 · Aucune » tête de série exemptée des poules, les meilleures équipes au poids sont les têtes de série du tableau et sont placées selon leur poids",
   "Deux équipes d'une même poule ne se rencontrent pas avant la finale",
   "Matchs de classement des perdants du tableau final ; pour les équipes de poule, seulement si vous choisissez Oui dans Nouveau tournoi (Non par défaut)"].map(function(r){
    return "<div class='check'><span class='tick'>✓</span><div><b>"+r+"</b></div></div>";}).join("")+
@@ -3164,7 +3209,7 @@ function planBuild(){
    else if(def.vue==="principal"&&!deps.length&&!def.finale)
     /* Entrée dans le tableau : après les poules de 1re phase
        (qualifiés connus), le barrage et le classement des
-       poules. En tableau direct, poolKeys est vide : les
+       poules. En tableau final, poolKeys est vide : les
        quarts remplissent le Planning dès la 1re rotation. */
     deps=deps.concat(poolKeys.filter(function(k){
      return k.indexOf("poule2-")!==0;}),avantTableauKeys);
@@ -3407,8 +3452,10 @@ function planTeamHTML(m,cote){
   (m.etat==="termine"&&!gagne?" perdant":"")+
   /* Noms l'un sous l'autre au Planning : pas de slash.
      Le slash ne sert que côte à côte sur une ligne. */
-  "'><span class='nom'>"+e.lignes.map(function(l){
-   return "<span class='plan-pname'>"+l+"</span>";}).join("")+
+  "'><span class='nom'>"+e.lignes.map(function(l,i){
+   return "<span class='plan-pname'"+
+    (e.teamId?nomClicAttrs(e.teamId,i,l).replace(
+     " class='nom-clic'",""):"")+">"+l+"</span>";}).join("")+
   "</span>"+score+"</p>";}
 function planMatchHTML(m,suivant){
  var etat=m.etat;
@@ -3722,7 +3769,7 @@ function planLancer(piste){
  if(typeof renderBracket==="function")renderBracket();
  saveState();
  toast(m.label+" lancé sur la piste "+piste+", format "+
-  format+" : échauffement 5 minutes en décompte, puis le "+
+  format+(echauffementSecondes()?" : échauffement "+(echauffementSecondes()/60)+" minutes en décompte, puis le ":" : le ")+
   "chronomètre du match monte tout seul. Sauvegardé à "+
   "l'instant.",5200);
 });}
@@ -3885,7 +3932,7 @@ function planAppliquerScore(scoreGagnant,wo,abandon){
  var dureeP=null;
  if(m.lanceA&&!correctionP){
   var ecouleP=(Date.now()-m.lanceA)/1000;
-  dureeP=Math.round(ecouleP>300?ecouleP-300:ecouleP);}
+  var echP=echauffementSecondes();dureeP=Math.round(ecouleP>echP?ecouleP-echP:ecouleP);}
  var refs=planScoreRefs(m);
  var vainqueur=planScoreWinner===refs[0]?m.a:m.b;
  var scoreOriente=wo?"WO"
@@ -4203,7 +4250,12 @@ function renderVueJoueur(){
 function tvCourtMatch(m){
  function ligne(eq,score,gagne){
   return "<div class='tvrow"+(gagne?" lead":"")+"'>"+
-   "<span class='tvteam'>"+(eq?eq.plain:"À venir")+"</span>"+
+   "<span class='tvteam'>"+(eq&&eq.lignes
+    ?eq.lignes.map(function(l,i){
+      return "<span"+(eq.teamId
+       ?nomClicAttrs(eq.teamId,i,l):"")+">"+l+"</span>";})
+     .join(" / ")
+    :(eq?eq.plain:"À venir"))+"</span>"+
    "<span class='tvscore'>"+(score||"")+"</span></div>";}
  var scoreA="",scoreB="";
  if(m.etat==="termine"&&m.score&&m.score!=="WO"){
@@ -4328,7 +4380,7 @@ function renderTV(){
  pools.innerHTML=lettres.length
   ?lettres.map(function(l){
     return tvPoolSlide(l,l===tvPool);}).join("")
-  :"<p class='tvnote'>Tableau direct : pas de poules.</p>";
+  :"<p class='tvnote'>Tableau final : pas de poules.</p>";
  nav.innerHTML=lettres.map(function(l){
   return "<button type='button' data-tvpoolbtn='"+l+"'"+
    " class='"+(l===tvPool?"on":"")+"' aria-pressed='"+
@@ -4337,11 +4389,20 @@ function renderTV(){
   ?{resolu:{}}:bracketResolve(BRACKET_STATE.taille);
  var f=data.resolu.f1;
  finale.innerHTML="<p class='tvstage'>Finale</p>"+
-  (f&&f.a?"<p class='tvteam'>"+f.a.plain+"</p>"+
+  (f&&f.a?"<p class='tvteam'>"+f.a.lignes.map(function(l,i){
+     return "<span"+(f.a.teamId
+      ?nomClicAttrs(f.a.teamId,i,l):"")+">"+l+"</span>";})
+    .join(" / ")+"</p>"+
    "<p class='tvvs'>contre</p>"+
-   "<p class='tvteam'>"+(f.b?f.b.plain:"À venir")+"</p>"+
+   "<p class='tvteam'>"+(f.b?f.b.lignes.map(function(l,i){
+     return "<span"+(f.b.teamId
+      ?nomClicAttrs(f.b.teamId,i,l):"")+">"+l+"</span>";})
+    .join(" / "):"À venir")+"</p>"+
    (f.etat==="termine"&&f.winner
-    ?"<p class='tvnote'>Vainqueur : "+f.winner.plain+"</p>":"")
+    ?"<p class='tvnote'>Vainqueur : "+f.winner.lignes.map(
+      function(l,i){return "<span"+(f.winner.teamId
+       ?nomClicAttrs(f.winner.teamId,i,l):"")+">"+l+"</span>";})
+     .join(" / ")+"</p>":"")
   :"<p class='tvteam'>Finale à venir</p>");
 }
 
@@ -4414,8 +4475,10 @@ function renderStats(){
    :"<p class='mut'>Aucun match terminé pour le moment.</p>")+
   "</div>";
 }
-/* Plus — Aide formule */
-defScreen("aideformule","Plus","Aide formule",
+/* Tournois — Aide formule : juste après Nouveau tournoi,
+   là où Yann cherche une formule quand il crée un tournoi.
+   Elle n’est plus dans Plus. */
+defScreen("aideformule","Tournois","Aide formule",
  head("","Aide formule","")+
  "<div id='aideZone'></div>");
 /* Plus — Règlement FFT */
@@ -4485,22 +4548,31 @@ function settingRow(title,desc){
  "<p class='mut small'>"+desc+"</p></div>"+
  "<span class='setetat' aria-label='Toujours actif'>✓</span></div>";
 }
-defScreen("reglages","Paramètres","Paramètres",
- head("","Paramètres","")+
+defScreen("reglages","Réglages","Réglages",
+ head("","Réglages","Sauvegarde")+
  "<div id='sauvegardesZone'></div>"+
- "<div class='card'><h3>Règles du tournoi</h3>"+
+ "<div class='card'><h3>Tournoi par défaut</h3>"+
+ "<div><label class='f' for='defFormat'>Format de match par défaut — guide FFT 2027</label>"+
+ selectHTML("defFormat",OPT_MATCH,"D2","Format de match par défaut, guide compétition padel FFT 2027")+"</div>"+
+ "<div style='margin-top:14px'><label class='f' for='defEchauffement'>Échauffement avant chaque match</label>"+
+ "<select id='defEchauffement' aria-label='Durée de l échauffement avant chaque match'>"+
+ "<option value='0'>Aucun — le chronomètre démarre tout de suite</option>"+
+ "<option value='3'>3 minutes</option>"+
+ "<option value='5' selected>5 minutes</option>"+
+ "<option value='10'>10 minutes</option></select>"+
+ "<p class='mut small' style='margin-top:6px'>Décompte au lancement du match, "+
+ "puis le chronomètre du match monte tout seul.</p></div>"+
+ "<div style='margin-top:14px'><label class='f' for='defMail'>Adresse d'envoi des convocations</label>"+
+ "<input type='text' id='defMail' value='yann.padel@icloud.com'>"+
+ "<p class='mut small' style='margin-top:6px'>Écrite dans "+
+ "l'aperçu des convocations. Le brouillon s'ouvre dans votre "+
+ "messagerie : l'envoi part de votre compte.</p></div></div>"+
+ "<div class='card'><h3>Règles toujours actives</h3>"+
  settingRow("Matchs de classement","Générés pour chaque tournoi avec tableau final ; classement des poules seulement si vous choisissez Oui dans Nouveau tournoi.")+
  settingRow("Attente maximale : 2 matchs","Le Planning signale dès qu'une équipe risque d'attendre davantage.")+
  settingRow("Lancement manuel des matchs","Padel+ ne suggère ni ne force jamais le match suivant.")+
  settingRow("Aucun horaire côté joueur","Seule l'heure de convocation est communiquée.")+
  settingRow("Convocations en copie cachée","Toujours en Cci, avec mention RGPD.")+
- "<div style='margin-top:16px'><label class='f' for='defFormat'>Format de match par défaut — guide FFT 2027</label>"+
- selectHTML("defFormat",OPT_MATCH,"D2","Format de match par défaut, guide compétition padel FFT 2027")+"</div>"+
- "<div style='margin-top:14px'><label class='f' for='defMail'>Adresse d'envoi des convocations</label>"+
- "<input type='text' id='defMail' value='yann.padel@icloud.com'>"+
- "<p class='mut small' style='margin-top:6px'>Écrite dans "+
- "l'aperçu des convocations. Le brouillon s'ouvre dans votre "+
- "messagerie : l'envoi part de votre compte.</p></div>"+
  "</div>");
 
 /* ================= Règlement FFT =================
@@ -4895,12 +4967,12 @@ function aideFormules(n){
     out.push({ts:ts,poule:f[0],pouleLabel:f[1],q:q,tableau:tableau,
      matchsPoules:matchsPoules,total:total,minEquipe:minEquipe,direct:false});});});
   var totalD=aideTmcMatchs(n);
-  out.push({ts:ts,poule:"direct",pouleLabel:"Tableau direct",q:0,tableau:n,
+  out.push({ts:ts,poule:"direct",pouleLabel:"Tableau final",q:0,tableau:n,
    matchsPoules:0,total:totalD,minEquipe:aideMinTableau(n),direct:true});});
  var seen={},uniq=[];
  out.forEach(function(f){
   /* Même formule, même total, même tableau : une seule ligne.
-     Le tableau direct ne dépend pas des têtes de série. */
+     Le tableau final ne dépend pas des têtes de série. */
   var k=f.direct?"direct|"+f.total+"|"+f.tableau
    :f.ts+"|"+f.poule+"|"+f.q+"|"+f.total+"|"+f.tableau;
   if(!seen[k]){seen[k]=1;uniq.push(f);}});
@@ -4917,8 +4989,7 @@ function renderAideFormule(zoneId,prefix){
   zone.setAttribute("data-aide-ready","1");
   var equipesDef=segValue("segEquipes")||"20";
   var pistesDef=segValue("segTerrains")||"4";
-  var debutDef=prefix==="aidec"
-   ?((document.getElementById("heureDebut")||{}).value||"09:00"):"09:00";
+  var debutDef=(document.getElementById("heureDebut")||{}).value||"09:00";
   zone.innerHTML=
    "<div class='grid g3'>"+
    "<div><label class='f' for='"+prefix+"Equipes'>Équipes</label>"+
@@ -4935,7 +5006,7 @@ function renderAideFormule(zoneId,prefix){
    "<input type='number' min='1' max='6' step='1' id='"+prefix+"Min' value='3'></div>"+
    "<div><label class='f' for='"+prefix+"Type'>Type de formule</label>"+
    selectHTML(prefix+"Type",[["toutes","Toutes"],["poules","Poules + tableau final"],
-    ["direct","Tableau direct"]],"toutes","Type de formule")+"</div>"+
+    ["direct","Tableau final"]],"toutes","Type de formule")+"</div>"+
    "<div><label class='f' for='"+prefix+"Tableau'>Équipes dans le tableau final (facultatif)</label>"+
    "<input type='number' min='4' max='32' step='1' id='"+prefix+"Tableau' placeholder='ex. 8, 12, 16…'></div>"+
    "</div><div id='"+prefix+"Resultat' style='margin-top:16px'></div>"+
@@ -4971,7 +5042,7 @@ function aideMaj(prefix){
   "<th>Matchs min. par équipe</th><th>Fin estimée</th><th></th></tr></thead><tbody>"+
   list.slice(0,12).map(function(f,i){
    var titre=f.direct
-    ?"Tableau direct de "+n+" équipes"
+    ?"Tableau final de "+n+" équipes"
     :f.pouleLabel+" · "+f.ts+" têtes de série · "+f.q+
      " qualifié"+(f.q>1?"s":"")+" par poule";
    var sous=f.direct
@@ -4989,6 +5060,19 @@ function aideMaj(prefix){
     "' aria-label='Appliquer cette formule dans Nouveau tournoi'>Appliquer</button></td></tr>";}).join("")+
   "</tbody></table></div>"+
   (list.length>12?"<p class='mut small'>"+list.length+" formules possibles, les 12 avec le moins de matchs sont affichées.</p>":"");}
+/* Bouton de Nouveau tournoi : Aide formule s'ouvre déjà
+   réglée sur le tournoi en train d'être créé, pas sur des
+   valeurs par défaut à ressaisir. */
+document.addEventListener("click",function(e){
+ var ouvrir=e.target.closest("[data-aide-open]");if(!ouvrir)return;
+ show("aideformule");
+ var equipes=document.getElementById("aideEquipes");
+ var pistes=document.getElementById("aidePistes");
+ var debut=document.getElementById("aideDebut");
+ if(equipes)equipes.value=segValue("segEquipes")||equipes.value;
+ if(pistes)pistes.value=segValue("segTerrains")||pistes.value;
+ if(debut)debut.value=(document.getElementById("heureDebut")||{}).value||debut.value;
+ aideMaj("aide");});
 document.addEventListener("click",function(e){
  var b=e.target.closest("[data-aide-apply]");if(!b)return;
  var n=b.getAttribute("data-n"),ts=b.getAttribute("data-ts"),
@@ -5040,7 +5124,7 @@ function majSupaStatut(st){
  if(retard){
   retard.hidden=!(st&&(st.retard||st.conflit));
   retard.textContent=st&&st.conflit?
-   "Copie Supabase d'un autre appareil — choix dans Paramètres, Mes sauvegardes":
+   "Copie Supabase d'un autre appareil — choix dans Réglages, Mes sauvegardes":
    "Copie Supabase en retard — sauvegarde iPad OK";}
  var ligne=document.getElementById("supaStatut");
  if(ligne)ligne.textContent=supaStatutTexte(st);
@@ -5256,7 +5340,7 @@ function renderSauvegardes(){
   "<details class='fold'><summary>Changer d'appareil · récupérer, transférer</summary><div class='foldbody'>"+
   "<p class='mut' style='line-height:1.6'>1. Sur l'ancien appareil : « Exporter un fichier de sauvegarde ». "+
   "2. Envoyez-vous le fichier (e-mail, AirDrop, fichiers). "+
-  "3. Sur le nouvel appareil : ouvrez Padel+, Paramètres, « Restaurer un fichier », choisissez le fichier. "+
+  "3. Sur le nouvel appareil : ouvrez Padel+, Réglages, « Restaurer un fichier », choisissez le fichier. "+
   "Tout repart comme avant : tournois, scores, indemnités et réglages.</p>"+
   "</div></details></div></div>"+
   "";
@@ -6747,15 +6831,6 @@ function renderIndemnites(){
  zone.innerHTML=totHTML+moisHTML;
  initSignature();
 }
-document.addEventListener("toggle",function(e){
- var d=e.target;
- if(d&&d.getAttribute&&d.getAttribute("data-club-fold"))
-  clubsIndemOuverts[d.getAttribute("data-club-fold")]=d.open;
- if(d&&d.getAttribute&&d.getAttribute("data-indem-fold"))
-  indemOuverts[d.getAttribute("data-indem-fold")]=d.open;
- if(d&&d.getAttribute&&d.getAttribute("data-mt-mois"))
-  mesTournoisMoisOuverts[d.getAttribute("data-mt-mois")]=d.open;
-},true);
 document.addEventListener("click",function(e){
  var bb=e.target.closest("[data-bilan-mois]");
  if(bb){
@@ -7133,7 +7208,7 @@ var SECTIONS=[
  {group:"Mes indemnités",first:"indemnites",simple:true},
  {group:"Plus",first:"joueur"},
  {group:"Vue TV",first:"tv",simple:true},
- {group:"Paramètres",first:"reglages"}];
+ {group:"Réglages",first:"reglages",simple:true}];
 /* Sous-onglets dépliés dans le menu de gauche, sous leur partie */
 /* Mes clubs n'a plus de sous-onglets : la liste des clubs suffit,
    on déplie un club pour travailler dedans. */
@@ -7156,7 +7231,8 @@ navEl.innerHTML=SECTIONS.map(function(sec,i){
      Équipes, Poules, Tableau final, Planning, Classement
      final, Convocation. */
   if(sec.group==="Tournois"){
-   var ordreTournois=["calendrier","creation","mestournois",
+   var ordreTournois=["calendrier","creation","aideformule",
+    "mestournois",
     "equipes","poules","tirage","planning","classement",
     "convocations"];
    siblings.sort(function(a,b){
@@ -7220,7 +7296,6 @@ renderIndemnites();
 renderReglement();
 renderSauvegardes();
 renderAideFormule("aideZone","aide");
-renderAideFormule("aideZoneCreation","aidec");
 renderPlanning();
 renderMesTournois();
 renderOpenTournoi();
@@ -7272,7 +7347,8 @@ function show(id){
     Équipes, Poules, Tableau final et Planning ne
     réapparaissent qu'après un clic sur un tournoi précis dans
     Mes tournois (ou sa création depuis le Calendrier). */
- if((id==="calendrier"||id==="creation"||id==="mestournois")&&openTournoiKey){
+ if((id==="calendrier"||id==="creation"||id==="aideformule"||
+     id==="mestournois")&&openTournoiKey){
   openTournoiKey=null;
   /* Le compartiment de travail est vidé aussi : les écrans
      généraux ne montrent plus les équipes du dernier tournoi. */
@@ -7350,8 +7426,7 @@ function show(id){
  if(SCREENS[idx].id==="reglement")renderReglement();
  if(SCREENS[idx].id==="reglages")renderSauvegardes();
  if(SCREENS[idx].id==="aideformule")renderAideFormule("aideZone","aide");
- if(SCREENS[idx].id==="creation")renderAideFormule("aideZoneCreation","aidec");
- if(SCREENS[idx].id==="tirage"&&
+ if(SCREENS[idx].id==="creation") if(SCREENS[idx].id==="tirage"&&
     typeof drawBracketConnectors==="function")
   requestAnimationFrame(drawBracketConnectors);
  updateWorkTools();
@@ -8168,7 +8243,7 @@ document.getElementById("segSexe").setAttribute("aria-label",
 /* Les choix qui dépendent du nombre d'équipes sont réécrits en
    lignes cliquables visibles : têtes de série dans le bloc Formule,
    puis les formules proposées, la conseillée en avant et les autres
-   formules possibles en dessous, tableau direct compris. Si le choix
+   formules possibles en dessous, tableau final compris. Si le choix
    actuel n'existe plus pour ce nombre d'équipes, la conseillée est
    pré-sélectionnée, bien visible. */
 var FORMULES_OUVERTES=false;
@@ -8257,7 +8332,7 @@ function updateCreation(){
  if(resume){
   if(direct){
    var nbTSD=bracketNbTS(+segValue("segEquipes")||0,true);
-   resume.textContent="Tableau final direct : tableau de "+
+   resume.textContent="Tableau final : tableau de "+
     segValue("segEquipes")+" équipes, sans poules. "+
     "Placement selon le poids des équipes : "+nbTSD+
     " têtes de série dans le tableau, TS2 en haut, TS1 en bas"+
@@ -8296,7 +8371,7 @@ function updateCreation(){
    :segValue("segTetes"))+" têtes de série, "+
   segValue("segTerrains")+" pistes"+
   (debut?", début à "+debut:"")+", "+
-  (direct?"tableau final direct, sans poules"
+  (direct?"tableau final, sans poules"
    :(grande==="poules-poules"?"poules puis poules, ":"")+
     pouleLabel((+segValue("segEquipes")||0)-
      (+segValue("segTetes")||0),segValue("segPoules")))+
@@ -8374,7 +8449,7 @@ document.getElementById("btnCreateTournoi").addEventListener("click",function(){
   club:club,homologation:"",inscrits:0,tenupObligatoire:false,
   created:true,
   heureDebut:document.getElementById("heureDebut").value,
-  format:direct?"Tableau final direct":grande==="poules-poules"?"Poules puis poules":"Poules puis tableau final",grandeFormule:grande,
+  format:direct?"Tableau final":grande==="poules-poules"?"Poules puis poules":"Poules puis tableau final",grandeFormule:grande,
   formatMatch:matchFormatCode(document.getElementById("formatMatch").value),
   equipes:segValue("segEquipes"),tetes:segValue("segTetes"),
   poules:direct?"":segValue("segPoules"),
@@ -8657,7 +8732,7 @@ function renderTeams(filter){
  var formatDirect=typeof BRACKET_STATE!=="undefined"&&
   BRACKET_STATE&&BRACKET_STATE.format&&
   BRACKET_STATE.format.direct;
- /* Tableau direct, règle de Yann : jusqu'à 8 équipes,
+ /* Tableau final, règle de Yann : jusqu'à 8 équipes,
     présentation horizontale validée, deux lignes visuelles,
     les têtes de série du tableau (guide FFT) 1 à 4 sur la
     première ligne, 5 à 8 sur la deuxième, cartes côte à
@@ -8719,9 +8794,9 @@ function renderTeams(filter){
       "</div></div>";}).join("");
   return "<section class='orgcol col-ts orgdirect"+
    (vertical?" orgdirect-vertical":"")+"' "+
-   "aria-label='Équipes, tableau direct, "+TEAMS.length+
+   "aria-label='Équipes, tableau final, "+TEAMS.length+
    " équipes, convocation à "+heureAffichee+"'>"+
-   "<div class='orghead'><h3>Équipes — tableau direct</h3>"+
+   "<div class='orghead'><h3>Équipes — tableau final</h3>"+
    "<div class='orgheadsub'><span>"+TEAMS.length+" équipes</span>"+
    "<span class='orgheure'>"+horlogeConvSVG()+heureAffichee+
    "</span></div></div>"+groupesHTML+
@@ -8754,10 +8829,16 @@ function renderTeams(filter){
       "<span class='teambadge'>+"+(i+1)+"</span>"+
       "<span class='teampoids'>Équipe<b>"+(x.r1+x.r2)+
       "</b></span></span><span class='teamplayers'>"+
-      "<span class='tp'><span class='tpname'>"+fmtNom(x.p1)+
+      "<span class='tp'><span class='tpname nom-clic'"+
+      " data-fiche-extra='"+i+"-0' role='button' tabindex='0'"+
+      " aria-label='Ouvrir la fiche de "+fmtNom(x.p1)+"'>"+
+      fmtNom(x.p1)+
       "</span><span class='tprankline'><span class='tprank'>"+
       x.r1+"</span></span></span>"+
-      "<span class='tp'><span class='tpname'>"+fmtNom(x.p2)+
+      "<span class='tp'><span class='tpname nom-clic'"+
+      " data-fiche-extra='"+i+"-1' role='button' tabindex='0'"+
+      " aria-label='Ouvrir la fiche de "+fmtNom(x.p2)+"'>"+
+      fmtNom(x.p2)+
       "</span><span class='tprankline'><span class='tprank'>"+
       x.r2+"</span></span></span></span></article>";}).join("")+
     "</section></div>":"");
@@ -8799,10 +8880,16 @@ function renderTeams(filter){
      "</span><span class='teampoids'>Équipe<b>"+
      (x.r1+x.r2)+"</b></span></span>"+
      "<span class='teamplayers'>"+
-     "<span class='tp'><span class='tpname'>"+fmtNom(x.p1)+
+     "<span class='tp'><span class='tpname nom-clic'"+
+     " data-fiche-extra='"+i+"-0' role='button' tabindex='0'"+
+     " aria-label='Ouvrir la fiche de "+fmtNom(x.p1)+"'>"+
+     fmtNom(x.p1)+
      "</span><span class='tprankline'><span class='tprank'>"+
      x.r1+"</span></span></span>"+
-     "<span class='tp'><span class='tpname'>"+fmtNom(x.p2)+
+     "<span class='tp'><span class='tpname nom-clic'"+
+     " data-fiche-extra='"+i+"-1' role='button' tabindex='0'"+
+     " aria-label='Ouvrir la fiche de "+fmtNom(x.p2)+"'>"+
+     fmtNom(x.p2)+
      "</span><span class='tprankline'><span class='tprank'>"+
      x.r2+"</span></span></span></span>"+
      "<span class='teampay paytodo'><span class='paytodo'>0/2</span>"+
@@ -8863,9 +8950,9 @@ function eqHeureChamp(bloc,titre,couleur,valeur){
   "' aria-label='Heure de convocation "+titre+"'></span></label>";}
 /* Groupes de convocation réels, selon la formule du
    tournoi ouvert — jamais de groupe imaginaire :
-   - tableau final direct, tout le monde à la même heure :
+   - tableau final, tout le monde à la même heure :
      un seul groupe, « Toutes les équipes » ;
-   - tableau direct échelonné : un groupe par tour
+   - tableau final échelonné : un groupe par tour
      d'entrée (Tour 1, Tour 2…), chacun son créneau ;
      le 24 par vagues est échelonné par nature (5 tours) ;
    - poules : les têtes de série exemptées s'il y en a,
@@ -8985,7 +9072,7 @@ function eqHeuresHTML(){
   note=info.echelonne
    ?"Un créneau par tour d'entrée : à vous de choisir "+
     "chaque heure. La page Convocation suit à l'instant."
-   :"Tableau direct : tout le monde convoqué à la même "+
+   :"Tableau final : tout le monde convoqué à la même "+
     "heure. La page Convocation suit à l'instant.";
   champs=info.groupes.map(function(g){
    return eqHeureChamp(g.id,g.titre,g.couleur,
@@ -9110,7 +9197,8 @@ function eqPaiementHTML(){
        var p=getPlayer(t,idx);
        var mode=eqModeActuel(p);
        return "<div class='eq-payrow'>"+
-        "<span class='eq-paynom'>"+fmtNom(p.nom)+"</span>"+
+        "<span class='eq-paynom'"+
+        nomClicAttrs(t.id,idx,p.nom)+">"+fmtNom(p.nom)+"</span>"+
         "<button type='button' class='eq-paymode "+
         (p.paye?"ok":"todo")+"' data-eq-paymode='"+
         t.id+"-"+idx+"' aria-label='Paiement de "+
@@ -9650,9 +9738,12 @@ function mojaApercuHTML(){
    (eq.coche?" checked":"")+(eq.erreurs.length?" disabled":"")+
    " aria-label='Importer cette équipe'>"+
    "<span class='moja-eqmain'>"+
-   "<span class='moja-eqnoms'>"+mojaNomAffiche(eq.j1)+
+   "<span class='moja-eqnoms'><span class='nom-clic'"+
+   " data-fiche-moja='"+eq.id+"-0' role='button' tabindex='0'>"+
+   mojaNomAffiche(eq.j1)+"</span>"+
    " <span class='moja-rank'>"+(eq.j1.classement||"?")+"</span>"+
-   " / "+mojaNomAffiche(eq.j2)+
+   " / <span class='nom-clic' data-fiche-moja='"+eq.id+"-1'"+
+   " role='button' tabindex='0'>"+mojaNomAffiche(eq.j2)+"</span>"+
    " <span class='moja-rank'>"+(eq.j2.classement||"?")+"</span>"+
    (poids?" <span class='moja-poids'>Équipe "+poids+"</span>":"")+
    (eq.statut?" <span class='moja-statut'>"+mojaEsc(eq.statut)+
@@ -10106,7 +10197,7 @@ document.getElementById("eqActionsPanel")
    toast(constitue
     ?"Équipes constituées : "+TEAMS.length+" équipes rangées"+
      (formatTournoiActuel().direct
-      ?" pour le tableau direct. "
+      ?" pour le tableau final. "
       :", "+ORG_TS.length+" têtes de série, poules en serpentin. ")+
      "Sauvegardé à l'instant."
     :fmtNom(p1)+" / "+fmtNom(p2)+" : équipe en attente ("+
@@ -10281,7 +10372,10 @@ function openPlayerModal(t,idx,fromBtn){
    :"<b>"+p.age+" ans</b> · "+pfCategorie(p.age))+"</span>"+
   "<span>Classement <b id='pfMetaRank'>"+p.rank+"</b></span>"+
   "<span>Équipe <b id='pfMetaPoids'>"+t.poids+"</b></span>"+
-  "<span>avec <b>"+pfEsc(fmtNom(partner.nom))+"</b></span>"+
+  "<span>avec <b class='nom-clic' data-partner"+
+  " role='button' tabindex='0' aria-label='Ouvrir la fiche de "+
+  pfEsc(fmtNom(partner.nom))+"'>"+pfEsc(fmtNom(partner.nom))+
+  "</b></span>"+
   "</div>"+
   "<div class='pf-teamnote' id='pfTeamNoteHead'>"+
   (teamNote(t.id)?teamNoteBtnHTML(t.id):"")+"</div>"+
@@ -10459,6 +10553,177 @@ function closeTeamModal(){
  pfCurrent=null;
  if(teamLastFocus&&document.contains(teamLastFocus))teamLastFocus.focus();
  teamLastFocus=null;}
+
+/* Fiche individuelle hors tournoi ouvert : Tous les joueurs,
+   équipe en attente, aperçu Moja. Même fenêtre que la fiche
+   d'Équipes, coordonnées et contact sous la main ; les
+   corrections se font dans le tournoi du joueur. */
+function ouvrirFicheIndividuelle(d,fromBtn){
+ if(fromBtn)teamLastFocus=fromBtn;
+ pfCurrent=null;
+ var p={nom:d.nom||"",tel:d.tel||"",email:d.email||""};
+ var partenaire={nom:d.partenaire||"",tel:d.partenaireTel||""};
+ var links=pfContactLinks(p,partenaire);
+ function ligne(lab,val){
+  return "<div class='pf-field'><span class='pf-lab'>"+lab+
+   "</span><span class='pf-val'>"+
+   (val?pfEsc(val):"À renseigner")+"</span></div>";}
+ function cbtn(cls,href,icon,titre){
+  return "<a class='pf-cbtn "+cls+(href?"":" off")+
+   "' href='"+pfEsc(href||"#")+"'"+
+   (href&&href.indexOf("https:")===0
+    ?" target='_blank' rel='noopener'":"")+
+   (href?"":" aria-disabled='true' tabindex='-1'")+">"+
+   icon+"<span>"+titre+"</span><small>"+
+   pfEsc(pfPrenom(p.nom))+"</small></a>";}
+ var age=d.naissance?ageDepuisNaissance(d.naissance):"";
+ document.getElementById("teamModalBody").innerHTML=
+  "<div class='pf-head'><div class='pf-headrow'>"+
+  "<div class='pf-avatar' aria-hidden='true'>"+
+  pfEsc(pfInitiales(p.nom))+"</div><div>"+
+  "<h3 class='pf-name' id='teamModalTitle'>"+
+  pfEsc(fmtNom(p.nom))+
+  (d.genre?" "+genreBadge({cat:"P250",
+   genre:d.genre==="Hommes"?"Messieurs":d.genre==="Femmes"?"Dames":d.genre}):"")+"</h3>"+
+  "<div class='pf-meta'>"+
+  (age!==""?"<span><b>"+age+" ans</b> · "+pfCategorie(age)+
+   "</span>":"")+
+  (d.rank?"<span>Classement <b>"+d.rank+"</b></span>":"")+
+  (d.partenaire?"<span>avec <b>"+
+   pfEsc(fmtNom(d.partenaire))+"</b></span>":"")+
+  (d.contexte?"<span>"+pfEsc(d.contexte)+"</span>":"")+
+  "</div></div></div></div>"+
+  "<div class='pf-body'>"+
+  "<div class='pf-grid4'>"+
+  ligne("Téléphone",p.tel)+ligne("E-mail",p.email)+
+  ligne("Licence",d.licence)+ligne("Club",d.club)+
+  ligne("Naissance",d.naissance?pfDateFr(d.naissance):"")+
+  ligne("Accord informations",d.accord)+
+  "</div>"+
+  "<div class='pf-contact' aria-label='Contacter'>"+
+  cbtn("",links.sms,PF_ICONS.sms,"SMS")+
+  cbtn("wa",links.wa,PF_ICONS.wa,"WhatsApp")+
+  cbtn("mail",links.mail,PF_ICONS.mail,"E-mail")+
+  "</div>"+
+  "<p class='pf-note'>Le message s'ouvre tout prêt dans votre "+
+  "application : rien ne part tant que vous n'appuyez pas sur "+
+  "Envoyer.</p>"+
+  (d.tournois&&d.tournois.length
+   ?"<details class='pf-fold' open><summary>Ses tournois"+
+    "<span class='pf-badge info'>"+d.tournois.length+"</span>"+
+    "<span class='pf-foldchev' aria-hidden='true'>›</span>"+
+    "</summary><div class='pf-foldbody'>"+
+    d.tournois.map(function(t){
+     return "<div class='pf-row'><span>"+pfEsc(t)+
+      "</span></div>";}).join("")+"</div></details>":"")+
+  (d.note?"<p class='pf-note'>"+pfEsc(d.note)+"</p>":"")+
+  "<button type='button' class='pf-closebtn' data-pf-close>"+
+  "Fermer</button></div>";
+ var ov=document.getElementById("teamOverlay");
+ ov.hidden=false;
+ document.body.classList.add("team-open");
+ document.getElementById("teamClose").focus();}
+/* Partout, un clic sur le nom d'un joueur ouvre sa fiche
+   individuelle (Yann, 18/12) : Équipes, Poules, Tableau,
+   Planning, Classement final, Convocation, Communication,
+   Tous les joueurs, attente, Moja, Vue Joueur, Vue TV.
+   Le clic sur le nom passe avant l'action de la carte
+   (vainqueur, échange, cocher…) ; le reste de la carte garde
+   son action. Exceptions : le film du tirage (animation),
+   les choix de score/échange où le nom est le libellé du
+   bouton d'action, les listes déroulantes et le document
+   d'indemnisation imprimable. */
+function ficheDepuisNom(el){
+ var cle=el.getAttribute("data-fiche-joueur");
+ if(cle){
+  var parts=cle.split("-"),id=+parts[0],idx=+parts[1];
+  var t=TEAMS.filter(function(x){return x.id===id;})[0];
+  if(t){openPlayerModal(t,idx,el);return true;}
+  return false;}
+ var extra=el.getAttribute("data-fiche-extra");
+ if(extra){
+  var pe=extra.split("-"),x=(EQ_STATE.extra||[])[+pe[0]];
+  if(!x)return false;
+  var ie=+pe[1];
+  var tournoi=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+  ouvrirFicheIndividuelle({
+   nom:ie?x.p2:x.p1,rank:ie?x.r2:x.r1,
+   licence:String((ie?x.lic2:x.lic1)||"").replace("Licence ",""),
+   tel:ie?(x.tel2||""):(x.tel||""),
+   email:ie?(x.email2||""):(x.email1||""),
+   club:ie?(x.club2||""):(x.club1||""),
+   naissance:ie?(x.naissance2||""):(x.naissance1||""),
+   genre:tjGenreBrut(ie?x.genre2:x.genre1),
+   partenaire:ie?x.p1:x.p2,
+   partenaireTel:ie?(x.tel||""):(x.tel2||""),
+   contexte:"Équipe en attente"+
+    (tournoi?" · "+tournoiNom(tournoi):""),
+   note:"Équipe en attente : la fiche complète (paiement, "+
+    "remplacement) s'ouvre quand l'équipe est constituée."},el);
+  return true;}
+ var moja=el.getAttribute("data-fiche-moja");
+ if(moja&&typeof MOJA_IMPORT!=="undefined"&&MOJA_IMPORT){
+  var pm=moja.split("-");
+  var eq=(MOJA_IMPORT.equipes||[]).filter(function(e){
+   return e.id===+pm[0];})[0];
+  if(!eq)return false;
+  var im=+pm[1],jm=im?eq.j2:eq.j1,autre=im?eq.j1:eq.j2;
+  ouvrirFicheIndividuelle({
+   nom:(jm.prenom+" "+jm.nom).trim(),rank:jm.classement||0,
+   licence:jm.licence,tel:jm.tel,email:jm.email,club:jm.club,
+   naissance:jm.naissance,genre:tjGenreBrut(jm.genre),
+   partenaire:(autre.prenom+" "+autre.nom).trim(),
+   partenaireTel:autre.tel,
+   contexte:"Aperçu de l'import Moja"+
+    (eq.statut?" · "+eq.statut:""),
+   note:"Lu dans le fichier Moja, pas encore importé : "+
+    "rien n'est enregistré tant que l'import n'est pas validé."},el);
+  return true;}
+ var tj=el.getAttribute("data-tj-fiche");
+ if(tj){
+  var j=tousJoueursData().filter(function(y){
+   return y.id===tj;})[0];
+  if(!j)return false;
+  /* Joueur du tournoi ouvert : sa vraie fiche complète. */
+  var occ=(j.occurrences||[]).filter(function(o){
+   return o.tournoiKey===bucketActuelKey&&!o.attente&&
+    o.teamId!=null;})[0];
+  if(occ){
+   var tOcc=TEAMS.filter(function(x){
+    return x.id===occ.teamId;})[0];
+   if(tOcc){openPlayerModal(tOcc,occ.idx,el);return true;}}
+  ouvrirFicheIndividuelle({
+   nom:j.nom,rank:j.rank,licence:j.licence,tel:j.tel,
+   email:j.email,club:j.club,naissance:j.naissance,
+   genre:j.genre,partenaire:j.partenaire,
+   accord:tjAccord(j)?"Oui":"Non",
+   contexte:j.nbTournois+" tournoi"+
+    (j.nbTournois>1?"s":""),
+   tournois:j.participations.map(function(part){
+    return tjDateFr(part.date)+" · "+part.cat+
+     (part.genre?" "+part.genre:"")+" · "+part.club+
+     (part.annule?" · annulé":"")+
+     (part.attente?" · liste d'attente":"");}),
+   note:"Pour corriger ses coordonnées ou son paiement, "+
+    "ouvrez son tournoi puis Équipes : la fiche complète "+
+    "y est modifiable, sauvegardée à l'instant."},el);
+  return true;}
+ return false;}
+document.addEventListener("click",function(e){
+ var el=e.target.closest(
+  "[data-fiche-joueur],[data-fiche-extra],"+
+  "[data-fiche-moja],[data-tj-fiche]");
+ if(!el)return;
+ if(ficheDepuisNom(el)){
+  e.preventDefault();e.stopPropagation();}},true);
+document.addEventListener("keydown",function(e){
+ if(e.key!=="Enter"&&e.key!==" ")return;
+ var el=e.target.closest&&e.target.closest(
+  "[data-fiche-joueur],[data-fiche-extra],"+
+  "[data-fiche-moja],[data-tj-fiche]");
+ if(!el)return;
+ if(ficheDepuisNom(el)){
+  e.preventDefault();e.stopPropagation();}},true);
 function pfUpdateContact(){
  if(!pfCurrent)return;
  var t=T(pfCurrent.teamId);
@@ -10645,6 +10910,8 @@ document.getElementById("teamModalBody").addEventListener("input",
   saveState(true);pfSavedNote();});
 document.getElementById("teamModalBody").addEventListener("click",
  function(e){
+  if(e.target.closest("[data-pf-close]")){
+   closeTeamModal();return;}
   if(!pfCurrent)return;
   var t=T(pfCurrent.teamId),idx=pfCurrent.idx;
   var copy=e.target.closest("[data-copy]");
@@ -11068,11 +11335,15 @@ function fmtChrono(sec){
  var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
  function deux(n){return(n<10?"0":"")+n;}
  return h?h+":"+deux(m)+":"+deux(s):m+":"+deux(s);}
+function echauffementSecondes(){
+ var el=document.getElementById("defEchauffement");
+ var min=el?parseInt(el.value,10):5;
+ return (isNaN(min)?5:min)*60;}
 function poolTimerState(lanceA){
- var ecoule=(Date.now()-lanceA)/1000;
- if(ecoule<300)return{phase:"echauffement",lab:"Échauffement",
-  val:fmtChrono(300-ecoule)};
- return{phase:"match",lab:"Match",val:fmtChrono(ecoule-300)};}
+ var ecoule=(Date.now()-lanceA)/1000,ech=echauffementSecondes();
+ if(ecoule<ech)return{phase:"echauffement",lab:"Échauffement",
+  val:fmtChrono(ech-ecoule)};
+ return{phase:"match",lab:"Match",val:fmtChrono(ecoule-ech)};}
 function poolTeamCell(letter,s,side){
  var id=side==="a"?s.a:s.b;
  var seed=side==="a"?s.aSeed:s.bSeed;
@@ -11088,12 +11359,14 @@ function poolTeamCell(letter,s,side){
   "<span class='pm-player'>"+
   (typeof convPointPresentHTML==="function"
    ?convPointPresentHTML(id+"-0"):"")+
-  "<span class='pname'>"+fmtNomPoule(tEq.p1)+"</span>"+
+  "<span class='pname'"+nomClicAttrs(id,0,tEq.p1)+">"+
+  fmtNomPoule(tEq.p1)+"</span>"+
   "<span class='sep'>/</span></span>"+
   "<span class='pm-player'>"+
   (typeof convPointPresentHTML==="function"
    ?convPointPresentHTML(id+"-1"):"")+
-  "<span class='pname'>"+fmtNomPoule(tEq.p2)+"</span></span></span>";
+  "<span class='pname'"+nomClicAttrs(id,1,tEq.p2)+">"+
+  fmtNomPoule(tEq.p2)+"</span></span></span>";
  var badge="<span class='pm-seed' title='Équipe "+seed+
   " de la poule'>"+seed+"</span>";
  if(s.etat==="termine"){
@@ -11772,10 +12045,12 @@ function poolCard(letter,phase){
    "<td><span class='poolnum'>"+(i+1)+"</span></td>"+
    "<td class='left'><div class='poolteam'><div class='poolnames'>"+
     "<p class='poolplayer'>"+
-    poolPointHTML(t.id+"-0")+fmtNomPoule(t.p1)+
+    poolPointHTML(t.id+"-0")+
+    "<span"+nomClicAttrs(t.id,0,t.p1)+">"+fmtNomPoule(t.p1)+"</span>"+
     "<span class='pclt'>("+t.r1+")</span></p>"+
     "<p class='poolplayer'>"+
-    poolPointHTML(t.id+"-1")+fmtNomPoule(t.p2)+
+    poolPointHTML(t.id+"-1")+
+    "<span"+nomClicAttrs(t.id,1,t.p2)+">"+fmtNomPoule(t.p2)+"</span>"+
     "<span class='pclt'>("+t.r2+")</span></p>"+
     teamNoteBtnHTML(st.id)+"</div>"+badge+
     "</div></td>"+
@@ -11863,7 +12138,7 @@ function renderPools(sel,keep){
    "Équipes : les poules apparaîtront toutes seules.</p>";}
  else if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
     BRACKET_STATE.format&&BRACKET_STATE.format.direct){
-  zone.innerHTML="<p class='eq-vide'>Tableau direct : pas de poules dans "+
+  zone.innerHTML="<p class='eq-vide'>Tableau final : pas de poules dans "+
    "ce tournoi.<br>Tout se joue dans Tableau final et "+
    "Planning.</p>";}
  else if(pp&&poolPhaseVue===2&&!POOL2_FAITE){
@@ -12067,7 +12342,7 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
      return x[1]+"-"+x[0];}).join(" "));
   if(m.lanceA&&!correction){
    var ecoule=(Date.now()-m.lanceA)/1000;
-   m.duree=Math.round(ecoule>300?ecoule-300:ecoule);}
+   var echD=echauffementSecondes();m.duree=Math.round(ecoule>echD?ecoule-echD:ecoule);}
   poolSelWinner=null;poolAutreOpen=null;poolAbandonOpen=null;
   poolScoreOpen=null;poolLancerOpen=null;poolSaisie=null;
   refreshPoolFlip();saveState();
@@ -12355,7 +12630,7 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    refreshPoolFlip();saveState();
    toast("M"+lance.num+" lancé sur la piste "+lance.piste+
     ", format "+st.m[id].format+
-    " : échauffement 5 minutes en décompte, puis le "+
+    (echauffementSecondes()?" : échauffement "+(echauffementSecondes()/60)+" minutes en décompte, puis le ":" : le ")+
     "chronomètre du match monte tout seul."+
     " Sauvegardé à l'instant.",5200);
    });
@@ -12395,7 +12670,7 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    Aucun choix de taille : le tableau est construit tout seul
    automatiquement selon le format du tournoi mis en place
    dans Nouveau tournoi (équipes, têtes de série, poules,
-   qualifiés par poule, meilleurs seconds, tableau direct).
+   qualifiés par poule, meilleurs seconds, tableau final).
    Lancer sur une piste libre seulement (piste occupée
    grisée, impossible à choisir), format du match
    pré-sélectionné par défaut et modifiable avant le
@@ -12516,8 +12791,10 @@ function barrageHTML(){
   var t=T(c.id);
   return "<div class='bar-ligne"+(qualifie?" qual":"")+"'>"+
    "<span class='bar-poule'>2e poule "+c.lettre+"</span>"+
-   "<span class='bar-noms'>"+fmtNomPoule(t.p1)+" / "+
-   fmtNomPoule(t.p2)+"</span>"+
+   "<span class='bar-noms'><span"+nomClicAttrs(c.id,0,t.p1)+">"+
+   fmtNomPoule(t.p1)+"</span> / <span"+
+   nomClicAttrs(c.id,1,t.p2)+">"+fmtNomPoule(t.p2)+
+   "</span></span>"+
    "<span class='bar-stats'>"+c.pts+" pts · sets "+
    (c.sets>0?"+":"")+c.sets+" · jeux "+
    (c.jeux>0?"+":"")+c.jeux+"</span>"+
@@ -12644,10 +12921,10 @@ var bmOpen=null;
    (3-4, puis 5 à 8, puis 9 à 16…). Ce nombre ne dépend donc
    pas du choix « Nombre de têtes de série » de Nouveau
    tournoi, qui dit seulement combien d'équipes sont
-   exemptées des poules : en tableau final direct, même avec
+   exemptées des poules : en tableau final, même avec
    « 0 · Aucune », les meilleures équipes au poids sont les
    têtes de série du tableau et sont placées comme telles.
-   Tableau direct de 24 par vagues : les 4 meilleures entrent
+   Tableau final de 24 par vagues : les 4 meilleures entrent
    en quarts de finale, donc 4 têtes de série. */
 function bracketNbTS(B,direct){
  if(B<4)return Math.floor(B/2);
@@ -12670,7 +12947,7 @@ function bracketEntrant(B,seed){
  /* Équipes réelles du tournoi ouvert : têtes de série = les
     premières au poids ; qualifiés = le classement réel des
     poules (1ers, puis 2es si qualifiés, puis meilleurs
-    seconds) ; tableau direct = l'ordre au poids. */
+    seconds) ; tableau final = l'ordre au poids. */
  if(TEAMS.length){
   var teamId=null,badge="";
   if(f.direct){
@@ -12746,7 +13023,7 @@ function bracketDefs(B){
  function srcEntrant(seed){return{type:"entrant",seed:seed,
   label:bracketEntrant(B,seed).plain};}
  if(bracketVagues24(B)){
-  /* Tableau direct 24 équipes par vagues, la formule de Yann :
+  /* Tableau final 24 équipes par vagues, la formule de Yann :
      1er tour, les 8 dernières équipes (n°17 à 24) ;
      les vainqueurs rencontrent les n°13 à 16 au 2e tour,
      puis les n°9 à 12 au 3e, puis les n°5 à 8 au 4e ;
@@ -13170,7 +13447,9 @@ function bracketRowHTML(r,cote){
  var noms="<span class='bm-trophee"+(gagne?"":" vide")+"' aria-hidden='true'>"+(gagne?"🏆":"")+"</span>"+"<span class='bm-badge"+(eq.ts?" ts":"")+"'>"+eq.badge+
   "</span><span class='bm-names'>"+
   eq.lignes.map(function(l,i){
-   return "<span"+(i===1&&!eq.teamId?" class='bm-prov'":"")+">"+
+   return "<span"+(eq.teamId
+    ?nomClicAttrs(eq.teamId,i,l)
+    :(i===1?" class='bm-prov'":""))+">"+
     l+"</span>";}).join("")+"</span>";
  /* Clic sur une équipe : au premier tour, match pas encore
     lancé, la fenêtre d'échange avec une autre équipe
@@ -13917,7 +14196,7 @@ function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon){
      return x[1]+"-"+x[0];}).join(" "))};
  if(r.st.lanceA&&!correction){
   var ecoule=(Date.now()-r.st.lanceA)/1000;
-  patch.duree=Math.round(ecoule>300?ecoule-300:ecoule);}
+  var echB=echauffementSecondes();patch.duree=Math.round(ecoule>echB?ecoule-echB:ecoule);}
  bracketSetMatch(r.def.id,patch);
  bmClose();
  renderBracket();
@@ -14030,7 +14309,7 @@ document.getElementById("screen-tirage").addEventListener("click",
    toast(r.etat==="pret"
     ?r.def.label+" lancé sur la piste "+piste+", format "+
      bracketStateMatch(BRACKET_STATE.taille,id).format+
-     " : échauffement 5 minutes en décompte, puis le "+
+     (echauffementSecondes()?" : échauffement "+(echauffementSecondes()/60)+" minutes en décompte, puis le ":" : le ")+
      "chronomètre du match monte tout seul. Sauvegardé à l'instant."
     :r.def.label+" : piste "+piste+". Sauvegardé à l'instant.",
     5200);};
@@ -14204,7 +14483,7 @@ function tirageOrigine(seed){
  var m=badge.match(/^(\d+)(er|e)\s+([A-H])$/);
  if(m)return m[1]+m[2]+" de la poule "+m[3];
  return "Qualifiée des poules";}
-/* Tirage filmé des quarts, réel : tableau direct de 8
+/* Tirage filmé des quarts, réel : tableau final de 8
    équipes, ou poules avec 4 têtes de série exemptées et
    4 qualifiés. TS1 en bas et TS2 en haut placées d'office,
    TS3 et TS4 tirées au sort dans les moitiés opposées,
@@ -14224,7 +14503,7 @@ function tirageTextes(){
  var direct=tirageDirect();
  return{
   sous:direct
-   ?"Quarts de finale — tableau final direct, 8 équipes"
+   ?"Quarts de finale — tableau final, 8 équipes"
    :"Quarts de finale — 4 têtes de série, qualifiés des poules",
   adversaires:direct?"les équipes n°5 à 8":"les qualifiés des poules",
   etape:function(seed){
@@ -15252,8 +15531,9 @@ function renderClassementFinal(){
     "<span class='cf-place"+(r.placeLabel?" partage":"")+"'>"+
     (r.placeLabel||r.place)+"</span>"+
     "<div class='cf-names'>"+(r.team
-     ?r.team.lignes.map(function(l){
-       return "<b>"+l+"</b>";}).join("")
+     ?r.team.lignes.map(function(l,i){
+       return "<b"+(r.team.teamId
+        ?nomClicAttrs(r.team.teamId,i,l):"")+">"+l+"</b>";}).join("")
      :"<span class='cf-attente'>Pas encore connu</span>")+
     "<p class='cf-detail'>"+r.detail+"</p></div>"+
     "<div class='cf-points'><b>"+
@@ -15324,7 +15604,7 @@ function classementFinalData(){
     lignes2.every(function(x){return x.finie;});
    lignes2.slice(0,N).forEach(function(e,i){
     var team2=T(e.id);
-    poser(i+1,{lignes:[fmtNom(team2.p1),fmtNom(team2.p2)],
+    poser(i+1,{teamId:e.id,lignes:[fmtNom(team2.p1),fmtNom(team2.p2)],
       plain:teamPlain(e.id)},
      toutesFinies?"connu":"encours",
      (toutesFinies?"":"Provisoire : ")+"2e phase, poule "+
@@ -15357,7 +15637,7 @@ function classementFinalData(){
   if(elim1.length===N-B){
    var dernier1=elim1[elim1.length-1];
    var team1=T(dernier1.id);
-   poser(N,{lignes:[fmtNom(team1.p1),fmtNom(team1.p2)],
+   poser(N,{teamId:dernier1.id,lignes:[fmtNom(team1.p1),fmtNom(team1.p2)],
     plain:teamPlain(dernier1.id)},"connu",
     "Poule "+dernier1.lettre+", "+dernier1.rang+"e — "+
     (N-B===1?"seule équipe de classement des poules"
@@ -15388,7 +15668,7 @@ function classementFinalData(){
    /* Poule pas terminée : provisoire seulement, ni place ni
       points définitifs — elle peut encore se qualifier. */
    poser(B+1+i,
-    {lignes:[fmtNom(team.p1),fmtNom(team.p2)],
+    {teamId:e.id,lignes:[fmtNom(team.p1),fmtNom(team.p2)],
      plain:teamPlain(e.id)},
     e.terminee?"partage":"encours",
     e.terminee
@@ -15511,7 +15791,7 @@ function convHeure(t,bloc){
   return CONV_STATE.heures.TS;
  if(bloc==="TS"&&CONV_STATE.heures.TS1)
   return CONV_STATE.heures.TS1;
- /* Tableau direct, même heure : l'heure déjà choisie dans
+ /* Tableau final, même heure : l'heure déjà choisie dans
     l'ancien panneau (champ Têtes de série) est reprise,
     sinon celle du premier tour échelonné. */
  if(bloc==="TOUS"){
@@ -15714,7 +15994,8 @@ function convDestHTML(blocId,cle,meta){
   fmtNom(p.nom)+", "+convEtatLabel(cle).toLowerCase()+
   "'><span class='convbox' aria-hidden='true'>✓</span>"+
   "<span><span class='convnom'>"+convPointHTML(cle)+
-  fmtNom(p.nom)+"</span>"+
+  "<span"+nomClicAttrs(cle.split("-")[0],cle.split("-")[1],p.nom)+
+  ">"+fmtNom(p.nom)+"</span></span>"+
   "<span class='convmeta'>"+meta+"</span></span></button>";}
 function convMetaJoueur(cle){
  var p=convJoueur(cle);
@@ -16285,7 +16566,9 @@ function renderComm(){
     (visible?"":" hidden")+">"+
     "<input type='checkbox' data-comm-dest='"+j.cle+"'"+
     (COMM_STATE.coches[j.cle]?" checked":"")+">"+
-    "<span class='comm-nom'>"+pfEsc(fmtNom(j.nom))+"</span>"+
+    "<span class='comm-nom'"+
+    nomClicAttrs(j.cle.split("-")[0],j.cle.split("-")[1],j.nom)+
+    ">"+pfEsc(fmtNom(j.nom))+"</span>"+
     "<span class='comm-groupe-lab'>"+pfEsc(j.groupe)+"</span>"+
     "<span class='comm-contact'>"+
     pfEsc(j.email||"sans e-mail")+" · "+
@@ -16407,27 +16690,22 @@ renderComm();
    de Yann, sans ressaisie : elle se construit toute seule
    depuis le compartiment de CHAQUE tournoi (équipes
    constituées ET équipes en attente, corrections de fiche
-   comprises). Dès qu'un joueur est dans un tournoi, il est
-   dans la liste. Un même joueur n'a qu'une ligne dans la vue
-   « Tous les joueurs » (dédoublonné par licence, sinon nom +
-   naissance, sinon nom) ; dans la vue « Par catégorie », les
-   doublons entre catégories sont acceptés : il apparaît sous
-   chaque catégorie jouée (P25, P50, P100, P250, P500, Mixte),
-   la case cochée reste la même partout et l'envoi groupé est
-   dédoublonné. Recherche, Tous / Hommes / Femmes avec
-   compteurs, filtres club du tournoi / catégorie / contact /
-   période, colonne Accord (accord pour recevoir les
-   informations), sélection sauvegardée à l'instant.
+   comprises). Refonte ultra simple : recherche, catégories
+   P25 / P50 / P100 / P250 / P500, Hommes / Femmes / Mixte
+   avec pastilles coloriées, une ligne par joueur, colonne
+   Accord, envoi groupé. Le genre est déduit, jamais inventé :
+   fiche du joueur, tournoi Hommes ou Dames, même licence
+   d'un tournoi à l'autre, partenaire de mixte connu donc
+   genre opposé. Clic sur un nom : sa fiche individuelle.
    Envois : brouillon e-mail en copie cachée, SMS groupé,
    WhatsApp (numéros + message copiés pour la liste de
-   diffusion ; WhatsApp n'ouvre pas d'envoi groupé depuis
-   Padel+). Rien ne part sans le clic de Yann dans son
+   diffusion). Rien ne part sans le clic de Yann dans son
    application. Un tournoi supprimé définitivement sort de la
    liste ; un tournoi annulé y reste, marqué annulé. */
 var JOUEURS_STATE=joueursNormalise(null);
-var TJ_FILTRES={q:"",genre:"tous",vue:"categories",cat:"toutes",
- club:"tous",contact:"tous",periode:"toutes",tri:"nom",
- accordSeul:false,ouverts:{},filtresOuverts:false};
+/* Refonte ultra simple (Yann, 18/12) : recherche, catégories
+   P25 à P500, Hommes / Femmes / Mixte. Rien d'autre. */
+var TJ_FILTRES={q:"",genre:"tous",cat:"toutes"};
 function joueursNormalise(x){
  var d={coches:{},accords:{},objet:"",texte:"",prepare:null};
  if(!x||typeof x!=="object")return d;
@@ -16453,12 +16731,14 @@ function tjTelCle(s){
  if(d.indexOf("+33")===0)d="0"+d.slice(3);
  else if(d.indexOf("0033")===0)d="0"+d.slice(4);
  return d.replace(/[^0-9]/g,"");}
-function tjGenreJoueur(g,tournoiGenre){
+function tjGenreBrut(g){
  var s=tjNorm(g);
  if(["dames","femmes","femme","f","madame","mme"].indexOf(s)>=0)
   return "Femmes";
  if(["hommes","homme","messieurs","h","m","monsieur"].indexOf(s)>=0)
   return "Hommes";
+ return "";}
+function tjGenreTournoi(tournoiGenre){
  if(tournoiGenre==="Hommes"||tournoiGenre==="Messieurs")
   return "Hommes";
  if(tournoiGenre==="Dames")return "Femmes";
@@ -16470,13 +16750,15 @@ function tjEnregistrements(){
   var key=calTournoiKey(t);
   var b=(typeof TOURNOIS_DATA!=="undefined"&&TOURNOIS_DATA[key])||{};
   var edits=b.playerEdits||{};
-  function ajoute(eq,idx,attente){
+  function ajoute(eq,idx,attente,extraIdx){
    var nom=idx?eq.p2:eq.p1;
    if(!nom||!String(nom).trim())return;
    var e=(!attente&&eq.id!=null&&edits[eq.id+"-"+idx])||{};
    function champ(nomChamp,base){
     return e[nomChamp]!=null&&e[nomChamp]!==""?e[nomChamp]:base;}
    recs.push({
+    teamId:attente?null:(eq.id!=null?eq.id:null),idx:idx,
+    extraIdx:attente?extraIdx:null,
     nom:String(champ("nom",nom)).trim(),
     rank:+champ("rank",idx?eq.r2:eq.r1)||0,
     licence:tjLicence(champ("licence",idx?eq.lic2:eq.lic1)),
@@ -16485,15 +16767,18 @@ function tjEnregistrements(){
     club:String(champ("club",idx?eq.club2:eq.club1)||"").trim(),
     naissance:String(champ("naissance",
      idx?eq.naissance2:eq.naissance1)||"").trim(),
-    genre:tjGenreJoueur(champ("genre",idx?eq.genre2:eq.genre1),
-     t.genre),
+    genre:tjGenreBrut(champ("genre",idx?eq.genre2:eq.genre1)),
+    partenaire:{nom:String((idx?eq.p1:eq.p2)||"").trim(),
+     licence:tjLicence(idx?eq.lic1:eq.lic2),
+     genre:tjGenreBrut(idx?eq.genre1:eq.genre2)},
     tournoi:{key:key,date:t.date,cat:t.cat,genre:t.genre||"",
      club:t.club,annule:typeof tournoiAnnule==="function"
       ?tournoiAnnule(t):false,attente:!!attente}});}
   (Array.isArray(b.teams)?b.teams:[]).forEach(function(eq){
    ajoute(eq,0,false);ajoute(eq,1,false);});
   var extra=b.eq&&Array.isArray(b.eq.extra)?b.eq.extra:[];
-  extra.forEach(function(eq){ajoute(eq,0,true);ajoute(eq,1,true);});
+  extra.forEach(function(eq,i){
+   ajoute(eq,0,true,i);ajoute(eq,1,true,i);});
  });
  return recs;}
 function tousJoueursData(){
@@ -16533,6 +16818,41 @@ function tousJoueursData(){
   var k=racine(i);
   if(!groupes[k])groupes[k]=[];
   groupes[k].push(r);});
+ /* Genre déduit, jamais inventé : d'abord la fiche du joueur,
+    puis un tournoi Hommes ou Dames, la même licence retrouvant
+    le joueur d'un tournoi à l'autre ; enfin le tournoi mixte :
+    si le partenaire est connu (fiche, autre tournoi, même
+    licence), l'autre est du genre opposé. Si rien ne le dit,
+    le genre reste vide : le joueur est dans « Tous » et dans
+    « Mixte » s'il a joué en mixte, sans pastille. */
+ var genreDeduit={},parLicence={},parNom={};
+ Object.keys(groupes).forEach(function(k){
+  groupes[k].forEach(function(r){
+   if(r.licence)parLicence[r.licence]=k;
+   var kn=tjNorm(r.nom);
+   if(parNom[kn]==null)parNom[kn]=k;
+   else if(parNom[kn]!==k)parNom[kn]="";});
+  var explicite=groupes[k].filter(function(r){return r.genre;})[0];
+  var parTournoi=groupes[k].map(function(r){
+   return tjGenreTournoi(r.tournoi.genre);})
+   .filter(Boolean)[0];
+  genreDeduit[k]=explicite?explicite.genre:(parTournoi||"");});
+ for(var passe=0;passe<3;passe++){
+  var bouge=false;
+  Object.keys(groupes).forEach(function(k){
+   if(genreDeduit[k])return;
+   groupes[k].forEach(function(r){
+    if(genreDeduit[k]||r.tournoi.genre!=="Mixte")return;
+    var gPart=r.partenaire.genre;
+    if(!gPart){
+     var kp=(r.partenaire.licence&&
+       parLicence[r.partenaire.licence])||
+      parNom[tjNorm(r.partenaire.nom)];
+     if(kp&&kp!==k)gPart=genreDeduit[kp];}
+    if(gPart){
+     genreDeduit[k]=gPart==="Hommes"?"Femmes":"Hommes";
+     bouge=true;}});});
+  if(!bouge)break;}
  return Object.keys(groupes).map(function(k){
   var liste=groupes[k].slice().sort(function(a,b){
    return a.tournoi.date<b.tournoi.date?-1:
@@ -16564,7 +16884,11 @@ function tousJoueursData(){
    :tjTelCle(tel)?"tel:"+tjTelCle(tel)
    :"nom:"+tjNorm(dernier.nom);
   return{id:id,aliasNom:"nom:"+tjNorm(dernier.nom),
-   nom:dernier.nom,genre:dernierChamp("genre"),
+   occurrences:liste.map(function(r){
+    return{tournoiKey:r.tournoi.key,teamId:r.teamId,
+     idx:r.idx,attente:r.tournoi.attente};}),
+   partenaire:dernier.partenaire?dernier.partenaire.nom:"",
+   nom:dernier.nom,genre:genreDeduit[k]||"",
    licence:licence,email:email,tel:tel,
    club:dernierChamp("club"),rank:dernier.rank||0,
    naissance:dernierChamp("naissance"),
@@ -16592,17 +16916,8 @@ function tjFiltre(j){
  var f=TJ_FILTRES;
  if(f.genre==="hommes"&&j.genre!=="Hommes")return false;
  if(f.genre==="femmes"&&j.genre!=="Femmes")return false;
- if(f.genre==="inconnu"&&j.genre)return false;
- if(f.accordSeul&&!tjAccord(j))return false;
- if(f.contact==="email"&&!j.email)return false;
- if(f.contact==="tel"&&!j.tel)return false;
- if(f.contact==="sans"&&(j.email||j.tel))return false;
+ if(f.genre==="mixte"&&!j.cats.Mixte)return false;
  if(f.cat!=="toutes"&&!j.cats[f.cat])return false;
- if(f.club!=="tous"&&!j.participations.some(function(part){
-  return part.club===f.club;}))return false;
- if(f.periode!=="toutes"&&!j.participations.some(function(part){
-  return f.periode==="avenir"?part.date>=CAL_TODAY
-   :part.date<CAL_TODAY;}))return false;
  var q=tjNorm(f.q);
  if(q){
   var foin=tjNorm(j.nom+" "+j.email+" "+j.tel+" "+j.club+" "+
@@ -16611,12 +16926,6 @@ function tjFiltre(j){
   if(foin.indexOf(q)<0)return false;}
  return true;}
 function tjTri(a,b){
- if(TJ_FILTRES.tri==="tournois"&&b.nbTournois!==a.nbTournois)
-  return b.nbTournois-a.nbTournois;
- if(TJ_FILTRES.tri==="recents"){
-  var da=a.dernierTournoi?a.dernierTournoi.date:"",
-   db=b.dernierTournoi?b.dernierTournoi.date:"";
-  if(da!==db)return da<db?1:-1;}
  function cleNom(j){
   var p=String(j.nom).trim().split(/\s+/);
   return tjNorm(p.slice(1).join(" ")+" "+p[0]);}
@@ -16631,27 +16940,18 @@ function tjLigneHTML(j,catSection){
  var coche=tjCoche(j),accord=tjAccord(j);
  var nbCat=catSection?j.cats[catSection]||0:j.nbTournois;
  var contact=[j.email,j.tel].filter(Boolean).join(" · ");
- var ouvert=!!TJ_FILTRES.ouverts[j.id];
  var detail="";
- if(ouvert){
-  detail="<div class='tj-detail'>"+
-   (j.licence?"<p>Licence "+pfEsc(j.licence)+
-    (j.rank?" · classement "+j.rank:"")+"</p>":"")+
-   j.participations.map(function(part){
-    return "<p>"+pfEsc(tjDateFr(part.date))+" · "+
-     pfEsc(part.cat)+(part.genre?" "+pfEsc(part.genre):"")+
-     " · "+pfEsc(part.club)+
-     (part.annule?" · <b class='tj-annule'>annulé</b>":"")+
-     (part.attente?" · liste d'attente":"")+"</p>";}).join("")+
-   "</div>";}
  return "<div class='tj-row"+(coche?" coche":"")+"'>"+
   "<input type='checkbox' data-tj-dest='"+pfEsc(j.id)+"'"+
   (coche?" checked":"")+" aria-label='Cocher "+
   pfEsc(fmtNom(j.nom))+" pour l'envoi groupé'>"+
+  "<span class='tj-genrecell'>"+(j.genre
+   ?genreBadge({cat:"P250",
+     genre:j.genre==="Hommes"?"Messieurs":j.genre}):"")+"</span>"+
   "<div class='tj-nomcell'><button type='button' class='tj-nom'"+
-  " data-tj-detail='"+pfEsc(j.id)+"' aria-expanded='"+ouvert+"'"+
-  " aria-label='"+pfEsc(fmtNom(j.nom))+
-  " : voir ses tournois'>"+pfEsc(fmtNom(j.nom))+"</button>"+
+  " data-tj-fiche='"+pfEsc(j.id)+"'"+
+  " aria-label='Ouvrir la fiche de "+pfEsc(fmtNom(j.nom))+"'>"+
+  pfEsc(fmtNom(j.nom))+"</button>"+
   (contact?"<span class='tj-contact'>"+pfEsc(contact)+"</span>"
    :"<span class='tj-contact tj-sans'>sans e-mail ni téléphone</span>")+
   "</div>"+
@@ -16665,100 +16965,55 @@ function tjLigneHTML(j,catSection){
   detail+"</div>";}
 function tjEnteteHTML(){
  return "<div class='tj-head' aria-hidden='true'><span></span>"+
-  "<span>Nom Prénom</span><span class='tj-c'>Accord</span>"+
+  "<span></span><span>Nom Prénom</span>"+
+  "<span class='tj-c'>Accord</span>"+
   "<span class='tj-c'>Tournois</span><span>Club</span></div>";}
-function tjChip(groupe,valeur,libelle,compteur){
+function tjChip(groupe,valeur,libelle,compteur,brut){
  var actif=TJ_FILTRES[groupe]===valeur;
  return "<button type='button' class='tj-chip"+(actif?" on":"")+
   "' data-tj-filtre='"+groupe+"' data-tj-valeur='"+pfEsc(valeur)+
-  "' aria-pressed='"+actif+"'>"+pfEsc(libelle)+
+  "' aria-pressed='"+actif+"'"+
+  (compteur===0&&!actif?" disabled":"")+">"+
+  (brut?libelle:pfEsc(libelle))+
   (compteur!=null?" <b>"+compteur+"</b>":"")+"</button>";}
+function tjChipGenre(valeur,libelle,genrePastille,compteur){
+ return tjChip("genre",valeur,
+  "<span class='genre-choix'>"+genreBadge({cat:"P250",
+   genre:genrePastille})+"</span><span>"+libelle+"</span>",
+  compteur,true);}
 function renderTousJoueurs(){
  var zone=document.getElementById("tjZone");if(!zone)return;
  var joueurs=tousJoueursData();
  var nbH=joueurs.filter(function(j){return j.genre==="Hommes";}).length;
  var nbF=joueurs.filter(function(j){return j.genre==="Femmes";}).length;
- var nbI=joueurs.length-nbH-nbF;
- var cats=tjCategoriesPresentes(joueurs);
- if(TJ_FILTRES.cat!=="toutes"&&cats.indexOf(TJ_FILTRES.cat)<0)
-  TJ_FILTRES.cat="toutes";
+ var nbMixte=joueurs.filter(function(j){return j.cats.Mixte;}).length;
+ if(["toutes","P25","P50","P100","P250","P500"]
+  .indexOf(TJ_FILTRES.cat)<0)TJ_FILTRES.cat="toutes";
+ if(["tous","hommes","femmes","mixte"]
+  .indexOf(TJ_FILTRES.genre)<0)TJ_FILTRES.genre="tous";
  var filtres=joueurs.filter(tjFiltre).sort(tjTri);
  var selection=joueurs.filter(tjCoche);
  var selMail=selection.filter(function(j){return j.email;}).length;
  var selTel=selection.filter(function(j){return j.tel;}).length;
  var selAccord=selection.filter(tjAccord).length;
- var clubs=[];
- joueurs.forEach(function(j){j.participations.forEach(function(part){
-  if(clubs.indexOf(part.club)<0)clubs.push(part.club);});});
- clubs.sort(function(a,b){return a.localeCompare(b,"fr");});
- if(TJ_FILTRES.club!=="tous"&&clubs.indexOf(TJ_FILTRES.club)<0)
-  TJ_FILTRES.club="tous";
- var nbFiltresActifs=(TJ_FILTRES.club!=="tous"?1:0)+
-  (TJ_FILTRES.contact!=="tous"?1:0)+
-  (TJ_FILTRES.periode!=="toutes"?1:0)+
-  (TJ_FILTRES.accordSeul?1:0)+(TJ_FILTRES.tri!=="nom"?1:0);
  var html="";
- html+="<div class='tj-compteurs'>"+
-  "<div class='tj-compteur'><b>"+joueurs.length+"</b><span>joueur"+
-  (joueurs.length>1?"s":"")+" au total</span></div>"+
-  "<div class='tj-compteur'><b>"+
-  joueurs.filter(function(j){return j.email;}).length+
-  "</b><span>avec e-mail</span></div>"+
-  "<div class='tj-compteur'><b>"+
-  joueurs.filter(function(j){return j.tel;}).length+
-  "</b><span>avec téléphone</span></div>"+
-  "<div class='tj-compteur'><b>"+
-  joueurs.filter(tjAccord).length+
-  "</b><span>avec accord</span></div></div>";
  html+="<div class='card tj-card'>"+
   "<input type='search' id='tjRecherche' class='tj-recherche'"+
   " placeholder='Rechercher un joueur, un club, un e-mail…'"+
   " aria-label='Rechercher un joueur' value='"+
   pfEsc(TJ_FILTRES.q)+"'>"+
-  "<div class='tj-barre'>"+
-  "<div class='tj-groupe' role='group' aria-label='Genre'>"+
+  "<div class='tj-groupe tj-cats' role='group'"+
+  " aria-label='Catégories participées'>"+
+  tjChip("cat","toutes","Toutes",joueurs.length)+
+  ["P25","P50","P100","P250","P500"].map(function(c){
+   return tjChip("cat",c,c,joueurs.filter(function(j){
+    return j.cats[c];}).length);}).join("")+"</div>"+
+  "<div class='tj-groupe tj-genres' role='group'"+
+  " aria-label='Genre'>"+
   tjChip("genre","tous","Tous",joueurs.length)+
-  tjChip("genre","hommes","Hommes",nbH)+
-  tjChip("genre","femmes","Femmes",nbF)+
-  (nbI?tJChipInconnu(nbI):"")+"</div>"+
-  "<div class='tj-groupe' role='group' aria-label='Rangement'>"+
-  tjChip("vue","categories","Par catégorie")+
-  tjChip("vue","tous","Une ligne par joueur")+"</div></div>";
- if(cats.length){
-  html+="<div class='tj-groupe tj-cats' role='group'"+
-   " aria-label='Catégories participées'>"+
-   tjChip("cat","toutes","Toutes catégories")+
-   cats.map(function(c){
-    return tjChip("cat",c,c,joueurs.filter(function(j){
-     return j.cats[c];}).length);}).join("")+"</div>";}
- html+="<details class='tj-filtres'"+
-  (TJ_FILTRES.filtresOuverts?" open":"")+">"+
-  "<summary>Filtres"+(nbFiltresActifs?" · "+nbFiltresActifs+
-   " actif"+(nbFiltresActifs>1?"s":""):"")+"</summary>"+
-  "<div class='tj-filtre-ligne'><span>Club du tournoi</span>"+
-  "<div class='tj-groupe'>"+tjChip("club","tous","Tous")+
-  clubs.map(function(c){return tjChip("club",c,c);}).join("")+
-  "</div></div>"+
-  "<div class='tj-filtre-ligne'><span>Contact</span>"+
-  "<div class='tj-groupe'>"+tjChip("contact","tous","Tous")+
-  tjChip("contact","email","Avec e-mail")+
-  tjChip("contact","tel","Avec téléphone")+
-  tjChip("contact","sans","Sans contact")+"</div></div>"+
-  "<div class='tj-filtre-ligne'><span>Période</span>"+
-  "<div class='tj-groupe'>"+tjChip("periode","toutes","Toutes")+
-  tjChip("periode","avenir","Tournoi à venir")+
-  tjChip("periode","passes","Tournoi passé")+"</div></div>"+
-  "<div class='tj-filtre-ligne'><span>Accord</span>"+
-  "<div class='tj-groupe'>"+
-  "<button type='button' class='tj-chip"+
-  (TJ_FILTRES.accordSeul?" on":"")+"' data-tj-accord-seul"+
-  " aria-pressed='"+TJ_FILTRES.accordSeul+
-  "'>Accord seulement</button></div></div>"+
-  "<div class='tj-filtre-ligne'><span>Trier</span>"+
-  "<div class='tj-groupe'>"+tjChip("tri","nom","Nom")+
-  tjChip("tri","tournois","Plus de tournois")+
-  tjChip("tri","recents","Plus récents")+"</div></div>"+
-  "</details>";
+  tjChipGenre("hommes","Hommes","Messieurs",nbH)+
+  tjChipGenre("femmes","Femmes","Dames",nbF)+
+  tjChipGenre("mixte","Mixte","Mixte",nbMixte)+"</div>";
  html+="<div class='tj-actions'>"+
   "<p class='tj-compte'><b>"+filtres.length+"</b> joueur"+
   (filtres.length>1?"s":"")+" affiché"+
@@ -16771,7 +17026,7 @@ function renderTousJoueurs(){
   (filtres.length?"":" disabled")+">Cocher les affichés</button>"+
   "<button type='button' class='tj-chip' data-tj-cocher='accords'"+
   (filtres.some(tjAccord)?"":" disabled")+
-  ">Cocher les accords affichés</button>"+
+  ">Cocher les accords</button>"+
   "<button type='button' class='tj-chip tj-raz'"+
   " data-tj-cocher='aucun'"+(selection.length?"":" disabled")+
   ">Tout décocher</button></div></div>";
@@ -16781,25 +17036,7 @@ function renderTousJoueurs(){
    "dans un tournoi, liste d'attente comprise, chaque joueur "+
    "entre ici tout seul, sans ressaisie.</p>";
  }else if(!filtres.length){
-  html+="<p class='eq-vide'>Aucun joueur avec ces filtres.</p>";
- }else if(TJ_FILTRES.vue==="categories"&&cats.length){
-  var sections=TJ_FILTRES.cat==="toutes"?cats:[TJ_FILTRES.cat];
-  html+=sections.map(function(cat){
-   var liste=filtres.filter(function(j){return j.cats[cat];});
-   if(!liste.length)return "";
-   return "<section class='tj-section'>"+
-    "<div class='tj-section-head'><h3>"+pfEsc(cat)+"</h3>"+
-    "<span>"+liste.length+" joueur"+(liste.length>1?"s":"")+
-    "</span>"+
-    "<button type='button' class='tj-chip' data-tj-cocher-cat='"+
-    pfEsc(cat)+"'>Cocher "+pfEsc(cat)+"</button></div>"+
-    tjEnteteHTML()+
-    liste.map(function(j){return tjLigneHTML(j,cat);}).join("")+
-    "</section>";}).join("");
-  if(TJ_FILTRES.cat==="toutes"&&sections.length>1)
-   html+="<p class='tj-note'>Un joueur qui a joué plusieurs "+
-    "catégories apparaît sous chacune : la case cochée est la "+
-    "même partout, et l'envoi groupé ne le compte qu'une fois.</p>";
+  html+="<p class='eq-vide'>Aucun joueur avec ce choix.</p>";
  }else{
   html+="<section class='tj-section'>"+tjEnteteHTML()+
    filtres.map(function(j){return tjLigneHTML(j,null);}).join("")+
@@ -16841,11 +17078,6 @@ function renderTousJoueurs(){
    " — rien ne part sans votre clic sur Envoyer dans "+
    "votre application.</p>";
 }
-function tJChipInconnu(nb){
- var actif=TJ_FILTRES.genre==="inconnu";
- return "<button type='button' class='tj-chip"+(actif?" on":"")+
-  "' data-tj-filtre='genre' data-tj-valeur='inconnu'"+
-  " aria-pressed='"+actif+"'>Genre ? <b>"+nb+"</b></button>";}
 function tjSelection(){
  return tousJoueursData().filter(tjCoche);}
 function tjCopier(texte,libelle){
@@ -16979,17 +17211,6 @@ document.addEventListener("click",function(e){
    if(mode==="affiches"||tjAccord(j))
     tjPoser(JOUEURS_STATE.coches,j,true);});
   renderTousJoueurs();saveState();return;}
- var cocherCat=e.target.closest("[data-tj-cocher-cat]");
- if(cocherCat){
-  var cat=cocherCat.getAttribute("data-tj-cocher-cat");
-  tousJoueursData().filter(tjFiltre).forEach(function(j){
-   if(j.cats[cat])tjPoser(JOUEURS_STATE.coches,j,true);});
-  renderTousJoueurs();saveState();return;}
- var detail=e.target.closest("[data-tj-detail]");
- if(detail){
-  var id=detail.getAttribute("data-tj-detail");
-  TJ_FILTRES.ouverts[id]=!TJ_FILTRES.ouverts[id];
-  renderTousJoueurs();return;}
  var canal=e.target.closest("[data-tj-canal]");
  if(canal){tjPreparer(canal.getAttribute("data-tj-canal"));return;}
  var copie=e.target.closest("[data-tj-copier]");
@@ -17019,9 +17240,7 @@ document.addEventListener("change",function(e){
   renderTousJoueurs();saveState();
   if(jA)toast(fmtNom(jA.nom)+" : accord "+
    (acc.checked?"coché":"décoché")+
-   ", sauvegardé à l'instant.");return;}
- if(e.target.classList&&
-  e.target.classList.contains("tj-filtres"))return;});
+   ", sauvegardé à l'instant.");return;}});
 document.addEventListener("input",function(e){
  if(e.target.id==="tjRecherche"){
   TJ_FILTRES.q=e.target.value;
@@ -17037,10 +17256,6 @@ document.addEventListener("input",function(e){
   JOUEURS_STATE[e.target.id==="tjObjet"?"objet":"texte"]=
    e.target.value;
   saveState(true);}});
-document.addEventListener("toggle",function(e){
- if(e.target.classList&&
-  e.target.classList.contains("tj-filtres"))
-  TJ_FILTRES.filtresOuverts=e.target.open;},true);
 renderTousJoueurs();
 
 renderTeams(document.getElementById("teamSearch").value);
@@ -17167,7 +17382,7 @@ setInterval(function(){
  var duree=tvCurrent==="poules"?17:10;
  if(tvElapsed>=duree){
   /* Rotation sur les seuls écrans de la formule : pas de
-     « Poules » en tableau direct, pas de « Finale » en
+     « Poules » en tableau final, pas de « Finale » en
      poules puis poules. */
   var ordreTV=TV_ORDER.filter(function(nom){
    var b=document.querySelector("[data-tvtab='"+nom+"']");
@@ -18070,7 +18285,7 @@ function applyState(st){
  setSeg("segMoment",(st.segs&&st.segs.segMoment)||"Journée");
  if(st.segs&&st.segs.segEquipes)setSeg("segEquipes",st.segs.segEquipes);
  if(st.segs&&st.segs.segQualifies)setSeg("segQualifies",st.segs.segQualifies);
- /* Ancien choix « Tableau direct » : il devient une des formules
+ /* Ancien choix « Tableau final » : il devient une des formules
     proposées, au même endroit que les formules de poules. */
  var formuleChoisie=st.segs&&st.segs.segFormat==="Tableau direct"
   ?"direct":st.segs&&st.segs.segPoules;

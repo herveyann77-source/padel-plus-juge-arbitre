@@ -10816,3 +10816,182 @@ body .indmoment-top{align-items:center}
   64px 72px minmax(0,.9fr);column-gap:9px;padding:9px 12px}
  .tj-filtre-ligne{grid-template-columns:1fr;gap:6px}
  .tj-card{padding:16px 14px}}
+
+/* Aide formule : bouton au moment du choix, dans Nouveau
+   tournoi. Même largeur que les lignes, fond blanc, contour
+   turquoise, relief au survol — visible sans crier. */
+#screen-creation .aide-formule-cta{margin:0 0 10px}
+#screen-creation .aide-formule-btn{
+ display:flex;align-items:center;justify-content:space-between;
+ gap:14px;width:100%;min-height:58px;padding:13px 18px;
+ background:#ffffff;color:#0a2540;border:2px solid #0aa887;
+ border-radius:14px;font:inherit;font-size:17px;font-weight:800;
+ text-align:left;cursor:pointer;
+ box-shadow:0 2px 8px rgba(10,37,64,.08)}
+#screen-creation .aide-formule-btn:hover{background:#f2fdf9;
+ border-color:#14d8b4;transform:translateY(-1px);
+ box-shadow:0 6px 16px rgba(10,37,64,.14)}
+#screen-creation .aide-formule-btn:active{transform:translateY(0)}
+#screen-creation .aide-formule-arrow{flex:none;color:#0aa887;
+ font-size:28px;line-height:1;font-weight:800}
+@media(max-width:680px){
+ #screen-creation .aide-formule-btn{min-height:56px;
+  padding:12px 15px;font-size:16px}}
+
+/* Survol des lignes dépliables, règle Yann 18/12 : le fond
+   vert du survol ne doit jamais coller au texte (le A de
+   « Aide formule », comme le R de « Règles du tirage » avant).
+   Le titre garde exactement sa place — alignement intact —
+   mais la zone colorée déborde de 14 px de chaque côté du
+   texte. Même règle pour toutes les lignes du même genre :
+   plis Règlement / Réglages / Mes clubs / indemnités,
+   filtres de Tous les joueurs, historique des versements,
+   questions fréquentes, collage et correspondance Moja.
+   Les lignes déjà aérées (mois, fiche joueur, aperçu
+   convocation, noms de joueurs validés) ne bougent pas. */
+body details.fold>summary{
+ margin:0 -14px;padding:0 14px;border-radius:10px}
+body .tj-filtres>summary{
+ margin:0 -12px;padding:10px 14px;border-radius:10px}
+body .versehist>summary{
+ margin:0 -14px;padding:0 14px;border-radius:10px}
+body details.qa>summary{
+ margin:0 -12px;padding:5px 14px;border-radius:10px}
+body .moja-coller>summary{
+ margin:0 -14px;padding:10px 14px;border-radius:10px}
+body .moja-mapping>summary{
+ margin:0 -12px;padding:6px 12px;border-radius:10px}
+/* Bouton « Je ne trouve pas ma formule » (remplace l'ancienne
+   barre Aide formule) : zone de survol encore plus aérée,
+   22 px d'air autour du texte et de la flèche. */
+#screen-creation .aide-formule-btn{
+ min-height:60px;padding:14px 22px}
+@media(max-width:680px){
+ #screen-creation .aide-formule-btn{
+  min-height:58px;padding:13px 20px}}
+
+/* Choix du genre, demande Yann 18/12 : dans Nouveau tournoi
+   (et Paramètres du tournoi, fenêtre Calendrier), la vraie
+   pastille coloriée comme partout — bleu, rose, mi-moitié —
+   pas le symbole en texte. Emplacement de largeur fixe :
+   les trois pastilles sont centrées sur le même axe, les
+   mots Messieurs / Dames / Mixte démarrent alignés. */
+body .genre-choix{display:inline-flex;align-items:center;
+ justify-content:center;width:38px;flex:none}
+body .genre-choix .genre{margin-left:0;flex:none}
+body #segSexe button,
+body .tp-seg[data-tp-seg="genre"] button,
+body .ca-seg.genre button{
+ display:inline-flex;align-items:center;justify-content:center;
+ gap:9px}
+body .genre-mot{line-height:1.15}
+#screen-creation #segSexe{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:8px}
+#screen-creation #segSexe button{
+ justify-content:flex-start;padding-left:26px}
+
+/* Nombre d'équipes, demande Yann 18/12 : tous les nombres
+   de 5 à 32 en un clic, grille régulière de 7 colonnes,
+   cases toutes même taille, nombres alignés en colonnes. */
+#screen-creation #segEquipes{
+ display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
+ gap:8px}
+#screen-creation #segEquipes button{
+ min-height:48px;padding:8px 0;font-size:17px;
+ font-variant-numeric:tabular-nums}
+@media(max-width:680px){
+ #screen-creation #segEquipes{gap:7px}
+ #screen-creation #segEquipes button{
+  min-height:46px;font-size:16px}}
+
+/* ===== Version 47 — Tous les joueurs ultra simple + nom cliquable =====
+   Une ligne par joueur : case, pastille de genre, nom, Accord,
+   tournois, club. Survol : seule la pastille réagit, aucun fond
+   ne se peint sur la carte, la ligne ou le nom. */
+body .tj-head,body .tj-row{
+ grid-template-columns:34px 40px minmax(0,1.5fr) 82px 92px minmax(0,1fr)}
+body .tj-genrecell{display:flex;align-items:center;justify-content:center}
+body .tj-genrecell .genre{margin-left:0}
+body .tj-detail{grid-column:3/7}
+body .tj-genres{margin-top:10px}
+body .tj-chip{display:inline-flex;align-items:center;gap:7px}
+body .tj-chip .genre-choix{width:38px}
+body .tj-chip .genre{margin-left:0;
+ transition:transform .15s,filter .15s}
+body #screen-tousjoueurs .tj-chip:hover{background:#ffffff;border-color:#c9d2dc;
+ box-shadow:none;transform:none}
+body #screen-tousjoueurs .tj-chip.on:hover{background:#0a2540;border-color:#0a2540}
+body .tj-chip:hover .genre{transform:scale(1.14);
+ filter:brightness(1.12)}
+body .tj-chip:disabled:hover .genre{transform:none;filter:none}
+body #screen-tousjoueurs .tj-card:hover,body #screen-tousjoueurs .tj-row:hover{
+ background:#ffffff;box-shadow:none;transform:none}
+body #screen-tousjoueurs .tj-row.coche:hover{background:#eef9f0}
+body #screen-tousjoueurs .tj-nom:hover{background:none;box-shadow:none;transform:none;
+ color:#00705c;text-decoration:underline}
+@media(max-width:900px){
+ body .tj-head,body .tj-row{
+  grid-template-columns:30px 36px minmax(0,1.4fr) 64px 72px minmax(0,.9fr)}}
+/* Clic sur un nom de joueur, partout : sa fiche s'ouvre.
+   Le nom ne change ni de place ni de taille ; au survol, juste
+   la couleur et le soulignement, aucun fond accolé aux lettres. */
+body .nom-clic{cursor:pointer}
+body .nom-clic[role="button"]:hover{background:transparent;
+ box-shadow:none;transform:none;text-decoration:underline;
+ text-underline-offset:3px}
+body .nom-clic:focus-visible{outline:2px solid #0aa887;
+ outline-offset:3px;border-radius:4px}
+
+/* Listing joueurs, demande Yann 18/12 : lignes fines séparées,
+   Nom Prénom · Accord · Tournois · Club, clair et net.
+   Prénom et NOM rapprochés, contact sur la même ligne fine. */
+body #screen-tousjoueurs .tj-section{
+ border-color:#c9d8e4;border-radius:10px}
+body #screen-tousjoueurs .tj-head,
+body #screen-tousjoueurs .tj-row{
+ grid-template-columns:32px 36px minmax(0,1.35fr) 76px 84px minmax(0,1fr);
+ column-gap:8px;padding:6px 16px}
+body #screen-tousjoueurs .tj-head{
+ background:#f4f8fb;border-bottom:1.5px solid #c9d8e4;
+ color:#0a2540;font-size:12px;letter-spacing:.05em}
+body #screen-tousjoueurs .tj-row{
+ border-bottom:1px solid #e6edf3;min-height:42px}
+body #screen-tousjoueurs .tj-nomcell{
+ flex-direction:row;flex-wrap:wrap;align-items:baseline;
+ gap:1px 12px}
+body #screen-tousjoueurs .tj-nom{
+ font-size:15px;line-height:1.25;letter-spacing:0;word-spacing:0}
+body #screen-tousjoueurs .tj-contact{
+ font-size:12.5px;line-height:1.25}
+body #screen-tousjoueurs .tj-nb{padding:1px 8px;font-size:13.5px}
+body #screen-tousjoueurs .tj-row input[type="checkbox"]{
+ width:20px;height:20px}
+@media(max-width:900px){
+ body #screen-tousjoueurs .tj-head,
+ body #screen-tousjoueurs .tj-row{
+  grid-template-columns:28px 32px minmax(0,1.3fr) 60px 66px minmax(0,.85fr);
+  column-gap:7px;padding:6px 10px}}
+
+/* Tour 100 % survol, demande Yann 18/12 : le cadre de survol
+   garde toujours de l'air autour du texte, jamais accolé aux
+   lettres. Audit écran par écran (1180 px) : les seuls cadres
+   trop serrés étaient la ligne joueur d'Équipes, les TS de
+   Poules, « Piste ? » du tableau, l'exception Lésigny, l'heure
+   de convocation et la case « À calculer ». Les liens dans le
+   texte et les noms de joueurs ne peignent aucun fond : juste
+   le soulignement. */
+body #screen-equipes .teamplayers .tp{padding:3px 12px}
+body #screen-poules .tsplayer{padding:2px 10px;margin:0}
+body #screen-poules .tsview .tsplayer{padding:3px 12px}
+body #screen-tirage .bm-piste{padding:2px 12px}
+body .ind-exception{padding:6px 14px 6px 12px}
+body #screen-convocations .convhead-cols .convheure input[type=time],
+body #screen-convocations .convheure input[type=time],
+body .eq-heure input[type=time]{padding:4px 12px}
+body .indmontant-acalculer{padding:0 16px}
+body a[href]:not(.btn):not(.actbtn):not(.subitem):not(.pf-cbtn):hover{
+ background:transparent;box-shadow:none;transform:none;
+ text-decoration:underline;text-underline-offset:3px}
+
+body .indside .indmontant-acalculer input[type=number]{padding:0 12px}
