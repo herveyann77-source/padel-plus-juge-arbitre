@@ -597,10 +597,10 @@ var CLUB_LOGOS={
  "Tennis Padel Ozoir":[IMG_5,"Logo Tennis & Padel Ozoir",1],
  "Tennis & Padel Ozoir":[IMG_5,"Logo Tennis & Padel Ozoir",1]};
 /* Photo du complexe du club (convocation, confirmation, carte).
-   Sources dans donnees-4.js. Club sans photo vérifiée (Ozoir)
-   ou inconnu : photo neutre IMG_6. */
+   Sources dans donnees-4.js. Club inconnu : photo neutre IMG_6. */
 var CLUB_PHOTOS={"Carré Padel":IMG_14,"Aldea Padel":IMG_15,
- "Coquelicot Padel":IMG_16,"USC Lésigny":IMG_17};
+ "Coquelicot Padel":IMG_16,"USC Lésigny":IMG_17,
+ "Tennis Padel Ozoir":IMG_18,"Tennis & Padel Ozoir":IMG_18};
 function clubPhoto(club){return CLUB_PHOTOS[club]||IMG_6;}
 /* Même photo en adresse publique pour l'e-mail : coller une
    image intégrée de 150 Ko dans Mail serait trop lourd. */
