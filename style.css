@@ -6424,20 +6424,18 @@ html:fullscreen,html:-webkit-full-screen{background:var(--fond);overflow-y:auto}
  color:#0a2540}
 .convgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
  gap:8px}
-.convdest{display:flex;align-items:center;gap:10px;text-align:left;
+.convdest{display:flex;align-items:center;gap:10px;text-align:left;width:100%;
  background:#ffffff;border:1px solid #dde6ee;border-radius:9px;
- padding:8px 11px;cursor:pointer;min-height:46px}
+ padding:8px 12px;cursor:pointer;min-height:44px}
 .convdest .convbox{flex:none;width:22px;height:22px;border-radius:6px;
  display:grid;place-items:center;background:#0aa887;color:#ffffff;
  font-weight:900;font-size:14px}
 .convdest .convnom{font-weight:700;font-size:15px;color:#0a2540;
  line-height:1.2;white-space:nowrap}
-.convdest .convmeta{display:block;font-weight:500;font-size:12.5px;
- color:#7a93a8;white-space:nowrap}
 .convdest.off{background:#ffffff;border-color:#e8eff5;opacity:.6}
 .convdest.off .convbox{background:#ffffff;color:transparent;
  border:1.5px solid #b9cbda}
-.convdest:hover{border-color:#0aa887}
+.convdest:hover{border-color:#0aa887;background:#f2fdf9}
 .convdest:focus-visible{outline:3px solid #0aa887;outline-offset:2px}
 .convadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
  margin-top:12px}
@@ -6499,7 +6497,7 @@ button.convicon:focus-visible{outline:3px solid #0aa887;
 .convicon.vert{background:none;border:0}
 button.convicon.vert:hover{background:#e6f4ec}
 .convlegende .convicon,.pf-conv-etat .convicon,
-.convdest .convnom .convicon{margin-right:8px}
+.convdest .convicon{flex:none;display:inline-flex;align-items:center}
 .teamplayers .tp{display:flex;flex-direction:row;align-items:center;
  gap:6px;height:44px;min-height:44px;padding:0 10px 0 2px}
 .teamplayers .tpnamebtn{flex:1;min-width:0;height:44px;display:flex;
@@ -7885,9 +7883,7 @@ details.fold.mesclubs>summary .cf-sub{color:var(--mut);font-size:14.5px;
  box-shadow:0 1px 5px rgba(10,37,64,.07)}
 #screen-convocations .convdest .convnom{color:#0a2540;
  font-size:15.5px}
-#screen-convocations .convdest .convmeta{color:#44637c;
- font-size:13px}
-#screen-convocations .convdest.off{background:#f2f7fb;
+#screen-convocations #screen-convocations .convdest.off{background:#f2f7fb;
  border-color:#d3dee7;opacity:.65}
 #screen-convocations .convadd label{color:#16344d}
 #screen-convocations .convapercu{background:#ffffff;
@@ -11844,3 +11840,21 @@ body #screen-afaire .clubgroup:not(:hover){
  .tvfull .tvstand{padding:9px 14px;margin-bottom:9px}
  .tvfull .tvmatch.tabbig .tvmatch-team{font-size:27px}
 }
+
+/* Convocation Destinataires : nom dominant, 3 boutons compacts */
+.convdestwrap{background:#ffffff;border:1.5px solid #c3d4e2;
+ border-radius:10px;padding:8px 10px 9px;
+ box-shadow:0 1px 5px rgba(10,37,64,.07)}
+.convdestwrap .convdest{border:0;box-shadow:none;padding:2px 2px 7px;
+ min-height:34px;background:transparent}
+.convdestwrap .convdest:hover{background:#f2fdf9}
+.convdestwrap .convnom{font-size:16px}
+.convbtns{display:flex;gap:6px}
+.convmini{flex:1 1 0;display:inline-flex;align-items:center;
+ justify-content:center;min-height:32px;padding:5px 8px;
+ border:1px solid #c3d4e2;border-radius:999px;background:#f7fafc;
+ color:#0a2540;font-size:13px;font-weight:700;text-decoration:none;
+ cursor:pointer;white-space:nowrap}
+.convmini:hover{background:#f2fdf9;border-color:#0aa887}
+.convmini:disabled{opacity:.45;cursor:default}
+.convmini:disabled:hover{background:#f7fafc;border-color:#c3d4e2}

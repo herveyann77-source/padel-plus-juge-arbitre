@@ -499,6 +499,21 @@
   var TABLE_CONFIRMATIONS = "padel_plus_confirmations";
   function confirmerInscription(ligne) {
     if (!branche()) return Promise.reject(new Error("non branché"));
+    return insererConfirmation(ligne).then(function () {
+      return { accordEnregistre: true };
+    }).catch(function (e) {
+      /* Table créée avant la colonne accord_infos : la
+         confirmation part quand même, sans perdre le clic
+         du joueur ; l'accord est signalé non enregistré. */
+      if (!ligne || !ligne.accord_infos) throw e;
+      var sansAccord = Object.assign({}, ligne);
+      delete sansAccord.accord_infos;
+      return insererConfirmation(sansAccord).then(function () {
+        return { accordEnregistre: false };
+      });
+    });
+  }
+  function insererConfirmation(ligne) {
     return fetchDelai(config.url + "/rest/v1/" + TABLE_CONFIRMATIONS, {
       method: "POST",
       headers: {
@@ -516,10 +531,15 @@
     });
   }
   function lireConfirmations(tournoiKey) {
-    return appelTable(TABLE_CONFIRMATIONS +
-      "?select=jeton,joueur_cle,nom,email,confirme_le" +
-      "&tournoi_key=eq." + encodeURIComponent(tournoiKey) +
-      "&order=confirme_le.asc", { method: "GET" });
+    var base = TABLE_CONFIRMATIONS +
+      "?select=jeton,joueur_cle,nom,email,confirme_le";
+    var fin = "&tournoi_key=eq." + encodeURIComponent(tournoiKey) +
+      "&order=confirme_le.asc";
+    return appelTable(base + ",accord_infos" + fin,
+      { method: "GET" }).catch(function () {
+      /* Table ancienne sans la colonne accord_infos. */
+      return appelTable(base + fin, { method: "GET" });
+    });
   }
 
   var api = {

@@ -16805,36 +16805,38 @@ function convOuvrirHTML(id,ouvert){
   "data-conv-ouvrir='"+id+"' aria-expanded='"+ouvert+"' "+
   "aria-controls='convBody-"+id+"'>Destinataires "+
   "<span class='convchev' aria-hidden='true'>›</span></button>";}
-function convDestHTML(blocId,cle,meta){
+function convDestHTML(blocId,cle){
  var p=convJoueur(cle);if(!p)return "";
  var on=convCoche(blocId,cle);
  var blocDest=convBlocs().filter(function(b){
   return b.id===blocId;})[0]||{id:blocId,titre:blocId};
  var corpsPerso=convCorpsTexte(cle,blocDest,blocId==="relance");
- return "<div class='convdestwrap'><button type='button' class='convdest"+(on?"":" off")+
-  "' data-conv-dest='"+blocId+"' data-conv-cle='"+cle+
+ return "<div class='convdestwrap'><button type='button' class='convdest"+
+  (on?"":" off")+"' data-conv-dest='"+blocId+"' data-conv-cle='"+cle+
   "' aria-pressed='"+on+"' aria-label='"+(on?"Décocher ":"Cocher ")+
   fmtNom(p.nom)+", "+convEtatLabel(cle).toLowerCase()+
   "'><span class='convbox' aria-hidden='true'>✓</span>"+
-  "<span><span class='convnom'>"+convPointHTML(cle)+
-  "<span"+nomClicAttrs(cle.split("-")[0],cle.split("-")[1],p.nom)+
-  ">"+fmtNom(p.nom)+"</span></span>"+
-  "<span class='convmeta'>"+meta+"</span></span></button>"+
-  "<span style='display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px'>"+
-  "<button type='button' class='btn ghost' data-conv-copier-lien='"+
-  cle+"' data-conv-bloc-lien='"+blocId+"'>Copier son lien "+
-  "« Je confirme »</button>"+
-  (p.email?"<button type='button' class='btn ghost' "+
+  convPointHTML(cle)+
+  "<span class='convnom'><span"+
+  nomClicAttrs(cle.split("-")[0],cle.split("-")[1],p.nom)+
+  ">"+fmtNom(p.nom)+"</span></span></button>"+
+  "<span class='convbtns'>"+
+  "<button type='button' class='convmini' data-conv-copier-lien='"+
+  cle+"' data-conv-bloc-lien='"+blocId+
+  "' aria-label='Copier le lien de confirmation de "+fmtNom(p.nom)+
+  "'>Lien confirmer</button>"+
+  (p.email?"<button type='button' class='convmini' "+
    "data-conv-perso='"+cle+"' data-conv-bloc-perso='"+blocId+
-   "'>E-mail personnel mis en forme</button>":"")+
-  (p.tel?"<a class='btn ghost' target='_blank' rel='noopener' "+
+   "' aria-label='E-mail personnel à "+fmtNom(p.nom)+"'>E-mail</button>"
+   :"<button type='button' class='convmini' disabled "+
+   "title='Pas d&#39;e-mail connu'>E-mail</button>")+
+  (p.tel?"<a class='convmini' target='_blank' rel='noopener' "+
    "href='https://wa.me/"+pfWaNum(p.tel)+"?text="+
-   encodeURIComponent(corpsPerso)+"'>WhatsApp personnel</a>":"")+
+   encodeURIComponent(corpsPerso)+
+   "' aria-label='WhatsApp personnel à "+fmtNom(p.nom)+"'>WhatsApp</a>"
+   :"<button type='button' class='convmini' disabled "+
+   "title='Pas de téléphone connu'>WhatsApp</button>")+
   "</span></div>";}
-function convMetaJoueur(cle){
- var p=convJoueur(cle);
- return "avec "+fmtNom(p.partnerNom)+" · "+
-  (p.email||"sans e-mail");}
 function convNoteFormule(){
  var f=typeof convFormatReel==="function"?convFormatReel():null;
  return f&&f.direct
@@ -16897,7 +16899,7 @@ function verifierConfirmations(manuel){
    var parJeton={};
    Object.keys(CONV_STATE.jetons||{}).forEach(function(cle){
     parJeton[CONV_STATE.jetons[cle]]=cle;});
-   var nouvelles=0;
+   var nouvelles=0,accordsRecus=0;
    (lignes||[]).forEach(function(l){
     var cle=parJeton[l.jeton]||l.joueur_cle||"";
     if(!cle||!convJoueur(cle)){
@@ -16913,14 +16915,31 @@ function verifierConfirmations(manuel){
        !CONV_STATE.confirmations[cle]){
      CONV_STATE.confirmations[cle]=
       Date.parse(l.confirme_le)||Date.now();
-     nouvelles++;}});
-   if(nouvelles){
+     nouvelles++;}
+    if(l.accord_infos){
+     var pj=cle&&convJoueur(cle)?convJoueur(cle):null;
+     var jAcc=joueurAccordParIdentite(
+      l.email||(pj?pj.email:""),l.nom||(pj?pj.nom:""),
+      pj?pj.licence:"")||
+      ((l.nom||pj)?{id:"nom:"+tjNorm(l.nom||pj.nom),
+       aliasNom:"nom:"+tjNorm(l.nom||pj.nom),
+       nom:l.nom||pj.nom}:null);
+     if(jAcc&&!tjAccord(jAcc)){
+      tjPoser(JOUEURS_STATE.accords,jAcc,true);
+      accordsRecus++;}}});
+   if(nouvelles||accordsRecus){
     saveState();renderConvocation();
+    if(accordsRecus&&typeof renderTousJoueurs==="function")
+     renderTousJoueurs();
     if(typeof renderTeams==="function")
      renderTeams(document.getElementById("teamSearch").value);
-    toast(nouvelles+" confirmation"+(nouvelles>1?"s":"")+
-     " reçue"+(nouvelles>1?"s":"")+" : enveloppe posée "+
-     "automatiquement.",7000);}
+    toast((nouvelles?nouvelles+" confirmation"+
+      (nouvelles>1?"s":"")+" reçue"+(nouvelles>1?"s":"")+
+      " : enveloppe posée automatiquement.":"")+
+     (accordsRecus?(nouvelles?" ":"")+accordsRecus+
+      " accord"+(accordsRecus>1?"s":"")+
+      " informations coché"+(accordsRecus>1?"s":"")+
+      " dans Tous les joueurs.":""),7000);}
    else if(manuel)
     toast("Confirmations vérifiées : rien de nouveau.",5000);})
   .catch(function(){
@@ -16932,7 +16951,8 @@ function verifierConfirmations(manuel){
 function afficherPageConfirmation(){
  var q=new URLSearchParams(location.search);
  if(!q.get("confirmer"))return false;
- var club=q.get("club")||"",accent=carteClub(club).accent;
+ var club=q.get("club")||"",accent=carteClub(club).accent,
+  coul=carteClub(club).kicker;
  var nom=q.get("nom")||"";
  var zone=document.createElement("div");
  zone.id="pageConfirmation";
@@ -16955,7 +16975,7 @@ function afficherPageConfirmation(){
     "' style='height:44px;display:block'></div>":"")+
   "<div style='position:absolute;left:24px;bottom:18px;color:#fff'>"+
   "<div style='letter-spacing:3px;font-weight:800;font-size:13px;"+
-  "color:#b7f34d'>● CONVOCATION</div>"+
+  "color:"+coul+"'>● CONVOCATION</div>"+
   "<div style='font-size:32px;font-weight:900'>"+
   pfEsc(q.get("titre")||"Tournoi de padel")+"</div>"+
   "<div style='font-size:17px'>"+pfEsc(q.get("date")||"")+
@@ -17015,6 +17035,18 @@ function afficherPageConfirmation(){
       "<p style='color:#5a7186;font-size:14px'>La composition de "+
       "la poule peut être modifiée à tout moment par le "+
       "juge-arbitre.</p>":"");})()+
+  "<label for='confAccord' style='display:flex;gap:14px;"+
+  "align-items:flex-start;margin-top:22px;padding:18px;"+
+  "border:3px solid #159947;border-radius:14px;"+
+  "background:#eafaf0;cursor:pointer'>"+
+  "<input id='confAccord' type='checkbox' style='width:30px;"+
+  "height:30px;flex:none;margin-top:2px;accent-color:#159947'>"+
+  "<span style='font-size:18px;line-height:1.45;color:#0a2540'>"+
+  "<b>Je souhaite recevoir les informations sur les futurs "+
+  "tournois organisés par le juge-arbitre Yann HERVÉ, par "+
+  "e-mail ou WhatsApp.</b><br><span style='font-size:14px;"+
+  "color:#33506b'>Facultatif. Désinscription sur simple "+
+  "demande auprès de Yann HERVÉ.</span></span></label>"+
   "<button id='confBouton' type='button' style='width:100%;"+
   "margin-top:20px;padding:18px;border:0;border-radius:14px;"+
   "background:#159947;color:#fff;font-size:20px;"+
@@ -17024,11 +17056,11 @@ function afficherPageConfirmation(){
   "ce mail.</p>"+
   "<div style='background:#07182e;border-radius:14px;padding:18px;"+
   "color:#fff;margin-top:16px'>"+
-  "<div style='letter-spacing:2px;font-weight:900;color:#b7f34d'>"+
+  "<div style='letter-spacing:2px;font-weight:900;color:"+coul+"'>"+
   "PADEL+ JOUEUR</div><p style='line-height:1.55'>"+
   pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
   "<a target='_blank' rel='noopener' href='"+PADEL_JOUEUR_VIDEO+
-  "' style='display:inline-block;background:#b7f34d;color:#07182e;"+
+  "' style='display:inline-block;background:"+coul+";color:#07182e;"+
   "font-weight:900;text-decoration:none;padding:12px 16px;"+
   "border-radius:10px'>▶ Vidéo : envoyer ton score (28 s)</a></div>"+
   "<p id='confStatut' role='status' style='color:#33506b;"+
@@ -17048,10 +17080,13 @@ function afficherPageConfirmation(){
     st.textContent="Écrivez votre prénom et nom, puis touchez le bouton.";
     return;}
    btn.disabled=true;btn.textContent="Envoi de la confirmation…";
+   var accordCoche=!!(document.getElementById("confAccord")&&
+    document.getElementById("confAccord").checked);
    var ligne={jeton:q.get("confirmer"),
     tournoi_key:q.get("tournoi")||"",
     joueur_cle:q.get("cle")||"",
-    nom:nomSaisi.trim(),email:emailSaisi.trim()};
+    nom:nomSaisi.trim(),email:emailSaisi.trim(),
+    accord_infos:accordCoche};
    function repli(){
     btn.disabled=false;
     btn.textContent="Je confirme mon inscription";
@@ -17060,17 +17095,25 @@ function afficherPageConfirmation(){
      "?subject="+encodeURIComponent("Je confirme mon inscription — "+
       (q.get("titre")||"tournoi"))+
      "&body="+encodeURIComponent("Bonjour Yann, je confirme "+
-      "mon inscription. "+(nomSaisi||""))+
+      "mon inscription. "+(nomSaisi||"")+
+      (accordCoche?" Je souhaite recevoir les informations "+
+       "sur les futurs tournois organisés par le juge-arbitre "+
+       "Yann HERVÉ, par e-mail ou WhatsApp.":""))+
      "'>Touchez ici pour confirmer par e-mail</a> : "+
      "votre réponse suffit.";
    }
    if(!window.PadelPlusSupabase||
       !PadelPlusSupabase.confirmerInscription){repli();return;}
    PadelPlusSupabase.confirmerInscription(ligne)
-    .then(function(){
+    .then(function(res){
      btn.textContent="✓ Inscription confirmée";
      st.textContent="Merci ! Votre confirmation est bien "+
-      "enregistrée, le juge-arbitre la voit automatiquement.";})
+      "enregistrée, le juge-arbitre la voit automatiquement."+
+      (accordCoche?(res&&res.accordEnregistre===false
+       ?" Votre accord informations sera noté par le "+
+        "juge-arbitre à la réception."
+       :" Votre accord pour les futurs tournois est aussi "+
+        "enregistré."):"");})
     .catch(repli);});
  return true;}
 function convFormuleLabel(){
@@ -17165,6 +17208,7 @@ function convCorpsTexte(cle,bloc,relance){
   "06 10 21 11 15");
  return lignes.join("\n")+rgpdTexte();}
 function convApercuClasse(t,bloc,relance){
+ var coul=carteClub(t?t.club:"").kicker;
  var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
  var cp=t?clubPublic(t.club):null;
  var compo=convComposition(bloc);
@@ -17180,7 +17224,7 @@ function convApercuClasse(t,bloc,relance){
   "overflow:hidden;background:#fff'>"+
   "<div style='background:#0a2540;color:#fff;padding:16px 20px'>"+
   "<div style='letter-spacing:3px;font-weight:900;font-size:12px;"+
-  "color:#b7f34d'>● "+(relance?"RELANCE":"CONVOCATION")+"</div>"+
+  "color:"+coul+"'>● "+(relance?"RELANCE":"CONVOCATION")+"</div>"+
   "<div style='font-size:23px;font-weight:900;margin-top:4px'>"+
   pfEsc(convTitreTournoi(t))+"</div></div>"+
   "<div style='padding:18px 20px'>"+
@@ -17191,7 +17235,7 @@ function convApercuClasse(t,bloc,relance){
   "<div style='background:#0a2540;border-radius:14px;"+
   "text-align:center;padding:20px'>"+
   "<div style='letter-spacing:3px;font-weight:900;font-size:12px;"+
-  "color:#b7f34d'>TON HEURE DE CONVOCATION</div>"+
+  "color:"+coul+"'>TON HEURE DE CONVOCATION</div>"+
   "<div style='color:#fff;font-size:52px;font-weight:900;"+
   "line-height:1.1'>"+pfEsc(heure)+"</div>"+
   "<div style='color:#cfe3f2;font-weight:700'>"+
@@ -17221,11 +17265,11 @@ function convApercuClasse(t,bloc,relance){
   "<p class='mut small'>En cas d'empêchement, réponds à ce mail.</p>"+
   "<div style='background:#07182e;border-radius:14px;padding:18px;"+
   "color:#fff;margin-top:16px'>"+
-  "<div style='letter-spacing:2px;font-weight:900;color:#b7f34d'>"+
+  "<div style='letter-spacing:2px;font-weight:900;color:"+coul+"'>"+
   "PADEL+ JOUEUR</div><p style='line-height:1.55'>"+
   pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
   "<a target='_blank' rel='noopener' href='"+PADEL_JOUEUR_VIDEO+
-  "' style='display:inline-block;background:#b7f34d;color:#07182e;"+
+  "' style='display:inline-block;background:"+coul+";color:#07182e;"+
   "font-weight:900;text-decoration:none;padding:12px 16px;"+
   "border-radius:10px'>▶ Vidéo : envoyer ton score (28 s)</a></div>"+
   "<p style='margin-top:18px'>Sportivement,<br>"+
@@ -17243,6 +17287,7 @@ function convApercuClasse(t,bloc,relance){
    survit au collage dans Mail. Aucune longue adresse visible. */
 function convEmailHTML(bloc,relance,cle){
  var t=convTournoi();
+ var coul=carteClub(t?t.club:"").kicker;
  var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
  var cp=t?clubPublic(t.club):null;
  var compo=convComposition(bloc);
@@ -17266,7 +17311,7 @@ function convEmailHTML(bloc,relance,cle){
   "<tr><td style='background:#0a2540;border-radius:16px 16px "+
   "0 0;padding:20px 24px'>"+
   "<div style='letter-spacing:3px;font-weight:900;font-size:"+
-  "12px;color:#b7f34d'>● "+(relance?"RELANCE":"CONVOCATION")+
+  "12px;color:"+coul+"'>● "+(relance?"RELANCE":"CONVOCATION")+
   "</div><div style='font-size:24px;font-weight:900;color:"+
   "#ffffff;margin-top:5px'>"+pfEsc(convTitreTournoi(t))+
   "</div></td></tr>"+
@@ -17282,7 +17327,7 @@ function convEmailHTML(bloc,relance,cle){
   "width='100%'><tr><td style='background:#0a2540;"+
   "border-radius:14px;text-align:center;padding:22px 16px'>"+
   "<div style='letter-spacing:3px;font-weight:900;font-size:"+
-  "12px;color:#b7f34d'>TON HEURE DE CONVOCATION</div>"+
+  "12px;color:"+coul+"'>TON HEURE DE CONVOCATION</div>"+
   "<div style='color:#ffffff;font-size:54px;font-weight:900;"+
   "line-height:1.1'>"+pfEsc(heure)+"</div>"+
   "<div style='color:#cfe3f2;font-weight:700;font-size:16px'>"+
@@ -17328,12 +17373,12 @@ function convEmailHTML(bloc,relance,cle){
   "width='100%' style='margin-top:20px'><tr><td "+
   "style='background:#07182e;border-radius:14px;padding:20px'>"+
   "<div style='letter-spacing:2px;font-weight:900;"+
-  "color:#b7f34d;font-size:14px'>PADEL+ JOUEUR</div>"+
+  "color:"+coul+";font-size:14px'>PADEL+ JOUEUR</div>"+
   "<p style='color:#ffffff;line-height:1.55;font-size:15px;"+
   "margin:10px 0 16px'>"+pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
   "<a href='https://herveyann77-source.github.io/padel-plus/' "+
   "target='_blank' rel='noopener' style='display:inline-block;"+
-  "background:#b7f34d;color:#07182e;font-weight:900;"+
+  "background:"+coul+";color:#07182e;font-weight:900;"+
   "text-decoration:none;padding:13px 18px;border-radius:10px;"+
   "font-size:15px'>Ouvrir mon appli Padel+</a> "+
   "<a href='"+PADEL_JOUEUR_VIDEO+"' target='_blank' "+
@@ -17438,7 +17483,7 @@ function convBlocHTML(t,bloc){
   "<div class='convbody' id='convBody-"+bloc.id+"'"+
   (ouvert?"":" hidden")+">"+
   "<div class='convgrid'>"+cles.map(function(cle){
-   return convDestHTML(bloc.id,cle,convMetaJoueur(cle));
+   return convDestHTML(bloc.id,cle);
   }).join("")+"</div>"+
   "<div class='convadd'><label for='convAjout-"+bloc.id+
   "'>+ Ajouter un joueur</label>"+
@@ -17514,7 +17559,7 @@ function convRelancerHTML(t){
   "<div class='convbody' id='convBody-relance'"+
   (ouvert?"":" hidden")+">"+
   (sans.length?"<div class='convgrid'>"+sans.map(function(cle){
-   return convDestHTML("relance",cle,convMetaJoueur(cle));
+   return convDestHTML("relance",cle);
   }).join("")+"</div>"
   :"<p class='convnote' style='font-size:16px'>"+
    (Object.keys(CONV_STATE.envois||{}).length
