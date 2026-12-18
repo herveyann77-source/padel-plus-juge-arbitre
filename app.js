@@ -1277,6 +1277,25 @@ var JA_PUBLIC={nom:"Yann HERVÉ",tel:"06 10 21 11 15",
  email:"herveyann77@yahoo.com"};
 function jaPhone(){return tournoiDetails.phone||JA_PUBLIC.tel;}
 function jaEmail(){return tournoiDetails.email||JA_PUBLIC.email;}
+/* Envoi groupé (correction 18/12) : Yann en destinataire
+   principal (preuve d'envoi, Mail refuse parfois un champ
+   À vide), joueurs en copie cachée. Chaque adresse est
+   encodée séparément et les virgules restent lisibles :
+   encoder la liste entière donnait %2C entre adresses,
+   Mail lisait une seule adresse invalide et personne ne
+   recevait le message groupé. */
+function mailtoGroupe(mails,objet,corps){
+ var vus={},bcc=[];
+ (mails||[]).forEach(function(m){
+  m=String(m||"").trim();
+  if(m&&m.toLowerCase()!=="yann.padel@icloud.com"&&
+     !vus[m.toLowerCase()]){
+   vus[m.toLowerCase()]=true;
+   bcc.push(encodeURIComponent(m));}});
+ return "mailto:yann.padel@icloud.com?"+
+  (bcc.length?"bcc="+bcc.join(",")+"&":"")+
+  "subject="+encodeURIComponent(objet||"")+
+  (corps?"&body="+encodeURIComponent(corps):"");}
 /* Mention RGPD complète, en bas de chaque e-mail / message
    aux joueurs (Yann, 18/12). Convocation d'un tournoi où le
    joueur est inscrit : organisation, cette mention suffit.
@@ -2009,11 +2028,10 @@ function renderCalendar(){
  document.getElementById("calPreview").value=texte;
  document.getElementById("calWhatsApp").href=
   "https://wa.me/?text="+encodeURIComponent(texte);
- document.getElementById("calMail").href="mailto:?bcc="+
-  encodeURIComponent(jaEmail())+"&subject="+
-  encodeURIComponent("Calendrier des tournois — "+
+ document.getElementById("calMail").href=mailtoGroupe([],
+  "Calendrier des tournois — "+
    CAL_MOIS[calMonth].charAt(0).toUpperCase()+CAL_MOIS[calMonth].slice(1)+
-   " "+calYear)+"&body="+encodeURIComponent(texte);
+   " "+calYear,texte);
 }
 /* ===== Cartes image pour les envois aux joueurs (v38) =====
    Présentation validée par Yann : photo, logo Padel+, logo et
@@ -18735,9 +18753,7 @@ document.getElementById("screen-convocations")
     (tTest?tdDateComplete(tTest).toLowerCase():"")+
     " à "+heureTest;
    convCopierRiche(blocTest,false,function(ok){
-    window.location.href="mailto:?bcc="+
-     encodeURIComponent(convDe())+
-     "&subject="+encodeURIComponent(objetTest);
+    window.location.href=mailtoGroupe([convDe()],objetTest);
     toast(ok?"Test copié mis en forme, Mail ouvert en copie "+
      "cachée à vous seul ("+convDe()+") : touchez le message "+
      "vide, Coller, puis Envoyer. Aucun joueur marqué "+
@@ -18833,11 +18849,8 @@ document.getElementById("screen-convocations")
       Résultats et message libre gardent leur texte. Rien ne
       part sans son clic sur Envoyer dans Mail. */
    var ouvrirMail=function(){
-    window.location.href="mailto:?bcc="+
-     encodeURIComponent(mails.join(","))+
-     "&subject="+encodeURIComponent(objet)+
-     (id==="resultats"||id==="libre"
-      ?"&body="+encodeURIComponent(corps):"");};
+    window.location.href=mailtoGroupe(mails,objet,
+     id==="resultats"||id==="libre"?corps:"");};
    if(id==="resultats"||id==="libre")ouvrirMail();
    else{
     var blocCopie=id==="relance"
@@ -19035,9 +19048,7 @@ function commPreparer(canal){
   var corps=texte+"\n\nVous recevez ce message en copie "+
    "cachée (Cci) : aucun destinataire ne voit les autres."+
    rgpdTexte();
-  lien="mailto:?bcc="+encodeURIComponent(mails.join(","))+
-   "&subject="+encodeURIComponent(objet)+
-   "&body="+encodeURIComponent(corps);
+  lien=mailtoGroupe(mails,objet,corps);
   libelle="Ouvrir le brouillon e-mail (Cci, "+mails.length+
    " destinataire"+(mails.length>1?"s":"")+")";}
  else if(canal==="SMS"){
@@ -19603,9 +19614,7 @@ function tjPreparer(canal){
   var corps=texte+"\n\nVous recevez ce message en copie "+
    "cachée (Cci) : aucun destinataire ne voit les autres."+
    rgpdTexte();
-  var lien="mailto:?bcc="+encodeURIComponent(mails.join(","))+
-   "&subject="+encodeURIComponent(objet)+
-   "&body="+encodeURIComponent(corps);
+  var lien=mailtoGroupe(mails,objet,corps);
   JOUEURS_STATE.prepare={canal:canal,at:Date.now(),nb:mails.length};
   ap.innerHTML=avert+"<p class='comm-apercu'><b>Cci (copie "+
    "cachée) :</b> "+mails.length+" joueur"+
