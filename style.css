@@ -3851,6 +3851,16 @@ table.pooltable th.grp{border-bottom:1px solid rgba(255,255,255,.45)}
 table.pooltable th.sub{background:var(--pool-tint);color:var(--pool-dark);
  border-bottom:2px solid var(--pool)}
 .poollegend{color:#33475c}
+/* Poules de phase finale vierges, avant la fin de la phase
+   qualificative : places vides visibles, en pointillés. */
+.poolview.phase2-vierge .pool-vide-ligne td{
+ background:rgba(255,255,255,.55);color:#5a6b7d}
+.poolview.phase2-vierge .pool-vide-place{
+ display:inline-block;border:2px dashed var(--pool);
+ border-radius:999px;padding:5px 14px;font-weight:800;
+ color:var(--pool-dark);background:#ffffff}
+.poolview.phase2-vierge .pool-vide-note{
+ font-size:13.5px;font-weight:600;text-align:left}
 .poolnote{color:#33475c}
 .poolnote b{color:#122c47}
 /* ---------- Matchs de poule M1 à M6 : cartes à l'ordre modifiable.

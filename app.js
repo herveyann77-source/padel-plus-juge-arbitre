@@ -126,6 +126,20 @@ var POOLS={A:[],B:[],C:[],D:[]};
 var POOLS2={},POOL2_STATE=null,POOL2_FAITE=false;
 var poolPhaseVue=1;
 function poulesPuisPoules(){
+ /* La formule réelle du tournoi sélectionné fait foi, pas
+    l'état temporaire du tableau : après modification, après
+    réouverture et après restauration de sauvegarde, le menu
+    doit suivre le tournoi, jamais un format périmé restauré
+    dans le compartiment (défaut vu par Yann le 19/12/2026 :
+    page « phase qualificative » mais menu « Poules / Tableau
+    final »). Sans tournoi sélectionné, repli sur l'état du
+    tableau (aperçus de création). */
+ if(typeof openTournoiKey!=="undefined"&&openTournoiKey&&
+    typeof calTournoiByKey==="function"){
+  var t=calTournoiByKey(openTournoiKey);
+  if(t&&t.equipes&&typeof bracketFormatTournoi==="function")
+   return bracketFormatTournoi(t).grandeFormule===
+    "poules-poules";}
  return typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
   BRACKET_STATE.format&&
   BRACKET_STATE.format.grandeFormule==="poules-poules";}
@@ -3135,6 +3149,15 @@ function chargerBucket(key){
   TEAMS=b.teams;ORG_TS=b.orgTS;ORG_POOLS=b.orgPools;
   POOLS=ORG_POOLS;PLAYER_EDITS=b.playerEdits;
   EQ_STATE=b.eq;POOL_STATE=b.pool;BRACKET_STATE=b.bracket;
+  /* Le format du compartiment suit toujours les paramètres
+     réels du tournoi : une sauvegarde ancienne ou restaurée
+     ne doit jamais remettre une formule périmée dans le menu. */
+  if(t.equipes&&typeof bracketFormatTournoi==="function"&&
+     BRACKET_STATE&&typeof BRACKET_STATE==="object"){
+   BRACKET_STATE.format=bracketFormatNormalise(
+    bracketFormatTournoi(t));
+   BRACKET_STATE.taille=
+    bracketTailleDepuisFormat(BRACKET_STATE.format);}
   if(!b.pool2.pools||typeof b.pool2.pools!=="object")b.pool2.pools={};
   if(!b.pool2.state||typeof b.pool2.state!=="object")
    b.pool2.state=poolDefaultState();
@@ -3159,6 +3182,10 @@ function chargerBucket(key){
   renderClassementFinal();
  if(typeof renderComm==="function")renderComm();
  if(typeof renderTousJoueurs==="function")renderTousJoueurs();
+ /* Le menu du tournoi est redessiné une fois le compartiment
+    chargé : il suit la formule réelle, jamais l'état d'avant
+    le chargement (réouverture, restauration, Annuler). */
+ if(typeof renderOpenTournoi==="function")renderOpenTournoi();
 }
 /* Mes tournois, deux onglets en haut à droite : À venir par
    défaut (aujourd'hui compris, ordre chronologique), Terminés
@@ -3344,8 +3371,9 @@ function libelleTableauTournoi(t){
 function renderOpenTournoi(){
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  if(!t)openTournoiKey=null;
- var ppMenu=!!t&&typeof poulesPuisPoules==="function"&&
-  poulesPuisPoules();
+ var fMenu=t?formatTournoiOuvert(t):null;
+ var ppMenu=!!t&&!!fMenu&&
+  fMenu.grandeFormule==="poules-poules";
  ["poulesqualif","poulesfinale"].forEach(function(id){
   var it=document.querySelector(".subitem[data-nav='"+id+"']");
   if(it)it.hidden=!ppMenu;});
@@ -3383,6 +3411,9 @@ function renderOpenTournoi(){
    .filter(Boolean).join(" · ");
   var titreBar=bar.getAttribute("data-openbar-title")==="Tableau final"
    ?libelleTableauTournoi(t)
+   :bar.getAttribute("data-openbar-title")==="Poules"&&ppMenu
+   ?(typeof poolPhaseVue!=="undefined"&&poolPhaseVue===2
+     ?"Poules · phase finale":"Poules · phase qualificative")
    :bar.getAttribute("data-openbar-title");
   bar.innerHTML=
    "<div class='openbar-main'><h2 class='openbar-title'>"+
@@ -3408,15 +3439,17 @@ function openTournoi(key,allerA){
  if(pistesOuvert&&typeof setSeg==="function")
   setSeg("segTerrains",pistesOuvert);
  chargerBucket(key);
- renderOpenTournoi();
- renderMesTournois();
  /* Le tableau final se reconstruit tout seul selon le format
     de ce tournoi : celui choisi dans Nouveau tournoi pour un
     tournoi créé, le format de démonstration (20 équipes,
-    4 têtes de série, 4 poules de 4) pour les tournois Moja. */
+    4 têtes de série, 4 poules de 4) pour les tournois Moja.
+    Synchroniser AVANT de dessiner le menu, pour qu'il suive
+    la formule réelle du tournoi ouvert. */
  if(typeof bracketSyncFormat==="function"&&
     typeof BRACKET_STATE!=="undefined")
   bracketSyncFormat(bracketFormatTournoi(t));
+ renderOpenTournoi();
+ renderMesTournois();
  if(allerA)show(allerA);
  return t;
 }
@@ -14698,11 +14731,94 @@ function applyPoolHighlight(id){
    item.classList.toggle("hl",hl);
    item.classList.toggle("dim",id!=null&&!hl);});
 }
+/* Poules de phase finale avant constitution : Yann doit les
+   voir vierges dès le clic sur « Poules · phase finale », même
+   avant tout match joué — poule des vainqueurs, poule des
+   seconds, poule des troisièmes, places vides visibles. Aucun
+   clic sans effet dans le menu du tournoi (19/12/2026). */
+function planPoulesFinaleVierges(){
+ var lettres="ABCDEFGH",plan=[],idx=0,debut=1;
+ var memeRang=typeof planPhase2MemeRang==="function"
+  ?planPhase2MemeRang():null;
+ if(memeRang){
+  memeRang.forEach(function(groupe){
+   var total=groupe.lignes.length;
+   groupe.tailles.forEach(function(taille){
+    plan.push({lettre:lettres[idx++],rang:groupe.rang,
+     taille:taille,places:[debut,debut+total-1]});});
+   debut+=total;});
+  return plan;}
+ /* Sans équipes constituées ou formule en serpentin : la
+    structure vient des paramètres du tournoi sélectionné. */
+ var t=typeof openTournoiKey!=="undefined"&&openTournoiKey&&
+  typeof calTournoiByKey==="function"
+  ?calTournoiByKey(openTournoiKey):null;
+ var f=t&&typeof bracketFormatTournoi==="function"
+  ?bracketFormatTournoi(t):null;
+ var totalEq=TEAMS.length||(f?f.equipes:0);
+ if(!totalEq)return plan;
+ if(!(ORG_TS&&ORG_TS.length)&&f&&f.poules){
+  var tailles1=taillesPoules(f.poules);
+  var rangsMax=Math.max.apply(null,tailles1.concat([0]));
+  var ok=tailles1.length>0;
+  for(var rang=1;rang<=rangsMax&&ok;rang++){
+   var nb=tailles1.filter(function(x){return x>=rang;}).length;
+   if(!taillesGroupeRang(nb))ok=false;}
+  if(ok){
+   for(var r=1;r<=rangsMax;r++){
+    var n=tailles1.filter(function(x){return x>=r;}).length;
+    taillesGroupeRang(n).forEach(function(taille){
+     plan.push({lettre:lettres[idx++],rang:r,
+      taille:taille,places:[debut,debut+n-1]});});
+    debut+=n;}
+   return plan;}}
+ var formules=poulesPour(totalEq);
+ var tailles=formules.length?taillesPoules(formules[0][0]):[];
+ tailles.forEach(function(taille){
+  plan.push({lettre:lettres[idx++],rang:0,taille:taille,
+   places:[debut,debut+taille-1]});debut+=taille;});
+ return plan;}
+function poolCardVierge(item,finie){
+ var titre=item.rang?libellePouleRang(item.rang)
+  :"Poule "+item.lettre;
+ var lignes="";
+ for(var i=0;i<item.taille;i++)
+  lignes+="<tr class='pool-vide-ligne'><td>"+
+   "<span class='poolnum'>"+(i+1)+"</span></td>"+
+   "<td class='left'><span class='pool-vide-place'>"+
+   "Place vide</span></td>"+
+   "<td colspan='8' class='pool-vide-note'>"+
+   "En attente du classement de la phase qualificative</td></tr>";
+ return "<section class='poolview pv-"+item.lettre.toLowerCase()+
+  " phase2-vierge' aria-label='Poule "+item.lettre+" · "+titre+"'>"+
+  "<div class='poolbanner'>"+
+  "<span class='pb-letter' aria-hidden='true'>"+item.lettre+"</span>"+
+  "<div class='pb-main'>"+
+  "<p class='pb-etat'><span class='pb-title'>"+titre+
+  "</span></p>"+
+  "<p class='pb-sub'>Places "+item.places[0]+" à "+item.places[1]+
+  " au classement final. "+
+  (finie
+   ?"La phase qualificative est terminée : touchez « Constituer les poules de la phase finale » pour remplir ces places."
+   :"Ces places se rempliront quand la phase qualificative sera terminée.")+
+  "</p></div>"+
+  "<button type='button' class='pb-drawbtn' data-phase2-constituer"+
+  (finie?"":" disabled")+">Constituer les poules de la phase finale</button>"+
+  "</div>"+
+  "<div class='pooltablewrap'><table class='pooltable' "+
+  "aria-label='"+titre+", places vides'>"+
+  "<thead><tr><th>#</th><th class='left'>Équipe</th>"+
+  "<th colspan='8'>En attente</th></tr></thead>"+
+  "<tbody>"+lignes+"</tbody></table></div></section>";}
 function renderPools(sel,keep){
  var pp=poulesPuisPoules();
  if(!pp)poolPhaseVue=1;
  var ctx=poolCtx();
- var lettres=poolLettres(ctx.pools);
+ var vierges=pp&&poolPhaseVue===2&&!POOL2_FAITE
+  ?planPoulesFinaleVierges():null;
+ var lettres=vierges&&vierges.length
+  ?vierges.map(function(x){return x.lettre;})
+  :poolLettres(ctx.pools);
  var aTS=ctx.phase===1&&typeof ORG_TS!=="undefined"&&
   ORG_TS&&ORG_TS.length>0;
  var onglets=(aTS?["TS"]:[]).concat(lettres);
@@ -14723,18 +14839,27 @@ function renderPools(sel,keep){
       typeof rangPhase2==="function"&&rangPhase2(l))
     lab=l+" · "+libellePouleRang(rangPhase2(l))
      .replace("Poule des ","");
+   if(vierges){
+    var itemV=vierges.filter(function(x){
+     return x.lettre===l;})[0];
+    if(itemV&&itemV.rang)
+     lab=l+" · "+libellePouleRang(itemV.rang)
+      .replace("Poule des ","");}
    return "<button type='button' data-v='"+l+"' class='tab-"+
     l.toLowerCase()+(l===sel?" on":"")+"' aria-pressed='"+
     (l===sel)+"'>"+lab+"</button>";}).join("");
-  tabs.hidden=!onglets.length||
-   (pp&&poolPhaseVue===2&&!POOL2_FAITE);}
+  tabs.hidden=!onglets.length;}
  var titrePoules=document.querySelector(
   "#screen-poules .openbar-title");
  if(titrePoules)titrePoules.textContent=pp
   ?(poolPhaseVue===2?"Poules · phase finale"
     :"Poules · phase qualificative"):"Poules";
  var zone=document.getElementById("poolZone");
- if(!TEAMS.length){
+ if(vierges&&vierges.length){
+  var itemSel=vierges.filter(function(x){
+   return x.lettre===sel;})[0]||vierges[0];
+  zone.innerHTML=poolCardVierge(itemSel,phase1Terminee());}
+ else if(!TEAMS.length){
   zone.innerHTML="<p class='eq-vide'>Aucune équipe constituée dans ce "+
    "tournoi pour le moment.<br>Ajoutez les équipes dans "+
    "Équipes : les poules apparaîtront toutes seules.</p>";}
@@ -22872,6 +22997,10 @@ function applyState(st){
    TOURNOIS_DATA[k]=JSON.parse(JSON.stringify(b));});
  bucketActuelKey=null;
  chargerBucket(openTournoiKey);
+ /* Menu redessiné après restauration complète : il suit la
+    formule réelle du tournoi restauré, pas l'état temporaire
+    lu avant le chargement du compartiment. */
+ renderOpenTournoi();
  if(typeof renderMesClubs==="function")renderMesClubs();
  if(typeof renderTV==="function")renderTV();
  if(typeof renderVueJoueur==="function")renderVueJoueur();
