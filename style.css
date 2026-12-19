@@ -13491,6 +13491,7 @@ body.v87-tournoi .workhead .worktools{padding-left:clamp(12px,2vw,28px)}
 
 /* v93 — Yann 19/12/2026 : plus aucun bandeau en surimpression */
 .toast,.supa-retard{display:none!important}
-/* v93 — entrées de phases : libellé entier, jamais coupé */
+/* v95 — entrées de phases sur une seule ligne, jamais coupées :
+   « Poules · qualification » et « Poules · phase finale ». */
 .subitem[data-nav="poulesqualif"] span,
-.subitem[data-nav="poulesfinale"] span{font-size:.92em;line-height:1.25}
+.subitem[data-nav="poulesfinale"] span{font-size:.94em;line-height:1.2;white-space:nowrap}

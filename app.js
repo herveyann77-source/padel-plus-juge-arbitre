@@ -3413,7 +3413,7 @@ function renderOpenTournoi(){
    ?libelleTableauTournoi(t)
    :bar.getAttribute("data-openbar-title")==="Poules"&&ppMenu
    ?(typeof poolPhaseVue!=="undefined"&&poolPhaseVue===2
-     ?"Poules · phase finale":"Poules · phase qualificative")
+     ?"Poules · phase finale":"Poules · qualification")
    :bar.getAttribute("data-openbar-title");
   bar.innerHTML=
    "<div class='openbar-main'><h2 class='openbar-title'>"+
@@ -3619,7 +3619,7 @@ function planBuild(){
       pre+letter+"-c1",pre+letter+"-c2"]).concat(depsBase||[]);
    ajoute({key:pre+letter+"-"+s.id,source:"poule",
     letter:letter,slotId:s.id,num:s.num,phase:phase,
-    label:(phase===2?"Phase finale · Poule ":"Phase qualificative · Poule ")+letter+" · M"+s.num,
+    label:(phase===2?"Phase finale · Poule ":"Qualification · Poule ")+letter+" · M"+s.num,
     cls:"p"+letter.toLowerCase(),
     etat:s.etat,stage:(phase===2?20:0)+(s.kind==="poule"?s.num*0.8:s.num),
     groupe:0,deps:deps,
@@ -4078,7 +4078,7 @@ function renderPlanning(){
    var vus={},out=[];
    matchs.forEach(function(m){
     var lab=m.source==="poule"
-     ?(m.phase===2?"Phase finale · Poule ":"Phase qualificative · Poule ")+m.letter
+     ?(m.phase===2?"Phase finale · Poule ":"Qualification · Poule ")+m.letter
      :m.vue==="barrage"?"Barrage meilleurs seconds"
      :m.vue==="principal"
       ?(typeof poulesPuisPoules==="function"&&
@@ -4866,7 +4866,7 @@ function tvPagePoule(lettre,phase,f,t){
  return "<div class='tvpoule tvpoule-"+lettre.toLowerCase()+
   (lignes.length>4?" dense":"")+"'><h4 class='tvpoule-titre'>"+
   "<span class='tvpoule-lettre'>"+lettre+"</span><span>"+
-  (phase===2?"Phase finale · ":"Phase qualificative · ")+"Poule "+lettre+
+  (phase===2?"Phase finale · ":"Qualification · ")+"Poule "+lettre+
   (phase===2&&rangPhase2(lettre)?" · "+
    libellePouleRang(rangPhase2(lettre)):"")+"</span>"+
   "</h4>"+
@@ -5618,7 +5618,7 @@ function tvBuildPages(t,plan){
   for(var pi=0;pi<lettres.length;pi+=2){
    var paire=lettres.slice(pi,pi+2);
    pages.push({id:"poule-"+(phase2?"2-":"")+paire.join("-"),
-    nom:(phase2?"Phase finale · ":"Phase qualificative · ")+
+    nom:(phase2?"Phase finale · ":"Qualification · ")+
      (paire.length>1?"Poules "+paire.join(" · "):"Poule "+paire[0]),
     html:paire.length>1
      ?"<div class='tvpoules-duo'>"+paire.map(function(l){
@@ -8958,7 +8958,7 @@ navEl.innerHTML=SECTIONS.map(function(sec,i){
    if(s.id==="poules")item+=
     "<button class='subitem' type='button'"+
     " data-nav='poulesqualif' hidden>"+
-    "<span>Poules · phase qualificative</span></button>"+
+    "<span>Poules · qualification</span></button>"+
     "<button class='subitem' type='button'"+
     " data-nav='poulesfinale' hidden>"+
     "<span>Poules · phase finale</span></button>";
@@ -9035,7 +9035,7 @@ function currentBureauTab(){
  var bt=document.querySelector("[data-bureau-tab].on");
  return bt?bt.getAttribute("data-bureau-tab"):"clubs";}
 function screenLabel(id){
- if(id==="poulesqualif")return "Poules · phase qualificative";
+ if(id==="poulesqualif")return "Poules · qualification";
  if(id==="poulesfinale")return "Poules · phase finale";
  if(id==="score"||id==="jourj")id="poules";
  if(id==="import")id="equipes";
@@ -9158,7 +9158,7 @@ function show(id){
   :SCREENS[idx].id==="poules"&&
    typeof poulesPuisPoules==="function"&&poulesPuisPoules()
   ?(poolPhaseVue===2?"Poules · phase finale"
-    :"Poules · phase qualificative")
+    :"Poules · qualification")
   :screenLabel(SCREENS[idx].id);
  document.getElementById("side").classList.remove("open");
  document.getElementById("overlay").classList.remove("show");
@@ -14606,7 +14606,7 @@ function poolCard(letter,phase){
     " au classement final. "+
     (terminee
      ?"Départage au nombre de victoires, puis au goal-average."
-     :"Les équipes de même rang de la phase qualificative se rencontrent ici.")
+     :"Les équipes de même rang de la qualification se rencontrent ici.")
    :terminee&&ctx.phase===2
    ?"Classement final selon ce rang, départagé au goal-average entre les poules de la phase finale."
    :terminee&&poulesPuisPoules()
@@ -14788,7 +14788,7 @@ function poolCardVierge(item,finie){
    "<td class='left'><span class='pool-vide-place'>"+
    "Place vide</span></td>"+
    "<td colspan='8' class='pool-vide-note'>"+
-   "En attente du classement de la phase qualificative</td></tr>";
+   "En attente du classement de la qualification</td></tr>";
  return "<section class='poolview pv-"+item.lettre.toLowerCase()+
   " phase2-vierge' aria-label='Poule "+item.lettre+" · "+titre+"'>"+
   "<div class='poolbanner'>"+
@@ -14799,8 +14799,8 @@ function poolCardVierge(item,finie){
   "<p class='pb-sub'>Places "+item.places[0]+" à "+item.places[1]+
   " au classement final. "+
   (finie
-   ?"La phase qualificative est terminée : touchez « Constituer les poules de la phase finale » pour remplir ces places."
-   :"Ces places se rempliront quand la phase qualificative sera terminée.")+
+   ?"La qualification est terminée : touchez « Constituer les poules de la phase finale » pour remplir ces places."
+   :"Ces places se rempliront quand la qualification sera terminée.")+
   "</p></div>"+
   "<button type='button' class='pb-drawbtn' data-phase2-constituer"+
   (finie?"":" disabled")+">Constituer les poules de la phase finale</button>"+
@@ -14853,7 +14853,7 @@ function renderPools(sel,keep){
   "#screen-poules .openbar-title");
  if(titrePoules)titrePoules.textContent=pp
   ?(poolPhaseVue===2?"Poules · phase finale"
-    :"Poules · phase qualificative"):"Poules";
+    :"Poules · qualification"):"Poules";
  var zone=document.getElementById("poolZone");
  if(vierges&&vierges.length){
   var itemSel=vierges.filter(function(x){
@@ -14875,12 +14875,12 @@ function renderPools(sel,keep){
    "<p class='pb-etat'><span class='pb-title'>Phase finale</span></p>"+
    "<p class='pb-sub'>"+(planPhase2MemeRang()
     ?(finie
-     ?"La phase qualificative est terminée. Les premiers se rencontrent dans la poule des vainqueurs, les seconds dans la poule des seconds, les troisièmes dans la poule des troisièmes, etc."
-     :"En attente : quand toutes les poules de la phase qualificative seront terminées, les premiers se rencontreront dans la poule des vainqueurs, les seconds dans la poule des seconds, les troisièmes dans la poule des troisièmes, etc.")
+     ?"La qualification est terminée. Les premiers se rencontrent dans la poule des vainqueurs, les seconds dans la poule des seconds, les troisièmes dans la poule des troisièmes, etc."
+     :"En attente : quand toutes les poules de qualification seront terminées, les premiers se rencontreront dans la poule des vainqueurs, les seconds dans la poule des seconds, les troisièmes dans la poule des troisièmes, etc.")
     :(finie
-     ?"La phase qualificative est terminée. Les nouvelles poules se constituent en serpentin selon le classement général"+
+     ?"La qualification est terminée. Les nouvelles poules se constituent en serpentin selon le classement général"+
       (ORG_TS.length?", têtes de série en tête":"")+"."
-     :"En attente : les nouvelles poules se constituent quand toutes les poules de la phase qualificative sont terminées, en serpentin selon le classement général"+
+     :"En attente : les nouvelles poules se constituent quand toutes les poules de qualification sont terminées, en serpentin selon le classement général"+
       (ORG_TS.length?", têtes de série en tête":"")+"."))+
    "</p></div>"+
    "<button type='button' class='pb-drawbtn' data-phase2-constituer"+
@@ -16414,7 +16414,7 @@ function renderBracket(){
    "tableau final dans ce tournoi.<br>"+
    (POOL2_FAITE
     ?"La phase finale est constituée : tout se joue dans Poules · phase finale et au Planning. Le classement final suit le rang en phase finale."
-     :"Quand la phase qualificative est terminée, constituez les poules dans Poules · phase finale.")+
+     :"Quand la qualification est terminée, constituez les poules dans Poules · phase finale.")+
    "</p>";
   if(typeof renderClassementFinal==="function")renderClassementFinal();
   if(typeof renderPlanning==="function")renderPlanning();
@@ -19084,7 +19084,7 @@ function classementFinalData(){
    var parRang=lignes2.length>0&&lignes2.every(function(e){
     return e.bloc>0;});
    if(parRang)noteRang="Poules de même rang : les vainqueurs "+
-    "de la phase qualificative prennent les premières places, "+
+    "de la qualification prennent les premières places, "+
     "puis les seconds, puis les troisièmes, etc. Dans chaque "+
     "poule de la phase finale, départage au rang, aux "+
     "victoires, puis au goal-average (sets, puis jeux).";
@@ -19616,7 +19616,7 @@ function convBlocInfo(bloc){
  if(bloc&&/^[A-H]$/.test(bloc.id)){
   var pp=f.grandeFormule==="poules-poules";
   return{label:"Votre poule",
-   valeur:pp?"Phase qualificative · "+titre:titre,
+   valeur:pp?"Qualification · "+titre:titre,
    compoTitre:"COMPOSITION DE LA "+
     (pp?"PHASE QUALIFICATIVE · ":"")+titre.toUpperCase(),
    note:"La composition de la poule peut être modifiée "+
@@ -19797,7 +19797,7 @@ function afficherPageConfirmation(){
   else if(/^Poule [A-H]$/.test(groupeValeur)){
    groupeLabel="Votre poule";
    if(/^Poules puis poules/.test(formuleLien))
-    groupeValeur="Phase qualificative · "+groupeValeur;
+    groupeValeur="Qualification · "+groupeValeur;
    compoTitre=compoTitre||"COMPOSITION DE LA "+
     groupeValeur.toUpperCase();
    groupeNote=groupeNote||"La composition de la poule "+
