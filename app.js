@@ -11054,7 +11054,7 @@ function renderTeams(filter){
    EQ_STATE.extra.length+" / "+attendu+" équipes en attente. "+
    "Actions, en haut : ajouter une équipe. Dès que les "+
    attendu+" équipes sont là, elles sont rangées toutes "+
-   "seules : têtes de série, puis poules en serpentin.</p>"+
+   "seules : têtes de série, puis poules.</p>"+
    (EQ_STATE.extra.length?
     "<div class='orgcols orgcols-1'><section class='orgcol col-attente'>"+
     "<div class='orghead'><h3>En attente</h3>"+
@@ -11082,13 +11082,7 @@ function renderTeams(filter){
   return;}
  zone.innerHTML=
   (f&&!trouvees?"<p class='orgnone'>Aucun joueur trouvé. Essayez un autre prénom ou un autre nom.</p>":"")+
-  (!formatDirect&&typeof tiragePoulesPossible==="function"&&
-   tiragePoulesPossible()
-   ?"<div class='eq-drawbar'><div><b>Tirage au sort des poules</b>"+
-    "<span>Répartition par rang, guide FFT 2027 : une tête de série par poule, puis chaque rang tiré au sort entre les poules.</span></div>"+
-    "<button type='button' class='pb-drawbtn' data-tirage-poules-launch>"+
-    "▶ Lancer le tirage des poules</button></div>"
-   :"")+
+
   "<p class='convlegende'>"+
   "<span><span class='convpoint gris'></span>Rien fait</span>"+
   "<span><span class='convicon rouge'>"+convEnveloppeSVG()+
@@ -12700,7 +12694,7 @@ document.getElementById("eqActionsPanel")
     ?"Équipes constituées : "+TEAMS.length+" équipes rangées"+
      (formatTournoiActuel().direct
       ?" pour le tableau final. "
-      :", "+ORG_TS.length+" têtes de série, poules en serpentin. ")+
+      :", "+ORG_TS.length+" têtes de série, poules constituées. ")+
      "Sauvegardé à l'instant."
     :fmtNom(p1)+" / "+fmtNom(p2)+" : équipe en attente ("+
      EQ_STATE.extra.length+" / "+equipesAttendues()+"). "+
@@ -14624,12 +14618,7 @@ function poolCard(letter,phase){
    :joues===0?"Aucun match joué pour le moment."
    :joues+" match"+(joues>1?"s":"")+" joué"+(joues>1?"s":"")+
     " sur "+slots.length+".")+"</p></div>"+
-  (ctx.phase===1&&typeof tiragePoulesPossible==="function"&&
-    tiragePoulesPossible()
-   ?"<button type='button' class='pb-drawbtn' "+
-    "data-tirage-poules-launch "+
-    "aria-label='Lancer le tirage au sort des poules'>"+
-    "Tirage au sort des poules</button>":"")+
+
   (terminee&&ctx.phase===1&&typeof tirageTableauPossible==="function"&&
     tirageTableauPossible()&&poolLettres().length&&poolLettres().every(function(l){
     var sl=resolvePool(l);
@@ -14878,9 +14867,9 @@ function renderPools(sel,keep){
      ?"La qualification est terminée. Les premiers se rencontrent dans la poule des vainqueurs, les seconds dans la poule des seconds, les troisièmes dans la poule des troisièmes, etc."
      :"En attente : quand toutes les poules de qualification seront terminées, les premiers se rencontreront dans la poule des vainqueurs, les seconds dans la poule des seconds, les troisièmes dans la poule des troisièmes, etc.")
     :(finie
-     ?"La qualification est terminée. Les nouvelles poules se constituent en serpentin selon le classement général"+
+     ?"La qualification est terminée. Les nouvelles poules se constituent selon le classement général"+
       (ORG_TS.length?", têtes de série en tête":"")+"."
-     :"En attente : les nouvelles poules se constituent quand toutes les poules de qualification sont terminées, en serpentin selon le classement général"+
+     :"En attente : les nouvelles poules se constituent quand toutes les poules de qualification sont terminées, selon le classement général"+
       (ORG_TS.length?", têtes de série en tête":"")+"."))+
    "</p></div>"+
    "<button type='button' class='pb-drawbtn' data-phase2-constituer"+
@@ -14958,7 +14947,7 @@ document.getElementById("poolZone").addEventListener("click",function(e){
    renderPools("A");saveState();
    toast(rangPhase2("A")
     ?"Poules de 2e phase constituées par rang : vainqueurs ensemble, seconds ensemble, troisièmes ensemble. Sauvegardé à l'instant, Annuler peut défaire."
-    :"Poules de 2e phase constituées en serpentin selon le classement général de la 1re phase. Sauvegardé à l'instant, Annuler peut défaire.",6200);}
+    :"Poules de 2e phase constituées selon le classement général de la 1re phase. Sauvegardé à l'instant, Annuler peut défaire.",6200);}
   return;}
  var b=e.target.closest("[data-player]");if(!b)return;
  var parts=b.getAttribute("data-player").split("-");
@@ -17455,7 +17444,12 @@ function tirageTableauValide(B){
    steps:[paires[1][0],paires[2][0]].concat(
     paires.map(function(p){return p[1];}))};}
  return null;}
-function tiragePoulesPossible(){
+/* Les poules se constituent en serpentin, par poids, sans
+   tirage au sort (Yann, 19/12/2026) : pour 3 poules, les
+   équipes n°1, 2, 3 vont en A, B, C, puis 6, 5, 4, puis
+   7, 8, 9. Le tirage au sort ne concerne que le tableau
+   final. */
+function poulesSerpentinPossible(){
  if(typeof BRACKET_STATE==="undefined"||!BRACKET_STATE||
     !BRACKET_STATE.format||!TEAMS.length)return false;
  var f=bracketFormatNormalise(BRACKET_STATE.format);
@@ -17464,6 +17458,75 @@ function tiragePoulesPossible(){
  var total=lettres.reduce(function(n,l){
   return n+ORG_POOLS[l].length;},0);
  return lettres.length>=1&&total>=3;}
+function poulesSerpentinAttendu(){
+ var lettres=poolLettres();
+ var tailles=lettres.map(function(l){return (ORG_POOLS[l]||[]).length;});
+ var enPoules=TEAMS.slice(ORG_TS.length)
+  .map(function(t){return t.id;});
+ var pools={},places=0,tour=0;
+ lettres.forEach(function(l){pools[l]=[];});
+ while(places<enPoules.length&&tailles.length){
+  var seq=tailles.map(function(_,i){return i;});
+  if(tour%2)seq.reverse();
+  seq.forEach(function(i){
+   if(places<enPoules.length&&
+      pools[lettres[i]].length<tailles[i])
+    pools[lettres[i]].push(enPoules[places++]);});
+  tour++;}
+ return pools;}
+function poulesEnSerpentin(){
+ var attendu=poulesSerpentinAttendu();
+ return poolLettres().every(function(l){
+  return JSON.stringify(attendu[l]||[])===
+   JSON.stringify(ORG_POOLS[l]||[]);});}
+function texteSerpentinPoules(){
+ var lettres=poolLettres(),n=lettres.length;
+ var tours=[],places=0,tour=0,total=lettres.reduce(
+  function(a,l){return a+ORG_POOLS[l].length;},0);
+ var debut=ORG_TS.length;
+ while(places<total&&n){
+  var seq=lettres.map(function(_,i){return i;});
+  if(tour%2)seq.reverse();
+  var ligne=[];
+  seq.forEach(function(i){
+   if(places<total&&
+      ORG_POOLS[lettres[i]].length>tours.length){
+    ligne.push("n°"+(debut+places+1));places++;}});
+  if(ligne.length)tours.push(ligne.join(", "));
+  tour++;}
+ return "Répartition par poids, sans tirage : "+
+  tours.join(" puis ")+
+  (ORG_TS.length?" (après les têtes de série exemptées).":".");}
+function reconstituerPoulesSerpentin(){
+ if(!poulesSerpentinPossible()||poulesEnSerpentin())return;
+ var commence=poolLettres().some(function(l){
+  var st=POOL_STATE[l];
+  return st&&st.m&&Object.keys(st.m).some(function(id){
+   var m=st.m[id];
+   return m&&(m.etat==="encours"||m.etat==="termine");});});
+ var faire=function(){
+  ORG_POOLS=poulesSerpentinAttendu();
+  ["A","B","C","D"].forEach(function(l){
+   if(!ORG_POOLS[l])ORG_POOLS[l]=[];});
+  POOLS=ORG_POOLS;
+  POOL_STATE=poolDefaultState();
+  POOLS2={};POOL2_STATE=poolDefaultState();POOL2_FAITE=false;
+  poolPhaseVue=1;PLAN_STATE={places:{}};
+  BRACKET_STATE.parTaille={};BRACKET_STATE.placements={};
+  BRACKET_STATE.tirage=null;BRACKET_STATE.tiragePoules=null;
+  if(typeof renderTeams==="function")renderTeams("");
+  if(typeof refreshPool==="function")refreshPool();
+  if(typeof renderBracket==="function")renderBracket();
+  if(typeof renderPlanning==="function")renderPlanning();
+  saveState();};
+ if(commence)confirmerAction({
+  titre:"Reconstituer les poules ?",
+  texte:"Des matchs de poule sont déjà lancés ou terminés. "+
+   "Reconstituer les poules remet leurs matchs "+
+   "à zéro. Annuler, en haut, pourra défaire.",
+  oui:"Reconstituer les poules",non:"Garder les poules",
+  onOui:faire});
+ else faire();}
 function tirageCalculerPoules(rng){
  rng=rng||Math.random;
  var lettres=poolLettres();
@@ -17513,17 +17576,14 @@ function dfDrawPrepare(draw){
   var total=lettres.reduce(function(n,l){
    return n+draw.pools[l].length;},0);
   var fP=bracketFormatNormalise(BRACKET_STATE.format);
-  info.titre="Tirage au sort des poules";
+  info.titre="Les poules";
   info.sous=total+" équipes · "+lettres.length+" poule"+
    (lettres.length>1?"s":"")+
    (fP.tetes?" · "+fP.tetes+" tête"+
     (fP.tetes>1?"s":"")+" de série exemptée"+
     (fP.tetes>1?"s":""):"");
-  info.rules="<b>Répartition par rang, guide FFT 2027</b> — "+
-   "une tête de série par poule, puis chaque rang tiré au "+
-   "sort entre les poules : les forces restent équilibrées.";
-  info.finRules="<b>Les poules sont tirées.</b> "+
-   "Répartition par rang, une tête de série par poule. "+
+  info.rules="<b>Les poules sont constituées.</b>";
+  info.finRules="<b>Les poules sont constituées.</b> "+
    "Rien n'est figé avant votre validation.";
   info.opening="Les poules";
   var place={};
@@ -18251,7 +18311,7 @@ function dfFin(token){
  var warn=dfEl("dfWarn");
  warn.hidden=!commence;
  if(commence)warn.textContent=dfState.draw.type==="poules"
-  ?"Attention : des matchs de poule sont déjà lancés ou terminés. Valider ce tirage refait les poules et remet leurs matchs à zéro. Annuler, en haut, pourra défaire."
+  ?"Attention : des matchs de poule sont déjà lancés ou terminés. Reconstituer les poules remet leurs matchs à zéro. Annuler, en haut, pourra défaire."
   :"Attention : des matchs du tableau sont déjà lancés ou terminés. Valider ce tirage les remet tous à zéro. Annuler, en haut, pourra défaire.";
  dfEl("dfPasser").hidden=true;
  dfEl("dfRevoir").hidden=false;
@@ -18292,8 +18352,8 @@ function dfValider(){
   if(typeof renderBracket==="function")renderBracket();
   saveState();
   show("poules");
-  toast("Tirage des poules validé et sauvegardé à l'instant. "+
-   "Annuler, en haut, peut défaire le tirage.",5600);
+  toast("Poules constituées et sauvegardées à "+
+   "l'instant. Annuler, en haut, peut défaire.",5600);
   return;}
  BRACKET_STATE.tirage=draw;
  if(!BRACKET_STATE.placements)BRACKET_STATE.placements={};
@@ -18319,7 +18379,7 @@ function dfOuvrir(draw,mode){
  film.classList.toggle("anim-piste",animation==="piste");
  film.classList.toggle("anim-vase",animation==="vase");
  film.setAttribute("aria-label",draw.type==="poules"
-  ?"Tirage au sort des poules"
+  ?"Les poules"
   :"Tirage au sort du tableau final");
  film.hidden=false;film.classList.add("on");
  dfPlaceScene();if(animation==="sphere")dfSpherePlace();
@@ -18330,27 +18390,23 @@ function dfOuvrir(draw,mode){
  film.setAttribute("tabindex","-1");
  film.focus({preventScroll:true});}
 function lancerTirageFilm(type){
- if(type==="poules"){
-  if(!tiragePoulesPossible())return;
-  dfOuvrir(tirageCalculerPoules(),"nouveau");return;}
+ /* Les poules : serpentin, jamais de tirage. Seul le tableau
+    final se tire au sort. */
+ if(type==="poules")return;
  if(!tirageTableauPossible())return;
  var B=bracketTailleDepuisFormat(
   bracketFormatNormalise(BRACKET_STATE.format));
  dfOuvrir(tirageCalculerTableau(B),"nouveau");}
 function revoirTirageFilm(type){
- if(type==="poules"){
-  var drawP=tiragePoulesValide();
-  if(!drawP){lancerTirageFilm("poules");return;}
-  dfOuvrir(JSON.parse(JSON.stringify(drawP)),"revoir");
-  return;}
+ if(type==="poules")return;
  var B=bracketTailleDepuisFormat(
   bracketFormatNormalise(BRACKET_STATE.format));
  var draw=tirageTableauValide(B);
  if(!draw){lancerTirageFilm();return;}
  dfOuvrir(JSON.parse(JSON.stringify(draw)),"revoir");}
 document.addEventListener("click",function(e){
- if(e.target.closest("[data-tirage-poules-launch]"))
-  lancerTirageFilm("poules");
+ if(e.target.closest("[data-reconstituer-poules]"))
+  reconstituerPoulesSerpentin();
  else if(e.target.closest("[data-tirage-launch]"))
   lancerTirageFilm();});
 document.addEventListener("keydown",function(e){

@@ -6971,16 +6971,17 @@ details.fold.mesclubs>summary .cf-sub{color:var(--mut);font-size:14.5px;
  .cf-btn{flex:1 1 100%}}
 
 /* ---------- Modifier les paramètres du tournoi sélectionné ----------
-   Bouton clair et facile à toucher dans la barre du tournoi,
-   présent sur Équipes, Poules, Tableau final, Planning,
-   Classement final et Convocation. */
-.openbar .tp-openbtn{background:#14d8b4;
- border:2px solid #14d8b4;
- color:#06283d;font-weight:800;font-size:15.5px;border-radius:999px;
- padding:10px 19px;min-height:48px;cursor:pointer;flex:none;
- box-shadow:0 8px 22px rgba(20,216,180,.24);letter-spacing:.01em}
-.openbar .tp-openbtn:hover{border-color:#7ff0dc;
- color:#06283d;background:#4fe6cc}
+   Bouton discret dans la barre du tournoi, présent sur Équipes,
+   Poules, Tableau final, Planning, Classement final et
+   Convocation : petit, fin, texte doux, toujours au même
+   endroit et toujours facile à toucher au doigt. */
+.openbar .tp-openbtn{background:transparent;
+ border:1px solid rgba(157,184,204,.38);
+ color:#9db8cc;font-weight:600;font-size:12.5px;border-radius:999px;
+ padding:7px 13px;min-height:40px;cursor:pointer;flex:none;
+ box-shadow:none;letter-spacing:.01em}
+.openbar .tp-openbtn:hover{border-color:rgba(157,184,204,.75);
+ color:#cfe2ef;background:rgba(157,184,204,.08)}
 .openbar .tp-openbtn:focus-visible{outline:2px solid var(--turq);
  outline-offset:2px}
 /* Modification sur la page de création elle-même : bandeau
@@ -7487,7 +7488,7 @@ details.fold.mesclubs>summary .cf-sub{color:var(--mut);font-size:14.5px;
  .openbar-main{flex:1 1 100%}
  .openbar-title{font-size:30px}
  .openbar-tournoi{white-space:normal;overflow:visible}
- .openbar .tp-openbtn{width:100%;min-height:44px}}
+ .openbar .tp-openbtn{width:auto;min-height:42px}}
 
 /* ---------- Code couleur unique, du début à la fin du tournoi ----------
    Bandeau bleu marine #0a2540, texte blanc, titre de page dedans.
