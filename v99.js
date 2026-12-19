@@ -1,8 +1,8 @@
-/* Padel+ JA — version 100 locale : Vue TV sur la télé, en un geste.
-   Depuis l'icône : Vue TV, puis « Vue TV sur la télé ». La fenêtre
-   qui s'ouvre arrive directement sur le tournoi sélectionné, sans
-   connexion, sans mot de passe et sans choix de tournoi. Il ne reste
-   qu'à la glisser sur la télé avec Stage Manager.
+/* Padel+ JA — version 102 locale : Vue TV sur la télé, dans Safari.
+   Depuis l'icône : Vue TV, puis « Vue TV sur la télé ». Le lien
+   télé s'ouvre dans Safari, séparé de l'icône de saisie : rouvrir
+   l'icône sur l'iPad n'enlève plus la Vue TV de la télé (v102).
+   Aucune connexion, aucun mot de passe, aucun choix de tournoi.
    Mécanisme : même table que la page joueurs en direct, mais un
    jeton secret séparé pour la télé. Les joueurs ne reçoivent donc
    pas l'état télé. Cet état est nettoyé avant publication : noms,
@@ -271,7 +271,7 @@ function donneesTele(cle){
   club:t?t.club:"",date:t?tdDateComplete(t):"",
   maj:heure(Date.now()),ordre:[],resultats:[],poules:[],
   tournoiKey:cle,
-  vueTV:{version:100,tournoiKey:cle,savedAt:Date.now(),
+  vueTV:{version:102,tournoiKey:cle,savedAt:Date.now(),
    state:etatVueTV(cle)}};}
 function messageErreurTele(e){
  var m=String(e&&e.message||e||"");
@@ -361,35 +361,85 @@ saveState=function(fromInput){
  _saveState(fromInput);
  planifierPublicationTele();};
 
-/* ---------- Un seul bouton côté iPad ---------- */
+/* ---------- Un seul bouton côté iPad, télé dans Safari ----------
+   v102 : la fenêtre télé ne doit plus s'ouvrir dans la même
+   application que l'icône. Sur l'iPad de Yann, rouvrir l'icône
+   pour saisir enlevait la Vue TV de la télé. Le lien télé est
+   donc un vrai lien externe : bouton « Ouvrir dans Safari »
+   (schéma x-safari depuis l'icône installée), QR à scanner avec
+   l'appareil photo de l'iPad, et « Copier le lien télé ». */
+function lienSafari(url){
+ try{
+  var u=new URL(url);
+  var ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||
+   (navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  var installee=navigator.standalone===true||
+   (window.matchMedia&&
+    matchMedia("(display-mode: standalone)").matches);
+  if(ios&&installee&&(u.protocol==="https:"||u.protocol==="http:"))
+   return "x-safari-"+u.protocol+"//"+u.host+u.pathname+
+    u.search+u.hash;
+ }catch(e){}
+ return url;}
 var ETAPES_TELE="<ol class='tvtele-etapes'>"+
- "<li>Sur la fenêtre qui s’ouvre, touche les "+
- "<b>trois points</b> en haut à gauche.</li>"+
+ "<li>Touche <b>Ouvrir dans Safari</b> ci-dessus. Si Safari "+
+ "ne s’ouvre pas, scanne le QR avec l’<b>appareil photo</b> "+
+ "de l’iPad, ou copie le lien et colle-le dans Safari.</li>"+
+ "<li>Dans Safari, touche les <b>trois points</b> en haut "+
+ "à gauche de la fenêtre.</li>"+
  "<li>Touche <b>Déplacer vers un moniteur</b>.</li>"+
  "<li>Sur la télé, touche <b>Plein écran</b> : toute la "+
- "télé est occupée.</li></ol>"+
- "<p>Ton iPad reste libre pour saisir les scores.</p>";
-function aideOuverture(url,message,ouverte){
+ "télé est occupée.</li>"+
+ "<li>Reviens à ton <b>icône Padel+</b> pour saisir les "+
+ "scores : la Vue TV reste sur la télé et se met à jour "+
+ "toute seule.</li></ol>";
+function copierLienTele(url,retour){
+ function fait(ok){
+  if(retour)retour.textContent=ok
+   ?"Lien copié : colle-le dans Safari."
+   :"Copie impossible ici : scanne le QR avec l’appareil photo.";}
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  navigator.clipboard.writeText(url).then(function(){fait(true);},
+   function(){fait(false);});
+  return;}
+ try{
+  var zone=document.createElement("textarea");
+  zone.value=url;zone.setAttribute("readonly","");
+  zone.style.position="fixed";zone.style.opacity="0";
+  document.body.appendChild(zone);zone.select();
+  var ok=document.execCommand("copy");zone.remove();fait(ok);
+ }catch(e){fait(false);}}
+function aideOuverture(url,message){
  var ancien=document.getElementById("tvTeleAide");
  if(ancien)ancien.remove();
  var aide=document.createElement("div");
  aide.id="tvTeleAide";aide.className="tvtele-aide";
  aide.innerHTML="<div class='tvtele-aide-carte'>"+
   "<h3>Vue TV sur la télé</h3>"+
-  "<p>"+esc(message||(ouverte
-   ?"La fenêtre télé est ouverte."
-   :"Touche ce gros bouton pour ouvrir la fenêtre télé."))+"</p>"+
+  "<p>"+esc(message||
+   "La télé s’ouvre dans Safari, séparée de ton icône. "+
+   "Ton iPad reste libre pour saisir les scores.")+"</p>"+
+  "<p><a class='tvtele-gros-bouton' id='tvTeleOuvrirSafari' "+
+  "href='"+esc(lienSafari(url))+"' target='_blank' "+
+  "rel='noopener external'>Ouvrir dans Safari</a></p>"+
+  "<p><button type='button' class='btn tvtele-copier' "+
+  "id='tvTeleCopier'>Copier le lien télé</button></p>"+
+  "<p class='tvtele-copie-retour' id='tvTeleCopieRetour' "+
+  "role='status'></p>"+
+  (typeof tvQrSvg==="function"
+   ?"<div class='tvtele-qr'>"+tvQrSvg(url)+"</div>"+
+    "<p class='tvtele-qr-legende'>Ou scanne ce QR avec "+
+    "l’appareil photo de l’iPad : il ouvre Safari.</p>":"")+
   ETAPES_TELE+
-  (ouverte?"":
-   "<p><a class='tvtele-gros-bouton' href='"+esc(url)+
-   "' target='_blank' rel='noopener'>Ouvrir la Vue TV</a></p>"+
-   (typeof tvQrSvg==="function"
-    ?"<div class='tvtele-qr'>"+tvQrSvg(url)+"</div>":""))+
   "<button type='button' class='btn ghost' "+
   "id='tvTeleAideFermer'>Fermer</button></div>";
  document.body.appendChild(aide);
  document.getElementById("tvTeleAideFermer")
-  .addEventListener("click",function(){aide.remove();});}
+  .addEventListener("click",function(){aide.remove();});
+ document.getElementById("tvTeleCopier")
+  .addEventListener("click",function(){
+   copierLienTele(url,
+    document.getElementById("tvTeleCopieRetour"));});}
 var btnTele=document.getElementById("btnTvTele");
 if(btnTele&&!window.PADEL_TV_TELE){
  btnTele.addEventListener("click",function(){
@@ -397,37 +447,23 @@ if(btnTele&&!window.PADEL_TV_TELE){
   if(!cle||!TEAMS.length){
    toast("Ouvre d’abord le tournoi à afficher sur la télé.");
    return;}
-  /* Fenêtre ouverte tout de suite, pendant le geste de Yann :
-     Safari ne la bloque pas. Elle reçoit son adresse dès que
-     la publication est prête. */
-  var fenetre=null;
-  try{fenetre=window.open("about:blank","_blank");}catch(e){}
-  if(fenetre){
-   try{
-    fenetre.document.title="Vue TV sur la télé";
-    fenetre.document.body.innerHTML=
-     "<p style='font-family:Arial,sans-serif;font-size:28px;"+
-     "padding:40px;color:#0a2540'>Vue TV en préparation…</p>";
-   }catch(e){}}
   if(!JETONS_TELE[cle])JETONS_TELE[cle]=nouveauJeton();
   var url=lienTele(cle);
+  /* Aucune fenêtre ouverte ici : un window.open depuis l'icône
+     resterait dans la même application et serait enlevée de la
+     télé dès que Yann rouvre l'icône pour saisir (v102).
+     L'écran ci-dessous donne le vrai lien externe Safari,
+     le QR et la copie du lien. */
+  aideOuverture(url);
   var activation=window.PadelV87&&PadelV87.activerDirect
    ?PadelV87.activerDirect(cle)
    :Promise.resolve({ok:false});
   activation.then(function(){
    return publierTele(cle);})
   .then(function(ok){
-   if(!ok){
-    if(fenetre&&!fenetre.closed)fenetre.close();
-    aideOuverture(url,messageErreurTele(
-     new Error("publication refusée")));
-    return;}
-   if(fenetre&&!fenetre.closed){
-    fenetre.location.replace(url);
-    aideOuverture(url,null,true);
-   }else aideOuverture(url);})
+   if(!ok)aideOuverture(url,messageErreurTele(
+    new Error("publication refusée")));})
   .catch(function(e){
-   if(fenetre&&!fenetre.closed)fenetre.close();
    aideOuverture(url,messageErreurTele(e));});});}
 
 if(!window.PADEL_TV_TELE){
@@ -438,7 +474,7 @@ if(!window.PADEL_TV_TELE){
    if(etat.pageTeleV99&&typeof etat.pageTeleV99==="object")
     JETONS_TELE=etat.pageTeleV99;}
  }catch(e){}
- window.PadelV100=window.PadelV99={tele:false,lienTele:lienTele,
+ window.PadelV102=window.PadelV100=window.PadelV99={tele:false,lienTele:lienTele,lienSafari:lienSafari,
   publierTele:publierTele,etatVueTV:etatVueTV,
   jetons:function(){return JETONS_TELE;}};
  return;
@@ -604,7 +640,7 @@ document.addEventListener("click",function(e){
 document.addEventListener("input",function(e){
  e.preventDefault();e.stopPropagation();},true);
 
-window.PadelV100=window.PadelV99={tele:true,
+window.PadelV102=window.PadelV100=window.PadelV99={tele:true,
  etat:function(){
   return{aRecu:aRecu,arrete:arrete,
    dernierSavedAt:dernierSavedAt,

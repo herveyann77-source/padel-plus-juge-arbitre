@@ -13730,3 +13730,20 @@ body.tv-tele #screen-tv .tvfull:-webkit-full-screen{
 .tvtele-etapes{text-align:left;margin:18px auto;
  max-width:520px;padding-left:28px;line-height:1.55}
 .tvtele-etapes li{margin:8px 0}
+
+/* Télé dans Safari, séparée de l'icône (v102) : lien externe,
+   copie du lien et QR toujours visibles sur le même écran. */
+.tvtele-copier{display:block;width:100%;padding:16px 22px;
+ border-radius:16px;font-size:21px;font-weight:800}
+.tvtele-copie-retour{min-height:1.4em;margin:8px 0 0;
+ color:#0a6b57;font-weight:700}
+.tvtele-qr-legende{margin:-8px auto 4px;max-width:460px;
+ color:#35506b;font-size:17px}
+.tvtele-aide-carte{padding:22px 28px;font-size:18px}
+.tvtele-aide-carte h3{margin-bottom:8px;font-size:30px}
+.tvtele-aide-carte p{margin:10px 0}
+.tvtele-gros-bouton{padding:17px 22px;font-size:25px}
+.tvtele-copier{padding:13px 20px;font-size:19px}
+.tvtele-qr{width:min(190px,55vw);margin:10px auto}
+.tvtele-etapes{margin:10px auto;font-size:17px;line-height:1.4}
+.tvtele-etapes li{margin:5px 0}
