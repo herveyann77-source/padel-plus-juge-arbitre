@@ -59,6 +59,11 @@ function messageErreurDirect(e){
    "dans Supabase. Une seule fois, 2 minutes : SQL Editor, "+
    "New query, coller le texte que Muse vous donne, Run. "+
    "En attendant, le lien photo ci-dessus fonctionne.";
+ if(/droits Supabase manquants|permission denied/i.test(m))
+  return "Il manque les droits Supabase sur la table de la "+
+   "page en direct. Une seule fois, 2 minutes : SQL Editor, "+
+   "New query, coller le texte 06 que Muse vous donne, Run, "+
+   "puis réactivez. Ce n'est pas le réseau.";
  if(/non connecté|expirée|refusée/i.test(m))
   return "Pas connecté à Supabase sur cet appareil : connectez-"+
    "vous dans Réglages, Mes sauvegardes, puis réactivez. "+

@@ -13669,3 +13669,12 @@ body.tv-tele #screen-tv .tvfull{min-height:100dvh;border-radius:0}
  .tvtele-statut{top:88px;left:14px;font-size:12px}
  .tvtele-attente h3{font-size:44px}
  .tvtele-attente p{font-size:22px}}
+
+/* Croix discrète de l'alerte jaune avant lancement (v100) :
+   ferme seulement l'alerte, le panneau Format/Piste reste ouvert. */
+.v86-controle{position:relative;padding-right:48px}
+.v86-controle-fermer{position:absolute;top:4px;right:6px;
+ width:40px;height:40px;border:0;border-radius:50%;
+ background:transparent;color:#8a6d1f;font-size:24px;line-height:1;
+ cursor:pointer}
+.v86-controle-fermer:hover{background:#f7e8bd;color:#5c4300}

@@ -148,15 +148,29 @@
     } catch (e) {}
     if (/invalid login credentials/i.test(message))
       return "e-mail ou mot de passe refusé";
+    if (/permission denied|42501/i.test(message + " " + corps))
+      return "droits Supabase manquants sur une table " +
+        "(permission denied) : coller le texte 06 dans Supabase";
     if (reponse.status === 401 || reponse.status === 403)
       return "connexion Supabase refusée ou expirée";
     if (reponse.status === 404)
       return "table Supabase introuvable (projet en pause ou table absente)";
     if (reponse.status >= 500)
-      return "Supabase ne répond pas pour le moment";
+      return "pas de réseau, ou Supabase ne répond pas pour le moment";
     return message || ("erreur Supabase " + reponse.status);
   }
 
+  function erreurHttp(reponse, corps) {
+    var e = new Error(erreurLisible(reponse, corps));
+    e.statut = reponse.status;
+    try { e.code = JSON.parse(corps || "{}").code || null; }
+    catch (x) {}
+    e.droitsManquants = e.code === "42501" ||
+      /permission denied/i.test(corps || "");
+    e.sessionRefusee = (reponse.status === 401 ||
+      reponse.status === 403) && !e.droitsManquants;
+    return e;
+  }
   function sauverSession(donnees, email) {
     if (!donnees || !donnees.access_token) return null;
     var s = {
@@ -182,7 +196,7 @@
       body: JSON.stringify(corps)
     }).then(function (r) {
       return r.text().then(function (texte) {
-        if (!r.ok) throw new Error(erreurLisible(r, texte));
+        if (!r.ok) throw erreurHttp(r, texte);
         return texte ? JSON.parse(texte) : {};
       });
     });
@@ -250,7 +264,7 @@
       return fetchDelai(config.url + "/rest/v1/" + chemin, options);
     }).then(function (r) {
       return r.text().then(function (texte) {
-        if (!r.ok) throw new Error(erreurLisible(r, texte));
+        if (!r.ok) throw erreurHttp(r, texte);
         return texte ? JSON.parse(texte) : null;
       });
     });
@@ -561,7 +575,7 @@
       body: JSON.stringify(ligne)
     }).then(function (r) {
       return r.text().then(function (texte) {
-        if (!r.ok) throw new Error(erreurLisible(r, texte));
+        if (!r.ok) throw erreurHttp(r, texte);
         return true;
       });
     });
@@ -623,8 +637,7 @@
     }).then(function (r) {
       return r.text().then(function (texte) {
         if (!r.ok) {
-          var e = new Error(erreurLisible(r, texte));
-          e.statut = r.status;
+          var e = erreurHttp(r, texte);
           e.rpcAbsente = r.status === 404 ||
             /PGRST202|function.*does not exist/i.test(texte || "");
           throw e;
@@ -652,7 +665,7 @@
         }
       }).then(function (r) {
         return r.text().then(function (texte) {
-          if (!r.ok) throw new Error(erreurLisible(r, texte));
+          if (!r.ok) throw erreurHttp(r, texte);
           var lignes = texte ? JSON.parse(texte) : [];
           return lignes && lignes.length ? lignes[0] : null;
         });
@@ -698,7 +711,7 @@
       body: JSON.stringify(ligne)
     }).then(function (r) {
       return r.text().then(function (texte) {
-        if (!r.ok) throw new Error(erreurLisible(r, texte));
+        if (!r.ok) throw erreurHttp(r, texte);
         return true;
       });
     });

@@ -1,4 +1,4 @@
-/* Padel+ JA — version 99 locale : Vue TV sur la télé, en un geste.
+/* Padel+ JA — version 100 locale : Vue TV sur la télé, en un geste.
    Depuis l'icône : Vue TV, puis « Vue TV sur la télé ». La fenêtre
    qui s'ouvre arrive directement sur le tournoi sélectionné, sans
    connexion, sans mot de passe et sans choix de tournoi. Il ne reste
@@ -271,8 +271,27 @@ function donneesTele(cle){
   club:t?t.club:"",date:t?tdDateComplete(t):"",
   maj:heure(Date.now()),ordre:[],resultats:[],poules:[],
   tournoiKey:cle,
-  vueTV:{version:99,tournoiKey:cle,savedAt:Date.now(),
+  vueTV:{version:100,tournoiKey:cle,savedAt:Date.now(),
    state:etatVueTV(cle)}};}
+function messageErreurTele(e){
+ var m=String(e&&e.message||e||"");
+ if(e&&e.droitsManquants||/droits Supabase manquants|permission denied/i.test(m))
+  return "Il manque les droits Supabase sur la table de la "+
+   "page en direct. Ce n'est pas le réseau. Une seule fois : "+
+   "dans Supabase, SQL Editor, New query, coller le texte 06 "+
+   "que Muse te donne, Run, puis retouche « Vue TV sur la télé ».";
+ if(/non connecté|session Supabase expirée|connexion Supabase refusée/i.test(m))
+  return "Tu n'es pas connecté à Supabase dans cette icône. "+
+   "Va dans Réglages, Mes sauvegardes, connecte-toi, puis "+
+   "retouche « Vue TV sur la télé ».";
+ if(/introuvable|does not exist|relation/i.test(m))
+  return "La table de la page en direct est absente dans "+
+   "Supabase. Colle le texte 06 que Muse te donne dans "+
+   "SQL Editor, New query, Run, puis retouche le bouton.";
+ if(/pas de réseau|en pause|ne répond pas|Failed to fetch|Load failed/i.test(m))
+  return "Pas de réseau, ou projet Supabase en pause. "+
+   "Vérifie la connexion, puis retouche « Vue TV sur la télé ».";
+ return "La télé n'a pas pu être préparée : "+m;}
 function publierTele(cle,donneesPreparees){
  var jeton=JETONS_TELE[cle];
  if(!jeton||window.PADEL_TV_TELE||!window.PadelPlusSupabase||
@@ -289,8 +308,7 @@ function publierTele(cle,donneesPreparees){
   return PadelPlusSupabase.publierPageJoueurs(
    jeton,cle,donnees);});
  publicationFile=tache.catch(function(){});
- return tache.then(function(fait){return fait!==false;})
-  .catch(function(){return false;});}
+ return tache.then(function(fait){return fait!==false;});}
 function planifierPublicationTele(){
  if(window.PADEL_TV_TELE)return;
  var cle=openTournoiKey;
@@ -301,7 +319,7 @@ function planifierPublicationTele(){
  if(minuteurPublication)clearTimeout(minuteurPublication);
  minuteurPublication=setTimeout(function(){
   minuteurPublication=null;
-  publierTele(cle,donnees);},250);}
+  publierTele(cle,donnees).catch(function(){});},250);}
 
 /* Arrêter le direct coupe aussi la télé : le jeton joueurs et
    le jeton télé disparaissent ensemble. */
@@ -391,21 +409,17 @@ if(btnTele&&!window.PADEL_TV_TELE){
   .then(function(ok){
    if(!ok){
     if(fenetre&&!fenetre.closed)fenetre.close();
-    aideOuverture(url,
-     "La télé n’a pas pu être préparée : vérifie le réseau "+
-     "et la connexion Supabase dans Réglages, Mes sauvegardes, "+
-     "puis retouche « Vue TV sur la télé ».");
+    aideOuverture(url,messageErreurTele(
+     new Error("publication refusée")));
     return;}
    if(fenetre&&!fenetre.closed){
     fenetre.location.replace(url);
     toast("Fenêtre télé ouverte : glisse-la sur la télé, "+
      "terminé. Continue à saisir les scores ici.",6400);
    }else aideOuverture(url);})
-  .catch(function(){
+  .catch(function(e){
    if(fenetre&&!fenetre.closed)fenetre.close();
-   aideOuverture(url,
-    "La télé n’a pas pu être préparée : vérifie le réseau, "+
-    "puis retouche « Vue TV sur la télé ».");});});}
+   aideOuverture(url,messageErreurTele(e));});});}
 
 if(!window.PADEL_TV_TELE){
  try{
@@ -415,7 +429,7 @@ if(!window.PADEL_TV_TELE){
    if(etat.pageTeleV99&&typeof etat.pageTeleV99==="object")
     JETONS_TELE=etat.pageTeleV99;}
  }catch(e){}
- window.PadelV99={tele:false,lienTele:lienTele,
+ window.PadelV100=window.PadelV99={tele:false,lienTele:lienTele,
   publierTele:publierTele,etatVueTV:etatVueTV,
   jetons:function(){return JETONS_TELE;}};
  return;
@@ -512,15 +526,26 @@ function lireTele(){
    return false;}
   derniereMaj=ligne.maj;
   return appliquerVueTV(ligne.donnees,ligne.maj);})
- .catch(function(){
+ .catch(function(e){
   lectureEnCours=false;
+  var m=String(e&&e.message||e||"");
+  var droits=e&&e.droitsManquants||
+   /droits Supabase manquants|permission denied/i.test(m);
+  var reseau=/pas de réseau|en pause|ne répond pas|Failed to fetch|Load failed/i.test(m);
   if(aRecu)
-   majStatut("Pas de réseau — dernière image de "+
-    heure(dernierSavedAt),true);
+   majStatut((droits?"Droits Supabase manquants":
+    reseau?"Pas de réseau":"Lecture refusée")+
+    " — dernière image de "+heure(dernierSavedAt),true);
   else{
-   majStatut("Pas de réseau pour le moment.",true);
-   attenteEl.querySelector("p").textContent=
-    "Pas de réseau pour le moment. Nouvel essai automatique.";}
+   var texte=droits?
+    "Il manque les droits Supabase pour lire la Vue TV. "+
+    "Ce n'est pas le réseau : sur l'iPad, colle le texte 06 "+
+    "dans Supabase, puis retouche « Vue TV sur la télé ».":
+    reseau?"Pas de réseau pour le moment. Nouvel essai automatique.":
+    "Lecture refusée : "+m;
+   majStatut(droits?"Droits Supabase manquants":
+    reseau?"Pas de réseau pour le moment.":"Lecture refusée",true);
+   attenteEl.querySelector("p").textContent=texte;}
   return false;});}
 
 /* Même stockage : arrivée immédiate aussi, toujours sans écrire. */
@@ -553,7 +578,7 @@ document.addEventListener("click",function(e){
 document.addEventListener("input",function(e){
  e.preventDefault();e.stopPropagation();},true);
 
-window.PadelV99={tele:true,
+window.PadelV100=window.PadelV99={tele:true,
  etat:function(){
   return{aRecu:aRecu,arrete:arrete,
    dernierSavedAt:dernierSavedAt,

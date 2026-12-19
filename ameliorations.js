@@ -337,24 +337,44 @@ function controleLancement(teamIds,idents,excludeKey,format){
    texte:"Aucun format de match choisi : choisissez-en un "+
     "ci-dessous avant de lancer."});
  return alertes;}
+var controlesFermes={};
+function controleSignature(cle,alertes){
+ return cle+"|"+alertes.map(function(a){return a.texte;}).join("|");}
 function controleHTML(alertes){
  if(!alertes.length)
   return "<p class='v86-controle ok'>✓ Contrôle : tout le monde "+
    "est présent, personne ne joue déjà ailleurs, le format "+
    "est choisi.</p>";
  return "<div class='v86-controle' role='alert'>"+
+  "<button type='button' class='v86-controle-fermer'"+
+  " data-v86-controle-fermer aria-label='Fermer cette alerte'>×</button>"+
   "<b>Avant de lancer, vérifiez :</b><ul>"+
   alertes.map(function(a){
    return "<li>"+esc(a.texte)+"</li>";}).join("")+
   "</ul></div>";}
-function injecterControle(conteneur,alertes){
+function injecterControle(conteneur,alertes,cle){
  if(!conteneur)return;
  var ancien=conteneur.querySelector(".v86-controle");
  if(ancien)ancien.remove();
+ var signature=controleSignature(cle||"",alertes);
+ if(alertes.length&&controlesFermes[signature])return;
  var tmp=document.createElement("div");
  tmp.innerHTML=controleHTML(alertes);
- conteneur.insertBefore(tmp.firstChild,
-  conteneur.children[1]||null);}
+ var noeud=tmp.firstChild;
+ if(noeud&&alertes.length)noeud.setAttribute(
+  "data-v86-controle-signature",signature);
+ conteneur.insertBefore(noeud,conteneur.children[1]||null);}
+document.addEventListener("click",function(e){
+ var btn=e.target.closest&&
+  e.target.closest("[data-v86-controle-fermer]");
+ if(!btn)return;
+ var alerte=btn.closest(".v86-controle");
+ if(!alerte)return;
+ /* Croix : ferme seulement l'alerte jaune. Le panneau
+    Format/Piste reste ouvert, rien n'est lancé ni changé. */
+ var signature=alerte.getAttribute("data-v86-controle-signature");
+ if(signature)controlesFermes[signature]=true;
+ alerte.remove();});
 
 /* Planning : dans la fenêtre de lancement existante. */
 var _planRenderLancement=planRenderLancement;
@@ -368,7 +388,7 @@ planRenderLancement=function(){
   controleLancement(
    [m.a&&m.a.teamId,m.b&&m.b.teamId],
    [m.a,m.b].filter(Boolean).map(function(e){return e.ident;}),
-   m.key,planLaunchFormat||m.format));};
+   m.key,planLaunchFormat||m.format),"planning-"+m.key);};
 /* Tableau final : dans la fenêtre piste existante. */
 var _bmRender=bmRender;
 bmRender=function(){
@@ -382,7 +402,7 @@ bmRender=function(){
    [r.a&&r.a.teamId,r.b&&r.b.teamId],
    [r.a,r.b].filter(Boolean).map(function(eq){
     return eq.teamId?"t"+eq.teamId:eq.key;}),
-   "tab-"+bmOpen.id,bmOpen.format));};
+   "tab-"+bmOpen.id,bmOpen.format),"tableau-"+bmOpen.id);};
 /* Poules : dans le panneau de lancement déplié de la carte. */
 function controlePoulesUI(){
  if(!poolLancerOpen)return;
@@ -401,7 +421,8 @@ function controlePoulesUI(){
   controleLancement([s.a,s.b],["t"+s.a,"t"+s.b],
    (poolPhaseVue===2?"poule2-":"poule-")+lettre+"-"+id,
    typeof poolLancerFormat!=="undefined"
-    ?poolLancerFormat:null));}
+    ?poolLancerFormat:null),
+  "poules-"+poolLancerOpen);}
 
 /* ================= 7. Relance des non-confirmés seuls =================
    Uniquement les joueurs convoqués sans enveloppe bleue (ni
