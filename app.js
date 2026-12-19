@@ -545,7 +545,7 @@ function destinationQualifies(){
  var f=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
   ?bracketFormatNormalise(BRACKET_STATE.format):null;
  if(f&&f.grandeFormule==="poules-poules")
-  return "la 2e phase de poules";
+  return "la phase finale des poules";
  var taille=f&&typeof bracketTailleDepuisFormat==="function"
   ?bracketTailleDepuisFormat(f):8;
  return taille<=2?"la finale":taille<=4?"les demi-finales"
@@ -563,7 +563,7 @@ function standingsTable(letter,compact){
  var tailleStand=fStand&&typeof bracketTailleDepuisFormat==="function"
   ?bracketTailleDepuisFormat(fStand):8;
  var destStand=fStand&&fStand.grandeFormule==="poules-poules"
-  ?"2e phase de poules"
+  ?"phase finale des poules"
   :tailleStand<=2?"Finale"
   :tailleStand<=4?"Demi-finales"
   :tailleStand<=8?"Quarts de finale"
@@ -3344,12 +3344,17 @@ function libelleTableauTournoi(t){
 function renderOpenTournoi(){
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  if(!t)openTournoiKey=null;
+ var ppMenu=!!t&&typeof poulesPuisPoules==="function"&&
+  poulesPuisPoules();
+ ["poulesqualif","poulesfinale"].forEach(function(id){
+  var it=document.querySelector(".subitem[data-nav='"+id+"']");
+  if(it)it.hidden=!ppMenu;});
  TOURNOI_TABS.forEach(function(id){
   var item=document.querySelector(".subitem[data-nav='"+id+"']");
   if(item){
-   item.hidden=!t||(id==="poules"&&!poulesReellesTournoi(t))||
-    (id==="tirage"&&typeof poulesPuisPoules==="function"&&
-     poulesPuisPoules());
+   item.hidden=!t||(id==="poules"&&
+     (!poulesReellesTournoi(t)||ppMenu))||
+    (id==="tirage"&&ppMenu);
    if(id==="tirage"){
     var lab=item.querySelector("span");
     if(lab)lab.textContent=libelleTableauTournoi(t);}}});
@@ -3581,7 +3586,7 @@ function planBuild(){
       pre+letter+"-c1",pre+letter+"-c2"]).concat(depsBase||[]);
    ajoute({key:pre+letter+"-"+s.id,source:"poule",
     letter:letter,slotId:s.id,num:s.num,phase:phase,
-    label:(phase===2?"2e phase · Poule ":"Poule ")+letter+" · M"+s.num,
+    label:(phase===2?"Phase finale · Poule ":"Phase qualificative · Poule ")+letter+" · M"+s.num,
     cls:"p"+letter.toLowerCase(),
     etat:s.etat,stage:(phase===2?20:0)+(s.kind==="poule"?s.num*0.8:s.num),
     groupe:0,deps:deps,
@@ -4040,7 +4045,7 @@ function renderPlanning(){
    var vus={},out=[];
    matchs.forEach(function(m){
     var lab=m.source==="poule"
-     ?(m.phase===2?"2e phase · Poule ":"Poule ")+m.letter
+     ?(m.phase===2?"Phase finale · Poule ":"Phase qualificative · Poule ")+m.letter
      :m.vue==="barrage"?"Barrage meilleurs seconds"
      :m.vue==="principal"
       ?(typeof poulesPuisPoules==="function"&&
@@ -4828,7 +4833,9 @@ function tvPagePoule(lettre,phase,f,t){
  return "<div class='tvpoule tvpoule-"+lettre.toLowerCase()+
   (lignes.length>4?" dense":"")+"'><h4 class='tvpoule-titre'>"+
   "<span class='tvpoule-lettre'>"+lettre+"</span><span>"+
-  (phase===2?"2e phase · ":"")+"Poule "+lettre+"</span>"+
+  (phase===2?"Phase finale · ":"Phase qualificative · ")+"Poule "+lettre+
+  (phase===2&&rangPhase2(lettre)?" · "+
+   libellePouleRang(rangPhase2(lettre)):"")+"</span>"+
   "</h4>"+
   "<div class='tvpoule-corps'><div class='tvpoule-classement'>"+
   "<div class='tvstand-head'><span></span><span>Équipe</span>"+
@@ -5495,7 +5502,7 @@ function afficherPagePouleJoueur(){
   "color:#7ef0d4'>● VOTRE POULE</div>"+
   "<div style='font-size:34px;font-weight:900'>Poule "+
   pfEsc(q.get("poule"))+
-  (q.get("phase")==="2"?" · 2e phase":"")+"</div>"+
+  (q.get("phase")==="2"?" · phase finale":"")+"</div>"+
   "<div style='font-size:16px'>"+
   pfEsc(q.get("titre")||"")+" · "+pfEsc(q.get("date")||"")+
   "</div></div></div>"+
@@ -5578,7 +5585,7 @@ function tvBuildPages(t,plan){
   for(var pi=0;pi<lettres.length;pi+=2){
    var paire=lettres.slice(pi,pi+2);
    pages.push({id:"poule-"+(phase2?"2-":"")+paire.join("-"),
-    nom:(phase2?"2e phase · ":"")+
+    nom:(phase2?"Phase finale · ":"Phase qualificative · ")+
      (paire.length>1?"Poules "+paire.join(" · "):"Poule "+paire[0]),
     html:paire.length>1
      ?"<div class='tvpoules-duo'>"+paire.map(function(l){
@@ -7479,7 +7486,7 @@ function matchsAvecTube(){
    var m2=(pool2B[l]||{}).m||{};
    Object.keys(m2).forEach(function(id){
     if(m2[id]&&m2[id].balles)
-     listeB.push("2e phase · Poule "+l+" · match "+id);});});
+     listeB.push("Phase finale · Poule "+l+" · match "+id);});});
   var parB=((bFiche.bracket||{}).parTaille||{})
    [(bFiche.bracket||{}).taille]||{};
   Object.keys(parB).forEach(function(k){
@@ -7498,7 +7505,7 @@ function matchsAvecTube(){
    resolvePool(l,POOLS2,POOL2_STATE).forEach(function(m){
     if(!m.balles)return;
     var noms=(m.a&&m.b)?teamPlain(m.a)+" contre "+teamPlain(m.b):"";
-    liste.push("2e phase · Poule "+l+" · M"+m.num+
+    liste.push("Phase finale · Poule "+l+" · M"+m.num+
      (noms?" — "+noms:""));});});
  var par=(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE)
   ?(BRACKET_STATE.parTaille||{})[BRACKET_STATE.taille]||{}:{};
@@ -8913,6 +8920,15 @@ navEl.innerHTML=SECTIONS.map(function(sec,i){
    var item="<button class='subitem' type='button' data-nav='"+s.id+"'"+
     (TOURNOI_TABS.indexOf(s.id)>=0?" hidden":"")+
     "><span>"+s.label+"</span></button>";
+   /* Poules puis poules (Yann 19/12/2026) : deux entrées de
+      menu distinctes, pas de sélecteur caché dans la page. */
+   if(s.id==="poules")item+=
+    "<button class='subitem' type='button'"+
+    " data-nav='poulesqualif' hidden>"+
+    "<span>Poules · phase qualificative</span></button>"+
+    "<button class='subitem' type='button'"+
+    " data-nav='poulesfinale' hidden>"+
+    "<span>Poules · phase finale</span></button>";
    return item;}).join("");
   if(sec.group==="Plus"){
    subs+="<a class='subitem moja-link' href='https://moja.fft.fr'"+
@@ -8975,14 +8991,19 @@ updateCreation();
 var current=0;
 /* Historique pour « Retour » et pile d'actions pour « Annuler » */
 var navStack=[],navReady=false,goingBack=false,undoStack=[],suppressUndo=false;
-function toast(msg,ms){var t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");
- clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove("show");},ms||3400);}
+/* Yann 19/12/2026 : plus aucun bandeau en surimpression.
+   Le retour visuel vient de l'état lui-même (enveloppe bleue,
+   point vert, indicateur Sauvegardé en haut). toast() ne fait
+   donc plus rien, partout dans le logiciel. */
+function toast(msg,ms){}
 function currentBureauTab(){
  var clubs=document.querySelector("[data-bureau-panel='clubs']");
  if(clubs&&!clubs.hidden)return "clubs";
  var bt=document.querySelector("[data-bureau-tab].on");
  return bt?bt.getAttribute("data-bureau-tab"):"clubs";}
 function screenLabel(id){
+ if(id==="poulesqualif")return "Poules · phase qualificative";
+ if(id==="poulesfinale")return "Poules · phase finale";
  if(id==="score"||id==="jourj")id="poules";
  if(id==="import")id="equipes";
  if(id==="tirage"&&typeof libelleTableauTournoi==="function")
@@ -9025,6 +9046,9 @@ document.addEventListener("click",function(e){
  var b=e.target.closest("[data-cal-mode]");
  if(b)setCalMode(b.getAttribute("data-cal-mode"));});
 function show(id){
+ if(id==="poulesqualif"||id==="poulesfinale"){
+  poolPhaseVue=id==="poulesfinale"?2:1;id="poules";
+  if(typeof renderPools==="function")renderPools();}
  if(id==="mestournois"){id="calendrier";setCalMode("liste");}
  if(id==="score"||id==="jourj")id="poules";
  if(id==="import")id="equipes";
@@ -9087,13 +9111,22 @@ function show(id){
     chaque titre reste plié ou déplié comme Yann l'a laissé. Seul le clic
     sur un titre principal déplie sa partie, en y amenant toujours. */
  document.querySelectorAll(".subitem[data-nav]").forEach(function(el){
-  var on=el.getAttribute("data-nav")===SCREENS[idx].id;
+  var navId=el.getAttribute("data-nav");
+  var on=navId===SCREENS[idx].id||
+   (SCREENS[idx].id==="poules"&&
+    ((navId==="poulesqualif"&&poolPhaseVue===1)||
+     (navId==="poulesfinale"&&poolPhaseVue===2)));
   el.classList.toggle("on",on);
   if(on)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
  document.getElementById("topchip").textContent=
   SCREENS[idx].id==="creation"&&
   typeof editionTournoiKey!=="undefined"&&editionTournoiKey
-  ?"Modifier le tournoi":screenLabel(SCREENS[idx].id);
+  ?"Modifier le tournoi"
+  :SCREENS[idx].id==="poules"&&
+   typeof poulesPuisPoules==="function"&&poulesPuisPoules()
+  ?(poolPhaseVue===2?"Poules · phase finale"
+    :"Poules · phase qualificative")
+  :screenLabel(SCREENS[idx].id);
  document.getElementById("side").classList.remove("open");
  document.getElementById("overlay").classList.remove("show");
  /* Arrivée en haut de page, d'un coup, sans défilement doux :
@@ -10238,9 +10271,22 @@ function updateCreation(){
     ".";
   }else if(grande==="poules-poules"){
    var enP2=(+segValue("segEquipes")||0)-(+segValue("segTetes")||0);
+   var taillesCreation=taillesPoules(segValue("segPoules"));
+   var rangsCreation={};
+   taillesCreation.forEach(function(taille){
+    for(var r=1;r<=taille;r++)rangsCreation[r]=(rangsCreation[r]||0)+1;});
+   var memeRangCreation=!(+segValue("segTetes")||0)&&
+    Object.keys(rangsCreation).length>0&&
+    Object.keys(rangsCreation).every(function(r){
+     return rangsCreation[r]>=3;});
    resume.textContent="Poules puis poules : "+
     pouleLabel(enP2,segValue("segPoules"))+" ("+enP2+
-    " équipes en poules), puis nouvelles poules selon le classement.";
+    " équipes en poules), puis "+
+    (memeRangCreation
+     ?"les équipes de même rang se rencontrent entre elles : "+
+      "poule des vainqueurs, poule des seconds, poule des "+
+      "troisièmes, etc."
+     :"nouvelles poules selon le classement.");
   }else{
    var nb=nbPoules(segValue("segPoules")),
        parPoule=+segValue("segQualifies")||1,
@@ -13559,8 +13605,8 @@ function poolPistesOccupees(){
  if(typeof POOLS2!=="undefined"&&POOL2_FAITE)
   poolLettres(POOLS2).forEach(function(l){
    resolvePool(l,POOLS2,POOL2_STATE).forEach(function(x){
-    if(x.etat==="encours")occ[x.piste]={letter:"2e phase "+l,
-     slot:x,label:"M"+x.num+" poule "+l+" (2e phase)"};});});
+    if(x.etat==="encours")occ[x.piste]={letter:"Phase finale "+l,
+     slot:x,label:"M"+x.num+" poule "+l+" (phase finale)"};});});
  /* Les matchs du tableau final en cours occupent aussi leur
     piste : impossible de lancer deux matchs sur la même. */
  if(typeof bracketPistesOccupees==="function"){
@@ -14379,13 +14425,18 @@ function poolPointHTML(cle){
  /* Même point touchable que partout, jamais rouge :
     gris rien fait, rouge envoyée, bleu confirmé, vert présent. */
  return convPointHTML(cle,true,true);}
-/* Poules puis poules, 2e phase : nouvelles poules en
-   serpentin selon le classement général de la 1re phase
-   (rang dans la poule, puis points, sets, jeux). Les têtes
-   de série, qui ne jouent pas la 1re phase, entrent en 2e
-   phase en tête du serpentin. Toutes les équipes jouent la
-   2e phase ; le classement final suit le rang en 2e phase,
-   départagé au goal-average entre poules. */
+/* Poules puis poules, 2e phase : règle de Yann, 19/12/2026.
+   Quand la formule le permet, les équipes de même rang de
+   1re phase se rencontrent entre elles : les premiers dans
+   la poule des vainqueurs, les seconds dans la poule des
+   seconds, les troisièmes dans la poule des troisièmes, etc.
+   Exemple 3 poules de 3 : vainqueurs places 1 à 3, seconds
+   places 4 à 6, troisièmes places 7 à 9 au classement final.
+   Si un groupe de même rang compte plus de 5 équipes, il est
+   partagé en plusieurs poules du même rang. Si la formule ne
+   permet pas des poules de 3 à 5 par rang, ou avec des têtes
+   de série exemptées qui n'ont pas de rang de poule, on garde
+   l'ancien serpentin selon le classement général. */
 function phase1Terminee(){
  var lettres=poolLettres();
  return lettres.length>0&&lettres.every(function(l){
@@ -14402,9 +14453,81 @@ function classementGeneralPhase1(){
   return a.rang-b.rang||b.pts-a.pts||b.sets-a.sets||
    b.jeux-a.jeux||a.lettre.localeCompare(b.lettre);});
  return lignes;}
+function taillesGroupeRang(n){
+ if(n<3)return null;
+ if(n<=5)return[n];
+ var nb=Math.ceil(n/5),base=Math.floor(n/nb),reste=n-base*nb;
+ var tailles=[];
+ for(var i=0;i<nb;i++)tailles.push(base+(i<reste?1:0));
+ return tailles.every(function(x){return x>=3&&x<=5;})
+  ?tailles:null;}
+function planPhase2MemeRang(){
+ if(ORG_TS&&ORG_TS.length)return null;
+ var lignes=classementGeneralPhase1();
+ if(!lignes.length||lignes.length!==TEAMS.length)return null;
+ var groupes={};
+ lignes.forEach(function(x){
+  if(!groupes[x.rang])groupes[x.rang]=[];
+  groupes[x.rang].push(x);});
+ var rangs=Object.keys(groupes).map(Number)
+  .sort(function(a,b){return a-b;});
+ var total=0,plan=[];
+ for(var i=0;i<rangs.length;i++){
+  var tailles=taillesGroupeRang(groupes[rangs[i]].length);
+  if(!tailles)return null;
+  total+=tailles.length;
+  plan.push({rang:rangs[i],lignes:groupes[rangs[i]],
+   tailles:tailles});}
+ return total<=8?plan:null;}
+function rangPhase2(lettre){
+ if(!POOL2_FAITE||!POOLS2[lettre]||!POOLS2[lettre].length)
+  return 0;
+ var rangs={};
+ classementGeneralPhase1().forEach(function(x){
+  rangs[x.id]=x.rang;});
+ var valeurs=POOLS2[lettre].map(function(id){
+  return rangs[id];});
+ return valeurs[0]&&valeurs.every(function(r){
+  return r===valeurs[0];})?valeurs[0]:0;}
+function libellePouleRang(rang){
+ return rang===1?"Poule des vainqueurs":
+  rang===2?"Poule des seconds":
+  rang===3?"Poule des troisièmes":
+  rang===4?"Poule des quatrièmes":
+  rang===5?"Poule des cinquièmes":
+  "Poule des "+rang+"es";}
+function placesPouleRang(lettre){
+ var rang=rangPhase2(lettre);
+ if(!rang)return null;
+ var debut=1,total=0;
+ poolLettres(POOLS2).forEach(function(l){
+  var r=rangPhase2(l);
+  if(r&&r<rang)debut+=(POOLS2[l]||[]).length;
+  if(r===rang)total+=(POOLS2[l]||[]).length;});
+ return[debut,debut+total-1];}
 function constituerPhase2(){
  if(!poulesPuisPoules()||POOL2_FAITE)return false;
  if(!phase1Terminee())return false;
+ var lettres="ABCDEFGH";
+ var plan=planPhase2MemeRang();
+ if(plan){
+  POOLS2={};var idx=0;
+  plan.forEach(function(groupe){
+   var sousPoules=groupe.tailles.map(function(){return[];});
+   var places=0,tour=0;
+   while(places<groupe.lignes.length){
+    var seq=groupe.tailles.map(function(_,i){return i;});
+    if(tour%2)seq.reverse();
+    seq.forEach(function(i){
+     if(sousPoules[i].length<groupe.tailles[i]&&
+        places<groupe.lignes.length)
+      sousPoules[i].push(groupe.lignes[places++].id);});
+    tour++;}
+   sousPoules.forEach(function(ids){
+    POOLS2[lettres[idx++]]=ids;});});
+  POOL2_STATE=poolDefaultState();
+  POOL2_FAITE=true;poolPhaseVue=2;
+  return true;}
  var ordre=ORG_TS.slice().concat(
   classementGeneralPhase1().map(function(x){return x.id;}));
  /* Sécurité : chaque équipe une seule fois */
@@ -14414,7 +14537,7 @@ function constituerPhase2(){
  var formules=poulesPour(ordre.length);
  var tailles=formules.length?taillesPoules(formules[0][0]):[];
  if(!tailles.length)return false;
- POOLS2={};var lettres="ABCDEFGH";
+ POOLS2={};
  tailles.forEach(function(_,i){POOLS2[lettres[i]]=[];});
  var places=0,tour=0;
  while(places<ordre.length){
@@ -14437,15 +14560,27 @@ function poolCard(letter,phase){
  var premier=standings[0];
  var nbQ=ctx.phase===2?1:poulesPuisPoules()?0:poolNbQualifies();
  var deuxieme=standings[1];
+ var rang2=ctx.phase===2?rangPhase2(letter):0;
+ var places2=rang2?placesPouleRang(letter):null;
  var bandeau="<div class='poolbanner'>"+
   "<span class='pb-letter' aria-hidden='true'>"+letter+"</span>"+
   "<div class='pb-main'>"+
   "<p class='pb-etat'>"+(terminee?"<span class='pb-check'>✓</span>":"")+
-  "<span class='pb-title'>Poule "+letter+"</span>"+(terminee?" terminée":" en cours")+"</p>"+
-  "<p class='pb-sub'>"+(terminee&&ctx.phase===2
-   ?"Classement final selon ce rang, départagé au goal-average entre les poules de 2e phase."
+  "<span class='pb-title'>Poule "+letter+
+  (rang2?" · "+libellePouleRang(rang2):"")+"</span>"+(terminee?" terminée":" en cours")+"</p>"+
+  "<p class='pb-sub'>"+(rang2
+   ?"Places "+places2[0]+" à "+places2[1]+
+    " au classement final. "+
+    (terminee
+     ?"Départage au nombre de victoires, puis au goal-average."
+     :"Les équipes de même rang de la phase qualificative se rencontrent ici.")
+   :terminee&&ctx.phase===2
+   ?"Classement final selon ce rang, départagé au goal-average entre les poules de la phase finale."
    :terminee&&poulesPuisPoules()
-   ?"1. <b>"+teamPlain(premier.id)+"</b> en tête : le classement général donne les poules de 2e phase."
+   ?"1. <b>"+teamPlain(premier.id)+"</b> en tête : "+
+    (planPhase2MemeRang()
+     ?"les premiers joueront ensemble en phase finale, les seconds ensemble, les troisièmes ensemble, etc."
+     :"le classement général donne les poules de la phase finale.")
    :terminee
    ?(nbQ>=2
      ?"1. <b>"+teamPlain(premier.id)+"</b> et 2. <b>"+
@@ -14470,11 +14605,9 @@ function poolCard(letter,phase){
    ?"<button type='button' class='pb-drawbtn' data-tirage-launch "+
     "aria-label='Lancer le tirage au sort du tableau final'>"+
     "Tirage du tableau final</button>":"")+
-  (poulesPuisPoules()
-   ?"<button type='button' class='pb-btn' data-pool-phase='"+
-    (ctx.phase===2?"1":"2")+"'>"+
-    (ctx.phase===2?"Voir la 1re phase":"Voir la 2e phase")+
-    "</button>"
+  /* Poules puis poules : pas de bouton de phase dans la page,
+     chaque phase a son entrée de menu (Yann 19/12/2026). */
+  (poulesPuisPoules()?""
    :"<button type='button' class='pb-btn' data-go='tirage'>Voir le tableau →</button>")+"</div>";
  var seuil=standings.length&&nbQ>0
   ?standings[Math.min(nbQ,standings.length)-1].pts:0;
@@ -14582,20 +14715,24 @@ function renderPools(sel,keep){
  if(screen)screen.setAttribute("data-pool",sel);
  var tabs=document.getElementById("poolTabs");
  if(tabs){
-  tabs.innerHTML=(pp
-   ?"<span class='poolphase' role='group' aria-label='Phase des poules'>"+
-    [[1,"1re phase"],[2,"2e phase"]].map(function(ph){
-     var on=poolPhaseVue===ph[0];
-     return "<button type='button' class='poolphasebtn"+
-      (on?" on":"")+"' data-pool-phase='"+ph[0]+
-      "' aria-pressed='"+on+"'>"+ph[1]+"</button>";}).join("")+
-    "</span>":"")+
-   onglets.map(function(l){
+  /* Pas de sélecteur de phase dans la page : chaque phase a
+     son entrée de menu (Yann 19/12/2026). */
+  tabs.innerHTML=onglets.map(function(l){
+   var lab=l==="TS"?"Têtes de série":"Poule "+l;
+   if(pp&&poolPhaseVue===2&&POOL2_FAITE&&l!=="TS"&&
+      typeof rangPhase2==="function"&&rangPhase2(l))
+    lab=l+" · "+libellePouleRang(rangPhase2(l))
+     .replace("Poule des ","");
    return "<button type='button' data-v='"+l+"' class='tab-"+
     l.toLowerCase()+(l===sel?" on":"")+"' aria-pressed='"+
-    (l===sel)+"'>"+(l==="TS"?"Têtes de série":"Poule "+l)+
-    "</button>";}).join("");
-  tabs.hidden=!onglets.length&&!pp;}
+    (l===sel)+"'>"+lab+"</button>";}).join("");
+  tabs.hidden=!onglets.length||
+   (pp&&poolPhaseVue===2&&!POOL2_FAITE);}
+ var titrePoules=document.querySelector(
+  "#screen-poules .openbar-title");
+ if(titrePoules)titrePoules.textContent=pp
+  ?(poolPhaseVue===2?"Poules · phase finale"
+    :"Poules · phase qualificative"):"Poules";
  var zone=document.getElementById("poolZone");
  if(!TEAMS.length){
   zone.innerHTML="<p class='eq-vide'>Aucune équipe constituée dans ce "+
@@ -14610,15 +14747,19 @@ function renderPools(sel,keep){
   var finie=phase1Terminee();
   zone.innerHTML="<section class='poolview phase2-vide'>"+
    "<div class='poolbanner'><div class='pb-main'>"+
-   "<p class='pb-etat'><span class='pb-title'>2e phase</span></p>"+
-   "<p class='pb-sub'>"+(finie
-    ?"La 1re phase est terminée. Les nouvelles poules se constituent en serpentin selon le classement général"+
-     (ORG_TS.length?", têtes de série en tête":"")+"."
-    :"Les nouvelles poules se constituent quand toutes les poules de 1re phase sont terminées, en serpentin selon le classement général"+
-     (ORG_TS.length?", têtes de série en tête":"")+".")+
+   "<p class='pb-etat'><span class='pb-title'>Phase finale</span></p>"+
+   "<p class='pb-sub'>"+(planPhase2MemeRang()
+    ?(finie
+     ?"La phase qualificative est terminée. Les premiers se rencontrent dans la poule des vainqueurs, les seconds dans la poule des seconds, les troisièmes dans la poule des troisièmes, etc."
+     :"En attente : quand toutes les poules de la phase qualificative seront terminées, les premiers se rencontreront dans la poule des vainqueurs, les seconds dans la poule des seconds, les troisièmes dans la poule des troisièmes, etc.")
+    :(finie
+     ?"La phase qualificative est terminée. Les nouvelles poules se constituent en serpentin selon le classement général"+
+      (ORG_TS.length?", têtes de série en tête":"")+"."
+     :"En attente : les nouvelles poules se constituent quand toutes les poules de la phase qualificative sont terminées, en serpentin selon le classement général"+
+      (ORG_TS.length?", têtes de série en tête":"")+"."))+
    "</p></div>"+
    "<button type='button' class='pb-drawbtn' data-phase2-constituer"+
-   (finie?"":" disabled")+">Constituer les poules de 2e phase</button>"+
+   (finie?"":" disabled")+">Constituer les poules de la phase finale</button>"+
    "</div></section>";}
  else zone.innerHTML=sel==="TS"?poolTSViewHTML()
   :lettres.indexOf(sel)>=0?poolCard(sel,ctx.phase)
@@ -14690,7 +14831,9 @@ document.getElementById("poolZone").addEventListener("click",function(e){
  if(c2&&!c2.disabled){
   if(constituerPhase2()){
    renderPools("A");saveState();
-   toast("Poules de 2e phase constituées en serpentin selon le classement général de la 1re phase. Sauvegardé à l'instant, Annuler peut défaire.",6200);}
+   toast(rangPhase2("A")
+    ?"Poules de 2e phase constituées par rang : vainqueurs ensemble, seconds ensemble, troisièmes ensemble. Sauvegardé à l'instant, Annuler peut défaire."
+    :"Poules de 2e phase constituées en serpentin selon le classement général de la 1re phase. Sauvegardé à l'instant, Annuler peut défaire.",6200);}
   return;}
  var b=e.target.closest("[data-player]");if(!b)return;
  var parts=b.getAttribute("data-player").split("-");
@@ -16145,8 +16288,8 @@ function renderBracket(){
   zone.innerHTML="<p class='eq-vide'>Poules puis poules : pas de "+
    "tableau final dans ce tournoi.<br>"+
    (POOL2_FAITE
-    ?"La 2e phase est constituée : tout se joue dans Poules, 2e phase, et au Planning. Le classement final suit le rang en 2e phase."
-    :"Quand la 1re phase est terminée, constituez les poules de 2e phase dans Poules.")+
+    ?"La phase finale est constituée : tout se joue dans Poules · phase finale et au Planning. Le classement final suit le rang en phase finale."
+     :"Quand la phase qualificative est terminée, constituez les poules dans Poules · phase finale.")+
    "</p>";
   if(typeof renderClassementFinal==="function")renderClassementFinal();
   if(typeof renderPlanning==="function")renderPlanning();
@@ -18802,6 +18945,7 @@ function classementFinalData(){
    poser(x,null,"avenir","À venir : "+r.def.label);
    poser(y,null,"avenir","À venir : "+r.def.label);}}
  if(f.grandeFormule==="poules-poules"){
+  var noteRang=null;
   if(POOL2_FAITE){
    var lignes2=[];
    poolLettres(POOLS2).forEach(function(l){
@@ -18809,10 +18953,20 @@ function classementFinalData(){
     var finie2=sl2.length>0&&sl2.every(function(x){
      return x.etat==="termine";});
     poolStandings(l,POOLS2,POOL2_STATE).forEach(function(st,i){
-     lignes2.push({id:st.id,lettre:l,rang:i+1,pts:st.pts,
+     lignes2.push({id:st.id,lettre:l,bloc:rangPhase2(l),
+      rang:i+1,victoires:st.v,pts:st.pts,
       sets:st.sets,jeux:st.jeux,finie:finie2});});});
+   var parRang=lignes2.length>0&&lignes2.every(function(e){
+    return e.bloc>0;});
+   if(parRang)noteRang="Poules de même rang : les vainqueurs "+
+    "de la phase qualificative prennent les premières places, "+
+    "puis les seconds, puis les troisièmes, etc. Dans chaque "+
+    "poule de la phase finale, départage au rang, aux "+
+    "victoires, puis au goal-average (sets, puis jeux).";
    lignes2.sort(function(a,b){
-    return a.rang-b.rang||b.pts-a.pts||b.sets-a.sets||
+    return (parRang?a.bloc-b.bloc:0)||
+     a.rang-b.rang||b.victoires-a.victoires||
+     b.pts-a.pts||b.sets-a.sets||
      b.jeux-a.jeux||a.lettre.localeCompare(b.lettre);});
    var toutesFinies=lignes2.length>0&&
     lignes2.every(function(x){return x.finie;});
@@ -18821,15 +18975,17 @@ function classementFinalData(){
     poser(i+1,{teamId:e.id,lignes:[fmtNom(team2.p1),fmtNom(team2.p2)],
       plain:teamPlain(e.id)},
      toutesFinies?"connu":"encours",
-     (toutesFinies?"":"Provisoire : ")+"2e phase, poule "+
-      e.lettre+", "+e.rang+(e.rang===1?"er":"e")+
+     (toutesFinies?"":"Provisoire : ")+"phase finale, "+
+      (e.bloc?libellePouleRang(e.bloc).toLowerCase()+
+       " (poule "+e.lettre+")":"poule "+e.lettre)+
+      ", "+e.rang+(e.rang===1?"er":"e")+
       " — "+e.pts+" pts, sets "+(e.sets>0?"+":"")+e.sets+
       ", jeux "+(e.jeux>0?"+":"")+e.jeux);
     if(!toutesFinies)rows[i].points=null;});}
   var connues2=rows.filter(function(r){
    return r.etat==="connu";}).length;
   return{rows:rows,N:N,cat:cat,genre:genre,connues:connues2,
-   partage:null,noteClassement:null,
+   partage:null,noteClassement:noteRang,
    titre:t?tournoiNom(t)+" — "+tdDateComplete(t):cat};}
  var data=bracketResolve(B);
  poserMatch(data.resolu.f1,1,2);
@@ -19335,9 +19491,9 @@ function convBlocInfo(bloc){
  if(bloc&&/^[A-H]$/.test(bloc.id)){
   var pp=f.grandeFormule==="poules-poules";
   return{label:"Votre poule",
-   valeur:pp?"1re phase · "+titre:titre,
+   valeur:pp?"Phase qualificative · "+titre:titre,
    compoTitre:"COMPOSITION DE LA "+
-    (pp?"1RE PHASE · ":"")+titre.toUpperCase(),
+    (pp?"PHASE QUALIFICATIVE · ":"")+titre.toUpperCase(),
    note:"La composition de la poule peut être modifiée "+
     "à tout moment par le juge-arbitre."};}
  return{label:"Votre groupe",valeur:titre,
@@ -19516,7 +19672,7 @@ function afficherPageConfirmation(){
   else if(/^Poule [A-H]$/.test(groupeValeur)){
    groupeLabel="Votre poule";
    if(/^Poules puis poules/.test(formuleLien))
-    groupeValeur="1re phase · "+groupeValeur;
+    groupeValeur="Phase qualificative · "+groupeValeur;
    compoTitre=compoTitre||"COMPOSITION DE LA "+
     groupeValeur.toUpperCase();
    groupeNote=groupeNote||"La composition de la poule "+
@@ -22822,12 +22978,17 @@ function updateFloatMenu(){
  var tFloat=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  el.querySelectorAll("[data-nav]").forEach(function(b){
   var navId=b.getAttribute("data-nav");
-  b.hidden=(navId==="poules"&&!poulesReellesTournoi(tFloat))||
-   (navId==="tirage"&&typeof poulesPuisPoules==="function"&&
-    poulesPuisPoules());
+  var ppFloat=typeof poulesPuisPoules==="function"&&
+   poulesPuisPoules();
+  b.hidden=(navId==="poules"&&
+    (!poulesReellesTournoi(tFloat)||ppFloat))||
+   ((navId==="poulesqualif"||navId==="poulesfinale")&&!ppFloat)||
+   (navId==="tirage"&&ppFloat);
   if(navId==="tirage")
    b.textContent=libelleTableauTournoi(tFloat);
-  var on=navId===id;
+  var on=navId===id||(id==="poules"&&
+   ((navId==="poulesqualif"&&poolPhaseVue===1)||
+    (navId==="poulesfinale"&&poolPhaseVue===2)));
   b.classList.toggle("on",on);
   if(on)b.setAttribute("aria-current","page");
   else b.removeAttribute("aria-current");});
