@@ -2257,27 +2257,42 @@ async function genererCarte(spec){
   y+=8;}
  /* Podium des résultats, noms réels seulement. */
  if(spec.podium&&spec.podium.length){
+  var podiumH=spec.classementCarte&&
+   spec.classementCarte.length?96:118;
   spec.podium.forEach(function(p){
-   carteRond(ctx,56,y,968,118,26);
+   carteRond(ctx,56,y,968,podiumH,26);
    ctx.fillStyle=p.n===1?"#fff7dd":"#eef6fb";ctx.fill();
    if(p.n===1){
     ctx.strokeStyle="#f2c94c";ctx.lineWidth=3;ctx.stroke();}
-   ctx.beginPath();ctx.arc(56+64,y+59,38,0,Math.PI*2);
+   ctx.beginPath();ctx.arc(56+64,y+podiumH/2,38,0,Math.PI*2);
    ctx.fillStyle=p.n===1?"#e9a800":"#0a2540";ctx.fill();
    ctx.fillStyle="#ffffff";ctx.textAlign="center";
    ctx.font="900 36px Arial, sans-serif";
-   ctx.fillText(String(p.n),120,y+72);
+   ctx.fillText(String(p.n),120,y+podiumH/2+13);
    ctx.textAlign="left";
    ctx.fillStyle="#0a2540";
    ctx.font="800 34px Arial, sans-serif";
-   ctx.fillText(p.label,176,y+52);
+   ctx.fillText(p.label,176,y+podiumH/2-7);
    ctx.fillStyle="#5b7a93";
    ctx.font="600 27px Arial, sans-serif";
-   ctx.fillText(carteTronquer(ctx,p.noms,800),176,y+92);
-   y+=136;});
+   ctx.fillText(carteTronquer(ctx,p.noms,800),176,y+podiumH/2+33);
+   y+=podiumH+18;});
   y+=6;}
+ /* Classement dessous le podium, places connues seulement. */
+ if(spec.classementCarte&&spec.classementCarte.length){
+  spec.classementCarte.forEach(function(r){
+   ctx.fillStyle="#5b7a93";ctx.textAlign="center";
+   ctx.font="900 27px Arial, sans-serif";
+   ctx.fillText(String(r.place),92,y+28);
+   ctx.textAlign="left";ctx.fillStyle="#0a2540";
+   ctx.font="700 29px Arial, sans-serif";
+   ctx.fillText(carteTronquer(ctx,r.noms,880),150,y+28);
+   ctx.fillStyle="#e3ebf2";ctx.fillRect(56,y+42,968,2);
+   y+=52;});
+  y+=10;}
  /* Texte du message. */
- if(spec.texte){
+ if(spec.texte&&!(spec.classementCarte&&
+    spec.classementCarte.length)){
   ctx.fillStyle="#24455f";
   ctx.font="400 32px Arial, sans-serif";
   String(spec.texte).split(/\n{2,}/).forEach(function(par){
@@ -2562,8 +2577,14 @@ function carteSpecTournoi(type,bloc){
    if(r.team&&r.etat==="connu")
     podium.push({n:i+1,label:labels[i],
      noms:r.team.plain});});
-  return{photo:IMG_7,kicker:"Résultats",titre:titre,
-   sous:sous,club:t?t.club:"",podium:podium,
+  var classementCarte=[];
+  if(data)data.rows.slice(3,11).forEach(function(r){
+   if(r.team&&r.etat==="connu")
+    classementCarte.push({place:r.placeLabel||r.place,
+     noms:r.team.plain});});
+  return{photo:clubPhoto(t?t.club:""),kicker:"Résultats",
+   titre:titre,sous:sous,club:t?t.club:"",podium:podium,
+   classementCarte:classementCarte,
    texte:podium.length
     ?"Merci à toutes les équipes pour cette belle journée "+
      "de padel"+(t?" à "+t.club:"")+"."

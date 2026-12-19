@@ -591,6 +591,45 @@
     });
   }
 
+  /* Scores proposés par les joueurs (v88) : le joueur insère
+     sans compte depuis la page en direct, Yann connecté lit,
+     valide ou refuse dans le Planning. Rien ne compte avant
+     son geste. Table à créer une fois, voir
+     supabase-preparation/04-scores-proposes.sql. */
+  var TABLE_SCORES_PROPOSES = "padel_plus_scores_proposes";
+  function proposerScore(ligne) {
+    if (!branche()) return Promise.reject(new Error("non branché"));
+    return fetchDelai(config.url + "/rest/v1/" +
+      TABLE_SCORES_PROPOSES, {
+      method: "POST",
+      headers: {
+        "apikey": config.clePublique,
+        "Authorization": "Bearer " + config.clePublique,
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal"
+      },
+      body: JSON.stringify(ligne)
+    }).then(function (r) {
+      return r.text().then(function (texte) {
+        if (!r.ok) throw new Error(erreurLisible(r, texte));
+        return true;
+      });
+    });
+  }
+  function lireScoresProposes(tournoiKey) {
+    return appelTable(TABLE_SCORES_PROPOSES +
+      "?select=id,match_key,label,equipes,vainqueur_ref,score,propose_le" +
+      "&tournoi_key=eq." + encodeURIComponent(tournoiKey) +
+      "&order=propose_le.asc", { method: "GET" });
+  }
+  function supprimerScorePropose(id) {
+    return appelTable(TABLE_SCORES_PROPOSES +
+      "?id=eq." + encodeURIComponent(id), {
+      method: "DELETE",
+      headers: { "Prefer": "return=minimal" }
+    }).then(function () { return true; });
+  }
+
   var api = {
     configurer: configurer,
     connecter: connecter,
@@ -609,6 +648,9 @@
     publierPageJoueurs: publierPageJoueurs,
     arreterPageJoueurs: arreterPageJoueurs,
     lirePageJoueurs: lirePageJoueurs,
+    proposerScore: proposerScore,
+    lireScoresProposes: lireScoresProposes,
+    supprimerScorePropose: supprimerScorePropose,
     _empreinte: empreinte
   };
 
