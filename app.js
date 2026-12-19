@@ -8337,6 +8337,291 @@ function detailBilanMoisHTML(m,alloc,nomMois){
    stat("aenvoyer","À envoyer",c.aenvoyer)+
    stat("reste"+(c.reste>0?"":" payee"),"Reste dû",c.reste)+
    "</span></div>";}).join("")+"</div>";}
+
+/* ===== Bilans d'indemnités en année civile (Yann, 19/12/2026) =====
+   Les indemnités se comptent du 1er janvier au 31 décembre :
+   le bilan par club et le récapitulatif annuel portent donc
+   sur la même année civile choisie, jamais sur une saison
+   1er septembre–31 août. Tournois joués ou en cours seulement
+   (date du jour comprise), tournois à venir et annulés exclus.
+   Aucun chiffre inventé : seuls les montants connus comptent,
+   les « À calculer » sont signalés à part. Lésigny dans le
+   salaire : le tournoi compte dans l'activité du club
+   (tournois, équipes, joueurs), mais l'indemnité reste 0 €
+   comme partout ailleurs ; l'exception cochée repasse en
+   indemnité normale. */
+var indemAnneeChoisie=null;
+var SEUILS_INDEMNITES={
+ 2026:{montant:6968.70,
+  mention:"14,5 % du plafond annuel de la Sécurité sociale 2026"}};
+function anneesIndemnites(){
+ var vues={},annees=[];
+ CAL_TOURNOIS.forEach(function(t){
+  var an=String(t.date||"").slice(0,4);
+  if(/^\d{4}$/.test(an)&&!vues[an]){vues[an]=true;annees.push(an);}});
+ var courante=CAL_TODAY.slice(0,4);
+ if(!vues[courante])annees.push(courante);
+ return annees.sort().reverse();}
+function anneeIndemnitesChoisie(){
+ var annees=anneesIndemnites();
+ if(indemAnneeChoisie&&annees.indexOf(indemAnneeChoisie)>=0)
+  return indemAnneeChoisie;
+ return CAL_TODAY.slice(0,4);}
+function choixAnneeIndemnitesHTML(annee,id){
+ return "<label class='indannee-choix' for='"+id+"'>"+
+  "<span>Année civile</span><select id='"+id+"' "+
+  "data-indem-annee aria-label='Année civile des bilans "+
+  "d'indemnités'>"+anneesIndemnites().map(function(an){
+   return "<option value='"+an+"'"+
+    (an===annee?" selected":"")+">"+an+"</option>";}).join("")+
+  "</select></label>";}
+function joueursTournoiIndem(t){
+ if(typeof synchroniserBucket==="function")synchroniserBucket();
+ var b=(typeof TOURNOIS_DATA!=="undefined"&&
+  TOURNOIS_DATA[calTournoiKey(t)])||{};
+ var edits=b.playerEdits||{},vus={},joueurs=[];
+ (Array.isArray(b.teams)?b.teams:[]).forEach(function(eq){
+  [0,1].forEach(function(idx){
+   var e=(eq.id!=null&&edits[eq.id+"-"+idx])||{};
+   var nom=String(e.nom!=null&&e.nom!==""?e.nom:
+    (idx?eq.p2:eq.p1)||"").trim();
+   if(!nom)return;
+   var licence=String(e.licence!=null&&e.licence!==""?e.licence:
+    (idx?eq.lic2:eq.lic1)||"").replace(/^licence\s*/i,"")
+    .replace(/[^0-9a-z]/gi,"").toUpperCase();
+   var cle=licence?"lic:"+licence:
+    "nom:"+pfSansAccents(nom).replace(/\s+/g," ");
+   if(vus[cle])return;vus[cle]=true;
+   joueurs.push({cle:cle,nom:fmtNom(nom)});});});
+ return joueurs;}
+function equipesTournoiIndem(t){
+ if(typeof synchroniserBucket==="function")synchroniserBucket();
+ var b=(typeof TOURNOIS_DATA!=="undefined"&&
+  TOURNOIS_DATA[calTournoiKey(t)])||{};
+ return Array.isArray(b.teams)?b.teams.length:0;}
+function tournoisAnneeIndem(annee){
+ return CAL_TOURNOIS.slice().sort(function(a,b){
+  return a.date<b.date?-1:a.date>b.date?1:
+   calTournoiKey(a)<calTournoiKey(b)?-1:1;})
+  .filter(function(t){
+   return String(t.date||"").slice(0,4)===annee&&
+    t.date<=CAL_TODAY&&!tournoiAnnule(t);});}
+function bilanClubAnneeData(annee,alloc){
+ var parClub={};
+ tournoisAnneeIndem(annee).forEach(function(t){
+  var a=alloc.parKey[calTournoiKey(t)]||{};
+  var club=clubIndemNom(t.club);
+  if(!parClub[club])parClub[club]={nom:club,tournois:0,
+   equipes:0,joueurs:{},categories:{},recu:0,attente:0,
+   total:0,acalculer:0,salaire:0};
+  var c=parClub[club];
+  c.tournois++;
+  c.equipes+=equipesTournoiIndem(t);
+  joueursTournoiIndem(t).forEach(function(j){
+   if(!c.joueurs[j.cle])c.joueurs[j.cle]={nom:j.nom,nb:0};
+   c.joueurs[j.cle].nom=j.nom;
+   c.joueurs[j.cle].nb++;});
+  var cat=[t.cat,genreLabel(t)].filter(Boolean).join(" ")||
+   "Catégorie à renseigner";
+  c.categories[cat]=(c.categories[cat]||0)+1;
+  if(a.salaire){c.salaire++;return;}
+  if(!a.connu){c.acalculer++;return;}
+  c.total=arrondi2(c.total+(a.montant||0));
+  c.recu=arrondi2(c.recu+
+   (a.statut==="recu"&&a.verse===0?(a.montant||0):a.verse));
+  c.attente=arrondi2(c.attente+(a.reste||0));});
+ return Object.keys(parClub).map(function(k){
+  var c=parClub[k];
+  c.nbJoueurs=Object.keys(c.joueurs).length;
+  c.fideles=Object.keys(c.joueurs).map(function(k2){
+   return c.joueurs[k2];})
+   .filter(function(j){return j.nb>=2;})
+   .sort(function(x,y){return y.nb-x.nb||
+    x.nom.localeCompare(y.nom,"fr");}).slice(0,5);
+  c.cats=Object.keys(c.categories).map(function(cat){
+   return {cat:cat,nb:c.categories[cat]};})
+   .sort(function(x,y){
+    var nx=parseInt(String(x.cat).replace(/\D/g,""),10)||9999;
+    var ny=parseInt(String(y.cat).replace(/\D/g,""),10)||9999;
+    return nx-ny||x.cat.localeCompare(y.cat,"fr");});
+  return c;})
+  .sort(function(x,y){return x.nom.localeCompare(y.nom,"fr");});}
+function bilanClubAnneeHTML(alloc){
+ var annee=anneeIndemnitesChoisie();
+ var clubs=bilanClubAnneeData(annee,alloc);
+ var ouvert=!!indemOuverts["bilan-club"];
+ var h="<details class='indbilanbloc' data-indem-fold='bilan-club'"+
+  (ouvert?" open":"")+"><summary>"+
+  "<span class='indbilan-titre'>Bilan par club</span>"+
+  "<span class='indbilan-annee'>Année civile "+annee+"</span>"+
+  "<span class='indbilan-chev' aria-hidden='true'>›</span>"+
+  "</summary><div class='indbilan-body'>"+
+  "<div class='indbilan-outils'>"+
+  choixAnneeIndemnitesHTML(annee,"indemAnneeClub")+
+  "<p class='indbilan-note'>Du 1er janvier au 31 décembre "+
+  annee+" · tournois joués ou en cours seulement, tournois "+
+  "à venir exclus.</p></div>";
+ if(!clubs.length)
+  h+="<p class='indbilan-vide'>Aucun tournoi joué en "+annee+
+   " pour l'instant.</p>";
+ h+=clubs.map(function(c){
+  var stat=function(valeur,label){
+   return "<span class='indclub-stat'><b>"+valeur+"</b>"+
+    "<span>"+label+"</span></span>";};
+  var notes=[];
+  if(c.acalculer)notes.push(c.acalculer+" indemnité"+
+   (c.acalculer>1?"s":"")+" à calculer, non comptée"+
+   (c.acalculer>1?"s":"")+" dans les totaux");
+  if(c.salaire)notes.push(c.salaire+" tournoi"+
+   (c.salaire>1?"s":"")+" dans le salaire, sans indemnité");
+  return "<article class='indclub'>"+
+   "<header class='indclub-head'><span class='indclub-logo'>"+
+   clubLogo(c.nom)+"</span><h3>"+indEsc(c.nom)+"</h3>"+
+   "<span class='indclub-paiement'><span class='recu'>Reçu "+
+   fmtEuros(c.recu)+"</span>"+
+   (c.attente>0?"<span class='attente'>En attente "+
+    fmtEuros(c.attente)+"</span>":"")+"</span></header>"+
+   "<div class='indclub-stats'>"+
+   stat(c.tournois,"tournoi"+(c.tournois>1?"s":""))+
+   stat(c.equipes,"équipe"+(c.equipes>1?"s":""))+
+   stat(c.nbJoueurs,"joueur"+(c.nbJoueurs>1?"s":"")+
+    " différent"+(c.nbJoueurs>1?"s":""))+
+   stat(fmtEuros(c.total),"indemnités")+"</div>"+
+   "<p class='indclub-cats'>"+c.cats.map(function(x){
+    return indEsc(x.cat)+" × "+x.nb;}).join(" · ")+"</p>"+
+   (c.fideles.length?"<p class='indclub-fideles'>"+
+    "<b>Les plus fidèles :</b> "+c.fideles.map(function(j){
+     return indEsc(j.nom)+" ("+j.nb+")";}).join(" · ")+"</p>":"")+
+   (notes.length?"<p class='indclub-notes'>"+
+    notes.join(" · ")+"</p>":"")+
+   "</article>";}).join("");
+ return h+"</div></details>";}
+function recapAnnuelData(annee,alloc){
+ var lignes=[],cumul=0,total=0,aPayer=0,recu=0,acalculer=0;
+ tournoisAnneeIndem(annee).forEach(function(t){
+  var a=alloc.parKey[calTournoiKey(t)]||{};
+  if(a.salaire)return;
+  if(!a.connu){acalculer++;return;}
+  var somme=arrondi2(a.montant||0);
+  cumul=arrondi2(cumul+somme);
+  total=arrondi2(total+somme);
+  aPayer=arrondi2(aPayer+(a.reste||0));
+  recu=arrondi2(recu+
+   (a.statut==="recu"&&a.verse===0?somme:a.verse));
+  lignes.push({date:t.date,club:clubIndemNom(t.club),
+   somme:somme,cumul:cumul,aPayer:arrondi2(a.reste||0)});});
+ return {annee:annee,lignes:lignes,total:total,aPayer:aPayer,
+  recu:recu,acalculer:acalculer,
+  seuil:SEUILS_INDEMNITES[annee]||null};}
+function dateIndemCourte(iso){
+ var p=String(iso||"").split("-");
+ return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:iso||"";}
+function recapAnnuelHTML(alloc){
+ var annee=anneeIndemnitesChoisie();
+ var r=recapAnnuelData(annee,alloc);
+ var ouvert=!!indemOuverts["recap-annuel"];
+ var h="<details class='indbilanbloc' data-indem-fold='recap-annuel'"+
+  (ouvert?" open":"")+"><summary>"+
+  "<span class='indbilan-titre'>Récapitulatif annuel</span>"+
+  "<span class='indbilan-annee'>Année civile "+annee+"</span>"+
+  "<span class='indbilan-chev' aria-hidden='true'>›</span>"+
+  "</summary><div class='indbilan-body'>"+
+  "<div class='indrecap-actions'>"+
+  "<button type='button' class='indrecap-print' "+
+  "data-indem-recap-action='imprimer'>Imprimer / PDF</button>"+
+  "<button type='button' class='indrecap-copy' "+
+  "data-indem-recap-action='copier'>Copier la fiche</button>"+
+  "</div><section class='indrecap-doc' id='recapAnnuelDoc'>"+
+  "<h3>RÉCAPITULATIF ANNUEL "+annee+"</h3>"+
+  "<p class='indrecap-sub'>Toutes mes indemnités de "+
+  "juge-arbitre · tous clubs confondus · Yann HERVÉ</p>"+
+  "<div class='indrecap-choix'>"+
+  choixAnneeIndemnitesHTML(annee,"indemAnneeRecap")+"</div>";
+ if(r.seuil){
+  var reste=arrondi2(r.seuil.montant-r.total);
+  var pct=r.seuil.montant>0
+   ?Math.min(100,r.total/r.seuil.montant*100):0;
+  h+="<div class='indseuil'><p><b>Seuil annuel sans "+
+   "cotisations ni impôt : "+fmtEuros(r.seuil.montant)+
+   "</b> <span>("+indEsc(r.seuil.mention)+")</span></p>"+
+   "<div class='indseuil-jauge' role='img' aria-label='Total "+
+   fmtEuros(r.total)+" sur un seuil de "+
+   fmtEuros(r.seuil.montant)+"'><i style='width:"+
+   pct.toFixed(1)+"%'></i></div>"+
+   "<p class='indseuil-total'>Total "+annee+" : <b>"+
+   fmtEuros(r.total)+"</b> · "+
+   (reste>=0?"il reste <b>"+fmtEuros(reste)+
+    "</b> avant le seuil":
+    "seuil dépassé de <b>"+fmtEuros(-reste)+"</b>")+"</p></div>";
+ }else{
+  h+="<div class='indseuil sans-jauge'><p><b>Total "+annee+
+   " : "+fmtEuros(r.total)+"</b></p>"+
+   "<p class='indseuil-note'>Seuil annuel sans cotisations "+
+   "ni impôt non renseigné pour "+annee+" : total et tableau "+
+   "ci-dessous, sans jauge.</p></div>";}
+ if(r.acalculer)
+  h+="<p class='indrecap-note'>"+r.acalculer+" indemnité"+
+   (r.acalculer>1?"s":"")+" à calculer en "+annee+
+   ", non comptée"+(r.acalculer>1?"s":"")+
+   " dans le total tant que le montant n'est pas saisi.</p>";
+ if(!r.lignes.length)
+  h+="<p class='indbilan-vide'>Aucune indemnité connue en "+
+   annee+" pour l'instant.</p>";
+ else
+  h+="<div class='indrecap-tablewrap'><table class='indrecap-table'>"+
+   "<thead><tr><th scope='col'>Date</th>"+
+   "<th scope='col'>Club</th>"+
+   "<th scope='col' class='num'>Somme</th>"+
+   "<th scope='col' class='num'>Cumul "+annee+"</th>"+
+   "<th scope='col' class='num'>À payer</th></tr></thead><tbody>"+
+   r.lignes.map(function(l){
+    return "<tr><td>"+dateIndemCourte(l.date)+"</td>"+
+     "<td>"+indEsc(l.club)+"</td>"+
+     "<td class='num'>"+fmtEuros(l.somme)+"</td>"+
+     "<td class='num'>"+fmtEuros(l.cumul)+"</td>"+
+     "<td class='num"+(l.aPayer>0?" apayer":"")+"'>"+
+     fmtEuros(l.aPayer)+"</td></tr>";}).join("")+
+   "</tbody><tfoot><tr><th scope='row' colspan='2'>Total "+
+   annee+"</th><td class='num'>"+fmtEuros(r.total)+
+   "</td><td class='num'>"+fmtEuros(r.total)+"</td>"+
+   "<td class='num"+(r.aPayer>0?" apayer":"")+"'>"+
+   fmtEuros(r.aPayer)+"</td></tr></tfoot></table></div>";
+ return h+"</section></div></details>";}
+function recapAnnuelTexte(){
+ var annee=anneeIndemnitesChoisie();
+ var r=recapAnnuelData(annee,indAllocCache||allocationIndemnites());
+ var l=["RÉCAPITULATIF ANNUEL "+annee,
+  "Toutes mes indemnités de juge-arbitre · tous clubs "+
+  "confondus · Yann HERVÉ",""];
+ if(r.seuil){
+  var reste=arrondi2(r.seuil.montant-r.total);
+  l.push("Seuil annuel sans cotisations ni impôt : "+
+   fmtEuros(r.seuil.montant)+" ("+r.seuil.mention+")",
+   "Total "+annee+" : "+fmtEuros(r.total)+" · "+
+   (reste>=0?"il reste "+fmtEuros(reste)+" avant le seuil":
+    "seuil dépassé de "+fmtEuros(-reste)),"");
+ }else l.push("Total "+annee+" : "+fmtEuros(r.total),
+  "Seuil annuel sans cotisations ni impôt non renseigné pour "+
+  annee+".","");
+ l.push("Date\tClub\tSomme\tCumul "+annee+"\tÀ payer");
+ r.lignes.forEach(function(x){
+  l.push(dateIndemCourte(x.date)+"\t"+x.club+"\t"+
+   fmtEuros(x.somme)+"\t"+fmtEuros(x.cumul)+"\t"+
+   fmtEuros(x.aPayer));});
+ l.push("Total "+annee+"\t\t"+fmtEuros(r.total)+"\t"+
+  fmtEuros(r.total)+"\t"+fmtEuros(r.aPayer));
+ if(r.acalculer)l.push("",r.acalculer+" indemnité"+
+  (r.acalculer>1?"s":"")+" à calculer, non comptée"+
+  (r.acalculer>1?"s":"")+" dans le total.");
+ return l.join("\n");}
+function imprimerRecapAnnuel(){
+ document.body.classList.add("print-recap-annuel");
+ function fin(){document.body.classList.remove("print-recap-annuel");
+  window.removeEventListener("afterprint",fin);}
+ window.addEventListener("afterprint",fin);
+ window.print();
+ setTimeout(fin,1500);}
+
 function renderIndemnites(){
  var zone=document.getElementById("indemnitesZone");
  var ficheZone=document.getElementById("ficheIndemZone");
@@ -8415,34 +8700,7 @@ function renderIndemnites(){
    CLUBS_INDEM.map(function(base){
     return clubFicheHTML(clubIndem(base.nom));}).join("")+
    fraisCommunsHTML()+"</section>";
- var parAnnee={};
- liste.forEach(function(t){
-  if(t.date>CAL_TODAY)return;
-  var an=t.date.slice(0,4),a=alloc.parKey[calTournoiKey(t)];
-  if(a.annule||a.salaire)return; /* exclu du bilan annuel */
-  if(!parAnnee[an])parAnnee[an]={du:0,verse:0,reste:0,acalculer:0};
-  parAnnee[an].du+=(a.montant||0);
-  if(!a.connu)parAnnee[an].acalculer++;
-  parAnnee[an].verse+=a.statut==="recu"&&a.verse===0
-   ?(a.montant||0):a.verse;
-  parAnnee[an].reste+=a.reste;});
- var anneeHTML=Object.keys(parAnnee).sort().map(function(an){
-  var y=parAnnee[an];
-  return "<div class='indannee'><span class='indannee-titre'>"+
-   "Bilan "+an+"</span>"+
-   "<span class='indannee-chiffre'>Dû<b>"+fmtEuros(y.du)+
-   "</b></span>"+
-   "<span class='indannee-chiffre verse'>Versé<b>"+
-   fmtEuros(y.verse)+"</b></span>"+
-   "<span class='indannee-chiffre reste'>Reste dû<b>"+
-   fmtEuros(y.reste)+"</b></span>"+
-   (y.acalculer?"<span class='indannee-chiffre'>À calculer<b>"+
-    y.acalculer+" tournoi"+(y.acalculer>1?"s":"")+"</b></span>":"")+
-   (avanceTotale>0&&an===CAL_TODAY.slice(0,4)
-    ?"<span class='indannee-chiffre'>Avance des clubs<b>"+
-     fmtEuros(avanceTotale)+"</b></span>":"")+
-   "</div>";}).join("");
- var totHTML=topHTML+panelHTML+anneeHTML+"<div class='indtot'>"+
+ var totHTML=topHTML+panelHTML+"<div class='indtot'>"+
   [{id:"acalculer",label:"À calculer"}].concat(IND_STATUTS)
   .map(function(st){
   var n=comptes[st.id];
@@ -8452,7 +8710,8 @@ function renderIndemnites(){
      ?comptes.acalculer:fmtEuros(totaux[st.id]))+"</div>"+
    "<div class='indsub'>"+sousTitres[st.id]+" · "+n+
    " tournoi"+(n>1?"s":"")+"</div></div>";}).join("")+"</div>"+
-  versementsBlocHTML(alloc);
+  versementsBlocHTML(alloc)+
+  bilanClubAnneeHTML(alloc)+recapAnnuelHTML(alloc);
  /* Un bloc pliable par mois, du plus ancien au plus récent.
     Le mois en cours arrive ouvert, les autres repliés avec
     leur total et le détail par statut. */
@@ -8542,7 +8801,19 @@ function renderIndemnites(){
  zone.innerHTML=totHTML+moisHTML;
  initSignature();
 }
+document.addEventListener("toggle",function(e){
+ var d=e.target;
+ if(d&&d.getAttribute&&d.getAttribute("data-indem-fold"))
+  indemOuverts[d.getAttribute("data-indem-fold")]=!!d.open;
+},true);
 document.addEventListener("click",function(e){
+ var ra=e.target.closest("[data-indem-recap-action]");
+ if(ra){
+  e.preventDefault();
+  if(ra.getAttribute("data-indem-recap-action")==="imprimer")
+   imprimerRecapAnnuel();
+  else copierTexteIndem(recapAnnuelTexte(),"Récapitulatif");
+  return;}
  var bb=e.target.closest("[data-bilan-mois]");
  if(bb){
   e.preventDefault();e.stopPropagation();
@@ -8808,6 +9079,17 @@ document.addEventListener("input",function(e){
  refreshIndemZones();
  saveState(true);});
 document.addEventListener("change",function(e){
+ var ay=e.target.closest("[data-indem-annee]");
+ if(ay){
+  indemAnneeChoisie=ay.value;
+  var blocAy=ay.closest("[data-indem-fold]");
+  var cleAy=blocAy?blocAy.getAttribute("data-indem-fold"):"";
+  if(cleAy)indemOuverts[cleAy]=true;
+  renderIndemnites();
+  var selAy=document.querySelector(
+   "[data-indem-fold='"+cleAy+"'] [data-indem-annee]");
+  if(selAy)selAy.focus();
+  return;}
  var ex=e.target.closest("[data-ind-exception]");
  if(ex){
   var keyEx=ex.getAttribute("data-ind-exception");
@@ -22143,6 +22425,9 @@ function collectState(){
   fields:{},segs:{},texts:{},buttons:{},launch:[],timers:[]};
  fieldEls().forEach(function(el,i){
   if(el.id==="calPreview")return;
+  /* Choix d'année des bilans : simple lecture, jamais une
+     modification à sauvegarder ni à annuler. */
+  if(el.id==="indemAnneeClub"||el.id==="indemAnneeRecap")return;
   st.fields[el.id||("champ-"+i)]={v:el.value,c:!!el.checked};});
  SEG_IDS.forEach(function(id){st.segs[id]=segValue(id);});
  TEXT_IDS.forEach(function(id){var el=document.getElementById(id);if(el)st.texts[id]=el.innerHTML;});
