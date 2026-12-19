@@ -578,7 +578,7 @@ function standingsTable(letter,compact){
    (qual?"<span class='chip t'>"+destStand+"</span>"
     :classementPoulesActif()
      ?"<span class='chip'>Matchs de classement</span>"
-     :"<span class='chip'>Pas de classement des poules</span>")+
+     :"<span class='chip'>Sans matchs de classement</span>")+
    "</p></div>"+
    "<div class='standpts'><b>"+s.pts+"</b><span>points</span></div></div>";
  }).join("");
@@ -4728,7 +4728,7 @@ function renderVueJoueur(){
    du tournoi sélectionné, mises à jour à chaque score. */
 var TV_PAGES=[],TV_IDX=0,TV_PAUSED=false,TV_ELAPSED=0,TV_HOVER=false;
 var TV_CHOIX_FORCE=false,TV_RESTAURING=false;
-var TV_DUREE=12;
+var TV_DUREE=12,TV_DUREE_DEBUT=6,TV_PAGES_DEBUT=3;
 function tvEsc(s){return String(s==null?"":s)
  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
 function tvNomEq(eq,lab,arbre){
@@ -5052,10 +5052,11 @@ function tvPagesStats(plan){
   plusJeuxMatch?["Le plus de jeux",nomMatch(plusJeuxMatch.m)]:null,
   moinsJeuxMatch?["Le moins de jeux",nomMatch(moinsJeuxMatch.m)]:null]
   .filter(Boolean);
- /* Statistiques séparées en 3 pages de 4, en très gros,
-    rotation plus rapide (6 s) : le tournoi, les durées,
-    les scores. Les noms des matchs concernés restent
-    sous les chiffres de leur page. */
+ /* Statistiques séparées en 3 pages de 4, en très gros :
+    le tournoi, les durées, les scores. Comme toutes les
+    pages après les trois premières, elles restent 12 s.
+    Les noms des matchs concernés restent sous les
+    chiffres de leur page. */
  var groupes=[
   {titre:"Statistiques · le tournoi",idx:[0,1,6,7],det:["Les intouchables"]},
   {titre:"Statistiques · les durées",idx:[2,3,10,11],det:["Le marathon"]},
@@ -5065,7 +5066,7 @@ function tvPagesStats(plan){
  return groupes.map(function(g,gi){
   var det=details.filter(function(d){
    return g.det.indexOf(d[0])>=0;});
-  return {id:"stats-"+(gi+1),nom:g.titre,duree:6,
+  return {id:"stats-"+(gi+1),nom:g.titre,
    html:"<div class='tvstats tvstats-page'><h4>"+g.titre+
     " <span class='tvstats-num'>"+(gi+1)+" / "+
     groupes.length+"</span></h4>"+
@@ -5644,8 +5645,12 @@ function tvChoixTournoisHtml(titre,note){
    "<p class='tvchoix-note'>Aucun tournoi au calendrier : "+
    "créez-en un dans Nouveau tournoi.</p>":"")+"</div>";}
 function tvDureePage(){
- var pg=TV_PAGES[TV_IDX];
- return pg&&pg.duree?pg.duree:TV_DUREE;}
+ /* Yann, 19 décembre 2026 : les pages 1, 2 et 3 de la
+    rotation restent 6 secondes ; toutes les autres,
+    tableaux, matchs de classement et statistiques
+    compris, restent 12 secondes. La durée dépend donc
+    uniquement de la place de la page dans la rotation. */
+ return TV_IDX<TV_PAGES_DEBUT?TV_DUREE_DEBUT:TV_DUREE;}
 function tvRotationMaj(){
  var lab=document.getElementById("tvNavRotation");
  var bar=document.getElementById("tvNavProgress");
@@ -18142,9 +18147,7 @@ function renderClassementFinal(){
   "<span>Barème "+data.cat+(data.cat==="P500"?" "+data.genre:
    " · "+tranche+" paires")+
   " · points par joueur, guide FFT 2027</span>"+
-  (data.partage?"<span>Places "+data.partage+" : pas de "+
-   "classement des poules (Non), rang partagé au rang le "+
-   "moins favorable, mêmes points pour toutes.</span>":"")+
+  (data.noteClassement?"<span>"+data.noteClassement+"</span>":"")+
   "</div><div class='cf-list'>"+
   data.rows.map(function(r){
    var podium=r.etat==="connu"&&r.place<=3;
@@ -18236,7 +18239,7 @@ function classementFinalData(){
   var connues2=rows.filter(function(r){
    return r.etat==="connu";}).length;
   return{rows:rows,N:N,cat:cat,genre:genre,connues:connues2,
-   partage:null,
+   partage:null,noteClassement:null,
    titre:t?tournoiNom(t)+" — "+tdDateComplete(t):cat};}
  var data=bracketResolve(B);
  poserMatch(data.resolu.f1,1,2);
@@ -18274,7 +18277,7 @@ function classementFinalData(){
      :"Place acquise sans match de classement (nombre impair)");
    placees[ent.teamId]=1;}
  })();
- var partage=null;
+ var noteClassement=null;
  var fCf=BRACKET_STATE.format||{};
  if(classementPoulesActif()&&!fCf.direct&&(N-B)%2===1&&
     poolLettres().length&&phase1Terminee()){
@@ -18294,59 +18297,79 @@ function classementFinalData(){
     "Poule "+dernier1.lettre+", "+dernier1.rang+"e — "+
     (N-B===1?"seule équipe de classement des poules"
      :"dernière équipe de classement des poules, exemptée (nombre impair)"));}}
- /* Équipes de poule sans classement des poules (Non par
-    défaut) : aucun match, rang partagé au rang le moins
-    favorable. Elles apparaissent quand même, poule par poule,
-    au fur et à mesure du classement de leur poule. */
+ /* Équipes de poule sans matchs de classement (Non) :
+    règle de Yann, 19/12/2026. Les qualifiés sont classés
+    par le tableau final ; les non-qualifiés prennent ensuite
+    une place fixe chacun, groupés par place de poule —
+    tous les deuxièmes avant tous les troisièmes, puis tous
+    les quatrièmes, etc. Dans chaque groupe : d'abord le
+    nombre de victoires, puis le goal-average du logiciel
+    (différence de sets, puis différence de jeux, comme le
+    classement de poule et les meilleurs seconds). Égalité
+    parfaite restante : lettre de poule, puis numéro
+    d'équipe, pour garder une place fixe et stable. */
  if(!fCf.direct&&!classementPoulesActif()&&N>B&&
     poolLettres().length){
-  partage=(B+1)+" à "+N;
+  noteClassement="Places "+(B+1)+" à "+N+" : sans matchs de "+
+   "classement des poules, les non-qualifiés sont classés "+
+   "par place de poule (tous les deuxièmes, puis tous les "+
+   "troisièmes, etc.), puis au nombre de victoires et au "+
+   "goal-average (sets, puis jeux). Place fixe pour chaque "+
+   "équipe.";
   var nbQ=fCf.qualifies||poolNbQualifies(),eliminees=[];
   var qualifiesCf=fCf.meilleurs
    ?meilleursSecondsQualifies(fCf):[];
   var idsMeilleursCf=qualifiesCf.map(function(c){return c.id;});
   /* Barrage/tirage pas fait : les candidats ne sont ni
-     qualifiés ni éliminés, jamais en rang partagé définitif. */
+     qualifiés ni éliminés, jamais en place définitive. */
   var candidatsCf=(fCf.meilleurs&&
    qualifiesCf.length<Math.min(fCf.meilleurs,
     meilleursSecondsCandidats(fCf).length))
    ?meilleursSecondsCandidats(fCf).map(function(c){
      return c.id;}):[];
+  var toutesPoulesFinies=true;
   poolLettres().forEach(function(l){
    var slotsCf=resolvePool(l);
    var terminee=slotsCf.length>0&&slotsCf.every(function(s){
     return s.etat==="termine";});
+   if(!terminee)toutesPoulesFinies=false;
    poolStandings(l).slice(nbQ).forEach(function(s,i){
     if(idsMeilleursCf.indexOf(s.id)>=0)return;
     eliminees.push({id:s.id,poule:l,rang:nbQ+i+1,
-     terminee:terminee,
+     v:s.v,sets:s.sets,jeux:s.jeux,terminee:terminee,
      candidat:candidatsCf.indexOf(s.id)>=0});});});
   eliminees.sort(function(a,b){
-   return a.rang-b.rang||a.poule.localeCompare(b.poule);});
+   return a.rang-b.rang||b.v-a.v||b.sets-a.sets||
+    b.jeux-a.jeux||a.poule.localeCompare(b.poule)||a.id-b.id;});
+  var placesFixes=toutesPoulesFinies&&!candidatsCf.length;
   eliminees.slice(0,N-B).forEach(function(e,i){
    var team=T(e.id);
-   /* Poule pas terminée : provisoire seulement, ni place ni
-      points définitifs — elle peut encore se qualifier. */
+   var stats=e.v+" victoire"+(e.v>1?"s":"")+", sets "+
+    (e.sets>0?"+":"")+e.sets+", jeux "+
+    (e.jeux>0?"+":"")+e.jeux;
+   /* Poules pas toutes terminées ou départage des meilleurs
+      seconds pas fait : ordre provisoire seulement, ni place
+      ni points définitifs. */
    poser(B+1+i,
     {teamId:e.id,lignes:[fmtNom(team.p1),fmtNom(team.p2)],
      plain:teamPlain(e.id)},
-    e.terminee?"partage":"encours",
+    placesFixes?"connu":"encours",
     e.candidat
      ?"Provisoire : meilleur second en attente du départage "+
-      "(poule "+e.poule+") — pas encore qualifié ni éliminé"
-     :e.terminee
+      "(poule "+e.poule+", "+stats+") — pas encore qualifié "+
+      "ni éliminé"
+     :placesFixes
      ?"Poule "+e.poule+", "+e.rang+(e.rang===1?"er":"e")+
-      " — pas de classement des poules, rang partagé"
-     :"Provisoire : poule "+e.poule+" pas terminée, "+
-      "actuellement "+e.rang+(e.rang===1?"er":"e")+
-      " — place pas encore acquise",
-    (B+1)+"–"+N,(e.terminee&&!e.candidat)?N:null);
-   if(!e.terminee||e.candidat){
-    rows[B+i].etat="encours";rows[B+i].points=null;}});}
+      " — "+stats+" ; place fixe sans matchs de classement"
+     :"Provisoire : poules pas toutes terminées, poule "+
+      e.poule+", actuellement "+e.rang+
+      (e.rang===1?"er":"e")+" — "+stats+
+      " ; place pas encore acquise");
+   if(!placesFixes)rows[B+i].points=null;});}
  var connues=rows.filter(function(r){
-  return r.etat==="connu"||r.etat==="partage";}).length;
+  return r.etat==="connu";}).length;
  return{rows:rows,N:N,cat:cat,genre:genre,connues:connues,
-  partage:partage,
+  partage:null,noteClassement:noteClassement,
   titre:t?tournoiNom(t)+" — "+tdDateComplete(t):cat};}
 function classementFinalTexte(data){
  var lignes=["Classement final — "+data.titre,
