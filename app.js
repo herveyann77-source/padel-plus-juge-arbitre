@@ -4781,6 +4781,10 @@ function renderVueJoueur(){
    du tournoi sélectionné, mises à jour à chaque score. */
 var TV_PAGES=[],TV_IDX=0,TV_PAUSED=false,TV_ELAPSED=0,TV_HOVER=false;
 var TV_CHOIX_FORCE=false,TV_RESTAURING=false;
+/* Page d’où Yann est entré dans la Vue TV : « Quitter la
+   Vue TV » y revient exactement (v101). Null si inconnue
+   (réouverture directe) : retour au Planning du tournoi. */
+var TV_RETOUR=null;
 var TV_DUREE=12,TV_DUREE_DEBUT=6,TV_PAGES_DEBUT=3;
 function tvEsc(s){return String(s==null?"":s)
  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
@@ -5769,9 +5773,10 @@ defScreen("tv","Vue TV","Vue TV",
  "<button type='button' id='btnTvTele' "+
  "aria-label='Ouvrir la Vue TV sur la télé'>Vue TV sur la télé</button>"+
  "<button type='button' id='btnTvFull' "+
- "aria-label='Plein écran'>⛶ <span>Plein écran</span></button>"+
+ "aria-label='Plein écran'>⛶ <span id='tvFullLab'>Plein écran</span></button>"+
  "<button type='button' id='btnTvClose' "+
- "aria-label='Fermer la Vue TV'>× <span>Fermer</span></button></nav>"+
+ "aria-label='Quitter la Vue TV et revenir à la page précédente'>"+
+ "× <span>Quitter la Vue TV</span></button></nav>"+
  "</div>");
 function tvHeureMaj(){
  var el=document.getElementById("tvHeure");
@@ -9367,6 +9372,15 @@ document.addEventListener("click",function(e){
  if(b)setCalMode(b.getAttribute("data-cal-mode"));});
 function show(id){
  if(TV_TELE)id="tv";
+ /* Entrée dans la Vue TV : retenir la page d’avant, phase
+    de poules comprise, pour y revenir exactement. Pas de
+    retenue pendant la restauration (navReady faux) ni dans
+    la fenêtre télé, qui n’a pas de bouton Quitter. */
+ if(id==="tv"&&!TV_TELE&&navReady&&SCREENS[current]&&
+    SCREENS[current].id!=="tv")
+  TV_RETOUR={id:SCREENS[current].id==="poules"
+   ?(poolPhaseVue===2?"poulesfinale":"poulesqualif")
+   :SCREENS[current].id,tab:currentBureauTab()};
  if(id==="poulesqualif"||id==="poulesfinale"){
   poolPhaseVue=id==="poulesfinale"?2:1;id="poules";
   if(typeof renderPools==="function")renderPools();}
@@ -22227,6 +22241,32 @@ function tvPauseMaj(){
  b.setAttribute("aria-pressed",TV_PAUSED);
  b.setAttribute("aria-label",TV_PAUSED
   ?"Reprendre le diaporama":"Mettre le diaporama en pause");}
+/* Plein écran Vue TV (v101) : Safari iPad utilise les
+   noms webkit, sans eux le bouton ne pouvait pas sortir
+   du plein écran. Le libellé suit l’état réel. */
+function tvPleinEcranActif(){
+ return !!(document.fullscreenElement||
+  document.webkitFullscreenElement);}
+function tvPleinEcranMaj(){
+ var b=document.getElementById("btnTvFull");
+ var lab=document.getElementById("tvFullLab");
+ var actif=tvPleinEcranActif();
+ if(lab)lab.textContent=actif
+  ?"Quitter le plein écran":"Plein écran";
+ if(b){b.setAttribute("aria-label",actif
+   ?"Quitter le plein écran":"Plein écran");
+  b.setAttribute("aria-pressed",String(actif));}}
+function tvSortirPleinEcran(){
+ if(!tvPleinEcranActif())return Promise.resolve(false);
+ var sortir=document.exitFullscreen||
+  document.webkitExitFullscreen;
+ if(!sortir)return Promise.resolve(false);
+ try{var p=sortir.call(document);
+  return p&&p.then?p.then(function(){return true;})
+   :Promise.resolve(true);}
+ catch(e){return Promise.resolve(false);}}
+document.addEventListener("fullscreenchange",tvPleinEcranMaj);
+document.addEventListener("webkitfullscreenchange",tvPleinEcranMaj);
 (function(){
  var prev=document.getElementById("btnTvPrev");
  var next=document.getElementById("btnTvNext");
@@ -22245,18 +22285,35 @@ function tvPauseMaj(){
    :"Diaporama TV repris.");});
  if(full)full.addEventListener("click",function(){
   var el=document.getElementById("tvFull");
-  if(document.fullscreenElement){
-   if(document.exitFullscreen)document.exitFullscreen();return;}
-  if(el&&el.requestFullscreen){
-   var p=el.requestFullscreen();
-   if(p&&p.catch)p.catch(function(){
-    toast("Plein écran refusé ici : l'écran TV reste affiché en plein cadre.");});
-  }else toast("Plein écran non disponible ici : l'écran TV reste affiché en plein cadre.");});
+  if(tvPleinEcranActif()){
+   tvSortirPleinEcran().then(tvPleinEcranMaj);return;}
+  var demander=el&&(el.requestFullscreen||
+   el.webkitRequestFullscreen);
+  if(demander){
+   try{var p=demander.call(el);
+    if(p&&p.then)p.then(tvPleinEcranMaj,function(){});
+    setTimeout(tvPleinEcranMaj,350);}
+   catch(e){}}});
+ tvPleinEcranMaj();
  if(close)close.addEventListener("click",function(){
   if(TV_TELE)return;
-  if(document.fullscreenElement&&document.exitFullscreen)
-   document.exitFullscreen();
-  show("calendrier");});
+  /* Sortir du plein écran d’abord, puis revenir. */
+  tvSortirPleinEcran().then(tvPleinEcranMaj);
+  /* Quitter la Vue TV : retour exact à la page d’entrée.
+     Sans page d’entrée connue (réouverture directe), le
+     Planning du tournoi sélectionné. goingBack évite que
+     la Vue TV se réinscrive dans l’historique Retour. */
+  var cible=TV_RETOUR;TV_RETOUR=null;
+  var idCible=cible&&cible.id?cible.id
+   :(openTournoiKey?"planning":"calendrier");
+  var base=idCible==="poulesqualif"||idCible==="poulesfinale"
+   ?"poules":idCible;
+  var sommet=navStack[navStack.length-1];
+  if(sommet&&sommet.id===base)navStack.pop();
+  goingBack=true;show(idCible);goingBack=false;
+  if(idCible==="afaire"&&cible&&cible.tab)
+   setBureauTab(cible.tab);
+  updateWorkTools();});
  if(menuBtn)menuBtn.addEventListener("click",function(){
   var menu=document.getElementById("tvPagesMenu");
   if(!menu)return;
@@ -23453,7 +23510,7 @@ function updateFloatMenu(){
  var ecran=document.querySelector(".screen.on");
  var id=ecran?ecran.id.replace("screen-",""):"";
  /* Vue TV : sa barre du bas a déjà Précédent / Suivant /
-    Fermer ; le menu flottant la recouvrait et volait le
+    Quitter la Vue TV ; le menu flottant la recouvrait et volait le
     survol et le clic de Précédent (Yann 18/12). */
  var dispo=!!openTournoiKey&&id!=="tv";
  el.classList.toggle("available",dispo);

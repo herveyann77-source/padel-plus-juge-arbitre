@@ -13678,3 +13678,55 @@ body.tv-tele #screen-tv .tvfull{min-height:100dvh;border-radius:0}
  background:transparent;color:#8a6d1f;font-size:24px;line-height:1;
  cursor:pointer}
 .v86-controle-fermer:hover{background:#f7e8bd;color:#5c4300}
+
+/* « Quitter la Vue TV » (v101) : bien visible dans la barre
+   du bas, retour exact à la page d’avant. Absent de la
+   fenêtre télé lecture seule (règle body.tv-tele ci-dessus). */
+#btnTvClose{border-color:#ff8a7a;color:#ffd9d2}
+#btnTvClose:hover,#btnTvClose:active,#btnTvClose:focus-visible{
+ border-color:#ff8a7a;background:rgba(120,40,32,.55)}
+/* Barre du bas Vue TV (v101) : jamais coupée à droite.
+   Elle se replie sur deux lignes si la place manque
+   (écran partagé iPad), tous les boutons restent visibles,
+   « Quitter la Vue TV » compris. */
+.tvfull .tvnav{flex-wrap:wrap}
+.tvfull .tvnav button{flex:0 1 auto}
+.tvfull .tvnav-info{flex:1 1 150px;min-width:0}
+@media(max-width:1400px){
+ .tvfull .tvnav{gap:5px;padding:7px}
+ .tvfull .tvnav button{padding:5px 8px;font-size:16px;gap:5px}
+ .tvfull .tvnav button span{font-size:12.5px}
+ .tvfull .tvnav-info{flex-basis:130px}
+ .tvfull .tvnav-info b{font-size:14px}
+ .tvfull .tvnav-info>span{font-size:11.5px}}
+@media(max-width:1400px){
+ .tvfull .tvnav button{padding:5px 6px}
+ .tvfull .tvnav-info{flex-basis:105px}
+ #btnTvFull span{display:none}}
+
+/* Pastille d’état télé dans la barre du bas (v101) :
+   jamais superposée au titre de la page. */
+body.tv-tele .tvtele-statut{position:static;align-self:center;
+ flex:0 1 auto}
+body:not(.tv-tele) #btnTvFull span{display:none}
+body.tv-tele #btnTvFull span{display:inline}
+@media(min-width:1401px){body:not(.tv-tele) #btnTvFull span{display:inline}}
+
+/* Fenêtre télé plein cadre (v101) : navy jusqu’aux bords,
+   aucun fond d’écran visible autour, même si la fenêtre
+   Stage Manager n’est pas maximisée. */
+html.tv-tele,html.tv-tele body{height:100%;margin:0;
+ background:#071e36;overflow:hidden}
+body.tv-tele .app{height:100dvh;min-height:100dvh}
+body.tv-tele .main{height:100dvh;max-width:none;margin:0;
+ padding:0!important}
+body.tv-tele #screens,body.tv-tele #screen-tv{height:100%}
+body.tv-tele #screen-tv .tvfull{width:100vw;height:100dvh;
+ min-height:100dvh;margin:0;border:0;border-radius:0;
+ box-sizing:border-box}
+body.tv-tele #screen-tv .tvfull:fullscreen,
+body.tv-tele #screen-tv .tvfull:-webkit-full-screen{
+ width:100%;height:100%}
+.tvtele-etapes{text-align:left;margin:18px auto;
+ max-width:520px;padding-left:28px;line-height:1.55}
+.tvtele-etapes li{margin:8px 0}

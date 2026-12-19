@@ -362,19 +362,29 @@ saveState=function(fromInput){
  planifierPublicationTele();};
 
 /* ---------- Un seul bouton côté iPad ---------- */
-function aideOuverture(url,message){
+var ETAPES_TELE="<ol class='tvtele-etapes'>"+
+ "<li>Sur la fenêtre qui s’ouvre, touche les "+
+ "<b>trois points</b> en haut à gauche.</li>"+
+ "<li>Touche <b>Déplacer vers un moniteur</b>.</li>"+
+ "<li>Sur la télé, touche <b>Plein écran</b> : toute la "+
+ "télé est occupée.</li></ol>"+
+ "<p>Ton iPad reste libre pour saisir les scores.</p>";
+function aideOuverture(url,message,ouverte){
  var ancien=document.getElementById("tvTeleAide");
  if(ancien)ancien.remove();
  var aide=document.createElement("div");
  aide.id="tvTeleAide";aide.className="tvtele-aide";
  aide.innerHTML="<div class='tvtele-aide-carte'>"+
   "<h3>Vue TV sur la télé</h3>"+
-  "<p>"+esc(message||"Touche ce gros bouton, puis glisse "+
-   "la fenêtre qui s’ouvre sur la télé. Terminé.")+"</p>"+
-  "<p><a class='tvtele-gros-bouton' href='"+esc(url)+
-  "' target='_blank' rel='noopener'>Ouvrir la Vue TV</a></p>"+
-  (typeof tvQrSvg==="function"
-   ?"<div class='tvtele-qr'>"+tvQrSvg(url)+"</div>":"")+
+  "<p>"+esc(message||(ouverte
+   ?"La fenêtre télé est ouverte."
+   :"Touche ce gros bouton pour ouvrir la fenêtre télé."))+"</p>"+
+  ETAPES_TELE+
+  (ouverte?"":
+   "<p><a class='tvtele-gros-bouton' href='"+esc(url)+
+   "' target='_blank' rel='noopener'>Ouvrir la Vue TV</a></p>"+
+   (typeof tvQrSvg==="function"
+    ?"<div class='tvtele-qr'>"+tvQrSvg(url)+"</div>":""))+
   "<button type='button' class='btn ghost' "+
   "id='tvTeleAideFermer'>Fermer</button></div>";
  document.body.appendChild(aide);
@@ -414,8 +424,7 @@ if(btnTele&&!window.PADEL_TV_TELE){
     return;}
    if(fenetre&&!fenetre.closed){
     fenetre.location.replace(url);
-    toast("Fenêtre télé ouverte : glisse-la sur la télé, "+
-     "terminé. Continue à saisir les scores ici.",6400);
+    aideOuverture(url,null,true);
    }else aideOuverture(url);})
   .catch(function(e){
    if(fenetre&&!fenetre.closed)fenetre.close();
@@ -445,12 +454,18 @@ var derniereMaj=null;
 var dernierSavedAt=null;
 var aRecu=false;
 var lectureEnCours=false;
+var lectureDebut=0,lectureGeneration=0;
+var derniereLectureOk=0,enAlerte=false;
 var arrete=false;
 var tvFull=document.getElementById("tvFull");
 var statutEl=document.createElement("div");
 statutEl.id="tvTeleStatut";statutEl.className="tvtele-statut";
 statutEl.setAttribute("role","status");
-if(tvFull)tvFull.appendChild(statutEl);
+/* Pastille dans la barre du bas, jamais superposée au
+   titre de la page (v101). */
+var tvNav=tvFull?tvFull.querySelector(".tvnav"):null;
+if(tvNav)tvNav.appendChild(statutEl);
+else if(tvFull)tvFull.appendChild(statutEl);
 var attenteEl=document.createElement("div");
 attenteEl.id="tvTeleAttente";attenteEl.className="tvtele-attente";
 attenteEl.innerHTML="<div><h3>Vue TV</h3>"+
@@ -461,6 +476,7 @@ var btnFermer=document.getElementById("btnTvClose");
 if(btnFermer)btnFermer.hidden=true;
 
 function majStatut(texteStatut,alerte){
+ enAlerte=!!alerte;
  statutEl.textContent=texteStatut;
  statutEl.classList.toggle("alerte",!!alerte);}
 function pleinEcran(){
@@ -495,7 +511,12 @@ function appliquerVueTV(donnees,majIso){
  majStatut("Mis à jour à "+heure(dernierSavedAt),false);
  return true;}
 function lireTele(){
- if(lectureEnCours)return Promise.resolve(false);
+ /* Lecture bloquée (fenêtre déplacée, arrière-plan Safari) :
+    après 8 s on l’abandonne et on relance, sinon plus
+    aucune mise à jour n’arrivait (v101). */
+ if(lectureEnCours&&Date.now()-lectureDebut<8000)
+  return Promise.resolve(false);
+ if(lectureEnCours)lectureGeneration++;
  if(!jetonTele||!window.PadelPlusSupabase||
     !PadelPlusSupabase.lirePageJoueurs){
   majStatut("Lien télé incomplet : retouche « Vue TV sur "+
@@ -504,10 +525,12 @@ function lireTele(){
    "Lien télé incomplet. Retouche « Vue TV sur la télé » "+
    "sur l’iPad.";
   return Promise.resolve(false);}
- lectureEnCours=true;
+ lectureEnCours=true;lectureDebut=Date.now();
+ var generation=++lectureGeneration;
  return PadelPlusSupabase.lirePageJoueurs(jetonTele)
  .then(function(ligne){
-  lectureEnCours=false;
+  if(generation!==lectureGeneration)return false;
+  lectureEnCours=false;derniereLectureOk=Date.now();
   if(!ligne){
    arrete=true;
    if(aRecu)
@@ -521,12 +544,14 @@ function lireTele(){
      "la télé » sur l’iPad.";}
    return false;}
   if(ligne.maj===derniereMaj&&aRecu){
-   if(arrete){arrete=false;
-    majStatut("Mis à jour à "+heure(dernierSavedAt),false);}
+   if(arrete||enAlerte){arrete=false;
+    majStatut("Lecture reprise · mis à jour à "+
+     heure(dernierSavedAt),false);}
    return false;}
   derniereMaj=ligne.maj;
   return appliquerVueTV(ligne.donnees,ligne.maj);})
  .catch(function(e){
+  if(generation!==lectureGeneration)return false;
   lectureEnCours=false;
   var m=String(e&&e.message||e||"");
   var droits=e&&e.droitsManquants||
@@ -534,8 +559,9 @@ function lireTele(){
   var reseau=/pas de réseau|en pause|ne répond pas|Failed to fetch|Load failed/i.test(m);
   if(aRecu)
    majStatut((droits?"Droits Supabase manquants":
-    reseau?"Pas de réseau":"Lecture refusée")+
-    " — dernière image de "+heure(dernierSavedAt),true);
+    reseau?"Pas de réseau pour le moment — nouvel essai automatique":
+    "Lecture refusée")+
+    " · dernière image de "+heure(dernierSavedAt),true);
   else{
    var texte=droits?
     "Il manque les droits Supabase pour lire la Vue TV. "+
@@ -585,17 +611,44 @@ window.PadelV100=window.PadelV99={tele:true,
    lectureSeule:!!(window.PadelPlusSupabase&&
     PadelPlusSupabase.estLectureSeule&&
     PadelPlusSupabase.estLectureSeule()),
+   derniereLectureOk:derniereLectureOk,enAlerte:enAlerte,
+   statut:statutEl.textContent,
    page:TV_PAGES[TV_IDX]?TV_PAGES[TV_IDX].id:null,
    pause:!!TV_PAUSED,
    tournoi:openTournoiKey};},
- lireTele:lireTele,appliquerVueTV:appliquerVueTV};
+ lireTele:lireTele,relancerLecture:relancerLecture,
+ appliquerVueTV:appliquerVueTV};
 
+/* Reprise visible après déplacement de fenêtre, plein
+   écran, arrière-plan ou retour réseau (v101) : lecture
+   bloquée abandonnée, nouvel essai immédiat, pastille
+   « Reprise de la lecture… » jusqu’au retour des données. */
+function relancerLecture(){
+ lectureGeneration++;lectureEnCours=false;
+ if(aRecu)majStatut("Reprise de la lecture…",false);
+ lireTele();}
 show("tv");
 majStatut("Connexion au tournoi…",false);
 lireTele().then(function(){pleinEcran();});
-setInterval(lireTele,2000);
-window.addEventListener("online",lireTele);
-window.addEventListener("focus",lireTele);
+setInterval(function(){
+ /* Chien de garde : aucune lecture réussie depuis 12 s,
+    on le dit et on relance au lieu de rester figé. */
+ if(aRecu&&derniereLectureOk&&
+    Date.now()-derniereLectureOk>12000&&!enAlerte)
+  majStatut("Lecture en retard — nouvel essai automatique"+
+   " · dernière image de "+heure(dernierSavedAt),true);
+ lireTele();},2000);
+window.addEventListener("online",relancerLecture);
+window.addEventListener("focus",relancerLecture);
+window.addEventListener("pageshow",relancerLecture);
+var relanceTimer=null;
+function relancerLectureDiffere(){
+ if(relanceTimer)clearTimeout(relanceTimer);
+ relanceTimer=setTimeout(relancerLecture,400);}
+window.addEventListener("resize",relancerLectureDiffere);
+window.addEventListener("orientationchange",relancerLectureDiffere);
+document.addEventListener("fullscreenchange",relancerLectureDiffere);
+document.addEventListener("webkitfullscreenchange",relancerLectureDiffere);
 document.addEventListener("visibilitychange",function(){
- if(!document.hidden)lireTele();});
+ if(!document.hidden)relancerLecture();});
 })();
