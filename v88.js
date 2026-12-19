@@ -113,8 +113,11 @@ function propositionsHTML(){
     ?(String(planScoreRefs(m)[0])===String(p.vainqueur_ref)
       ?m.a.plain:m.b.plain):"";
    return "<div class='v88-proposition'>"+
-    "<div class='v88-prop-txt'><b>"+esc(p.label||p.match_key)+
-    "</b><span>"+esc(p.equipes||"")+"</span>"+
+    "<div class='v88-prop-txt'><b>"+
+    esc(m?m.label:(p.label||p.match_key))+
+    "</b><span>"+
+    esc(m?(m.a.plain+" contre "+m.b.plain):(p.equipes||""))+
+    "</span>"+
     (m?"<span>Score proposé : <b>"+esc(vainqueur)+
       " gagne "+esc(p.score)+"</b></span>"
      :"<span class='v88-prop-ko'>Ce match n'est plus en "+
@@ -150,6 +153,10 @@ setInterval(function(){
     !document.hidden)
   verifierPropositions(false);},15000);
 
+function retirerPropositionsMatch(matchKey){
+ propositions.filter(function(p){
+  return p.match_key===matchKey;}).forEach(function(p){
+  retirerProposition(p.id);});}
 function retirerProposition(id){
  propositions=propositions.filter(function(p){
   return String(p.id)!==String(id);});
@@ -167,9 +174,16 @@ function installerPropositionJoueur(){
  var jeton=q.get("direct");
  var choix={}; /* match_key -> {vainqueur_ref,score} */
  var envoyes={};
+ var dernieresDonnees=null;
  function rendre(d){
+  if(d)dernieresDonnees=d;
+  d=dernieresDonnees;
   var zone=document.getElementById("pagePubliqueJoueurs");
-  if(!zone||!d||!d.proposables||!d.proposables.length)return;
+  if(!zone||!d)return;
+  if(!d.proposables||!d.proposables.length){
+   var vieux=document.getElementById("v88Proposer");
+   if(vieux)vieux.remove();
+   return;}
   var ancien=document.getElementById("v88Proposer");
   var html="<div class='v86-public-card' id='v88Proposer'>"+
    "<h2>Match terminé ? Proposez le score</h2>"+
@@ -218,7 +232,8 @@ function installerPropositionJoueur(){
     if(ligne)rendre(ligne.donnees);})
    .catch(function(){});}
  charger();
- setInterval(charger,15000);
+ setInterval(function(){
+  if(!document.hidden)charger();},15000);
  document.addEventListener("click",function(e){
   if(!e.target.closest)return;
   var bloc=e.target.closest("[data-v88-match]");
@@ -229,10 +244,10 @@ function installerPropositionJoueur(){
   var envoi=e.target.closest("[data-v88-envoyer]");
   if(eq){
    choix[key]={vainqueur_ref:eq.getAttribute("data-v88-eq")};
-   charger();return;}
+   rendre(null);return;}
   if(sc&&choix[key]){
    choix[key].score=sc.getAttribute("data-v88-score");
-   charger();return;}
+   rendre(null);return;}
   if(envoi&&choix[key]&&choix[key].score){
    envoi.disabled=true;
    envoi.textContent="Envoi…";
@@ -280,23 +295,29 @@ if(window.PadelV86&&PadelV86.donneesPubliques){
 /* ============ 2. Caisse dans Actions d'Équipes ============ */
 function caisseData(){
  var attendu=0,recu=0;
- var parMode={"Espèces":0,"Carte":0,"En ligne":0};
+ var parMode={"Espèces":0,"Carte":0,"En ligne":0,"Autre":0};
  var doit=[],offerts=0;
  TEAMS.forEach(function(t){
   [0,1].forEach(function(idx){
    var p=getPlayer(t,idx);
    var special=p.prix==="offert"||p.prix==="avoir";
-   if(special){offerts++;return;}
+   /* Offert/avoir seulement une fois validé (payé) : sinon
+      l'€ de la fiche est rouge, il doit encore. */
+   if(special&&p.paye){offerts++;return;}
    /* Payé pour les 2 : le partenaire ne doit rien, le
       payeur porte le montant entier. */
    var partEquipe=p.payScope==="equipe"&&!(+p.montant)&&p.payPar;
-   var du=partEquipe?0:(+p.montant||+p.prix||25);
+   var du=partEquipe?0:(+p.prix||+p.montant||25);
    attendu+=du;
    if(p.paye){
     recu+=(+p.montant||0);
     var mode=typeof pfModeLabel==="function"
      ?pfModeLabel(p.mode):p.mode;
-    if(parMode[mode]!=null)parMode[mode]+=(+p.montant||0);
+    if(parMode[mode]==null)mode="Autre";
+    parMode[mode]+=(+p.montant||0);
+    if(du>(+p.montant||0))
+     doit.push({nom:fmtNom(p.nom),
+      montant:du-(+p.montant||0),teamId:t.id,idx:idx});
    }else if(du>0)
     doit.push({nom:fmtNom(p.nom),montant:du,teamId:t.id,idx:idx});});});
  return{attendu:attendu,recu:recu,reste:attendu-recu,
@@ -333,7 +354,7 @@ function caisseHTML(){
      return "<div class='v88-caisse-ligne'>"+
       "<span"+nomClicAttrs(d.teamId,d.idx,d.nom)+">"+
       esc(d.nom)+"</span>"+
-      "<b class='v88-euro-rouge'>€ "+euros(d.montant)+
+      "<b class='v88-euro-rouge'>"+euros(d.montant)+
       "</b></div>";}).join("")+"</div>"
    :"<p class='v88-caisse-ok'>✓ Tout le monde a payé.</p>");}
 var _renderEqActions88=renderEqActions;
@@ -353,7 +374,8 @@ renderEqActions=function(vue){
    "tournoi</b></span><span class='eq-chev' "+
    "aria-hidden='true'>›</span>";
   if(paiement)paiement.after(btn);
-  else panel.querySelector(".eq-menu").appendChild(btn);}};
+  else{var menu=panel.querySelector(".eq-menu");
+   if(menu)menu.appendChild(btn);}}};
 
 /* ============ 3. Carte résultats depuis le Classement ============ */
 function majCarteResultats(){
@@ -415,8 +437,13 @@ document.addEventListener("click",function(e){
   planScoreKey=m.key;
   planScoreWinner=String(refs[0])===String(p.vainqueur_ref)
    ?refs[0]:refs[1];
-  retirerProposition(p.id);
   planAppliquerScore(p.score,false,false);
+  var apres=planBuild().byKey[m.key];
+  if(!apres||apres.etat!=="termine"){
+   toast("Score non enregistré : saisissez-le à la main, "+
+    "la proposition reste affichée.",6400);
+   majZonePropositions();return;}
+  retirerPropositionsMatch(p.match_key);
   return;}
  if(apercu){
   apercu.disabled=true;

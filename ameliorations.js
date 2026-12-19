@@ -138,8 +138,25 @@ function majHistoriqueUI(){
    revient « en attente », à replacer par Yann. */
 var CORBEILLE=[];
 var TRENTE_JOURS=30*24*3600*1000;
+function effacerTournoiDefinitivement(e){
+ /* Purge réelle : compartiment, fiche, indemnité et création
+    quittent la sauvegarde (et donc la copie Supabase), pas
+    seulement l'entrée de corbeille. Seulement si le tournoi
+    est toujours marqué supprimé. */
+ if(!e||e.type!=="tournoi")return;
+ if(!(tournoiDetails.supprimes&&
+      tournoiDetails.supprimes[e.cle]))return;
+ delete TOURNOIS_DATA[e.cle];
+ if(tournoiDetails.byId)delete tournoiDetails.byId[e.cle];
+ if(indemnitesState.byKey)
+  delete indemnitesState.byKey[e.cle];
+ CREATED_TOURNOIS=CREATED_TOURNOIS.filter(function(t){
+  return calTournoiKey(t)!==e.cle;});
+ indAllocCache=null;}
 function purgerCorbeille(){
  var avant=CORBEILLE.length,limite=Date.now()-TRENTE_JOURS;
+ CORBEILLE.filter(function(e){return e.at<=limite;})
+  .forEach(effacerTournoiDefinitivement);
  CORBEILLE=CORBEILLE.filter(function(e){return e.at>limite;});
  return CORBEILLE.length!==avant;}
 function mettreCorbeille(entree){
@@ -216,6 +233,7 @@ function jeterCorbeille(id){
    "Après cela, plus aucune récupération possible.",
   oui:"Oui, supprimer définitivement",non:"Non, garder",
   onOui:function(){
+   effacerTournoiDefinitivement(e);
    CORBEILLE=CORBEILLE.filter(function(x){return x.id!==id;});
    saveState();renderSauvegardes();
    toast("Supprimé définitivement : "+e.libelle);}});}
@@ -448,8 +466,15 @@ function donneesPubliques(){
    " — "+t.club,club:t.club,date:tdDateComplete(t),
   maj:heureFr(Date.now()),ordre:ordre,resultats:resultats,
   poules:poules};}
-function lienPublic(){
+function donneesSnapshot(){
  var d=donneesPubliques();
+ if(!d)return null;
+ /* Photo seulement : jamais la clé du tournoi ni les matchs
+    proposables (internes du direct), lien plus court. */
+ delete d.tournoiKey;delete d.proposables;
+ return d;}
+function lienPublic(){
+ var d=donneesSnapshot();
  if(!d)return "";
  var brut=JSON.stringify(d);
  var b64=btoa(unescape(encodeURIComponent(brut)))
@@ -458,7 +483,7 @@ function lienPublic(){
 /* Lien compressé : assez court pour un QR lisible, noms en entier.
    Repli honnête sur le lien simple si l'appareil ne compresse pas. */
 function lienPublicAsync(){
- var d=donneesPubliques();
+ var d=donneesSnapshot();
  if(!d)return Promise.resolve("");
  if(typeof CompressionStream==="undefined")
   return Promise.resolve(lienPublic());
@@ -512,6 +537,13 @@ function afficherPagePublique(){
  }catch(e){return false;}
  return afficherDonneesPubliques(d);}
 function afficherDonneesPubliques(d){
+ if(!d||typeof d!=="object")return false;
+ ["ordre","resultats","poules"].forEach(function(k){
+  if(!Array.isArray(d[k]))d[k]=[];});
+ d.ordre=d.ordre.filter(Array.isArray);
+ d.resultats=d.resultats.filter(Array.isArray);
+ d.poules=d.poules.filter(function(p){
+  return Array.isArray(p)&&Array.isArray(p[1]);});
  function ligneMatch(m,i,avecScore){
   return "<div class='v86-public-match'>"+
    (i!=null?"<span class='v86-public-num'>"+(i+1)+"</span>":"")+
@@ -545,8 +577,8 @@ function afficherDonneesPubliques(d){
    d.poules.map(function(p){
     return "<h3>Poule "+esc(p[0])+"</h3>"+
      p[1].map(function(s){
-      return "<div class='v86-public-ligne'><span>"+s[0]+
-       ". "+esc(s[1])+"</span><b>"+s[2]+" pts</b></div>";
+      return "<div class='v86-public-ligne'><span>"+esc(s[0])+
+       ". "+esc(s[1])+"</span><b>"+esc(s[2])+" pts</b></div>";
      }).join("");}).join("")+"</div>":"")+
   "<div class='v86-public-card'><h2>Résultats</h2>"+
   (d.resultats.length?d.resultats.map(function(m){

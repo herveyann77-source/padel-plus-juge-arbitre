@@ -34,6 +34,8 @@ function heureSec(ts){var d=new Date(ts);
 var JETONS={};           /* tournoiKey -> jeton */
 var etatDirect={};       /* tournoiKey -> {ok,texte,at} */
 var minuteurPublication=null;
+var publicationFile=Promise.resolve();
+var generationDirect={};
 
 function nouveauJeton(){
  var a=new Uint8Array(18);
@@ -65,18 +67,30 @@ function messageErreurDirect(e){
   return "Pas de réseau, ou projet Supabase en pause : la page "+
    "repartira toute seule au retour du réseau.";
  return "Publication refusée : "+m;}
-function publierDirect(cle){
+function publierDirect(cle,donneesPreparees){
  var jeton=JETONS[cle];
  if(!jeton||!window.PadelPlusSupabase||
     !PadelPlusSupabase.publierPageJoueurs)
   return Promise.resolve(false);
- if(cle!==openTournoiKey||!window.PadelV86)
-  return Promise.resolve(false);
- var donnees=PadelV86.donneesPubliques();
+ var donnees=donneesPreparees;
+ if(!donnees){
+  if(cle!==openTournoiKey||!window.PadelV86)
+   return Promise.resolve(false);
+  donnees=PadelV86.donneesPubliques();}
  if(!donnees)return Promise.resolve(false);
  donnees.direct=true;
- return PadelPlusSupabase.publierPageJoueurs(
-  jeton,cle,donnees).then(function(){
+ var generation=generationDirect[cle]||0;
+ /* File sérialisée : jamais deux publications en vol, jamais
+    un ancien état qui écrase le récent. Si le direct a été
+    arrêté entre-temps, on ne ressuscite pas la page. */
+ var tache=publicationFile.then(function(){
+  if((generationDirect[cle]||0)!==generation||!JETONS[cle])
+   return false;
+  return PadelPlusSupabase.publierPageJoueurs(
+   jeton,cle,donnees);});
+ publicationFile=tache.catch(function(){});
+ return tache.then(function(fait){
+   if(fait===false)return false;
    etatDirect[cle]={ok:true,at:Date.now(),
     texte:"En direct : dernière mise à jour à "+
      heureSec(Date.now())+". Les joueurs qui ont scanné "+
@@ -89,11 +103,18 @@ function publierDirect(cle){
    majZoneDirect();
    return false;});}
 function planifierPublication(){
- if(!openTournoiKey||!JETONS[openTournoiKey])return;
+ var cle=openTournoiKey;
+ if(!cle||!JETONS[cle]||!window.PadelV86)return;
+ /* Photo prise MAINTENANT, pour CE tournoi : même si Yann
+    bascule sur un autre tournoi dans les 2 secondes, c'est
+    bien ce tournoi-ci qui est republié. */
+ var donnees=null;
+ try{donnees=PadelV86.donneesPubliques();}catch(e){}
+ if(!donnees)return;
  if(minuteurPublication)clearTimeout(minuteurPublication);
  minuteurPublication=setTimeout(function(){
   minuteurPublication=null;
-  publierDirect(openTournoiKey);},2000);}
+  publierDirect(cle,donnees);},2000);}
 
 function zoneDirectHTML(){
  var cle=openTournoiKey;
@@ -187,8 +208,8 @@ function afficherPageDirecte(){
     d.poules.map(function(p){
      return "<h3>Poule "+esc(p[0])+"</h3>"+
       p[1].map(function(s){
-       return "<div class='v86-public-ligne'><span>"+s[0]+
-        ". "+esc(s[1])+"</span><b>"+s[2]+" pts</b></div>";
+       return "<div class='v86-public-ligne'><span>"+esc(s[0])+
+        ". "+esc(s[1])+"</span><b>"+esc(s[2])+" pts</b></div>";
       }).join("");}).join("")+"</div>":"")+
    "<div class='v86-public-card'><h2>Résultats</h2>"+
    (d.resultats.length?d.resultats.map(function(m){
@@ -234,8 +255,10 @@ function afficherPageDirecte(){
    État de session seulement : jamais sauvegardé. */
 function modeTournoi(actif){
  document.body.classList.toggle("v87-tournoi",!!actif);
- var app=document.querySelector(".app");
- if(app)app.classList.toggle("menu-hidden",!!actif);
+ /* Classe dédiée, jamais menu-hidden : menu-hidden est
+    sauvegardé et restauré, le mode tournoi est de session
+    seulement et ne doit ni se sauvegarder ni écraser l'état
+    du menu choisi par Yann. */
  var btn=document.getElementById("v87BtnTournoi");
  if(btn){
   btn.setAttribute("aria-pressed",actif?"true":"false");
@@ -267,8 +290,12 @@ function installerModeTournoi(){
   modeTournoi(!document.body.classList
    .contains("v87-tournoi"));});
  document.addEventListener("keydown",function(e){
-  if(e.key==="Escape"&&document.body.classList
-     .contains("v87-tournoi"))modeTournoi(false);});}
+  if(e.key!=="Escape"||!document.body.classList
+     .contains("v87-tournoi"))return;
+  /* Une fenêtre ouverte se ferme d'abord, seule. */
+  if(typeof panneauOuvertFloat==="function"&&
+     panneauOuvertFloat())return;
+  modeTournoi(false);});}
 
 /* ================= Branchements ================= */
 var _renderPlanning=renderPlanning;
@@ -287,9 +314,9 @@ collectState=function(){
 var _applyState=applyState;
 applyState=function(st){
  _applyState(st);
- if(st&&st.pageJoueursV87&&
-    typeof st.pageJoueursV87==="object")
-  JETONS=clone(st.pageJoueursV87);};
+ JETONS=clone((st&&st.pageJoueursV87&&
+  typeof st.pageJoueursV87==="object")
+  ?st.pageJoueursV87:{});};
 
 document.addEventListener("click",function(e){
  if(!e.target.closest)return;
@@ -337,14 +364,24 @@ document.addEventListener("click",function(e){
     "pour les joueurs. Le lien photo reste disponible.",
    oui:"Oui, arrêter le direct",non:"Non, continuer",
    onOui:function(){
-    delete JETONS[cle];
-    delete etatDirect[cle];
-    saveState();majZoneDirect();
+    generationDirect[cle]=(generationDirect[cle]||0)+1;
+    if(minuteurPublication){
+     clearTimeout(minuteurPublication);
+     minuteurPublication=null;}
+    var terminer=function(){
+     delete JETONS[cle];
+     delete etatDirect[cle];
+     saveState();majZoneDirect();
+     toast("Page en direct arrêtée pour ce tournoi.");};
     if(window.PadelPlusSupabase&&
        PadelPlusSupabase.arreterPageJoueurs)
-     PadelPlusSupabase.arreterPageJoueurs(jeton)
-      .catch(function(){});
-    toast("Page en direct arrêtée pour ce tournoi.");}});
+     publicationFile.then(function(){
+      return PadelPlusSupabase.arreterPageJoueurs(jeton);})
+      .then(terminer).catch(function(){
+       toast("Arrêt impossible pour le moment (réseau ou "+
+        "Supabase) : la page est toujours en direct, "+
+        "réessayez quand le réseau revient.",8000);});
+    else terminer();}});
  }
 });
 

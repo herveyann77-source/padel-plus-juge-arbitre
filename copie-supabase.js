@@ -44,11 +44,19 @@
     } catch (e) { return defaut; }
   }
   function ecrireJSON(cle, valeur) {
-    var s = stockage(); if (!s) return;
+    var s = stockage(); if (!s) return false;
     try {
       if (valeur === null) s.removeItem(cle);
       else s.setItem(cle, JSON.stringify(valeur));
-    } catch (e) { /* la sauvegarde locale principale reste la protection */ }
+      return true;
+    } catch (e) { return false; }
+  }
+  /* File gardée en mémoire si l'écriture locale échoue
+     (quota) : l'envoi peut quand même partir, et le statut
+     ne dit jamais « à jour » à tort. */
+  var fileMemoire = null;
+  function lireFile() {
+    return lireJSON(FILE_KEY, null) || fileMemoire;
   }
 
   function meta() {
@@ -87,7 +95,7 @@
 
   function statut() {
     var m = meta();
-    var file = lireJSON(FILE_KEY, null);
+    var file = lireFile();
     var enAttente = !!file;
     var reference = m.dernierEnvoiOk || (file && file.depuis) || null;
     var retard = !!(enAttente && reference &&
@@ -201,6 +209,7 @@
     signaler();
   }
 
+  var refreshEnCours = null;
   function sessionValide() {
     var s = session();
     if (!s) return Promise.reject(new Error("non connecté à Supabase"));
@@ -209,15 +218,24 @@
       ecrireJSON(SESSION_KEY, null);
       return Promise.reject(new Error("session Supabase expirée, reconnectez-vous"));
     }
-    return appelAuth("token?grant_type=refresh_token", {
-      refresh_token: s.refreshToken
-    }).then(function (donnees) {
-      return sauverSession(donnees, s.email);
-    }, function (e) {
-      ecrireJSON(SESSION_KEY, null);
-      signaler();
-      throw e;
-    });
+    /* Un seul renouvellement à la fois : les appels parallèles
+       (copie, publication, propositions) partagent la même
+       promesse, sinon le second réutilise un jeton consommé
+       et déconnecte Yann en plein tournoi. */
+    if (!refreshEnCours) {
+      refreshEnCours = appelAuth("token?grant_type=refresh_token", {
+        refresh_token: s.refreshToken
+      }).then(function (donnees) {
+        refreshEnCours = null;
+        return sauverSession(donnees, s.email);
+      }, function (e) {
+        refreshEnCours = null;
+        ecrireJSON(SESSION_KEY, null);
+        signaler();
+        throw e;
+      });
+    }
+    return refreshEnCours;
   }
 
   function appelTable(chemin, options) {
@@ -301,17 +319,24 @@
     var texte = stateStr || JSON.stringify(payload.state);
     var emp = empreinte(texte);
     var m = meta();
-    var file = lireJSON(FILE_KEY, null);
+    var file = lireFile();
     if (!file && m.derniereEmpreinteOk === emp) return;
     if (file && file.empreinte === emp) return;
     m.revision += 1;
-    sauverMeta(m);
-    ecrireJSON(FILE_KEY, {
+    var nouvelleFile = {
       payload: payload,
       empreinte: emp,
       revision: m.revision,
       depuis: file ? file.depuis : Date.now()
-    });
+    };
+    if (ecrireJSON(FILE_KEY, nouvelleFile)) {
+      fileMemoire = null;
+    } else {
+      fileMemoire = nouvelleFile;
+      m.derniereErreur = "Place insuffisante sur l'appareil : " +
+        "copie Supabase gardée en mémoire, envoi tenté quand même";
+    }
+    sauverMeta(m);
     signaler();
     var attente = Date.now() - (file ? file.depuis : Date.now());
     planifier(attente > ATTENTE_MAX_MS ? 0 : config.delaiMs);
@@ -319,7 +344,7 @@
 
   function synchroniser() {
     if (!branche() || envoiEnCours || pauseConflit) return Promise.resolve(false);
-    var file = lireJSON(FILE_KEY, null);
+    var file = lireFile();
     if (!file) { signaler(); return Promise.resolve(false); }
     if (!session()) { signaler(); return Promise.resolve(false); }
     if (global.navigator && global.navigator.onLine === false) {
@@ -347,13 +372,14 @@
       m.derniereErreur = null;
       sauverMeta(m);
       echecs = 0;
-      var fileActuelle = lireJSON(FILE_KEY, null);
+      var fileActuelle = lireFile();
       if (fileActuelle && fileActuelle.revision === revisionEnvoyee) {
         ecrireJSON(FILE_KEY, null);
+        fileMemoire = null;
       }
       envoiEnCours = false;
       signaler();
-      if (lireJSON(FILE_KEY, null)) planifier(0);
+      if (lireFile()) planifier(0);
       return true;
       });
     }).catch(function (e) {
@@ -407,7 +433,7 @@
         var distant = lignes && lignes.length ? lignes[0] : null;
         if (!distant) return null;
         var m = meta();
-        var file = lireJSON(FILE_KEY, null);
+        var file = lireFile();
         if (distant.appareil !== m.appareil &&
             distant.empreinte !== m.conflitIgnoreEmpreinte &&
             distant.empreinte !== m.derniereEmpreinteOk &&
@@ -571,22 +597,51 @@
       headers: { "Prefer": "return=minimal" }
     }).then(function () { return true; });
   }
-  function lirePageJoueurs(jeton) {
-    if (!branche()) return Promise.reject(new Error("non branché"));
-    return fetchDelai(config.url + "/rest/v1/" +
-      TABLE_PAGE_JOUEURS +
-      "?select=donnees,maj&jeton=eq." +
-      encodeURIComponent(jeton) + "&limit=1", {
-      method: "GET",
+  function appelRpcPublique(nom, corps) {
+    return fetchDelai(config.url + "/rest/v1/rpc/" + nom, {
+      method: "POST",
       headers: {
         "apikey": config.clePublique,
-        "Authorization": "Bearer " + config.clePublique
-      }
+        "Authorization": "Bearer " + config.clePublique,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(corps)
     }).then(function (r) {
       return r.text().then(function (texte) {
-        if (!r.ok) throw new Error(erreurLisible(r, texte));
-        var lignes = texte ? JSON.parse(texte) : [];
-        return lignes && lignes.length ? lignes[0] : null;
+        if (!r.ok) {
+          var e = new Error(erreurLisible(r, texte));
+          e.statut = r.status;
+          e.rpcAbsente = r.status === 404 ||
+            /PGRST202|function.*does not exist/i.test(texte || "");
+          throw e;
+        }
+        return texte ? JSON.parse(texte) : null;
+      });
+    });
+  }
+  function lirePageJoueurs(jeton) {
+    if (!branche()) return Promise.reject(new Error("non branché"));
+    /* v89 : lecture par fonction contrôlée (jeton exact).
+       Repli table directe seulement si le durcissement
+       (05-durcissement) n'est pas encore collé. */
+    return appelRpcPublique("padel_lire_page_joueurs",
+      { p_jeton: jeton }).catch(function (e) {
+      if (!e.rpcAbsente) throw e;
+      return fetchDelai(config.url + "/rest/v1/" +
+        TABLE_PAGE_JOUEURS +
+        "?select=donnees,maj&jeton=eq." +
+        encodeURIComponent(jeton) + "&limit=1", {
+        method: "GET",
+        headers: {
+          "apikey": config.clePublique,
+          "Authorization": "Bearer " + config.clePublique
+        }
+      }).then(function (r) {
+        return r.text().then(function (texte) {
+          if (!r.ok) throw new Error(erreurLisible(r, texte));
+          var lignes = texte ? JSON.parse(texte) : [];
+          return lignes && lignes.length ? lignes[0] : null;
+        });
       });
     });
   }
@@ -599,6 +654,24 @@
   var TABLE_SCORES_PROPOSES = "padel_plus_scores_proposes";
   function proposerScore(ligne) {
     if (!branche()) return Promise.reject(new Error("non branché"));
+    /* v89 : proposition par fonction contrôlée (jeton exact
+       + tournoi). Repli insertion directe si durcissement
+       pas encore collé. */
+    return appelRpcPublique("padel_proposer_score", {
+      p_jeton: ligne.jeton,
+      p_tournoi_key: ligne.tournoi_key,
+      p_match_key: ligne.match_key,
+      p_label: ligne.label || "",
+      p_equipes: ligne.equipes || "",
+      p_vainqueur_ref: ligne.vainqueur_ref,
+      p_score: ligne.score
+    }).then(function () { return true; })
+    .catch(function (e) {
+      if (!e.rpcAbsente) throw e;
+      return proposerScoreDirect(ligne);
+    });
+  }
+  function proposerScoreDirect(ligne) {
     return fetchDelai(config.url + "/rest/v1/" +
       TABLE_SCORES_PROPOSES, {
       method: "POST",
@@ -620,7 +693,7 @@
     return appelTable(TABLE_SCORES_PROPOSES +
       "?select=id,match_key,label,equipes,vainqueur_ref,score,propose_le" +
       "&tournoi_key=eq." + encodeURIComponent(tournoiKey) +
-      "&order=propose_le.asc", { method: "GET" });
+      "&order=propose_le.asc&limit=50", { method: "GET" });
   }
   function supprimerScorePropose(id) {
     return appelTable(TABLE_SCORES_PROPOSES +
