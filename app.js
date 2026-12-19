@@ -5,6 +5,7 @@
    aucune équipe fictive. TEAMS = les équipes constituées du
    tournoi ouvert (triées par poids, ids 1..N), ORG_TS les têtes
    de série, POOLS/ORG_POOLS les poules en serpentin. */
+var TV_TELE=!!window.PADEL_TV_TELE;
 var TEAMS=[];
 function T(id){
  var t=TEAMS.filter(function(x){return x.id===id;})[0];
@@ -3434,7 +3435,7 @@ function renderOpenTournoi(){
 function openTournoi(key,allerA){
  var t=calTournoiByKey(key);if(!t)return null;
  openTournoiKey=key;
- try{localStorage.setItem("padelplus-tv-dernier-tournoi",key);}catch(e){}
+ if(!TV_TELE)try{localStorage.setItem("padelplus-tv-dernier-tournoi",key);}catch(e){}
  var pistesOuvert=pistesTournoi(t);
  if(pistesOuvert&&typeof setSeg==="function")
   setSeg("segTerrains",pistesOuvert);
@@ -5765,6 +5766,8 @@ defScreen("tv","Vue TV","Vue TV",
  "<span>Toutes les pages</span></button>"+
  "<button type='button' id='btnTvNext' "+
  "aria-label='Page suivante'><span>Suivant</span> ›</button>"+
+ "<button type='button' id='btnTvTele' "+
+ "aria-label='Ouvrir la Vue TV sur la télé'>Vue TV sur la télé</button>"+
  "<button type='button' id='btnTvFull' "+
  "aria-label='Plein écran'>⛶ <span>Plein écran</span></button>"+
  "<button type='button' id='btnTvClose' "+
@@ -6937,12 +6940,14 @@ function supaConnecter(){
  }).catch(function(e){
   toast("Connexion refusée : vérifiez l'e-mail et le mot de passe. ("+e.message+")",5600);});}
 function snapshotAvantRestauration(){
+ if(TV_TELE)return;
  if(window.PadelPlusSupabase&&PadelPlusSupabase.statut().connecte){
   var st=collectState();
   PadelPlusSupabase.apresSauvegardeLocale(
    {v:1,savedAt:new Date().toISOString(),state:st},JSON.stringify(st));
   PadelPlusSupabase.forcerCopieDatee().catch(function(){});}}
 function supaAppliquer(ligne){
+ if(TV_TELE)return;
  snapshotAvantRestauration();
  try{localStorage.setItem(AVANT_KEY,
   JSON.stringify({v:1,savedAt:new Date().toISOString(),state:collectState()}));}catch(e){}
@@ -9361,6 +9366,7 @@ document.addEventListener("click",function(e){
  var b=e.target.closest("[data-cal-mode]");
  if(b)setCalMode(b.getAttribute("data-cal-mode"));});
 function show(id){
+ if(TV_TELE)id="tv";
  if(id==="poulesqualif"||id==="poulesfinale"){
   poolPhaseVue=id==="poulesfinale"?2:1;id="poules";
   if(typeof renderPools==="function")renderPools();}
@@ -22247,6 +22253,7 @@ function tvPauseMaj(){
     toast("Plein écran refusé ici : l'écran TV reste affiché en plein cadre.");});
   }else toast("Plein écran non disponible ici : l'écran TV reste affiché en plein cadre.");});
  if(close)close.addEventListener("click",function(){
+  if(TV_TELE)return;
   if(document.fullscreenElement&&document.exitFullscreen)
    document.exitFullscreen();
   show("calendrier");});
@@ -22268,14 +22275,17 @@ function tvPauseMaj(){
    if(menuBtn)menuBtn.setAttribute("aria-expanded","false");return;}
   if(e.target.closest("[data-tv-changer]")){
    if(menu)menu.hidden=true;
+   if(TV_TELE)return;
    TV_CHOIX_FORCE=true;renderTV();return;}
   var choix=e.target.closest("[data-tv-choisir]");
   if(choix){
+   if(TV_TELE)return;
    TV_CHOIX_FORCE=false;
    openTournoi(choix.getAttribute("data-tv-choisir"));
    TV_IDX=0;TV_PAUSED=false;tvPauseMaj();renderTV();
    toast("Vue TV : tournoi affiché.");return;}
   if(e.target.closest("[data-tv-equipes]")){
+   if(TV_TELE)return;
    TV_CHOIX_FORCE=false;show("equipes");return;}});
  document.addEventListener("keydown",function(e){
   var scr=document.getElementById("screen-tv");
@@ -22341,6 +22351,7 @@ function idbLire(cle){
    rq.onsuccess=function(){db.close();res(rq.result||null);};
    rq.onerror=function(){db.close();rej(rq.error);};});});}
 function miroirIndexedDB(payload){
+ if(TV_TELE)return;
  idbMiroirEnAttente=payload;
  if(idbMiroirTimer)return;
  idbMiroirTimer=setTimeout(function(){
@@ -22368,6 +22379,7 @@ function elaguerHistoriqueLocal(hist){
  return gardes;}
 /* Pile Annuler persistée : survit à la fermeture (10 actions). */
 function sauverPileAnnuler(){
+ if(TV_TELE)return;
  try{
   var pile=undoStack.slice(-10);
   while(pile.length>1&&JSON.stringify(pile).length>700000)pile.shift();
@@ -22967,6 +22979,7 @@ function actionLabel(prev,next){
  return "la dernière action";
 }
 function saveState(fromInput){
+ if(TV_TELE)return;
  try{
   var st=collectState(),stateStr=JSON.stringify(st),now=new Date();
   var prev=null;try{prev=localStorage.getItem(SAVE_KEY);}catch(e){}
@@ -23634,6 +23647,7 @@ document.addEventListener("click",function(){saveState();});
 document.addEventListener("input",function(){saveState(true);});
 document.addEventListener("change",function(){saveState();});
 function saveIfChanged(){
+ if(TV_TELE)return;
  try{if(JSON.stringify(collectState())!==lastStateStr)saveState();}catch(e){}
 }
 window.addEventListener("pagehide",saveIfChanged);
@@ -23642,4 +23656,4 @@ document.addEventListener("visibilitychange",function(){
 setInterval(updateSaveIndicator,1000);
 
 /* Copie Supabase : statut, alerte de retard, conflit éventuel */
-if(window.PadelPlusSupabase)PadelPlusSupabase.configurer({onStatus:majSupaStatut});
+if(window.PadelPlusSupabase)PadelPlusSupabase.configurer({onStatus:majSupaStatut,lectureSeule:TV_TELE});

@@ -23,6 +23,7 @@
     url: "https://ceqvwchvmmmshhguekkl.supabase.co",
     clePublique: "sb_publishable_jr30cCyA_q0W78ukQMLjVQ_zsGt9OiF",
     delaiMs: 1200,           /* regroupement des actions en rafale */
+    lectureSeule: false,     /* fenêtre télé : lire seulement, jamais écrire l'état */
     onStatus: null           /* fonction(statut) pour l'écran Mes sauvegardes */
   };
 
@@ -197,6 +198,7 @@
     }).then(function (donnees) {
       var s = sauverSession(donnees, String(email || "").trim());
       signaler();
+      if (config.lectureSeule) return s;
       return verifierConflit().then(function () {
         planifier(0);
         return s;
@@ -305,6 +307,7 @@
   }
 
   function planifier(delai) {
+    if (config.lectureSeule) return;
     if (minuteur) clearTimeout(minuteur);
     minuteur = setTimeout(function () {
       minuteur = null;
@@ -315,6 +318,7 @@
   /* Appelé par saveState() après chaque sauvegarde locale réussie.
      payload = {v:1, savedAt, state} exactement comme le fichier exporté. */
   function apresSauvegardeLocale(payload, stateStr) {
+    if (config.lectureSeule) return;
     if (!branche() || !payload || !payload.state) return;
     var texte = stateStr || JSON.stringify(payload.state);
     var emp = empreinte(texte);
@@ -343,6 +347,7 @@
   }
 
   function synchroniser() {
+    if (config.lectureSeule) return Promise.resolve(false);
     if (!branche() || envoiEnCours || pauseConflit) return Promise.resolve(false);
     var file = lireFile();
     if (!file) { signaler(); return Promise.resolve(false); }
@@ -425,6 +430,7 @@
      appareil et diffère de l'état local en attente, on met l'envoi en pause
      et on laisse Yann choisir. Rien n'est écrasé tout seul. */
   function verifierConflit() {
+    if (config.lectureSeule) return Promise.resolve(null);
     if (!branche() || !session()) return Promise.resolve(null);
     return appelTable(TABLE +
       "?select=revision,empreinte,appareil,client_saved_at,updated_at" +
@@ -452,6 +458,7 @@
   }
 
   function resoudreConflit(choix) {
+    if (config.lectureSeule) return Promise.resolve(null);
     if (choix === "local") {
       var m = meta();
       if (conflitInfo) m.conflitIgnoreEmpreinte = conflitInfo.empreinte;
@@ -482,6 +489,7 @@
   /* Avant une restauration ou un import : garder l'état actuel
      en copie datée Supabase, en plus de la copie locale. */
   function forcerCopieDatee() {
+    if (config.lectureSeule) return Promise.resolve(false);
     var m = meta();
     m.dernierHistorique = 0;
     sauverMeta(m);
@@ -495,10 +503,12 @@
     if (typeof options.clePublique === "string")
       config.clePublique = options.clePublique.trim();
     if (typeof options.delaiMs === "number") config.delaiMs = options.delaiMs;
+    if (typeof options.lectureSeule === "boolean")
+      config.lectureSeule = options.lectureSeule;
     if (typeof options.onStatus === "function")
       config.onStatus = options.onStatus;
     signaler();
-    if (branche() && session()) {
+    if (!config.lectureSeule && branche() && session()) {
       verifierConflit().then(function () { planifier(0); });
     }
     if (minuteurRetard) clearInterval(minuteurRetard);
@@ -577,6 +587,8 @@
      lien « photo datée » reste le repli honnête. */
   var TABLE_PAGE_JOUEURS = "padel_plus_page_joueurs";
   function publierPageJoueurs(jeton, tournoiKey, donnees) {
+    if (config.lectureSeule)
+      return Promise.reject(new Error("fenêtre télé en lecture seule"));
     return appelTable(TABLE_PAGE_JOUEURS, {
       method: "POST",
       headers: {
@@ -591,6 +603,8 @@
     }).then(function () { return true; });
   }
   function arreterPageJoueurs(jeton) {
+    if (config.lectureSeule)
+      return Promise.reject(new Error("fenêtre télé en lecture seule"));
     return appelTable(TABLE_PAGE_JOUEURS +
       "?jeton=eq." + encodeURIComponent(jeton), {
       method: "DELETE",
@@ -696,6 +710,8 @@
       "&order=propose_le.asc&limit=50", { method: "GET" });
   }
   function supprimerScorePropose(id) {
+    if (config.lectureSeule)
+      return Promise.reject(new Error("fenêtre télé en lecture seule"));
     return appelTable(TABLE_SCORES_PROPOSES +
       "?id=eq." + encodeURIComponent(id), {
       method: "DELETE",
@@ -724,6 +740,7 @@
     proposerScore: proposerScore,
     lireScoresProposes: lireScoresProposes,
     supprimerScorePropose: supprimerScorePropose,
+    estLectureSeule: function () { return !!config.lectureSeule; },
     _empreinte: empreinte
   };
 

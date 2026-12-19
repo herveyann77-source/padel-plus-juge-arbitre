@@ -13633,3 +13633,39 @@ body .indrecap-table tfoot th,body .indrecap-table tfoot td{
   border:0;border-radius:0;margin:0}
  body.print-recap-annuel .indrecap-choix{display:none}
 }
+
+/* ===== v99 : Vue TV sur la télé, en un geste ===== */
+html.tv-tele body{margin:0;background:#071e36}
+body.tv-tele .side,body.tv-tele .workhead,body.tv-tele .floatmenu,
+body.tv-tele .savepill,body.tv-tele #overlay,
+body.tv-tele #btnTvTele,body.tv-tele #btnTvClose,
+body.tv-tele [data-tv-changer]{display:none!important}
+body.tv-tele .app{display:block;min-height:100dvh}
+body.tv-tele .main{max-width:none;padding:0!important}
+body.tv-tele #screen-tv .tvfull{min-height:100dvh;border-radius:0}
+.tvtele-statut{position:absolute;left:30px;top:96px;z-index:30;
+ padding:6px 12px;border-radius:999px;background:rgba(4,24,42,.72);
+ color:#bfe9dd;font-size:14px;font-weight:700;pointer-events:none}
+.tvtele-statut.alerte{color:#ffd9a8}
+.tvtele-attente{position:absolute;inset:0;z-index:40;display:flex;
+ align-items:center;justify-content:center;padding:28px;
+ background:#071e36;color:#fff;text-align:center}
+.tvtele-attente[hidden]{display:none}
+.tvtele-attente h3{margin:0 0 14px;font-size:64px;line-height:1}
+.tvtele-attente p{margin:0;font-size:28px;color:#bfe9dd}
+.tvtele-aide{position:fixed;inset:0;z-index:9998;display:flex;
+ align-items:center;justify-content:center;padding:24px;
+ background:rgba(3,18,33,.72)}
+.tvtele-aide-carte{width:min(680px,100%);max-height:100%;overflow:auto;
+ background:#fff;color:#0a2238;border-radius:22px;
+ padding:28px 32px;font-size:20px;line-height:1.45;text-align:center}
+.tvtele-aide-carte h3{margin:0 0 14px;font-size:34px}
+.tvtele-gros-bouton{display:block;padding:22px 26px;border-radius:18px;
+ background:#00a88f;color:#fff;font-size:28px;font-weight:900;
+ text-decoration:none}
+.tvtele-qr{width:min(280px,70vw);margin:20px auto}
+.tvtele-qr svg{display:block;width:100%;height:auto}
+@media(max-width:820px){
+ .tvtele-statut{top:88px;left:14px;font-size:12px}
+ .tvtele-attente h3{font-size:44px}
+ .tvtele-attente p{font-size:22px}}

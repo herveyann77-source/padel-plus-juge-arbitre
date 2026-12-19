@@ -61,6 +61,7 @@ function messageErreurPropositions(e){
    "scores proposés arriveront au retour du réseau.";
  return "Lecture des scores proposés refusée : "+m;}
 function verifierPropositions(manuel){
+ if(window.PADEL_TV_TELE)return;
  if(verifEnCours||!openTournoiKey)return;
  if(!manuel&&Date.now()-verifDerniere<14000)return;
  if(!window.PadelPlusSupabase||

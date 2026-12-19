@@ -103,6 +103,7 @@ function publierDirect(cle,donneesPreparees){
    majZoneDirect();
    return false;});}
 function planifierPublication(){
+ if(window.PADEL_TV_TELE)return;
  var cle=openTournoiKey;
  if(!cle||!JETONS[cle]||!window.PadelV86)return;
  /* Photo prise MAINTENANT, pour CE tournoi : même si Yann
@@ -304,6 +305,7 @@ renderPlanning=function(){
  majZoneDirect();};
 var _saveState=saveState;
 saveState=function(fromInput){
+ if(window.PADEL_TV_TELE)return;
  _saveState(fromInput);
  planifierPublication();};
 var _collectState=collectState;
@@ -400,8 +402,16 @@ document.addEventListener("click",function(e){
  majZoneDirect();
 })();
 
+function activerDirect(cle){
+ if(!cle)return Promise.resolve({ok:false,jeton:"",lien:""});
+ if(!JETONS[cle])JETONS[cle]=nouveauJeton();
+ saveState();
+ majZoneDirect();
+ return publierDirect(cle).then(function(ok){
+  return{ok:!!ok,jeton:JETONS[cle]||"",lien:lienDirect(cle)};});}
 window.PadelV87={
  jetons:function(){return JETONS;},
+ activerDirect:activerDirect,
  lienDirect:lienDirect,
  publierDirect:publierDirect,
  modeTournoi:modeTournoi,
