@@ -801,7 +801,7 @@ function installerRecherche(){
  bloc.className="v86-recherche";
  bloc.innerHTML=
   "<input type='search' id='v86Recherche' "+
-  "placeholder='Rechercher…' "+
+  "placeholder='Rechercher : joueur, tournoi, club…' "+
   "aria-label='Rechercher un joueur, un tournoi, un club, "+
   "une règle, une indemnité' autocomplete='off'>"+
   "<div id='v86RechercheResultats' hidden></div>";

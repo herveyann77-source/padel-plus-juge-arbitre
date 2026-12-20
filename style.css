@@ -14622,3 +14622,238 @@ body.tv-tele .tvtele-statut{flex:0 1 auto;min-width:0;
 .calpill .l2row{flex-wrap:wrap}
 @media(max-width:680px){
  .cloture-badge,.attention-badge{font-size:10.5px;padding:0 6px}}
+
+/* ===== v119 : cellules Match Poules revenues exactement à
+   la référence validée par Yann (capture v113 du 20/12/2026
+   15 h 13 : « Ça c'est ce que je veux »). Les zones tactiles
+   44 px des v116/v118 grossissaient la cellule (135 px mesurés,
+   noms écrasés) : le visuel redevient fin, la zone touchable
+   passe en pseudo-élément invisible. Rien d'autre ne change. */
+#screen-poules .pmatch{padding:8px 12px}
+#screen-poules .pmatch .pm-line{gap:12px}
+#screen-poules .pmatch .pm-line .pm-row{min-height:52px;
+ padding:6px 12px}
+#screen-poules .pmatch .pm-names{font-size:15.5px;line-height:1.3}
+#screen-poules .pmatch .pm-player{line-height:1.3}
+/* Noms : hauteur de ligne v113, zone invisible 44 px (v118). */
+#screen-poules .pmatch .pname{min-height:0!important}
+/* Point de présence : visuel compact 20x20 v113, zone invisible. */
+#screen-poules .pmatch .convicon.compact{flex:0 0 20px;
+ width:20px;height:20px;min-width:20px;min-height:20px!important;
+ margin:0 6px 0 0;position:relative}
+#screen-poules .pmatch .convicon.compact::after{content:"";
+ position:absolute;inset:-12px -8px}
+/* M + Piste : proportions v113, zone invisible sur la piste. */
+#screen-poules .pmatch .pm-idcol{width:64px;gap:5px}
+#screen-poules .pmatch .pm-idcol .pm-num{font-size:15px;
+ padding:4px 0;min-height:0!important}
+#screen-poules .pmatch .pm-piste,
+#screen-poules .pmatch .pm-changer{position:relative;
+ min-height:0!important;font-size:12.5px;padding:3px 0}
+#screen-poules .pmatch .pm-piste::after,
+#screen-poules .pmatch .pm-changer::after{content:"";
+ position:absolute;inset:-10px 0}
+/* Équipe cliquable : la ligne de 52 px gouverne, pas 44 px forcés. */
+#screen-poules .pmatch button.pm-team{min-height:0!important}
+/* Score 9-2 et durée dessous : cases v113. */
+#screen-poules .pmatch .pm-scorecol{min-height:0!important}
+#screen-poules .pmatch .pm-scorecol .pm-digit{min-width:40px;
+ height:44px;font-size:22px}
+#screen-poules .pmatch .pm-duree2{font-size:12px}
+/* Petite flèche et petite balle v113, zones invisibles. */
+#screen-poules .pmatch.termine .match-reset{position:relative;
+ width:34px;height:34px;min-width:34px;min-height:34px!important}
+#screen-poules .pmatch .match-reset::after{content:"";
+ position:absolute;inset:-5px}
+#screen-poules .pmatch .pm-balles{position:relative;
+ width:34px;height:34px;min-width:34px;min-height:34px!important}
+#screen-poules .pmatch .pm-balles::after{content:"";
+ position:absolute;inset:-5px}
+/* Bouton Lancer turquoise v113, zone invisible. */
+#screen-poules .pmatch .pm-lancer{position:relative;
+ min-width:128px;min-height:40px!important;
+ padding:8px 22px;font-size:15px}
+#screen-poules .pmatch .pm-lancer::after{content:"";
+ position:absolute;inset:-2px 0}
+/* Match lancé : pastille + Score fins v104-v107, pas 44 px forcés. */
+#screen-poules .pmatch.encours .pm-chrono-place,
+#screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+ min-height:34px!important}
+#screen-poules .pmatch.encours .pm-reset-fleche{
+ min-height:28px!important}
+
+/* ===== v119 suite : toute la page Poules comme la photo
+   v113 de Yann, sans exception. Classement, boutons et
+   espacements reviennent aux proportions validées ; les
+   zones tactiles restent invisibles. Logique v118 gardée. */
+/* Classement : noms rapprochés, lignes fines v113. */
+#screen-poules .pooltable th{white-space:nowrap}
+#screen-poules .pooltable .poolplayer{line-height:1.35}
+#screen-poules .pooltable .nom-clic{min-height:0!important}
+#screen-poules .pooltable .convicon.compact{flex:0 0 20px;
+ width:20px;height:20px;min-width:20px;min-height:20px!important;
+ margin:0 6px 0 0;position:relative}
+#screen-poules .pooltable .convicon.compact::after{content:"";
+ position:absolute;inset:-12px -8px}
+#screen-poules .pooltable .poolnote{min-height:0!important}
+/* Recommencer : petit bouton v113, zone invisible. */
+#screen-poules .pm-reset{position:relative;
+ min-height:0!important;padding:8px 16px}
+#screen-poules .pm-reset::after{content:"";position:absolute;
+ inset:-5px 0}
+/* Cellule terminée ou à lancer : ligne de 74 px v113,
+   cellule de 96 px, durée dessous le score. */
+#screen-poules .pmatch:not(.multi):not(.encours) .pm-line{
+ height:74px;box-sizing:border-box;padding-top:0;padding-bottom:0}
+
+/* ===== v119 suite (Yann, saisie score D2) : cellules score
+   9-0 à 9-8 un tout petit peu plus écartées, moins fouillis,
+   plus visible. Organisation validée inchangée, juste la
+   respiration entre cellules et entre lignes. */
+#screen-poules .pm-scores{gap:14px 12px}
+#screen-poules .pm-scorezone .pm-step{margin-bottom:12px}
+#screen-poules .pm-special{gap:12px;margin-top:14px}
+
+/* ===== v119 suite (Yann, 20/12/2026) : saisie du score,
+   chiffres plus nets et plus clairs. Contraste fort, cellules
+   bien séparées, vainqueur vert franc, perdant blanc au bord
+   net, aucun fouillis. Organisation inchangée, Poules,
+   Planning et Tableau (même fenêtre bm-panel). */
+#screen-poules .pm-scorezone .pm-scores,
+.bm-panel .bm-scores{gap:16px 14px}
+#screen-poules .pm-scorezone .pm-scorechip,
+.bm-panel .bm-scorechip{min-height:68px;padding:9px 13px;
+ border:2px solid #8fa6ba;border-radius:13px;background:#ffffff;
+ box-shadow:0 2px 8px rgba(10,37,64,.10);cursor:pointer}
+#screen-poules .pm-scorezone .pm-scorechip:hover,
+.bm-panel .bm-scorechip:hover{border-color:#0a2540;
+ background:#ffffff;box-shadow:0 4px 14px rgba(10,37,64,.18)}
+#screen-poules .pm-scorezone .pm-scorechip:focus-visible,
+.bm-panel .bm-scorechip:focus-visible{
+ outline:3px solid #0a2540;outline-offset:3px}
+#screen-poules .pm-scorezone .pm-setboxes,
+.bm-panel .pm-setboxes{display:inline-flex;align-items:center;gap:10px}
+#screen-poules .pm-scorezone .pm-set,
+.bm-panel .pm-set{display:inline-flex;align-items:center;gap:7px}
+#screen-poules .pm-scorezone .pm-digit,
+.bm-panel .pm-digit{min-width:44px;height:50px;padding:0 7px;
+ display:grid;place-items:center;border-radius:10px;
+ background:#ffffff;border:2px solid #71879c;color:#0a2540;
+ font-size:28px;font-weight:950;line-height:1;
+ font-variant-numeric:tabular-nums;letter-spacing:0}
+#screen-poules .pm-scorezone .pm-digit.setwin,
+.bm-panel .pm-digit.setwin{background:#0f9d43;
+ border-color:#087a32;color:#ffffff;
+ box-shadow:0 3px 10px rgba(15,157,67,.35)}
+#screen-poules .pm-scorezone .pm-setdash,
+.bm-panel .pm-setdash{color:#0a2540;font-size:21px;
+ font-weight:950;line-height:1}
+#screen-poules .pm-scorezone .pm-tb,
+.bm-panel .pm-tb{padding:4px 9px;border-radius:999px;
+ background:#e7f6ec;border:2px solid #0f9d43;color:#075c26;
+ font-size:12.5px;font-weight:950;letter-spacing:.05em;line-height:1.2}
+/* Multi-sets : mêmes chiffres nets, un peu resserrés. */
+#screen-poules .pm-scorezone .pm-scorechip.sets-2 .pm-digit,
+#screen-poules .pm-scorezone .pm-scorechip.sets-3 .pm-digit,
+.bm-panel .bm-scorechip.sets-2 .pm-digit,
+.bm-panel .bm-scorechip.sets-3 .pm-digit{
+ min-width:36px;height:46px;font-size:24px;border-radius:9px}
+/* Bouton Score à la place de Lancer, saisie ouverte (Tableau). */
+body #screen-tirage .bm-head .bm-scorebtn{width:auto;min-width:64px;
+ height:26px;min-height:26px;padding:0 12px;border-radius:999px;
+ background:#0a2540;border:1.5px solid #0a2540;color:#ffffff;
+ font-size:13px;font-weight:900;line-height:1;cursor:pointer}
+body #screen-tirage .bm-head .bm-scorebtn:hover{background:#14549e;
+ border-color:#14549e}
+
+/* ===== v119 suite : page Planning revenue à l'exactitude
+   définie ensemble avant v118 (capture Yann 20/12/2026
+   20 h 18 : cellules trop grandes, noms écrasés,
+   flèches/balles grossies, espace énorme entre les deux
+   noms d'une équipe). Même cause que Poules : les zones
+   tactiles 44 px des v116/v118 grossissaient le visuel
+   (carte mesurée 333 px, noms 44 px de haut chacun).
+   Cartes fines, noms d'équipe serrés comme Poules v113,
+   scores nets, durée, petite balle, petite flèche,
+   PISTE en haut. Zones tactiles invisibles. ===== */
+/* Noms d'équipe serrés : ligne fine, aucun espace forcé
+   entre les deux joueurs, partout au Planning. */
+body #screen-planning .plan-team{font-size:14px;line-height:1.25;
+ min-height:44px}
+body #screen-planning .plan-pname{display:block;
+ min-height:0!important;line-height:1.25}
+/* Point de présence : visuel compact 20x20, zone invisible. */
+body #screen-planning .plan-pname .convicon.compact{
+ display:inline-flex;vertical-align:middle;position:relative;
+ z-index:1;flex:0 0 20px;width:20px;height:20px;
+ min-width:20px;min-height:20px!important;
+ margin:0 6px 0 0}
+body #screen-planning .plan-pname .convicon.compact::after{
+ content:"";position:absolute;inset:-12px -8px}
+/* Coupe par équipe : 22 px visuels, zone invisible. */
+body #screen-planning .plan-coupe{position:relative;
+ width:22px;height:22px;min-width:22px;min-height:22px!important}
+body #screen-planning button.plan-coupe::after{content:"";
+ position:absolute;inset:-11px}
+/* Score net : cases fines 30x32, bouton sans hauteur forcée,
+   zone invisible autour. */
+body #screen-planning .plan-scoreclick{position:relative;
+ min-height:0!important;height:auto}
+body #screen-planning .plan-scoreclick::after{content:"";
+ position:absolute;inset:-6px -4px}
+body #screen-planning .plan-digit{width:30px;min-width:30px;
+ max-width:30px;height:32px;font-size:19px;font-weight:900}
+/* Actions : hauteur d'avant, durée à gauche. */
+body #screen-planning .plan-match:not(.libre) .plan-actions{
+ height:47px;min-height:47px;padding:8px 8px 10px;
+ align-items:center}
+body #screen-planning .plan-next{font-size:12.5px;line-height:1.25}
+/* Petite balle 34 px, balle dessinée 24 px, zone invisible. */
+body #screen-planning .plan-balles{position:relative;
+ display:inline-flex;align-items:center;justify-content:center;
+ width:34px;height:34px;min-width:34px;min-height:34px!important;
+ padding:0}
+body #screen-planning .plan-balles::after{content:"";
+ position:absolute;inset:-5px}
+body #screen-planning .plan-balles .balldot{width:24px;height:24px}
+body #screen-planning .plan-balles .balldot svg{
+ width:24px;height:24px}
+/* Petite flèche retour 30 px, zone invisible. */
+body #screen-planning .plan-match .match-reset.plan-reset-fleche{
+ position:relative;width:30px;height:30px;min-width:30px;
+ min-height:30px!important;padding:0}
+body #screen-planning .match-reset.plan-reset-fleche::after{
+ content:"";position:absolute;inset:-7px}
+/* Lancer / Score / Déplacer : proportions d'avant,
+   zones invisibles. */
+body #screen-planning .plan-actions .plan-launch,
+body #screen-planning .plan-actions .plan-scorebtn{
+ position:relative;width:104px;min-width:104px;height:34px;
+ min-height:34px!important}
+body #screen-planning .plan-actions .plan-launch::after,
+body #screen-planning .plan-actions .plan-scorebtn::after{
+ content:"";position:absolute;inset:-5px 0}
+body #screen-planning .plan-move{position:relative;
+ width:38px;height:38px;min-width:38px;min-height:38px!important}
+body #screen-planning .plan-move::after{content:"";
+ position:absolute;inset:-3px}
+/* Match en cours : pastille échauffement/chrono fine. */
+body #screen-planning .plan-match.encours .plan-actions{
+ height:47px;min-height:47px}
+body #screen-planning .plan-match.encours .plan-timer{
+ min-height:0!important}
+
+/* ===== v119 suite (Yann, Classement final) : place 1
+   parfaite, inchangée. Places 2 et 3 en dégradé très
+   léger marine/turquoise décroissant, pour distinguer
+   visuellement 1, 2, 3. Organisation inchangée. ===== */
+#screen-classement .cf-list>.cf-row.podium:nth-child(2){
+ background:linear-gradient(120deg,#12365c,#14607a);
+ border-color:#12365c}
+#screen-classement .cf-list>.cf-row.podium:nth-child(3){
+ background:linear-gradient(120deg,#1a4a73,#1d748c);
+ border-color:#1a4a73}
+#screen-classement .cf-list>.cf-row.podium:nth-child(2) .cf-place{
+ background:#2fe0c0}
+#screen-classement .cf-list>.cf-row.podium:nth-child(3) .cf-place{
+ background:#5ce8cb}

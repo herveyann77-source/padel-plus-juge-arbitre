@@ -4295,7 +4295,13 @@ function planMatchHTML(m,suivant){
   (etat==="termine"?" · fin exacte"
    :etat==="encours"?" · fin estimée":" · estimé");
  var actions="";
- if(etat==="pret")
+ if(planScoreKey===m.key)
+  /* Saisie du score ouverte : « Score », jamais « Lancer ». */
+  actions="<button type='button' class='plan-scorebtn'"+
+   " data-plan-score-toggle='"+m.key+"' aria-expanded='true'"+
+   " aria-label='Score, "+m.label+
+   ", saisie ouverte, touchez pour la refermer'>Score</button>";
+ else if(etat==="pret")
   actions="<button type='button' class='plan-launch'"+
    " data-plan-launch='"+m.key+"' aria-label='Lancer "+
    m.label+", choisir le format du match et une piste libre'>"+
@@ -4646,7 +4652,7 @@ function planOuvrirScore(key,cote){
  planScoreAbandon=false;planScoreAutre=false;
  planScoreAbandonSel=null;
  planScoreSaisie=saisieNeuve();planScoreSpecial=null;
- planRenderScore();}
+ renderPlanning();planRenderScore();}
 function planRenderScore(){
  var ov=document.getElementById("planOverlay");if(!ov)return;
  var m=planBuild().byKey[planScoreKey];
@@ -4841,6 +4847,8 @@ function planAppliquerScore(scoreGagnant,wo,abandon){
 document.addEventListener("click",function(e){
  /* Correction du score : clic sur le score d'un match terminé,
     puis la fenêtre en 2 clics, comme dans les Poules. */
+ var scoreToggle=e.target.closest("[data-plan-score-toggle]");
+ if(scoreToggle){planFermerLancement();renderPlanning();return;}
  var coupeBtn=e.target.closest("[data-plan-coupe]");
  if(coupeBtn){
   planOuvrirScore(coupeBtn.getAttribute("data-plan-coupe"),
@@ -14985,6 +14993,9 @@ function poolMatchHTML(letter,s,slots){
  var etatTop="",meta="",rowScores=["",""];
  var fmt=matchFormatEffectif(s.format,null);
  var scoreOuvert=poolScoreOpen===letter+"-"+s.id;
+ var saisieScoreOuverte=scoreOuvert||
+  !!(poolSelWinner&&poolSelWinner.letter===letter&&
+   poolSelWinner.matchId===s.id);
  var peutCorriger=!slots.some(function(x){
   return poolPhase(x.kind)>poolPhase(s.kind)&&
    (x.etat==="encours"||x.etat==="termine");});
@@ -15070,6 +15081,14 @@ function poolMatchHTML(letter,s,slots){
    "' title='Réinitialiser' aria-label='Réinitialiser le match M"+s.num+
    " : arrêter le match et le remettre à lancer'>↺</button>"+
    "</span>";}
+ else if(s.etat==="pret"&&saisieScoreOuverte)
+  /* Saisie du score ouverte : « Lancer » n'a plus de sens,
+     « Score » prend sa place. Le toucher referme la saisie
+     et « Lancer » revient. */
+  action="<button type='button' class='pm-scorebtn'"+
+   " data-pm-action='score-open' data-match='"+s.id+
+   "' aria-expanded='true' aria-label='Score du match M"+s.num+
+   ", saisie ouverte, touchez pour la refermer'>Score</button>";
  else if(s.etat==="pret")
   action="<button type='button' class='pm-lancer'"+
    " data-pm-action='lancer' data-match='"+s.id+
@@ -15779,17 +15798,19 @@ function poolCard(letter,phase){
    "<td><span class='poolpts'>"+st.pts+"</span></td></tr>";}).join("");
  var tableau="<div class='pooltablewrap'><table class='pooltable' "+
   "aria-label='Classement de la poule "+letter+"'>"+
-  "<thead><tr><th rowspan='2'>Place</th><th rowspan='2' class='left'>Équipe</th>"+
+  /* Libellés v113, référence validée par Yann le 20/12/2026 :
+     # / Rang / Clt équipe / J V D / Δ / + - Δ / Pts. */
+  "<thead><tr><th rowspan='2'>#</th><th rowspan='2' class='left'>Équipe</th>"+
   "<th rowspan='2' class='hide-sm'>Rang</th>"+
-  "<th rowspan='2' class='hide-sm'>Poids</th>"+
+  "<th rowspan='2' class='hide-sm'>Clt équipe</th>"+
   "<th colspan='3' class='grp'>Matchs</th>"+
   "<th class='grp'>Sets</th>"+
   "<th colspan='3' class='grp'>Jeux</th>"+
-  "<th rowspan='2'>Points</th></tr>"+
-  "<tr><th class='sub'>Joués</th><th class='sub'>Gagnés</th><th class='sub'>Perdus</th>"+
-  "<th class='sub'>Diff.</th>"+
-  "<th class='sub hide-sm'>Gagnés</th><th class='sub hide-sm'>Perdus</th>"+
-  "<th class='sub'>Diff.</th></tr></thead>"+
+  "<th rowspan='2'>Pts</th></tr>"+
+  "<tr><th class='sub'>J</th><th class='sub'>V</th><th class='sub'>D</th>"+
+  "<th class='sub'>Δ</th>"+
+  "<th class='sub hide-sm'>+</th><th class='sub hide-sm'>-</th>"+
+  "<th class='sub'>Δ</th></tr></thead>"+
   "<tbody>"+lignes+"</tbody></table></div>";
  /* Pas de légende : les points verts à côté des noms disent
     déjà tout, et « ✓ Qualifié » n'apparaît que si c'est certain. */
@@ -17538,10 +17559,17 @@ function bracketCardHTML(r){
       place à la flèche retour ↺ au même endroit ; score
       rentré, tout disparaît sauf le score. */
    meta=pisteBtn+bracketBallHTML(r)+
-    "<button type='button' class='bm-lancer bm-lancer-fleche'"+
-    " data-bm-action='lancer' data-match='"+r.def.id+
-    "' title='Lancer' aria-label='Lancer : "+r.def.label+
-    ", choisir le format du match et une piste libre'>▶</button>";}}
+    (typeof bmOpen!=="undefined"&&bmOpen&&bmOpen.id===r.def.id&&
+     bmOpen.mode==="score"
+     ?"<button type='button' class='bm-scorebtn'"+
+      " data-bm-action='score-toggle' data-match='"+r.def.id+
+      "' aria-expanded='true' title='Score' aria-label='Score : "+
+      r.def.label+", saisie ouverte, touchez pour la refermer'>"+
+      "Score</button>"
+     :"<button type='button' class='bm-lancer bm-lancer-fleche'"+
+      " data-bm-action='lancer' data-match='"+r.def.id+
+      "' title='Lancer' aria-label='Lancer : "+r.def.label+
+      ", choisir le format du match et une piste libre'>▶</button>");}}
  var multiTab=saisieMultiSets(matchFormatEffectif(r.st.format,r.def));
  /* Version 50, demande Yann 18/12 : match terminé, tout
     disparaît sauf le score, comme sa capture — plus de
@@ -17792,9 +17820,12 @@ function bmResolved(id){
  var data=bracketResolve(BRACKET_STATE.taille);
  return{data:data,r:data.resolu[id]};}
 function bmClose(){
+ var etaitScore=!!(bmOpen&&bmOpen.mode==="score");
  bmOpen=null;
  var ov=document.getElementById("bmOverlay");
- if(ov)ov.hidden=true;}
+ if(ov)ov.hidden=true;
+ /* La flèche Lancer revient quand la saisie se referme. */
+ if(etaitScore&&typeof renderBracket==="function")renderBracket();}
 /* Changement manuel d'équipe dans le tableau final : les
    emplacements du premier tour, dans l'ordre du tableau.
    Clic sur une équipe, choix d'une autre équipe qualifiée,
@@ -18151,6 +18182,7 @@ function bmOpenModal(id,mode,winnerKey){
  if(mode==="score"&&winnerKey&&r0&&r0.etat!=="termine"&&
     saisieMultiSets(bmOpen.format))
   bmOpen.saisie.choix=winnerKey===r0.a.key?0:1;
+ if(mode==="score")renderBracket();
  bmRender();
  var close=document.querySelector("#bmOverlay .bm-close");
  if(close)close.focus();}
@@ -18295,6 +18327,7 @@ document.getElementById("screen-tirage").addEventListener("click",
     (bracketStateMatch(BRACKET_STATE.taille,id).balles
      ?"données ✓":"remises à donner")+
     ". Sauvegardé à l'instant.");return;}
+  if(action==="score-toggle"){bmClose();return;}
   if(action==="lancer"||action==="piste"){
    if(r.etat!=="pret"&&r.etat!=="encours")return;
    bmOpenModal(id,"piste");return;}
