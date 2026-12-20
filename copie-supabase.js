@@ -23,7 +23,9 @@
     url: "https://ceqvwchvmmmshhguekkl.supabase.co",
     clePublique: "sb_publishable_jr30cCyA_q0W78ukQMLjVQ_zsGt9OiF",
     delaiMs: 1200,           /* regroupement des actions en rafale */
-    lectureSeule: false,     /* fenêtre télé : lire seulement, jamais écrire l'état */
+    lectureSeule: !!(typeof window!=="undefined"&&
+      (window.PADEL_TV_TELE||window.PADEL_JOUEUR)),
+    /* télé et joueur : lire seulement, jamais écrire l'état */
     onStatus: null           /* fonction(statut) pour l'écran Mes sauvegardes */
   };
 
@@ -604,7 +606,12 @@
       /* Table créée avant la colonne accord_infos : la
          confirmation part quand même, sans perdre le clic
          du joueur ; l'accord est signalé non enregistré. */
-      if (!ligne || !ligne.accord_infos) throw e;
+      /* Seulement si la colonne accord manque vraiment :
+         un hoquet réseau ne doit pas faire perdre l'accord
+         coché par le joueur. */
+      if (!ligne || !ligne.accord_infos ||
+          !/accord_infos|PGRST204|column/i.test(
+            String(e && e.message || e))) throw e;
       var sansAccord = Object.assign({}, ligne);
       delete sansAccord.accord_infos;
       return insererConfirmation(sansAccord).then(function () {

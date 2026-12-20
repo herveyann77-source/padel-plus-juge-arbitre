@@ -9,6 +9,23 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<script>/* Verrou joueur, avant tout affichage : un lien joueur
+   (confirmation, poule, page joueurs) ou télé ne montre jamais
+   l'application du juge-arbitre, même une fraction de seconde.
+   v112.js retire ensuite l'application du document. */
+(function(){var q=new URLSearchParams(location.search);
+window.PADEL_TV_TELE=q.get("tele")==="1";
+window.PADEL_JOUEUR=q.has("confirmer")||q.has("poule")||
+ q.get("public")==="1";
+if(window.PADEL_TV_TELE)
+ document.documentElement.classList.add("tv-tele");
+if(window.PADEL_JOUEUR)
+ document.documentElement.classList.add("joueur-verrouille");})();</script>
+<style>html.joueur-verrouille body{background:#eef4f8}
+html.joueur-verrouille .app,html.joueur-verrouille .floatmenu,
+html.joueur-verrouille .td-overlay,html.joueur-verrouille .ca-overlay,
+html.joueur-verrouille .team-overlay,html.joueur-verrouille #overlay
+{display:none!important}</style>
 <link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Padel+ JA"></head>
 <body>
 <!-- Dégradé et découpe de la balle de padel coloriée (balles neuves) -->
@@ -284,7 +301,6 @@
     <div id="teamModalBody"></div>
   </section>
 </div>
-<script>window.PADEL_TV_TELE=/[?&]tele=1(?:&|$)/.test(location.search);if(window.PADEL_TV_TELE)document.documentElement.classList.add("tv-tele");</script>
 <script src="donnees-1.js"></script>
 <script src="donnees-2.js"></script>
 <script src="donnees-3.js"></script>
@@ -297,13 +313,14 @@
 <script src="v87.js"></script>
 <script src="v88.js"></script>
 <script src="v99.js"></script>
+<script src="v112.js"></script>
 <script>
 /* Mise à jour automatique : adresse unique, sans numéro de version.
    Le logiciel vérifie tout seul s'il existe une nouvelle version
    (à l'ouverture, toutes les minutes, au retour sur l'écran) et
    se recharge tout seul quand elle est prête. Les données sont
    sauvegardées à chaque action, rien n'est perdu au rechargement. */
-if('serviceWorker' in navigator){
+if('serviceWorker' in navigator&&!window.PADEL_JOUEUR){
  var dejaRecharge=false;
  navigator.serviceWorker.addEventListener('controllerchange',function(){
   if(dejaRecharge)return;dejaRecharge=true;location.reload();});

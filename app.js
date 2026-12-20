@@ -6,6 +6,9 @@
    tournoi ouvert (triées par poids, ids 1..N), ORG_TS les têtes
    de série, POOLS/ORG_POOLS les poules en serpentin. */
 var TV_TELE=!!window.PADEL_TV_TELE;
+/* Lien joueur : jamais de sauvegarde du logiciel sur le
+   téléphone du joueur, jamais de copie Supabase. */
+var JOUEUR_VERROUILLE=!!window.PADEL_JOUEUR;
 var TEAMS=[];
 function T(id){
  var t=TEAMS.filter(function(x){return x.id===id;})[0];
@@ -3555,7 +3558,7 @@ function renderOpenTournoi(){
 function openTournoi(key,allerA){
  var t=calTournoiByKey(key);if(!t)return null;
  openTournoiKey=key;
- if(!TV_TELE)try{localStorage.setItem("padelplus-tv-dernier-tournoi",key);}catch(e){}
+ if(!TV_TELE&&!JOUEUR_VERROUILLE)try{localStorage.setItem("padelplus-tv-dernier-tournoi",key);}catch(e){}
  var pistesOuvert=pistesTournoi(t);
  if(pistesOuvert&&typeof setSeg==="function")
   setSeg("segTerrains",pistesOuvert);
@@ -20193,6 +20196,11 @@ function convLienConfirmation(cle,bloc){
  var t=convTournoi(),p=cle?convJoueur(cle):null;
  var base=location.origin+location.pathname;
  var q=new URLSearchParams();
+ /* Lien court (v112) : l'ancien lien groupé dépassait
+    900 caractères avec composition, notes et libellés
+    répétés ; un mail pouvait l'abîmer et le joueur tombait
+    hors de sa fiche. Ici, seulement l'indispensable : la
+    page déduit libellé, composition et adresse du club. */
  q.set("confirmer",cle?convJeton(cle):"groupe");
  q.set("tournoi",openTournoiKey||"");
  if(cle)q.set("cle",cle);
@@ -20200,19 +20208,9 @@ function convLienConfirmation(cle,bloc){
  if(t){q.set("titre",convTitreTournoi(t));
   q.set("club",t.club);q.set("date",tdDateComplete(t));}
  q.set("heure",convHeureFr(convHeure(t,bloc?bloc.id:"TOUS")));
- var infoLien=convBlocInfo(bloc);
- /* Pas de paramètre « poule » dans le lien de confirmation :
-    il déclenchait la page poule du QR par-dessus celle-ci. */
- q.set("groupe_label",infoLien.label);
- q.set("groupe",infoLien.valeur);
- q.set("compo_titre",infoLien.compoTitre);
- q.set("groupe_note",infoLien.note);
+ q.set("groupe",convBlocInfo(bloc).valeur);
  q.set("formule",convFormuleLabel());
  q.set("matchs",convMatchsLabel());
- var cpLien=t?clubPublic(t.club):null;
- if(cpLien)q.set("lieu",cpLien.adresse);
- var compoLien=convComposition(bloc);
- if(compoLien.length)q.set("compo",compoLien.join("\n"));
  if(!cle){var clesLien=bloc?convClesBloc(bloc).filter(
    function(c){return convCoche(bloc.id,c);}):
    convClesEquipes(TEAMS.map(function(eq){return eq.id;}));
@@ -20459,8 +20457,16 @@ function afficherPageConfirmation(){
      "color:#5a7186;font-size:13px'>"+pfEsc(sous)+"</span>":"")+
      "</span></div>";}
    var compo=(q.get("compo")||"").split("\n").filter(Boolean);
+   if(!compo.length){
+    var nomsCompo=(q.get("joueurs")||"").split("\n")
+     .filter(Boolean).map(function(l){
+      var i=l.indexOf("|");return i>0?l.slice(i+1):l;});
+    for(var ci=0;ci<nomsCompo.length;ci+=2)
+     compo.push(nomsCompo[ci]+(nomsCompo[ci+1]
+      ?" / "+nomsCompo[ci+1]:""));}
    return ligne("Tournoi",q.get("titre")||"")+
-    ligne("Lieu",club,q.get("lieu")||"")+
+    ligne("Lieu",club,q.get("lieu")||
+    (clubPublic(club)?clubPublic(club).adresse:""))+
     ligne("Formule",q.get("formule")||"")+
     ligne("Matchs",q.get("matchs")||"")+
     (compo.length
@@ -20528,6 +20534,10 @@ function afficherPageConfirmation(){
    if(q.get("confirmer")==="groupe"&&!nomSaisi.trim()){
     st.textContent="Touchez votre nom pour valider votre inscription.";
     return;}
+   if(!nomSaisi.trim()||!(q.get("tournoi")||"").trim()){
+    st.textContent="Ce lien est incomplet : répondez "+
+     "simplement à l'e-mail du juge-arbitre pour confirmer.";
+    return;}
    confEnvoiEnCours=true;
    btn.disabled=true;btn.textContent="Envoi de la confirmation…";
    zone.querySelectorAll("[data-conf-nom]").forEach(function(x){
@@ -20539,14 +20549,16 @@ function afficherPageConfirmation(){
     joueur_cle:confChoisi.cle||q.get("cle")||"",
     nom:nomSaisi.trim(),email:emailSaisi.trim(),
     accord_infos:accordCoche};
-   function repli(){
+   function repli(err){
     confEnvoiEnCours=false;
     btn.disabled=false;
     zone.querySelectorAll("[data-conf-nom]").forEach(function(x){
      x.disabled=false;});
     btn.textContent="Je confirme mon inscription";
-    st.innerHTML="La confirmation automatique n'est pas "+
-     "encore branchée. <a href='mailto:herveyann77@yahoo.com"+
+    st.innerHTML="La confirmation n'a pas pu être "+
+     "enregistrée ("+pfEsc(String(err&&err.message||err||
+      "réseau"))+"). Touchez à nouveau votre nom pour "+
+     "réessayer, ou <a href='mailto:herveyann77@yahoo.com"+
      "?subject="+encodeURIComponent("Je confirme mon inscription — "+
       (q.get("titre")||"tournoi"))+
      "&body="+encodeURIComponent("Bonjour Yann, je confirme "+
@@ -20554,12 +20566,20 @@ function afficherPageConfirmation(){
       (accordCoche?" Je souhaite recevoir les informations "+
        "sur les futurs tournois organisés par le juge-arbitre "+
        "Yann HERVÉ, par e-mail ou WhatsApp.":""))+
-     "'>Touchez ici pour confirmer par e-mail</a> : "+
-     "votre réponse suffit.";
+     "'>confirmez par e-mail</a> : votre réponse suffit.";
    }
    if(!window.PadelPlusSupabase||
-      !PadelPlusSupabase.confirmerInscription){repli();return;}
+      !PadelPlusSupabase.confirmerInscription){
+    repli(new Error("confirmation non branchée"));return;}
+   /* Un nouvel essai automatique : un hoquet de réseau sur
+      le téléphone du joueur ne doit pas perdre sa
+      confirmation. Le second échec dit la vraie cause. */
    PadelPlusSupabase.confirmerInscription(ligne)
+    .catch(function(err1){
+     return new Promise(function(res){setTimeout(res,900);})
+      .then(function(){
+       return PadelPlusSupabase.confirmerInscription(ligne);})
+      .catch(function(){throw err1;});})
     .then(function(res){
      confEnvoiEnCours=false;confFaite=true;
      /* Accord marqué donné seulement maintenant, une fois
@@ -20849,11 +20869,7 @@ function convEmailHTML(bloc,relance,cle){
   "color:"+coul+";font-size:14px'>PADEL+ JOUEUR</div>"+
   "<p style='color:#ffffff;line-height:1.55;font-size:15px;"+
   "margin:10px 0 16px'>"+pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
-  "<a href='https://herveyann77-source.github.io/padel-plus/' "+
-  "target='_blank' rel='noopener' style='display:inline-block;"+
-  "background:"+coul+";color:#07182e;font-weight:900;"+
-  "text-decoration:none;padding:13px 18px;border-radius:10px;"+
-  "font-size:15px'>Ouvrir mon appli Padel+</a> "+
+
   "<a href='"+PADEL_JOUEUR_VIDEO+"' target='_blank' "+
   "rel='noopener' style='display:inline-block;color:#ffffff;"+
   "font-weight:800;text-decoration:none;padding:13px 6px;"+
@@ -20872,10 +20888,10 @@ function convEmailHTML(bloc,relance,cle){
 function convCopierRiche(bloc,relance,apres,cle){
  var html=convEmailHTML(bloc,relance,cle);
  var lien=convLienConfirmation(cle||null,bloc);
- var texte=convCorpsTexte(cle||null,bloc,relance)
-  .split(lien).join("(touchez le bouton vert « Je confirme "+
-   "mon inscription » dans la version mise en forme, ou "+
-   "répondez à ce mail)");
+ /* Le lien court reste aussi en texte brut : si le bouton
+    mis en forme est abîmé par le logiciel de mail, le joueur
+    garde un chemin qui marche. */
+ var texte=convCorpsTexte(cle||null,bloc,relance);
  function secours(){
   var d=document.createElement("div");
   d.setAttribute("contenteditable","true");
@@ -21127,7 +21143,8 @@ function convLibreHTML(t){
   "</div></div></section>";}
 function convEsc(s){
  return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;")
-  .replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+  .replace(/>/g,"&gt;").replace(/"/g,"&quot;")
+  .replace(/'/g,"&#39;");}
 function convTestHTML(){
  var connecte=!!(window.PadelPlusSupabase&&
   PadelPlusSupabase.statut&&PadelPlusSupabase.statut().connecte);
@@ -22588,7 +22605,7 @@ function idbLire(cle){
    rq.onsuccess=function(){db.close();res(rq.result||null);};
    rq.onerror=function(){db.close();rej(rq.error);};});});}
 function miroirIndexedDB(payload){
- if(TV_TELE)return;
+ if(TV_TELE||JOUEUR_VERROUILLE)return;
  idbMiroirEnAttente=payload;
  if(idbMiroirTimer)return;
  idbMiroirTimer=setTimeout(function(){
@@ -22616,7 +22633,7 @@ function elaguerHistoriqueLocal(hist){
  return gardes;}
 /* Pile Annuler persistée : survit à la fermeture (10 actions). */
 function sauverPileAnnuler(){
- if(TV_TELE)return;
+ if(TV_TELE||JOUEUR_VERROUILLE)return;
  try{
   var pile=undoStack.slice(-10);
   while(pile.length>1&&JSON.stringify(pile).length>700000)pile.shift();
@@ -22737,6 +22754,7 @@ function fmtTime(d){return d.getHours()+" h "+("0"+d.getMinutes()).slice(-2)+
 function updateSaveIndicator(){
  var pill=document.getElementById("savePill");
  var pillText=document.getElementById("savePillText");
+ if(!pill||!pillText)return;
  if(saveFailed){
   pill.classList.add("error");
   pillText.textContent="Sauvegarde impossible";
@@ -23224,7 +23242,7 @@ function actionLabel(prev,next){
  return "la dernière action";
 }
 function saveState(fromInput){
- if(TV_TELE)return;
+ if(TV_TELE||JOUEUR_VERROUILLE)return;
  try{
   var st=collectState(),stateStr=JSON.stringify(st),now=new Date();
   var prev=null;try{prev=localStorage.getItem(SAVE_KEY);}catch(e){}
@@ -23897,7 +23915,7 @@ document.addEventListener("click",function(){saveState();});
 document.addEventListener("input",function(){saveState(true);});
 document.addEventListener("change",function(){saveState();});
 function saveIfChanged(){
- if(TV_TELE)return;
+ if(TV_TELE||JOUEUR_VERROUILLE)return;
  try{if(JSON.stringify(collectState())!==lastStateStr)saveState();}catch(e){}
 }
 window.addEventListener("pagehide",saveIfChanged);
@@ -23907,6 +23925,7 @@ setInterval(updateSaveIndicator,1000);
 
 /* Copie Supabase : statut, alerte de retard, conflit éventuel */
 if(window.PadelPlusSupabase){
- PadelPlusSupabase.configurer({onStatus:majSupaStatut,lectureSeule:TV_TELE});
- if(!TV_TELE)setInterval(function(){
+ PadelPlusSupabase.configurer({onStatus:majSupaStatut,
+  lectureSeule:TV_TELE||JOUEUR_VERROUILLE});
+ if(!TV_TELE&&!JOUEUR_VERROUILLE)setInterval(function(){
   majSupaStatut(PadelPlusSupabase.statut());},15000);}

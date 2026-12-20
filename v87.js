@@ -313,7 +313,7 @@ renderPlanning=function(){
  majZoneDirect();};
 var _saveState=saveState;
 saveState=function(fromInput){
- if(window.PADEL_TV_TELE)return;
+ if(window.PADEL_TV_TELE||window.PADEL_JOUEUR)return;
  _saveState(fromInput);
  planifierPublication();};
 var _collectState=collectState;
