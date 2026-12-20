@@ -14869,3 +14869,47 @@ body #screen-planning .plan-match.encours .plan-timer{
 body #screen-tirage .bm-piste{
  display:inline-flex;align-items:center;justify-content:center;
  text-align:center;font-weight:900}
+
+/* ===== v121 : fiche d'indemnisation, dessin validé point 6 =====
+   Fiche courte officielle : titre, date, carte, total une fois
+   en grand sur bandeau bleu nuit, signatures côte à côte. */
+.inddoc.fiche6{border:0;background:transparent;padding:0;margin-top:16px}
+.fiche6-eyebrow{color:#078b84;font-size:15px;font-weight:800;
+ letter-spacing:.12em;text-transform:uppercase;margin:0 0 7px}
+.fiche6-title{font-size:34px;line-height:1.08;color:#0a2b45;
+ letter-spacing:-.5px;margin:0}
+.fiche6-date{font-size:19px;color:#49687f;margin:9px 0 20px}
+.fiche6-card{background:#fff;border-radius:22px;padding:24px 30px 22px;
+ box-shadow:0 14px 38px rgba(7,42,67,.12);border:1.5px solid #d7e5ef}
+.fiche6-line{display:flex;justify-content:space-between;align-items:center;
+ gap:28px;padding:15px 2px;border-bottom:1px solid #dbe7ef;font-size:20px}
+.fiche6-line:first-child{padding-top:2px}
+.fiche6-line b{color:#0a2b45}
+.fiche6-line span{font-weight:800;color:#0a2b45;text-align:right}
+.fiche6-total{margin-top:20px;background:#0a2b45;border-radius:17px;
+ color:#fff;display:flex;justify-content:space-between;align-items:center;
+ padding:20px 26px;gap:20px}
+.fiche6-total small{display:block;color:#9ee8df;font-size:14px;
+ font-weight:800;letter-spacing:.13em;text-transform:uppercase;margin-bottom:4px}
+.fiche6-total-label{font-size:24px;font-weight:850}
+.fiche6-amount{font-size:50px;font-weight:950;letter-spacing:-1px;
+ color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fiche6-signatures{display:grid;grid-template-columns:1fr 1fr;
+ gap:24px;margin-top:26px}
+.fiche6-sig-title{font-size:19px;font-weight:800;color:#0a2b45;margin:0 0 10px}
+.fiche6-sigbox{height:122px;min-height:122px;border:2px dashed #35bdb2;
+ border-radius:16px;background:#f4fbfb}
+.fiche6-sigbox .sigcanvas-fiche{height:118px;background:transparent}
+.fiche6-hint{flex-direction:column;gap:6px;color:#078b84}
+.fiche6-hint strong{font-size:19px}
+.fiche6-hint span{font-size:15px;color:#5b7a8e}
+.indapercu .inddoc.fiche6{margin-top:16px}
+@media(max-width:760px){
+ .fiche6-title{font-size:27px}
+ .fiche6-card{padding:18px}
+ .fiche6-line{font-size:16px}
+ .fiche6-amount{font-size:36px}
+ .fiche6-signatures{grid-template-columns:1fr}}
+@media print{
+ .inddoc.fiche6{margin:0}
+ .fiche6-card{box-shadow:none}}

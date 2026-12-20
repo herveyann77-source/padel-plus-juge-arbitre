@@ -8204,70 +8204,76 @@ function ceTournoiHTML(){
 /* Le document fiche, seul, exactement comme affiché : il sert
    à l'écran, à l'aperçu du mail et à la copie mise en forme. */
 function ficheDocumentHTML(avecId){
+ /* v121 — présentation du dessin validé point 6, remise
+    vraiment : fiche courte officielle, total une fois en
+    grand, signatures côte à côte au doigt. Hors Lésigny,
+    prix par joueur seulement. */
  var r=calculFiche(),f=r.f,c=r.c,m=moiIndem();
  var t=tournoiFiche();
- var h="<div class='inddoc'"+(avecId?" id='ficheDoc'":"")+">"+
-  "<h4>FICHE D'INDEMNISATION</h4>"+
-  "<p class='inddoc-sub'>Juge-arbitre</p>";
- h+=ligneCalc("Nom",indEsc(m.nom));
- h+=ligneCalc("Prénom",indEsc(m.prenom));
- h+=ligneCalc("Adresse",indEsc(m.adresse));
- h+=ligneCalc("Titre",indEsc(m.titre));
- h+=ligneCalc("E-mail",indEsc(m.email),"surligne");
- h+=ligneCalc("Téléphone",indEsc(m.tel));
- h+=ligneCalc("Tournoi",indEsc(tournoiLibelle()));
- h+=ligneCalc("Catégorie",f.cat+
-  (t&&t.genre?" "+indEsc(t.genre):""));
- h+=ligneCalc("Date",t?dateFrLongue(t.date):"Tournoi sélectionné");
- h+=ligneCalc("Lieu",indEsc(c.nom));
- h+=ligneCalc("Adresse du club",indEsc(c.adresse));
- h+=ligneCalc("E-mail du club (envoi de la fiche)",indEsc(c.email));
- if(c.tel)h+=ligneCalc("Téléphone du club",indEsc(c.tel));
- h+=calcLignesHTML(r,true);
- h+=ligneCalc("Forme du paiement",indEsc(f.formePaiement));
- h+="<div class='ltot'><span>Total de l'indemnisation</span>"+
-  "<span class='kpi'>"+fmtEuros(r.indemnite)+"</span></div>";
+ var titre=[f.cat+(t&&t.genre?" "+t.genre:""),c.nom]
+  .filter(Boolean).join(" · ");
+ function ligne6(label,valeur){
+  return "<div class='fiche6-line'><b>"+label+"</b>"+
+   "<span>"+valeur+"</span></div>";}
+ var h="<div class='inddoc fiche6'"+(avecId?" id='ficheDoc'":"")+">"+
+  "<p class='fiche6-eyebrow'>Fiche d'indemnisation</p>"+
+  "<h3 class='fiche6-title'>"+indEsc(titre)+"</h3>"+
+  "<p class='fiche6-date'>"+
+  (t?dateFrLongue(t.date):"Tournoi sélectionné")+"</p>"+
+  "<div class='fiche6-card'>";
+ if(ficheLesigny(r)){
+  h+=ligne6("Recettes encaissées",fmtEuros(r.recettes));
+  h+=ligne6(f.cat?"Homologation ("+indEsc(f.cat)+")"
+   :"Homologation (catégorie à renseigner)",
+   f.cat?"− "+fmtEuros(r.homologation):"à calculer");
+  h+=ligne6(ballesLabel(r)+(r.c.horsBilan?" — hors bilan":""),
+   r.c.horsBilan?fmtEuros(r.balles)+" (non déduit)"
+    :"− "+fmtEuros(r.balles));
+  if(r.fraisPM)h+=ligne6("Frais Padel Match","− "+fmtEuros(r.fraisPM));
+  if(r.fraisPaiement)
+   h+=ligne6("Frais de paiement","− "+fmtEuros(r.fraisPaiement));
+  h+=ligne6("Reste après frais",fmtEuros(r.reste));
+  h+=ligne6("Indemnité du juge-arbitre (la moitié)","");
+  h+=ligne6("Reste pour le club",fmtEuros(r.resteClub));
+ }else{
+  h+=ligne6("Indemnité du juge-arbitre",
+   r.joueursPayes+" joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   fmtEuros(+c.prixJoueur||0)+" par joueur");
+ }
+ h+=ligne6("Paiement",indEsc(f.formePaiement));
+ h+="<div class='fiche6-total'><div>"+
+  "<small>À payer au juge-arbitre</small>"+
+  "<span class='fiche6-total-label'>Total</span></div>"+
+  "<span class='fiche6-amount'>"+fmtEuros(r.indemnite)+"</span></div>";
  var sigFiche=signatureFiche();
- h+="<div class='indgrid' style='margin-top:14px'>"+
-  "<div><p style='font-weight:800;color:#0a2540;margin:0 0 6px'>"+
-  "Signature du juge-arbitre</p>"+
-  (avecId
-   ?"<div class='sigbox sigbox-edit'>"+
-    "<canvas class='sigcanvas sigcanvas-fiche' id='sigCanvasFiche' "+
-    "width='640' height='260' aria-label='Signez ici au doigt "+
+ function signature6(titreSig,canvasId,classeCanvas,sig,sous,action,alt){
+  var box;
+  if(avecId){
+   box="<div class='sigbox sigbox-edit fiche6-sigbox'>"+
+    "<canvas class='sigcanvas sigcanvas-fiche "+classeCanvas+"' id='"+
+    canvasId+"' width='640' height='260' aria-label='Signez ici au doigt "+
     "ou au stylet'></canvas>"+
-    (sigFiche?"":"<span class='sighint'>Signez ici, au doigt ou "+
-     "au stylet</span>")+"</div>"+
-    "<div class='sigrow'><p class='mut small' style='margin:0'>"+
-    indEsc(m.prenom)+" "+indEsc(m.nom)+"</p>"+
-    "<button type='button' class='sigeffacer' "+
-    "data-fiche-action='signature-effacer'>Effacer / refaire</button></div>"
-   :"<div class='sigbox'>"+
-    (sigFiche?"<img alt='Signature de "+indEsc(m.prenom)+" "+
-     indEsc(m.nom)+"' src='"+sigFiche+"'>"
-     :"<span class='mut small'>À signer sur la fiche</span>")+
-    "</div><p class='mut small' style='margin:4px 0 0'>"+
-    indEsc(m.prenom)+" "+indEsc(m.nom)+"</p>")+
-  "</div>"+
-  "<div><p style='font-weight:800;color:#0a2540;margin:0 0 6px'>"+
-  "Signature du club : "+indEsc(c.nom)+"</p>"+
-  (avecId
-   ?"<div class='sigbox sigbox-edit'>"+
-    "<canvas class='sigcanvas sigcanvas-fiche sigcanvas-club' "+
-    "id='sigCanvasClub' width='640' height='260' "+
-    "aria-label='Signature du club, signez ici au doigt ou au stylet'></canvas>"+
-    (signatureClubFiche()?"":"<span class='sighint'>Signez ici, au doigt ou "+
-     "au stylet</span>")+"</div>"+
-    "<div class='sigrow'><p class='mut small' style='margin:0'>"+
-    "Nom, fonction et signature</p>"+
-    "<button type='button' class='sigeffacer' "+
-    "data-fiche-action='signature-club-effacer'>Effacer / refaire</button></div>"
-   :"<div class='sigbox'>"+
-    (signatureClubFiche()?"<img alt='Signature du club "+
-     indEsc(c.nom)+"' src='"+signatureClubFiche()+"'>"
-     :"<span class='mut small'>À signer sur la fiche</span>")+
-    "</div><p class='mut small' style='margin:4px 0 0'>"+
-    "Nom, fonction et signature</p>")+
+    (sig?"":"<span class='sighint fiche6-hint'><strong>Signez ici au doigt</strong>"+
+     "<span>ou au stylet</span></span>")+"</div>"+
+    "<div class='sigrow'><p class='mut small' style='margin:0'>"+sous+"</p>"+
+    "<button type='button' class='sigeffacer' data-fiche-action='"+action+
+    "'>Effacer / refaire</button></div>";
+  }else{
+   box="<div class='sigbox fiche6-sigbox'>"+
+    (sig?"<img alt='"+alt+"' src='"+sig+"'>"
+     :"<span class='fiche6-hint'><strong>Signez ici au doigt</strong>"+
+      "<span>ou au stylet</span></span>")+
+    "</div><p class='mut small' style='margin:4px 0 0'>"+sous+"</p>";
+  }
+  return "<div class='fiche6-sig'><p class='fiche6-sig-title'>"+titreSig+
+   "</p>"+box+"</div>";}
+ h+="<div class='fiche6-signatures'>"+
+  signature6("Signature du juge-arbitre","sigCanvasFiche","",sigFiche,
+   indEsc(m.prenom)+" "+indEsc(m.nom),"signature-effacer",
+   "Signature de "+indEsc(m.prenom)+" "+indEsc(m.nom))+
+  signature6("Signature du club","sigCanvasClub","sigcanvas-club",
+   signatureClubFiche(),"Nom et fonction","signature-club-effacer",
+   "Signature du club "+indEsc(c.nom))+
   "</div></div></div>";
  return h;}
 function ficheDocHTML(){
@@ -8539,6 +8545,21 @@ function mailRicheHTML(){
   ".sigbox{border:1.5px solid #b9cbda;border-radius:10px;"+
   "min-height:96px;text-align:center;padding:6px}"+
   ".sigbox img{max-height:110px;max-width:100%}"+
+  ".fiche6{border:0;background:transparent;padding:0}"+
+  ".fiche6-eyebrow{color:#078b84;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px}"+
+  ".fiche6-title{font-size:28px;line-height:1.1;color:#0a2b45;margin:0}"+
+  ".fiche6-date{font-size:16px;color:#49687f;margin:6px 0 16px}"+
+  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:20px 24px}"+
+  ".fiche6-line{display:flex;justify-content:space-between;gap:24px;padding:12px 2px;border-bottom:1px solid #dbe7ef;font-size:16px}"+
+  ".fiche6-line b{color:#0a2b45}.fiche6-line span{font-weight:800;color:#0a2b45;text-align:right}"+
+  ".fiche6-total{margin-top:18px;background:#0a2b45;border-radius:14px;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:18px 22px}"+
+  ".fiche6-total small{display:block;color:#9ee8df;font-size:12px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}"+
+  ".fiche6-total-label{font-size:20px;font-weight:850}"+
+  ".fiche6-amount{font-size:40px;font-weight:950;color:#fff;white-space:nowrap}"+
+  ".fiche6-signatures{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:22px}"+
+  ".fiche6-sig-title{font-weight:800;color:#0a2b45;margin:0 0 8px}"+
+  ".fiche6-sigbox{border:2px dashed #35bdb2;border-radius:14px;background:#f4fbfb;min-height:104px}"+
+  ".fiche6-hint{display:flex;flex-direction:column;align-items:center;gap:4px;color:#078b84}"+
   ".mut{color:#44637c}.small{font-size:13.5px}"+
   ".bilanhead,.bilanrow{display:grid;"+
   "grid-template-columns:44px 1fr 110px 90px;gap:10px;"+
@@ -8610,6 +8631,18 @@ function telechargerFiche(){
   "grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}"+
   ".sigbox{border:1.5px solid #b9cbda;border-radius:10px;min-height:100px;"+
   "display:grid;place-items:center}.sigbox img{max-height:110px;max-width:100%}"+
+  ".fiche6-eyebrow{color:#078b84;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px}"+
+  ".fiche6-title{font-size:30px;color:#0a2b45;margin:0}.fiche6-date{color:#49687f;margin:8px 0 18px}"+
+  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:22px 26px}"+
+  ".fiche6-line{display:flex;justify-content:space-between;gap:24px;padding:13px 2px;border-bottom:1px solid #dbe7ef}"+
+  ".fiche6-line span{font-weight:800;text-align:right}"+
+  ".fiche6-total{margin-top:18px;background:#0a2b45;border-radius:14px;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:18px 22px}"+
+  ".fiche6-total small{display:block;color:#9ee8df;font-size:12px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}"+
+  ".fiche6-total-label{font-size:20px;font-weight:850}.fiche6-amount{font-size:42px;font-weight:950}"+
+  ".fiche6-signatures{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:22px}"+
+  ".fiche6-sig-title{font-weight:800;margin:0 0 8px}"+
+  ".fiche6-sigbox{border:2px dashed #35bdb2;background:#f4fbfb}"+
+  ".fiche6-hint{display:flex;flex-direction:column;align-items:center;color:#078b84}"+
   "</style></head><body>"+
   ficheDocTelechargeableHTML()+
   "<p style='color:#5d7d95;font-size:13px'>Indemnité : "+
