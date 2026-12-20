@@ -4946,7 +4946,7 @@ function renderVueJoueur(){
    if(m.etat==="termine")finis.push({l:l,m:m});});});
  zone.innerHTML="<div class='phone'><div class='scr'>"+
   "<div class='phero'><div class='ptitlebar'>"+
-  "<img class='padellogo playerlogo' src='"+imgSrc("IMG_11")+"' alt='Padel+'>"+
+  "<img class='padellogo playerlogo' data-photo-padel='IMG_11' src='"+imgSrc("IMG_11")+"' alt='Padel+'>"+
   "<h3 style='font-size:32px;font-weight:800;margin-top:12px'>"+
   t.cat+genreBadge(t)+"</h3>"+
   "<div class='clubline'>"+clubLogo(t.club)+"<p class='mut'>"+
@@ -5745,7 +5745,7 @@ function afficherPagePouleJoueur(){
   "' style='width:100%;height:100%;object-fit:cover;opacity:.92'>"+
   "<div style='position:absolute;left:20px;top:16px;background:"+
   "rgba(7,24,46,.8);border-radius:12px;padding:8px 14px'>"+
-  "<img src='"+imgSrc("IMG_11")+"' alt='Padel+' style='height:38px;display:block'></div>"+
+  "<img data-photo-padel='IMG_11' src='"+imgSrc("IMG_11")+"' alt='Padel+' style='height:38px;display:block'></div>"+
   "<div style='position:absolute;left:0;right:0;bottom:0;height:130px;"+
   "background:linear-gradient(transparent,rgba(7,24,46,.88))'></div>"+
   "<div style='position:absolute;left:24px;bottom:16px;color:#fff'>"+
@@ -5819,7 +5819,7 @@ function tvBuildPages(t,plan){
  var pages=[];
  var annule=tournoiAnnule(t);
  pages.push({id:"logo",nom:"Padel+",
-  html:"<div class='tvlogo-ecran'><img src='"+imgSrc("IMG_11")+
+  html:"<div class='tvlogo-ecran'><img data-photo-padel='IMG_11' src='"+imgSrc("IMG_11")+
    "' alt='Padel+'><p>"+tvEsc(t.club)+" · "+
    tvEsc(tdDateComplete(t))+"</p></div>"});
  pages.push({id:"accueil",nom:"Accueil",
@@ -5958,7 +5958,7 @@ function tvMenuMaj(){
 defScreen("tv","Vue TV","Vue TV",
  "<div class='tvfull' id='tvFull' aria-label='Écran TV du club'>"+
  "<header class='tvtop'>"+
- "<img class='padellogo tvlogo2' src='"+imgSrc("IMG_11")+"' alt='Padel+'>"+
+ "<img class='padellogo tvlogo2' data-photo-padel='IMG_11' src='"+imgSrc("IMG_11")+"' alt='Padel+'>"+
  "<div class='tvtitle'><h3 id='tvTitre'>Vue TV</h3>"+
  "<p id='tvSousTitre'>Aucun tournoi ouvert</p></div>"+
  "<div class='tvhead-right'><div class='tvclub' "+
@@ -18545,8 +18545,8 @@ function dfBuild(){
  d.setAttribute("aria-modal","true");
  d.setAttribute("aria-label","Tirage au sort des quarts de finale");
  d.innerHTML=
-  "<img class='df-bg df-bg-vase' src='"+imgSrc("IMG_12")+"' alt=''>"+
-  "<img class='df-bg df-bg-sphere' src='"+imgSrc("IMG_13")+"' alt=''>"+
+  "<img class='df-bg df-bg-vase' data-photo-padel='IMG_12' src='"+imgSrc("IMG_12")+"' alt=''>"+
+  "<img class='df-bg df-bg-sphere' data-photo-padel='IMG_13' src='"+imgSrc("IMG_13")+"' alt=''>"+
   "<div class='df-veil'></div>"+
   "<div class='df-rays' aria-hidden='true'></div>"+
   "<div class='df-particles' aria-hidden='true'>"+
@@ -20670,7 +20670,7 @@ function afficherPageConfirmation(){
   "object-fit:cover;opacity:.92'>"+
   "<div style='position:absolute;left:20px;top:16px;background:"+
   "rgba(7,24,46,.8);border-radius:12px;padding:8px 14px'>"+
-  "<img src='"+imgSrc("IMG_11")+"' alt='Padel+' style='height:38px;display:block'></div>"+
+  "<img data-photo-padel='IMG_11' src='"+imgSrc("IMG_11")+"' alt='Padel+' style='height:38px;display:block'></div>"+
   (club&&CLUB_LOGOS[club]
    ?"<div style='position:absolute;right:20px;top:16px;background:#fff;"+
     "border-radius:12px;padding:6px 10px'><img src='"+
