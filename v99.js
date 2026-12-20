@@ -190,11 +190,12 @@ function tournoiPropre(t){
   if(typeof t[k]==="string"||typeof t[k]==="number"||
      typeof t[k]==="boolean")out[k]=t[k];});
  return out;}
-function detailsPropres(){
+function detailsPropres(cleSeule){
  var byId={},supprimes={};
  var source=(typeof tournoiDetails!=="undefined"&&
   tournoiDetails)||{};
  Object.keys(source.byId||{}).forEach(function(k){
+  if(cleSeule&&k!==cleSeule)return;
   var d=source.byId[k]||{},propre={link:"",courts:""};
   if(d.courts!=null)propre.courts=texte(String(d.courts),20);
   if(d.annule)propre.annule=true;
@@ -206,14 +207,56 @@ function detailsPropres(){
        typeof v==="boolean")propre.params[champ]=v;});}
   byId[k]=propre;});
  Object.keys(source.supprimes||{}).forEach(function(k){
+  if(cleSeule&&k!==cleSeule)return;
   if(source.supprimes[k])supprimes[k]=true;});
  return{phone:"",email:"",byId:byId,supprimes:supprimes};}
+function statsGlobalesPropres(cle){
+ /* v118, précision Yann : les statistiques de l'ensemble
+    de ses tournois restent sur la Vue TV, mais calculées
+    ici, sur l'iPad, en chiffres seulement. La télé ne
+    reçoit ni les anciens tournois, ni leurs âges, ni leurs
+    données privées ; seuls les noms nécessaires aux pages
+    Palmarès / Fidèles / Plus de matchs voyagent, en
+    résultats déjà additionnés. */
+ try{
+  if(typeof tvHistorique!=="function"||
+     typeof CAL_TOURNOIS==="undefined")return null;
+  var tActuel=null;
+  CAL_TOURNOIS.forEach(function(t){
+   if(typeof calTournoiKey==="function"&&
+      calTournoiKey(t)===cle)tActuel=t;});
+  if(!tActuel)return null;
+  var hist=tvHistorique(tActuel,
+   typeof planBuild==="function"?planBuild():null);
+  if(!hist)return null;
+  var joueurs={};
+  Object.keys(hist.joueurs||{}).forEach(function(k){
+   var j=hist.joueurs[k]||{};
+   joueurs[k]={nom:texte(j.nom),tournois:nombre(j.tournois)||0,
+    matchs:nombre(j.matchs)||0,v:nombre(j.v)||0,
+    d:nombre(j.d)||0,jeuxPour:nombre(j.jeuxPour)||0,
+    jeuxContre:nombre(j.jeuxContre)||0};});
+  return{palmares:(hist.palmares||[]).slice(0,12).map(function(v){
+    return{nom:texte(v.nom,200),date:texte(v.date,20),
+     cat:texte(v.cat,20),genre:texte(v.genre,30),
+     dateTxt:texte(v.dateTxt,60)};}),
+   joueurs:joueurs,tournois:nombre(hist.tournois)||0,
+   matchs:nombre(hist.matchs)||0,
+   forfaits:nombre(hist.forfaits)||0,
+   victoiresTS:clone(hist.victoiresTS||{}),
+   tournoisTS:clone(hist.tournoisTS||{}),
+   quarts:{ts:nombre(hist.quarts&&hist.quarts.ts)||0,
+    poule:nombre(hist.quarts&&hist.quarts.poule)||0,
+    total:nombre(hist.quarts&&hist.quarts.total)||0}};
+ }catch(e){return null;}}
 function etatVueTV(cle){
  if(typeof synchroniserBucket==="function")synchroniserBucket();
+ /* v118 : la télé ne reçoit que le tournoi du jour,
+    jamais les anciens tournois gardés sur l'iPad. */
  var tournoisData={};
- Object.keys(TOURNOIS_DATA||{}).forEach(function(k){
-  var b=bucketPropre(TOURNOIS_DATA[k]);
-  if(b)tournoisData[k]=b;});
+ if(TOURNOIS_DATA&&TOURNOIS_DATA[cle]){
+  var bSeul=bucketPropre(TOURNOIS_DATA[cle]);
+  if(bSeul)tournoisData[cle]=bSeul;}
  var bucketActuel=tournoisData[cle]||bucketPropre({
   teams:TEAMS,orgTS:ORG_TS,orgPools:ORG_POOLS,
   playerEdits:PLAYER_EDITS,eq:EQ_STATE,pool:POOL_STATE,
@@ -234,11 +277,14 @@ function etatVueTV(cle){
   texts:{},buttons:{},launch:[],timers:[],
   formatDefautD:true,formatDefautD2:true,
   classementDefautNon:true,classementPoulesNonV2:true,
-  tournoiDetails:detailsPropres(),
-  createdTournois:(CREATED_TOURNOIS||[]).map(tournoiPropre),
+  tournoiDetails:detailsPropres(cle),
+  createdTournois:(CREATED_TOURNOIS||[]).filter(function(t){
+   return typeof calTournoiKey!=="function"||
+    calTournoiKey(t)===cle;}).map(tournoiPropre),
   creationAuto:{key:null,confirme:""},
   openTournoi:cle,socleReel:true,
   tournoisData:tournoisData,mojaDone:[],
+  statsGlobalesV118:statsGlobalesPropres(cle),
   playerEdits:bucketActuel?bucketActuel.playerEdits:{},
   equipesActions:bucketActuel?bucketActuel.eq:
    {extra:[],effacees:true},

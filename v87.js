@@ -124,7 +124,8 @@ function publierDirect(cle,donneesPreparees){
     texte:messageErreurDirect(e)};
    /* v116 : gardé en attente, republié tout seul au retour
       du réseau, sans nouvelle action de Yann. */
-   if(cle===openTournoiKey)
+   if(cle===openTournoiKey&&JETONS[cle]&&
+      (generationDirect[cle]||0)===generation)
     publicationEnAttente={cle:cle,donnees:donnees,
      depuis:publicationEnAttente&&
       publicationEnAttente.cle===cle
@@ -204,7 +205,7 @@ function afficherPageDirecte(){
   "</div></div>";
  document.body.appendChild(zone);
  var derniereMaj=null;
- function rendre(d,majIso,erreur){
+ function rendre(d,majIso,erreur,arrete){
   function ligneMatch(m,i,avecScore){
    return "<div class='v86-public-match'>"+
     (i!=null?"<span class='v86-public-num'>"+(i+1)+"</span>":"")+
@@ -217,10 +218,13 @@ function afficherPageDirecte(){
    "<div style='background:#0a2540;color:#fff;border-radius:18px;"+
    "padding:22px'><p style='letter-spacing:3px;font-weight:800;"+
    "font-size:12px;color:#7ef0d4;margin:0'>● PAGE JOUEURS — "+
-   "EN DIRECT</p><h1 style='margin:8px 0 4px;font-size:30px;"+
+   (arrete?"DIRECT ARRÊTÉ":"EN DIRECT")+"</p><h1 style='margin:8px 0 4px;font-size:30px;"+
    "color:#fff'>"+esc(d.titre)+"</h1><p style='margin:0'>"+
    esc(d.date)+" · mis à jour à "+esc(majTxt)+
    ", la page se rafraîchit toute seule</p>"+
+   (arrete?"<p style='margin:8px 0 0;color:#ffd9a8'>Le direct "+
+    "a été arrêté par le juge-arbitre : dernière version "+
+    "reçue affichée, elle ne se mettra plus à jour.</p>":"")+
    (erreur?"<p style='margin:8px 0 0;color:#ffd9a8'>Réseau "+
     "coupé pour le moment : dernière version reçue affichée, "+
     "nouvel essai automatique.</p>":"")+"</div>"+
@@ -251,12 +255,16 @@ function afficherPageDirecte(){
    "<p style='color:#44637c;font-size:14px'>Page en lecture "+
    "seule, partagée par le juge-arbitre. Elle se met à jour "+
    "toute seule, inutile de rescanner.</p></div>";}
- var derniereDonnees=null;
+ var derniereDonnees=null,enErreur=false,arrete=false;
  function charger(){
   if(!window.PadelPlusSupabase||
      !PadelPlusSupabase.lirePageJoueurs)return;
   PadelPlusSupabase.lirePageJoueurs(jeton).then(function(ligne){
    if(!ligne){
+    /* v118 : arrêt du direct affiché, jamais « EN DIRECT »
+       resté sur une page morte. */
+    if(derniereDonnees&&!arrete){
+     arrete=true;rendre(derniereDonnees,derniereMaj,false,true);}
     if(!derniereDonnees)
      zone.innerHTML="<div style='max-width:640px;margin:20px "+
       "auto;padding:0 14px 40px'><div class='v86-public-card'>"+
@@ -264,12 +272,17 @@ function afficherPageDirecte(){
       "ou le direct a été arrêté par le juge-arbitre. "+
       "Demandez-lui le lien à jour.</p></div></div>";
     return;}
-   if(ligne.maj===derniereMaj&&derniereDonnees)return;
+   /* v118 : retour du réseau = bannière retirée même si
+      les données n'ont pas changé. */
+   if(ligne.maj===derniereMaj&&derniereDonnees&&
+      !enErreur&&!arrete)return;
+   enErreur=false;arrete=false;
    derniereMaj=ligne.maj;
    derniereDonnees=ligne.donnees;
    rendre(ligne.donnees,ligne.maj,false);
   }).catch(function(){
-   if(derniereDonnees)rendre(derniereDonnees,derniereMaj,true);
+   enErreur=true;
+   if(derniereDonnees)rendre(derniereDonnees,derniereMaj,true,arrete);
    else zone.innerHTML="<div style='max-width:640px;margin:20px "+
     "auto;padding:0 14px 40px'><div class='v86-public-card'>"+
     "<h2>Page joueurs</h2><p>Impossible de joindre la page "+
@@ -399,6 +412,10 @@ document.addEventListener("click",function(e){
    oui:"Oui, arrêter le direct",non:"Non, continuer",
    onOui:function(){
     generationDirect[cle]=(generationDirect[cle]||0)+1;
+    /* v118 : rien en attente ne doit republier après l'arrêt. */
+    if(publicationEnAttente&&
+       publicationEnAttente.cle===cle)
+     publicationEnAttente=null;
     if(minuteurPublication){
      clearTimeout(minuteurPublication);
      minuteurPublication=null;}
@@ -408,13 +425,20 @@ document.addEventListener("click",function(e){
      saveState();majZoneDirect();
      toast("Page en direct arrêtée pour ce tournoi.");};
     if(window.PadelPlusSupabase&&
-       PadelPlusSupabase.arreterPageJoueurs)
-     publicationFile.then(function(){
-      return PadelPlusSupabase.arreterPageJoueurs(jeton);})
-      .then(terminer).catch(function(){
+       PadelPlusSupabase.arreterPageJoueurs){
+     /* Suppression chaînée dans la même file : aucune
+        publication ne peut passer après elle. */
+     var suppression=publicationFile.then(function(){
+      return PadelPlusSupabase.arreterPageJoueurs(jeton);});
+     publicationFile=suppression.catch(function(){});
+     suppression.then(terminer).catch(function(){
+       etatDirect[cle]={ok:false,at:Date.now(),
+        texte:"Arrêt impossible pour le moment : la page "+
+         "est toujours en direct."};
+       majZoneDirect();
        toast("Arrêt impossible pour le moment (réseau ou "+
         "Supabase) : la page est toujours en direct, "+
-        "réessayez quand le réseau revient.",8000);});
+        "réessayez quand le réseau revient.",8000);});}
     else terminer();}});
  }
 });

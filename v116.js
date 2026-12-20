@@ -22,9 +22,16 @@ applyState=function(st){
  injecterArchive();};
 
 function tailleSauvegarde(){
+ /* v118 : tout le stockage local du logiciel, pas seulement
+    la sauvegarde principale (secours, historique, Annuler,
+    file Supabase multipliant la place réelle). */
  try{
-  var brut=localStorage.getItem(SAVE_KEY)||"";
-  return new Blob([brut]).size;
+  var total=0;
+  for(var i=0;i<localStorage.length;i++){
+   var k=localStorage.key(i);
+   if(!k||k.indexOf("padelplus")!==0)continue;
+   total+=new Blob([k+(localStorage.getItem(k)||"")]).size;}
+  return total;
  }catch(e){return 0;}}
 function fmtTaille(octets){
  if(octets<1024)return octets+" o";
@@ -92,10 +99,14 @@ function archiveHTML(){
  var archivables=tournoisArchivables();
  var h="<div class='card v116-archive' id='v116Archive'>"+
   "<h3>Place et archives</h3>"+
-  "<p class='mut small'>Sauvegarde sur cet iPad : <b>"+
+  "<p class='mut small'>Place totale du logiciel sur cet iPad : <b>"+
   fmtTaille(taille)+"</b></p>"+
-  "<div class='v116-jauge' role='img' aria-label='Place occupée "+
+  "<div class='v116-jauge"+(pct>=90?" rouge":pct>=70?" orange":"")+
+  "' role='img' aria-label='Place occupée "+
   fmtTaille(taille)+"'><span style='width:"+Math.max(2,pct)+"%'></span></div>"+
+  (pct>=70?"<p class='mut small'><b>Place bientôt pleine ("+pct+
+   " %) :</b> pensez à archiver en léger les tournois "+
+   "clôturés et payés, ou à exporter une sauvegarde.</p>":"")+
   "<p class='mut small'>Les tournois clôturés, fermés et payés "+
   "peuvent être réduits en archive légère : date, club, "+
   "catégorie, équipes, classement final, indemnité et "+

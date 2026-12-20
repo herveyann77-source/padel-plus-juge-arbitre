@@ -227,10 +227,14 @@ function installerPropositionJoueur(){
    "avant son geste.</p>"+
    d.proposables.map(function(m){
     if(envoyes[m.key])
-     return "<div class='v88-joueur-match'><b>"+
+     return "<div class='v88-joueur-match' data-v88-match='"+
+      esc(m.key)+"'><b>"+
       esc(m.label)+"</b><p>Score proposé envoyé : "+
       esc(envoyes[m.key])+". Le juge-arbitre va le "+
-      "valider.</p></div>";
+      "valider. S'il le refuse ou si vous vous êtes trompé, "+
+      "vous pouvez reproposer.</p>"+
+      "<button type='button' class='v88-joueur-envoyer' "+
+      "data-v88-reproposer>Proposer un autre score</button></div>";
     var c=choix[m.key]||{};
     return "<div class='v88-joueur-match' data-v88-match='"+
      esc(m.key)+"'><b>"+esc(m.label)+"</b>"+
@@ -282,6 +286,8 @@ function installerPropositionJoueur(){
   var eq=e.target.closest("[data-v88-eq]");
   var sc=e.target.closest("[data-v88-score]");
   var envoi=e.target.closest("[data-v88-envoyer]");
+  if(e.target.closest("[data-v88-reproposer]")){
+   delete envoyes[key];delete choix[key];rendre(null);return;}
   if(eq){
    choix[key]={vainqueur_ref:eq.getAttribute("data-v88-eq")};
    rendre(null);return;}

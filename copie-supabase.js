@@ -108,7 +108,11 @@
       Date.now() - reference > RETARD_MS);
     /* Déconnecté avec une copie en attente : alerte tout de
        suite, jamais découverte par hasard en plein tournoi. */
-    var alerte = !!(retard || pauseConflit ||
+    var tailleCopie = file && file.payload
+      ? JSON.stringify(file.payload).length
+      : (m.tailleCopie || 0);
+    var alerteTaille = tailleCopie > 1600000;
+    var alerte = !!(retard || pauseConflit || alerteTaille ||
       (enAttente && !session()));
     return {
       branche: branche(),
@@ -120,7 +124,15 @@
       derniereErreur: m.derniereErreur || null,
       retard: retard,
       alerte: alerte,
-      conflit: pauseConflit ? conflitInfo : null
+      conflit: pauseConflit ? conflitInfo : null,
+      tailleCopie: tailleCopie,
+      alerteTaille: alerteTaille,
+      messageTaille: alerteTaille
+        ? "La copie devient lourde (" +
+          Math.round(tailleCopie / 104857.6) / 10 +
+          " Mo) : archivez les tournois clôturés et payés " +
+          "dans Réglages, Place et archives, avant le plafond."
+        : null
     };
   }
   function signaler() {
@@ -374,6 +386,7 @@
     var texte = stateStr || JSON.stringify(payload.state);
     var emp = empreinte(texte);
     var m = meta();
+    m.tailleCopie = texte.length; sauverMeta(m);
     var file = lireFile();
     if (!file && m.derniereEmpreinteOk === emp) return;
     if (file && file.empreinte === emp) return;
@@ -539,11 +552,20 @@
 
   /* Avant une restauration ou un import : garder l'état actuel
      en copie datée Supabase, en plus de la copie locale. */
-  function forcerCopieDatee() {
+  function forcerCopieDatee(payload, stateStr) {
     if (config.lectureSeule) return Promise.resolve(false);
     var m = meta();
     m.dernierHistorique = 0;
     sauverMeta(m);
+    /* v118 : vraiment forcée, même si tout est déjà
+       synchronisé et qu'aucune copie n'attend. */
+    if (payload && payload.state && session()) {
+      var texte = stateStr || JSON.stringify(payload.state);
+      var file = { payload: payload, empreinte: empreinte(texte),
+        revision: m.revision || 0, depuis: Date.now() };
+      return envoyerHistorique(file).catch(function () {
+        return false; });
+    }
     return synchroniser();
   }
 
