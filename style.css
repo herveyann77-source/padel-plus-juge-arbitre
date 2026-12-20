@@ -14372,3 +14372,39 @@ body.tv-tele #screen-tv .tvfull{height:100dvh}
   padding-left:256px}
  body:has(.app:not(.menu-hidden)) .bm-panel{
   width:min(760px,calc(100vw - 296px))}}
+
+/* ===== v113 : vainqueur un tout petit peu plus visible =====
+   Capture réelle Poule A, Yann : « qui a gagné un tout
+   petit peu plus visible ». Aucun gros changement, aucune
+   organisation touchée : fond vert du vainqueur très
+   légèrement soutenu, noms du vainqueur un cran plus gras,
+   perdant un cran plus en retrait. Score gagnant vert
+   inchangé. Même lecture Poules qualification et phase
+   finale (même écran), Tableau final, Planning, Vue TV. */
+/* Poules : fond #eef9f0 -> #dcf3e2, toujours sans cadre. */
+#screen-poules .pmatch.termine .pm-line .pm-row.gagnante,
+#screen-poules .pmatch.multi.termine .pm-row.gagnante{
+ background:#dcf3e2;border:1px solid transparent;box-shadow:none}
+#screen-poules .pmatch.termine .pm-row.gagnante .pm-names{
+ color:#0a2540;font-weight:900}
+#screen-poules .pmatch.termine .pm-row.perdante .pm-names{
+ color:#6d8091;font-weight:600}
+/* Tableau final : fond légèrement soutenu, noms plus gras,
+   finale dorée gardée. */
+#screen-tirage .bm-card.termine .bm-row.gagnante{
+ background:#e2f6e8}
+#screen-tirage .bm-card.termine .bm-row.gagnante .bm-names span{
+ color:#0a2540;font-weight:900}
+#screen-tirage .bm-card.termine .bm-row.perdante .bm-names span{
+ color:#8496a6;font-weight:600}
+/* Planning terminé, carte gris foncé : barre verte un peu
+   plus franche, noms blancs plus gras, perdant en retrait. */
+.plan-match.termine .plan-team.gagnant{
+ box-shadow:inset 4px 0 0 #2fbf71;color:#ffffff;font-weight:900}
+.plan-match.termine .plan-team.perdant{color:#8b98a3;font-weight:600}
+/* Vue TV : vainqueur vert déjà, un cran plus gras ; perdant
+   blanc atténué, seulement sur les matchs terminés. */
+.tvfull .tvmatch.etat-termine .tvmatch-row.gagne .tvmatch-team{
+ color:#5eeaa0;font-weight:900}
+.tvfull .tvmatch.etat-termine .tvmatch-row:not(.gagne) .tvmatch-team{
+ color:#a9bfd1;font-weight:700}
