@@ -19,17 +19,38 @@ function fmtPrenom(mot){
  return String(mot||"").toLocaleLowerCase("fr")
   .replace(/(^|[-'’])(\S)/g,function(m,sep,c){
    return sep+c.toLocaleUpperCase("fr");});}
+/* Prénom composé : « Anne Sophie FAURIE » = prénom
+   « Anne Sophie », nom « FAURIE ». Le nom de famille est
+   la fin en majuscules ; sans majuscules, le dernier mot.
+   Avant, tout après le premier mot passait en nom, et
+   corriger le prénom le réinjectait dans le nom à chaque
+   frappe : « SOPHIE SOPHI SOPH… FAURIE ». */
+function splitNomComplet(nom){
+ var parts=String(nom||"").trim().split(/\s+/).filter(Boolean);
+ if(!parts.length)return{prenom:"",famille:""};
+ if(parts.length===1)return{prenom:parts[0],famille:""};
+ function majuscules(mot){
+  var lettres=mot.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g,"");
+  return lettres.length>1&&
+   lettres===lettres.toLocaleUpperCase("fr");}
+ var i=parts.length;
+ while(i>1&&majuscules(parts[i-1]))i--;
+ if(i===parts.length)i=parts.length-1;
+ return{prenom:parts.slice(0,i).join(" "),
+  famille:parts.slice(i).join(" ")};}
+function fmtPrenomCompose(prenom){
+ return String(prenom||"").split(/\s+/).filter(Boolean)
+  .map(fmtPrenom).join(" ");}
 function fmtNom(nom){
- var parts=String(nom||"").trim().split(/\s+/).filter(Boolean);
- if(!parts.length)return "";
- return fmtPrenom(parts[0])+(parts.length>1
-  ?" "+parts.slice(1).join(" ").toLocaleUpperCase("fr"):"");}
+ var d=splitNomComplet(nom);
+ if(!d.prenom&&!d.famille)return "";
+ return fmtPrenomCompose(d.prenom)+(d.famille
+  ?" "+d.famille.toLocaleUpperCase("fr"):"");}
 function fmtNomPoule(nom){
- var parts=String(nom||"").trim().split(/\s+/).filter(Boolean);
- if(!parts.length)return "";
- return parts.length>1
-  ?parts.slice(1).join(" ").toLocaleUpperCase("fr")+" "+fmtPrenom(parts[0])
-  :fmtPrenom(parts[0]);}
+ var d=splitNomComplet(nom);
+ if(!d.famille)return fmtPrenomCompose(d.prenom);
+ return d.famille.toLocaleUpperCase("fr")+" "+
+  fmtPrenomCompose(d.prenom);}
 function nomClicAttrs(teamId,idx,nom){
  return " class='nom-clic' data-fiche-joueur='"+teamId+"-"+idx+
   "' role='button' tabindex='0' title='Ouvrir la fiche de "+
@@ -77,9 +98,10 @@ function pfCategorie(age){
  if(age===""||age==null||isNaN(+age))return "Âge à renseigner";
  return age>=55?"+55":age>=45?"+45":age>=35?"+35":"Senior";}
 function pfInitiales(nom){
- var p=String(nom||"").trim().split(/\s+/);
- return ((p[0]||"").charAt(0)+((p[1]||"").charAt(0)||"")).toUpperCase();}
-function pfPrenom(nom){return fmtPrenom(String(nom||"").trim().split(/\s+/)[0]||"");}
+ var d=splitNomComplet(nom);
+ return (d.prenom.charAt(0)+(d.famille.charAt(0)||"")).toUpperCase();}
+function pfPrenom(nom){
+ return fmtPrenomCompose(splitNomComplet(nom).prenom);}
 function playerDefaults(t,idx){
  /* Aucune donnée inventée : téléphone, e-mail, club, naissance
     et paiement partent vides. Prix par défaut 25 €, modifiable. */
@@ -13221,8 +13243,15 @@ function pfSavedNote(){
   "sauvegardée à l'instant · "+
   fmtTime(new Date());}
 function pfRefreshCard(){
+ /* Le nom corrigé suit partout tout de suite : Équipes,
+    Poules, Tableau, Planning, Convocation, Vue TV. */
  renderTeams(document.getElementById("teamSearch").value);
- if(typeof renderPoolTS==="function")renderPoolTS();}
+ if(typeof renderPoolTS==="function")renderPoolTS();
+ if(typeof refreshPool==="function")refreshPool();
+ if(typeof renderBracket==="function")renderBracket();
+ if(typeof renderPlanning==="function")renderPlanning();
+ if(typeof renderConvocation==="function")renderConvocation();
+ if(typeof renderTV==="function")renderTV();}
 function openPlayerModal(t,idx,fromBtn){
  var p=getPlayer(t,idx),partner=getPlayer(t,1-idx);
  var prixOptions=["20","25","40","45","50","offert","avoir"];
@@ -13250,8 +13279,9 @@ function openPlayerModal(t,idx,fromBtn){
   return "<button type='button' class='pf-choice"+(on?" on":"")+
    "' data-pay-mode='"+val+"' aria-pressed='"+on+"'>"+icon+
    val+"</button>";}
- var parts=p.nom.trim().split(/\s+/);
- var prenom=fmtPrenom(parts[0]||""),nomFamille=parts.slice(1).join(" ");
+ var decoupe=splitNomComplet(p.nom);
+ var prenom=fmtPrenomCompose(decoupe.prenom),
+  nomFamille=decoupe.famille;
  function cbtn(cls,href,icon,titre,sous,id){
   return "<a class='pf-cbtn "+cls+(href?"":" off")+"' id='"+id+
    "' href='"+pfEsc(href||"#")+"'"+
@@ -13325,32 +13355,6 @@ function openPlayerModal(t,idx,fromBtn){
   "application : rien ne part tant que vous n'appuyez pas sur "+
   "Envoyer. SMS à l'équipe : les deux partenaires voient le "+
   "numéro l'un de l'autre.</p>"+
-  "<details class='pf-fold'><summary>Modifier les informations"+
-  "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
-  "<div class='pf-foldbody'>"+
-  "<p class='pf-note' style='margin:12px 0 14px'>Téléphone, e-mail, "+
-  "classement et âge se corrigent directement en haut de la fiche. "+
-  "Ici : l'identité.</p>"+
-  "<div class='pf-grid'>"+
-  "<div class='pf-field'><label for='pfPrenom'>Prénom</label>"+
-  "<input id='pfPrenom' data-edit='prenom' type='text' value='"+
-  pfEsc(prenom)+"'></div>"+
-  "<div class='pf-field'><label for='pfNom'>Nom</label>"+
-  "<input id='pfNom' data-edit='nomFamille' type='text' value='"+
-  pfEsc(nomFamille.toLocaleUpperCase("fr"))+"'></div>"+
-  "<div class='pf-field'><label for='pfLicence'>Licence</label>"+
-  "<input id='pfLicence' data-edit='licence' type='text'"+
-  " inputmode='numeric' value='"+pfEsc(p.licence)+"'></div>"+
-  "<div class='pf-field'><label for='pfClub'>Club</label>"+
-  "<input id='pfClub' data-edit='club' type='text' value='"+
-  pfEsc(p.club)+"'></div>"+
-  "<div class='pf-field'><label for='pfNaissance'>Naissance</label>"+
-  "<input id='pfNaissance' data-edit='naissance' type='date' value='"+
-  pfEsc(p.naissance)+"'></div>"+
-  "<div class='pf-field'><span class='pf-lab'>Naissance (lue)</span>"+
-  "<span class='pf-val' id='pfNaissanceVal'>"+
-  pfDateFr(p.naissance)+"</span></div>"+
-  "</div></div></details>"+
   "</div><div class='pf-col pf-col-right'>"+
   /* Payé : plié d'emblée, une seule ligne fine. À payer : déplié. */
   "<details class='pf-fold' id='pfPayFold'"+(p.paye?"":" open")+
@@ -13445,8 +13449,35 @@ function openPlayerModal(t,idx,fromBtn){
    return "<div class='pf-palm'><b>"+r[0]+"</b><span>"+r[1]+
     "</span></div>";}).join("")+
   "</div></details>"+
+  "<details class='pf-fold'><summary>Modifier les informations"+
+  "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
+  "<div class='pf-foldbody'>"+
+  "<p class='pf-note' style='margin:12px 0 14px'>Téléphone, e-mail, "+
+  "classement et âge se corrigent directement en haut de la fiche. "+
+  "Ici : l'identité.</p>"+
+  "<div class='pf-grid'>"+
+  "<div class='pf-field'><label for='pfPrenom'>Prénom</label>"+
+  "<input id='pfPrenom' data-edit='prenom' type='text' value='"+
+  pfEsc(prenom)+"'></div>"+
+  "<div class='pf-field'><label for='pfNom'>Nom</label>"+
+  "<input id='pfNom' data-edit='nomFamille' type='text' value='"+
+  pfEsc(nomFamille.toLocaleUpperCase("fr"))+"'></div>"+
+  "<div class='pf-field'><label for='pfLicence'>Licence</label>"+
+  "<input id='pfLicence' data-edit='licence' type='text'"+
+  " inputmode='numeric' value='"+pfEsc(p.licence)+"'></div>"+
+  "<div class='pf-field'><label for='pfClub'>Club</label>"+
+  "<input id='pfClub' data-edit='club' type='text' value='"+
+  pfEsc(p.club)+"'></div>"+
+  "<div class='pf-field'><label for='pfNaissance'>Naissance</label>"+
+  "<input id='pfNaissance' data-edit='naissance' type='date' value='"+
+  pfEsc(p.naissance)+"'></div>"+
+  "<div class='pf-field'><span class='pf-lab'>Naissance (lue)</span>"+
+  "<span class='pf-val' id='pfNaissanceVal'>"+
+  pfDateFr(p.naissance)+"</span></div>"+
+  "</div></div></details>"+
+  "</div></div>"+
   "<button type='button' class='pf-closebtn' data-pf-close>Fermer</button>"+
-  "</div></div></div>";
+  "</div>";
  pfUpdatePaymentUI();
  var ov=document.getElementById("teamOverlay");
  ov.hidden=false;
@@ -13790,10 +13821,16 @@ document.getElementById("teamModalBody").addEventListener("input",
   if(key==="rank"||key==="age")
    val=val===""?"":+val;
   if(key==="prenom"||key==="nomFamille"){
-   var cur=getPlayer(t,idx).nom.trim().split(/\s+/);
-   var prenom=key==="prenom"?val:(cur[0]||"");
-   var famille=key==="nomFamille"?val:cur.slice(1).join(" ");
-   setPlayerEdit(t,idx,"nom",(prenom+" "+famille).trim());
+   /* Relire les deux champs tels qu'ils sont à l'écran,
+      jamais le nom déjà modifié : sinon un prénom composé
+      se réinjecte dans le nom à chaque frappe. */
+   var champPrenom=document.getElementById("pfPrenom");
+   var champNom=document.getElementById("pfNom");
+   var prenom=(champPrenom?champPrenom.value:val).trim();
+   var famille=(champNom?champNom.value:"").trim()
+    .toLocaleUpperCase("fr");
+   setPlayerEdit(t,idx,"nom",
+    (prenom+(famille?" "+famille:"")).trim());
    var titre=document.getElementById("teamModalTitle");
    if(titre)titre.textContent=fmtNom(getPlayer(t,idx).nom);
    var av=document.getElementById("pfAvatar");
