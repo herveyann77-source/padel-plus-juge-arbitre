@@ -1293,9 +1293,13 @@ function migrerClesTournoisAnciennes(st){
    st.mojaDone=st.mojaDone.map(function(id){
     return id===k?base:id;});
   if(typeof clubsIndemState!=="undefined"&&
-     clubsIndemState.fiche&&
-     clubsIndemState.fiche.tournoiKey===k)
-   clubsIndemState.fiche.tournoiKey=base;});}
+     clubsIndemState.fiche){
+   if(clubsIndemState.fiche.tournoiKey===k)
+    clubsIndemState.fiche.tournoiKey=base;
+   var sigs=clubsIndemState.fiche.signatures;
+   if(sigs&&sigs[k]!==undefined){
+    if(sigs[base]===undefined)sigs[base]=sigs[k];
+    delete sigs[k];}}});}
 function rebuildTournois(){
  function preparer(orig,base){
   var t={};
@@ -7352,7 +7356,7 @@ var FRAIS_DEFAUT={P25:32,P50:37,P100:42,P250:52,P500:62,
 var clubsIndemState={clubs:{},frais:{},
  fiche:{club:"Carré Padel",cat:"P250",tournoiKey:"",
   onglet:"fiche",fraisPadelMatch:81.26,fraisPaiement:0,
-  formePaiement:"Virement",signature:"",recuLe:"",apercu:"",
+  formePaiement:"Virement",signature:"",signatures:{},recuLe:"",apercu:"",
   moi:{nom:"HERVE",prenom:"Yann",
    adresse:"6 allée des chaumes 77150 LÉSIGNY",titre:"JAP2",
    email:"yann.padel@icloud.com",tel:"06 10 21 11 15"}}};
@@ -7620,6 +7624,26 @@ function moiIndem(){
 function tournoiFiche(){
  var key=clubsIndemState.fiche.tournoiKey;
  return key?calTournoiByKey(key):null;}
+/* Signature du juge-arbitre, tournoi par tournoi : dessinée
+   directement sur la fiche, au doigt ou au stylet, gardée
+   avec le tournoi. L'ancienne signature unique reste lue
+   tant qu'aucune signature propre au tournoi n'existe. */
+function signatureCle(){
+ return clubsIndemState.fiche.tournoiKey||"__fiche__";}
+function signatureFiche(){
+ var f=clubsIndemState.fiche;
+ if(!f.signatures||typeof f.signatures!=="object")f.signatures={};
+ var cle=signatureCle();
+ if(Object.prototype.hasOwnProperty.call(f.signatures,cle))
+  return f.signatures[cle]||"";
+ /* Ancienne signature unique : seulement tant qu'aucun
+    tournoi n'a sa propre signature. */
+ return Object.keys(f.signatures).length?"":(f.signature||"");}
+function definirSignatureFiche(valeur){
+ var f=clubsIndemState.fiche;
+ if(!f.signatures||typeof f.signatures!=="object")f.signatures={};
+ f.signatures[signatureCle()]=valeur||"";
+ f.signature=valeur||"";}
 function dateFrLongue(iso){
  var p=String(iso||"").split("-");
  if(p.length!==3)return iso||"";
@@ -7739,7 +7763,16 @@ function ballesLabel(r){
  return "Balles ("+r.tubes+" tube"+(r.tubes>1?"s":"")+" ouvert"+
   (r.tubes>1?"s":"")+" × "+fmtEuros(r.tubePrix)+
   (r.c.marque?", "+indEsc(r.c.marque):"")+")";}
+function ficheLesigny(r){return r.c.nom==="USC Lésigny";}
 function calcLignesHTML(r,surligner){
+ /* Hors Lésigny (Yann, 20/12/2026) : ni prix des balles ni
+    homologation sur la fiche, juste le prix par joueur.
+    Les calculs internes ne changent pas. */
+ if(!ficheLesigny(r))
+  return ligneCalc("Indemnité du juge-arbitre ("+r.joueursPayes+
+   " joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   fmtEuros(+r.c.prixJoueur||0)+" par joueur)",
+   fmtEuros(r.indemnite),surligner?"surligne":"");
  var h=ligneCalc("Recettes encaissées",fmtEuros(r.recettes));
  h+=ligneCalc(r.f.cat?"Homologation ("+r.f.cat+")"
   :"Homologation (catégorie à renseigner)",
@@ -7763,8 +7796,9 @@ function ficheCalcHTML(){
  return calcLignesHTML(r)+
   "<p class='mut small' style='margin:10px 0 0'>Recettes = ce qui est "+
   "marqué « payé » dans les fiches des équipes ("+r.nonPayes+
-  " joueur(s) pas encore payé). Les frais d'homologation et de balles "+
-  "se règlent dans Actions › Informations des clubs.</p>"+
+  " joueur(s) pas encore payé)."+(ficheLesigny(r)
+   ?" Les frais d'homologation et de balles se règlent dans "+
+    "Actions › Informations des clubs.":"")+"</p>"+
   "<div class='ltot' style='display:flex;justify-content:space-between;"+
   "align-items:center;gap:18px;padding:14px 0 4px;font-weight:900;"+
   "color:#0a2540;font-size:19px'><span>Total :</span>"+
@@ -7782,7 +7816,7 @@ function mesInfosHTML(){
   indEsc(m.prenom)+" "+indEsc(m.nom)+"</b> <span class='mut small'>"+
   indEsc(m.titre)+"</span><br>"+indEsc(m.email)+"<br>"+
   indEsc(m.tel)+"<br>"+indEsc(m.adresse)+"</p>"+
-  (f.signature?"<p class='indsigok' style='margin:12px 0 0'>"+
+  (signatureFiche()?"<p class='indsigok' style='margin:12px 0 0'>"+
    "✓ Signature enregistrée</p>":"")+
   "<div class='indbtns'><button type='button' class='indnavy' "+
   "data-fiche-action='infos-modifier'>Modifier mes informations"+
@@ -7803,7 +7837,7 @@ function mesInfosHTML(){
   "</div>"+
   "<p style='margin:16px 0 6px;font-weight:800;color:#0a2540'>"+
   "Ma signature</p>"+
-  (f.signature?"<p class='indsigok' style='margin:0 0 8px'>"+
+  (signatureFiche()?"<p class='indsigok' style='margin:0 0 8px'>"+
    "✓ Signature enregistrée</p>":"")+
   "<canvas class='sigcanvas' id='sigCanvas' width='640' height='260' "+
   "aria-label='Dessinez votre signature au doigt ou à la souris'></canvas>"+
@@ -7873,14 +7907,28 @@ function ficheDocumentHTML(avecId){
  h+=ligneCalc("Forme du paiement",indEsc(f.formePaiement));
  h+="<div class='ltot'><span>Total de l'indemnisation</span>"+
   "<span class='kpi'>"+fmtEuros(r.indemnite)+"</span></div>";
+ var sigFiche=signatureFiche();
  h+="<div class='indgrid' style='margin-top:14px'>"+
   "<div><p style='font-weight:800;color:#0a2540;margin:0 0 6px'>"+
-  "Signature du juge-arbitre</p><div class='sigbox'>"+
-  (f.signature?"<img alt='Signature de "+indEsc(m.prenom)+" "+
-   indEsc(m.nom)+"' src='"+f.signature+"'>"
-   :"<span class='mut small'>À signer dans Actions › "+    "Mes informations</span>")+
-  "</div><p class='mut small' style='margin:4px 0 0'>"+
-  indEsc(m.prenom)+" "+indEsc(m.nom)+"</p></div>"+
+  "Signature du juge-arbitre</p>"+
+  (avecId
+   ?"<div class='sigbox sigbox-edit'>"+
+    "<canvas class='sigcanvas sigcanvas-fiche' id='sigCanvasFiche' "+
+    "width='640' height='260' aria-label='Signez ici au doigt "+
+    "ou au stylet'></canvas>"+
+    (sigFiche?"":"<span class='sighint'>Signez ici, au doigt ou "+
+     "au stylet</span>")+"</div>"+
+    "<div class='sigrow'><p class='mut small' style='margin:0'>"+
+    indEsc(m.prenom)+" "+indEsc(m.nom)+"</p>"+
+    "<button type='button' class='sigeffacer' "+
+    "data-fiche-action='signature-effacer'>Effacer / refaire</button></div>"
+   :"<div class='sigbox'>"+
+    (sigFiche?"<img alt='Signature de "+indEsc(m.prenom)+" "+
+     indEsc(m.nom)+"' src='"+sigFiche+"'>"
+     :"<span class='mut small'>À signer sur la fiche</span>")+
+    "</div><p class='mut small' style='margin:4px 0 0'>"+
+    indEsc(m.prenom)+" "+indEsc(m.nom)+"</p>")+
+  "</div>"+
   "<div><p style='font-weight:800;color:#0a2540;margin:0 0 6px'>"+
   "Signature du club : "+indEsc(c.nom)+"</p>"+
   "<div class='sigbox'></div>"+
@@ -7951,9 +7999,10 @@ function envoiHTML(r){
   h+="<p class='mut small' style='margin:12px 0 0'>Rien ne part tout "+
    "seul : vous voyez d'abord l'aperçu du mail, puis vous l'ouvrez "+
    "dans votre messagerie et c'est vous qui cliquez sur Envoyer. "+
-   "Les montants viennent des paiements cochés dans Équipes, des "+
-   "tubes de balles neuves cochés sur les matchs et de la fiche du "+
-   "club dans Actions › Informations des clubs.</p>";
+   "Les montants viennent des paiements cochés dans Équipes"+
+   (ficheLesigny(r)?", des tubes de balles neuves cochés sur les "+
+    "matchs":"")+" et de la fiche du club dans Actions › "+
+   "Informations des clubs.</p>";
  return h+"</div>";}
 function recuHTML(r){
  var f=r.f;
@@ -7992,19 +8041,25 @@ function bilanDocumentHTML(){
   h+=ligneCalc("dont "+mode,fmtEuros(r.parMode[mode]));});
  if(r.nonPayes)h+=ligneCalc("Pas encore payé",
   r.nonPayes+" joueur"+(r.nonPayes>1?"s":""));
- h+=ligneCalc("Homologation ("+r.f.cat+")",
-  "− "+fmtEuros(r.homologation));
- h+=ligneCalc(ballesLabel(r)+(r.c.horsBilan?" — hors bilan":""),
-  r.c.horsBilan?fmtEuros(r.balles)+" (non déduit)"
-   :"− "+fmtEuros(r.balles));
- if(r.fraisPM)h+=ligneCalc("Frais Padel Match","− "+fmtEuros(r.fraisPM));
- if(r.fraisPaiement)
-  h+=ligneCalc("Frais de paiement","− "+fmtEuros(r.fraisPaiement));
- h+=ligneCalc("Reste après frais",fmtEuros(r.reste));
- h+=ligneCalc("Indemnité du juge-arbitre"+
-  (r.c.regle==="moitie"?" (la moitié des recettes, après homologation, "+
-   "balles et frais)":""),"− "+fmtEuros(r.indemnite));
- h+=ligneCalc("Reste pour le club",fmtEuros(r.resteClub));
+ if(ficheLesigny(r)){
+  h+=ligneCalc("Homologation ("+r.f.cat+")",
+   "− "+fmtEuros(r.homologation));
+  h+=ligneCalc(ballesLabel(r)+(r.c.horsBilan?" — hors bilan":""),
+   r.c.horsBilan?fmtEuros(r.balles)+" (non déduit)"
+    :"− "+fmtEuros(r.balles));
+  if(r.fraisPM)h+=ligneCalc("Frais Padel Match","− "+fmtEuros(r.fraisPM));
+  if(r.fraisPaiement)
+   h+=ligneCalc("Frais de paiement","− "+fmtEuros(r.fraisPaiement));
+  h+=ligneCalc("Reste après frais",fmtEuros(r.reste));
+  h+=ligneCalc("Indemnité du juge-arbitre (la moitié des recettes, "+
+   "après homologation, balles et frais)","− "+fmtEuros(r.indemnite));
+  h+=ligneCalc("Reste pour le club",fmtEuros(r.resteClub));
+ }else{
+  h+=ligneCalc("Indemnité du juge-arbitre ("+r.joueursPayes+
+   " joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   fmtEuros(+r.c.prixJoueur||0)+" par joueur)",
+   "− "+fmtEuros(r.indemnite));
+ }
  h+="</div>";
  return h;}
 function bilanDocHTML(){
@@ -8025,7 +8080,7 @@ function bilanDocHTML(){
    "<button type='button' data-fiche-action='envoyer-fiche'>"+
    "Envoyer la fiche seule</button></span>":"")+
   "</span></div>";
- h+="<details class='fold' data-indem-fold='tubes'"+
+ if(ficheLesigny(r))h+="<details class='fold' data-indem-fold='tubes'"+
   (indemOuverts.tubes?" open":"")+" style='margin-top:14px'>"+
   "<summary>Voir les matchs avec un tube ("+r.tubes+")</summary>"+
   "<div class='foldbody'>"+
@@ -8040,9 +8095,10 @@ function bilanDocHTML(){
     "un tube ici, et le déduira du calcul.</p>")+
   "</div></details>";
  h+="<p class='mut small' style='margin-top:12px'>Les montants "+
-  "viennent des fiches des équipes (paiements cochés), des tubes "+
-  "cochés sur les matchs (prix du tube : réglé dans Actions › "+ "Informations des clubs) et "+
-  "de la fiche du club. Rien à ressaisir.</p>";
+  "viennent des fiches des équipes (paiements cochés)"+
+  (ficheLesigny(r)?", des tubes cochés sur les matchs (prix du tube : "+
+   "réglé dans Actions › Informations des clubs)":"")+
+  " et de la fiche du club. Rien à ressaisir.</p>";
  if(clubsIndemState.fiche.apercu)h+=envoiHTML(r);
  return h;}
 function ficheTexte(){
@@ -8056,22 +8112,28 @@ function ficheTexte(){
   "Lieu : "+c.nom,"Adresse du club : "+c.adresse,
   "E-mail du club : "+c.email];
  if(c.tel)l.push("Téléphone du club : "+c.tel);
- l.push("","Recettes encaissées : "+fmtEuros(r.recettes),
-  f.cat?"Homologation ("+f.cat+") : − "+fmtEuros(r.homologation)
-   :"Homologation : à calculer (catégorie à renseigner)",
-  ballesLabel(r)+" : "+(c.horsBilan
-   ?fmtEuros(r.balles)+" (hors bilan, non déduit)"
-   :"− "+fmtEuros(r.balles)));
- if(r.fraisPM)l.push("Frais Padel Match : − "+fmtEuros(r.fraisPM));
- if(r.fraisPaiement)
-  l.push("Frais de paiement : − "+fmtEuros(r.fraisPaiement));
- l.push("Reste après frais : "+fmtEuros(r.reste),
-  "Indemnité du juge-arbitre : "+fmtEuros(r.indemnite),
-  "Reste pour le club : "+fmtEuros(r.resteClub),
-  "Forme du paiement : "+f.formePaiement,
+ if(ficheLesigny(r)){
+  l.push("","Recettes encaissées : "+fmtEuros(r.recettes),
+   f.cat?"Homologation ("+f.cat+") : − "+fmtEuros(r.homologation)
+    :"Homologation : à calculer (catégorie à renseigner)",
+   ballesLabel(r)+" : "+(c.horsBilan
+    ?fmtEuros(r.balles)+" (hors bilan, non déduit)"
+    :"− "+fmtEuros(r.balles)));
+  if(r.fraisPM)l.push("Frais Padel Match : − "+fmtEuros(r.fraisPM));
+  if(r.fraisPaiement)
+   l.push("Frais de paiement : − "+fmtEuros(r.fraisPaiement));
+  l.push("Reste après frais : "+fmtEuros(r.reste),
+   "Indemnité du juge-arbitre : "+fmtEuros(r.indemnite),
+   "Reste pour le club : "+fmtEuros(r.resteClub));
+ }else{
+  l.push("","Indemnité du juge-arbitre : "+r.joueursPayes+
+   " joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   fmtEuros(+c.prixJoueur||0)+" par joueur = "+fmtEuros(r.indemnite));
+ }
+ l.push("Forme du paiement : "+f.formePaiement,
   "Total de l'indemnisation : "+fmtEuros(r.indemnite),"",
   "Signature du juge-arbitre : "+m.prenom+" "+m.nom+
-   (f.signature?" (signée)":""),
+   (signatureFiche()?" (signée)":""),
   "Signature du club : "+c.nom);
  return l.join("\n");}
 function bilanTexte(){
@@ -8083,17 +8145,23 @@ function bilanTexte(){
  l.push("","Total encaissé : "+fmtEuros(r.recettes));
  Object.keys(r.parMode).forEach(function(mode){
   l.push("dont "+mode+" : "+fmtEuros(r.parMode[mode]));});
- l.push(r.f.cat?"Homologation ("+r.f.cat+") : − "+fmtEuros(r.homologation)
-   :"Homologation : à calculer (catégorie à renseigner)",
-  ballesLabel(r)+" : "+(r.c.horsBilan
-   ?fmtEuros(r.balles)+" (hors bilan, non déduit)"
-   :"− "+fmtEuros(r.balles)));
- if(r.fraisPM)l.push("Frais Padel Match : − "+fmtEuros(r.fraisPM));
- if(r.fraisPaiement)
-  l.push("Frais de paiement : − "+fmtEuros(r.fraisPaiement));
- l.push("Reste après frais : "+fmtEuros(r.reste),
-  "Indemnité du juge-arbitre : − "+fmtEuros(r.indemnite),
-  "Reste pour le club : "+fmtEuros(r.resteClub));
+ if(ficheLesigny(r)){
+  l.push(r.f.cat?"Homologation ("+r.f.cat+") : − "+fmtEuros(r.homologation)
+    :"Homologation : à calculer (catégorie à renseigner)",
+   ballesLabel(r)+" : "+(r.c.horsBilan
+    ?fmtEuros(r.balles)+" (hors bilan, non déduit)"
+    :"− "+fmtEuros(r.balles)));
+  if(r.fraisPM)l.push("Frais Padel Match : − "+fmtEuros(r.fraisPM));
+  if(r.fraisPaiement)
+   l.push("Frais de paiement : − "+fmtEuros(r.fraisPaiement));
+  l.push("Reste après frais : "+fmtEuros(r.reste),
+   "Indemnité du juge-arbitre : − "+fmtEuros(r.indemnite),
+   "Reste pour le club : "+fmtEuros(r.resteClub));
+ }else{
+  l.push("Indemnité du juge-arbitre : "+r.joueursPayes+
+   " joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   fmtEuros(+r.c.prixJoueur||0)+" par joueur = − "+fmtEuros(r.indemnite));
+ }
  return l.join("\n");}
 function copierTexteIndem(texte,quoi){
  function fait(){toast(quoi+" copié — prêt à coller.");}
@@ -8169,6 +8237,26 @@ function copierMailRiche(){
     "votre messagerie.",5200);},
   function(){copierTexteIndem(texte,"Mail");});
  }else copierTexteIndem(texte,"Mail");}
+/* Fiche téléchargée / imprimée : le canevas tactile devient
+   une image, le bouton Effacer et l'aide disparaissent. */
+function ficheDocTelechargeableHTML(){
+ var doc=document.getElementById("ficheDoc");
+ if(!doc)return ficheDocumentHTML(false);
+ var clone=doc.cloneNode(true);
+ var cv=clone.querySelector("#sigCanvasFiche");
+ if(cv){
+  var sig=signatureFiche();
+  if(sig){
+   var img=document.createElement("img");
+   img.alt="Signature du juge-arbitre";img.src=sig;
+   cv.replaceWith(img);
+  }else{
+   var vide=document.createElement("span");
+   vide.className="mut small";vide.textContent="À signer sur la fiche";
+   cv.replaceWith(vide);}}
+ clone.querySelectorAll(".sighint,.sigeffacer").forEach(function(el){
+  el.remove();});
+ return clone.outerHTML;}
 function telechargerFiche(){
  var r=calculFiche();
  var doc="<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>"+
@@ -8185,7 +8273,7 @@ function telechargerFiche(){
   ".sigbox{border:1.5px solid #b9cbda;border-radius:10px;min-height:100px;"+
   "display:grid;place-items:center}.sigbox img{max-height:110px;max-width:100%}"+
   "</style></head><body>"+
-  document.getElementById("ficheDoc").outerHTML+
+  ficheDocTelechargeableHTML()+
   "<p style='color:#5d7d95;font-size:13px'>Indemnité : "+
   fmtEuros(r.indemnite)+" — "+indEsc(r.c.nom)+"</p></body></html>";
  var blob=new Blob([doc],{type:"text/html;charset=utf-8"});
@@ -8219,44 +8307,48 @@ function refreshIndemZones(){
  if(cz)cz.innerHTML=ficheCalcHTML();
  var dz=document.getElementById("indemDocZone");
  if(dz)dz.innerHTML=clubsIndemState.fiche.onglet==="bilan"
-  ?bilanDocHTML():ficheDocHTML();}
+  ?bilanDocHTML():ficheDocHTML();
+ initSignature();}
 /* Signature dessinable : au doigt ou à la souris, sauvegardée
    à l'instant dès que le doigt se lève, affichée sur la fiche. */
 function initSignature(){
- var cv=document.getElementById("sigCanvas");
- if(!cv||cv._pret)return;
- cv._pret=true;
- var ctx=cv.getContext("2d");
- ctx.lineWidth=3.4;ctx.lineCap="round";ctx.lineJoin="round";
- ctx.strokeStyle="#0a2540";
- var sig=clubsIndemState.fiche.signature;
- if(sig){var img=new Image();
-  img.onload=function(){ctx.drawImage(img,0,0,cv.width,cv.height);};
-  img.src=sig;}
- var dessine=false,dernier=null;
- function pos(e){
-  var r=cv.getBoundingClientRect();
-  return{x:(e.clientX-r.left)*cv.width/r.width,
-   y:(e.clientY-r.top)*cv.height/r.height};}
- cv.addEventListener("pointerdown",function(e){
-  dessine=true;dernier=pos(e);
-  try{cv.setPointerCapture(e.pointerId);}catch(err){}
-  e.preventDefault();});
- cv.addEventListener("pointermove",function(e){
-  if(!dessine)return;
-  var p=pos(e);
-  ctx.beginPath();ctx.moveTo(dernier.x,dernier.y);
-  ctx.lineTo(p.x,p.y);ctx.stroke();
-  dernier=p;e.preventDefault();});
- function fin(){
-  if(!dessine)return;
-  dessine=false;
-  clubsIndemState.fiche.signature=cv.toDataURL("image/png");
-  saveState();
-  refreshIndemZones();
-  toast("Signature enregistrée et sauvegardée.");}
- cv.addEventListener("pointerup",fin);
- cv.addEventListener("pointercancel",fin);}
+ document.querySelectorAll(".sigcanvas").forEach(function(cv){
+  if(cv._pret)return;
+  cv._pret=true;
+  var ctx=cv.getContext("2d");
+  ctx.lineWidth=cv.classList.contains("sigcanvas-fiche")?5:3.4;
+  ctx.lineCap="round";ctx.lineJoin="round";
+  ctx.strokeStyle="#0a2540";
+  var sig=signatureFiche();
+  if(sig){var img=new Image();
+   img.onload=function(){ctx.drawImage(img,0,0,cv.width,cv.height);};
+   img.src=sig;}
+  var dessine=false,dernier=null;
+  function pos(e){
+   var r=cv.getBoundingClientRect();
+   return{x:(e.clientX-r.left)*cv.width/r.width,
+    y:(e.clientY-r.top)*cv.height/r.height};}
+  cv.addEventListener("pointerdown",function(e){
+   dessine=true;dernier=pos(e);
+   try{cv.setPointerCapture(e.pointerId);}catch(err){}
+   ctx.beginPath();ctx.moveTo(dernier.x,dernier.y);
+   ctx.lineTo(dernier.x+0.1,dernier.y+0.1);ctx.stroke();
+   e.preventDefault();});
+  cv.addEventListener("pointermove",function(e){
+   if(!dessine)return;
+   var p=pos(e);
+   ctx.beginPath();ctx.moveTo(dernier.x,dernier.y);
+   ctx.lineTo(p.x,p.y);ctx.stroke();
+   dernier=p;e.preventDefault();});
+  function fin(){
+   if(!dessine)return;
+   dessine=false;
+   definirSignatureFiche(cv.toDataURL("image/png"));
+   saveState();
+   refreshIndemZones();
+   toast("Signature enregistrée pour ce tournoi.");}
+  cv.addEventListener("pointerup",fin);
+  cv.addEventListener("pointercancel",fin);});}
 function clubChamp(c,champ,label,type,plein,placeholder){
  var id="club-"+c.nom.replace(/[^a-z0-9]/gi,"")+"-"+champ;
  return "<div"+(plein?" class='plein'":"")+"><label class='f' for='"+
@@ -9146,10 +9238,12 @@ document.addEventListener("click",function(e){
  else if(action==="fermer-fiche"){
   indemTournoiOuvert="";renderIndemnites();}
  else if(action==="signature-effacer"){
-  ff2.signature="";indemOuverts.infos=true;
-  indemOuverts.panel="infos";
-  renderIndemnites();saveState();
-  toast("Signature effacée : dessinez la nouvelle.");}
+  definirSignatureFiche("");
+  document.querySelectorAll(".sigcanvas").forEach(function(cv){
+   var ctx=cv.getContext("2d");
+   ctx.clearRect(0,0,cv.width,cv.height);});
+  saveState();refreshIndemZones();
+  toast("Signature effacée : signez à nouveau sur la fiche.");}
  else if(action==="infos-modifier"){
   indemOuverts.infos=true;indemOuverts.panel="infos";
   renderIndemnites();}
@@ -9157,7 +9251,8 @@ document.addEventListener("click",function(e){
   indemOuverts.infos=false;renderIndemnites();saveState();
   toast("Mes informations enregistrées et sauvegardées.");}
  else if(action==="signature-voir"){
-  var cv2=document.getElementById("sigCanvas");
+  var cv2=document.getElementById("sigCanvasFiche")||
+   document.getElementById("sigCanvas");
   if(cv2)cv2.scrollIntoView({behavior:"smooth",block:"center"});}
  else if(action==="modifier-club"){
   indemOuverts.panel="clubs";indemOuverts.menu=false;
@@ -23351,7 +23446,7 @@ function applyState(st){
  clubsIndemState={clubs:{},frais:{},
   fiche:{club:"Carré Padel",cat:"P250",tournoiKey:"",
    onglet:"fiche",fraisPadelMatch:81.26,fraisPaiement:0,
-   formePaiement:"Virement",signature:"",recuLe:"",apercu:"",
+   formePaiement:"Virement",signature:"",signatures:{},recuLe:"",apercu:"",
    moi:{nom:"HERVE",prenom:"Yann",
     adresse:"6 allée des chaumes 77150 LÉSIGNY",titre:"JAP2",
     email:"yann.padel@icloud.com",tel:"06 10 21 11 15"}}};

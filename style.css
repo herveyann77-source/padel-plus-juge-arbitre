@@ -14408,3 +14408,16 @@ body.tv-tele #screen-tv .tvfull{height:100dvh}
  color:#5eeaa0;font-weight:900}
 .tvfull .tvmatch.etat-termine .tvmatch-row:not(.gagne) .tvmatch-team{
  color:#a9bfd1;font-weight:700}
+
+/* v115 — signature tactile directement sur la fiche */
+.sigbox-edit{position:relative;padding:0;overflow:hidden}
+.sigcanvas-fiche{height:112px;border:0;border-radius:10px;background:#ffffff}
+.sighint{position:absolute;inset:0;display:grid;place-items:center;
+ pointer-events:none;color:#7d97ab;font-weight:700;font-size:15px}
+.sigrow{display:flex;justify-content:space-between;align-items:center;
+ gap:12px;margin-top:6px}
+.sigeffacer{border:1.5px solid #b9cbda;background:#ffffff;color:#0a2540;
+ border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;
+ font-size:13.5px;cursor:pointer;min-height:38px;flex:none}
+.sigeffacer:hover{border-color:#0aa887}
+@media print{.sigeffacer,.sighint{display:none!important}}
