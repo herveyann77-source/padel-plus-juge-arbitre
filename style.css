@@ -14857,3 +14857,15 @@ body #screen-planning .plan-match.encours .plan-timer{
  background:#2fe0c0}
 #screen-classement .cf-list>.cf-row.podium:nth-child(3) .cf-place{
  background:#5ce8cb}
+
+/* ===== v120 (Yann, 20/12/2026) : « Piste 1 » sous M1/M2/M3
+   était décalé à gauche dans son rectangle. Centré dans le
+   rectangle et en gras, partout dans les cellules Match
+   (Poules .pm-piste, Tableau .bm-piste). Rien d'autre ne
+   change : proportions v113/v119 gardées. ===== */
+#screen-poules .pmatch .pm-piste{
+ display:flex;align-items:center;justify-content:center;
+ width:100%;text-align:center;font-weight:900}
+body #screen-tirage .bm-piste{
+ display:inline-flex;align-items:center;justify-content:center;
+ text-align:center;font-weight:900}
