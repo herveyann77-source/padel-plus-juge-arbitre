@@ -254,6 +254,33 @@ var JETONS_TELE={};
 var generations={};
 var publicationFile=Promise.resolve();
 var minuteurPublication=null;
+var teleEnAttente=null; /* v116 : {cle,donnees,depuis} */
+function heureTele(ts){var d=new Date(ts);
+ return d.getHours()+" h "+("0"+d.getMinutes()).slice(-2);}
+function majPastilleTele(){
+ var p=document.getElementById("teleRetard");
+ if(!teleEnAttente||teleEnAttente.cle!==openTournoiKey){
+  if(p)p.remove();return;}
+ if(!p){
+  p=document.createElement("span");
+  p.id="teleRetard";p.className="tele-retard";
+  p.setAttribute("role","status");
+  var barre=document.querySelector(".worktools")||
+   document.querySelector(".topbar")||document.body;
+  barre.appendChild(p);}
+ p.textContent="Télé en retard depuis "+heureTele(teleEnAttente.depuis);}
+function reessayerTele(){
+ majPastilleTele();
+ if(!teleEnAttente||window.PADEL_TV_TELE)return;
+ if(teleEnAttente.cle!==openTournoiKey){
+  teleEnAttente=null;majPastilleTele();return;}
+ var attente=teleEnAttente;
+ teleEnAttente=null;
+ publierTele(attente.cle,attente.donnees).catch(function(){});}
+window.addEventListener("online",reessayerTele);
+document.addEventListener("visibilitychange",function(){
+ if(!document.hidden)reessayerTele();});
+setInterval(reessayerTele,15000);
 function nouveauJeton(){
  var a=new Uint8Array(18);
  if(window.crypto&&crypto.getRandomValues)
@@ -312,7 +339,21 @@ function publierTele(cle,donneesPreparees){
   return PadelPlusSupabase.publierPageJoueurs(
    jeton,cle,donnees);});
  publicationFile=tache.catch(function(){});
- return tache.then(function(fait){return fait!==false;});}
+ return tache.then(function(fait){
+   if(fait!==false){
+    if(teleEnAttente&&teleEnAttente.cle===cle)
+     teleEnAttente=null;
+    majPastilleTele();}
+   return fait!==false;
+  }).catch(function(e){
+   /* v116 : échec gardé, pastille visible, nouvel essai
+      automatique au retour du réseau. */
+   if(cle===openTournoiKey){
+    teleEnAttente={cle:cle,donnees:donnees,
+     depuis:teleEnAttente&&teleEnAttente.cle===cle
+      ?teleEnAttente.depuis:Date.now()};
+    majPastilleTele();}
+   throw e;});}
 function planifierPublicationTele(){
  if(window.PADEL_TV_TELE)return;
  var cle=openTournoiKey;
@@ -480,7 +521,8 @@ if(!window.PADEL_TV_TELE){
  }catch(e){}
  window.PadelV102=window.PadelV100=window.PadelV99={tele:false,lienTele:lienTele,lienSafari:lienSafari,
   publierTele:publierTele,etatVueTV:etatVueTV,aideOuverture:aideOuverture,
-  jetons:function(){return JETONS_TELE;}};
+  jetons:function(){return JETONS_TELE;},
+  teleEnAttente:function(){return teleEnAttente;}};
  return;
 }
 

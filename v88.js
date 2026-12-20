@@ -97,6 +97,28 @@ function propositionValide(p){
    return null;
   return m;
  }catch(e){return null;}}
+function heureProposition(p){
+ if(!p||!p.propose_le)return "";
+ var d=new Date(p.propose_le);
+ if(isNaN(d))return "";
+ return " · proposé à "+d.getHours()+" h "+
+  ("0"+d.getMinutes()).slice(-2);}
+function majSignalPropositions(){
+ var sig=document.getElementById("v88Signal");
+ var n=(propositionsTournoi===openTournoiKey)
+  ?propositions.filter(function(p){
+    return propositionValide(p);}).length:0;
+ if(!n){if(sig)sig.remove();return;}
+ if(!sig){
+  sig=document.createElement("button");
+  sig.type="button";sig.id="v88Signal";
+  sig.className="v88-signal";
+  sig.addEventListener("click",function(){
+   if(typeof show==="function")show("planning");});
+  document.body.appendChild(sig);}
+ sig.textContent="Score proposé ("+n+") — à valider";
+ sig.setAttribute("aria-label",n+
+  " score(s) proposé(s) par les joueurs, touchez pour valider dans le Planning");}
 function propositionsHTML(){
  if(!openTournoiKey||propositionsTournoi!==openTournoiKey)
   return "";
@@ -108,7 +130,18 @@ function propositionsHTML(){
    "valider</h3><p class='mut'>Rien ne compte avant votre "+
    "geste. Valider enregistre le score comme si vous "+
    "l'aviez saisi ; Refuser l'efface sans rien changer.</p>";
-  h+=propositions.map(function(p){
+  /* v116 : propositions du même match côte à côte, avec
+     l'heure, pour voir un désaccord d'un coup d'œil. */
+  var parMatch={};
+  propositions.forEach(function(p){
+   (parMatch[p.match_key]=parMatch[p.match_key]||[]).push(p);});
+  h+=Object.keys(parMatch).map(function(mk){
+   var groupe=parMatch[mk];
+   return "<div class='v88-groupe"+(groupe.length>1?" v88-contraires":"")+"'>"+
+    (groupe.length>1?"<p class='v88-contraires-lab'>"+
+     groupe.length+" propositions pour ce match — "+
+     "choisissez la bonne, rien ne compte avant votre geste.</p>":"")+
+    groupe.map(function(p){
    var m=propositionValide(p);
    var vainqueur=m
     ?(String(planScoreRefs(m)[0])===String(p.vainqueur_ref)
@@ -120,7 +153,7 @@ function propositionsHTML(){
     esc(m?(m.a.plain+" contre "+m.b.plain):(p.equipes||""))+
     "</span>"+
     (m?"<span>Score proposé : <b>"+esc(vainqueur)+
-      " gagne "+esc(p.score)+"</b></span>"
+      " gagne "+esc(p.score)+"</b>"+esc(heureProposition(p))+"</span>"
      :"<span class='v88-prop-ko'>Ce match n'est plus en "+
       "cours, ou le score ne correspond plus : à refuser.</span>")+
     "</div><div class='v88-prop-btns'>"+
@@ -128,12 +161,13 @@ function propositionsHTML(){
       "data-v88-valider='"+esc(p.id)+"'>Valider</button>":"")+
     "<button type='button' class='btn ghost' "+
     "data-v88-refuser='"+esc(p.id)+"'>Refuser</button>"+
-    "</div></div>";}).join("");}
+    "</div></div>";}).join("")+"</div>";}).join("");}
  if(propositionsErreur)
   h+="<p class='v88-prop-erreur'>"+
    esc(propositionsErreur)+"</p>";
  return h+"</section>";}
 function majZonePropositions(){
+ majSignalPropositions();
  var zone=document.getElementById("planZone");
  if(!zone)return;
  var ancien=document.getElementById("v88Propositions");
@@ -187,7 +221,7 @@ function installerPropositionJoueur(){
    return;}
   var ancien=document.getElementById("v88Proposer");
   var html="<div class='v86-public-card' id='v88Proposer'>"+
-   "<h2>Match terminé ? Proposez le score</h2>"+
+   "<h2>Match terminé ?</h2>"+
    "<p class='v86-public-note'>Touchez l'équipe qui a gagné, "+
    "puis le score. Le juge-arbitre validera : rien ne compte "+
    "avant son geste.</p>"+
@@ -223,8 +257,13 @@ function installerPropositionJoueur(){
   tmp.innerHTML=html;
   if(ancien)ancien.replaceWith(tmp.firstChild);
   else{
+   /* v116 : « Match terminé ? » en haut de la page joueurs,
+      juste sous l'en-tête, jamais en bas après les résultats. */
+   var cartes=zone.querySelectorAll(".v86-public-card");
    var conteneur=zone.querySelector("div");
-   if(conteneur)conteneur.appendChild(tmp.firstChild);}}
+   if(cartes.length&&cartes[0].parentNode)
+    cartes[0].parentNode.insertBefore(tmp.firstChild,cartes[0]);
+   else if(conteneur)conteneur.appendChild(tmp.firstChild);}}
  function charger(){
   if(!window.PadelPlusSupabase||
      !PadelPlusSupabase.lirePageJoueurs)return;

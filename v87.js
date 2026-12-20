@@ -36,6 +36,21 @@ var etatDirect={};       /* tournoiKey -> {ok,texte,at} */
 var minuteurPublication=null;
 var publicationFile=Promise.resolve();
 var generationDirect={};
+var publicationEnAttente=null; /* v116 : {cle,donnees,depuis} */
+function reessayerPublication(){
+ if(!publicationEnAttente||window.PADEL_TV_TELE)return;
+ /* Ne publier que le tournoi ouvert : un état périmé d'un
+    autre tournoi est abandonné, la prochaine sauvegarde du
+    bon tournoi republiera. */
+ if(publicationEnAttente.cle!==openTournoiKey){
+  publicationEnAttente=null;return;}
+ var attente=publicationEnAttente;
+ publicationEnAttente=null;
+ publierDirect(attente.cle,attente.donnees);}
+window.addEventListener("online",reessayerPublication);
+document.addEventListener("visibilitychange",function(){
+ if(!document.hidden)reessayerPublication();});
+setInterval(reessayerPublication,15000);
 
 function nouveauJeton(){
  var a=new Uint8Array(18);
@@ -96,6 +111,8 @@ function publierDirect(cle,donneesPreparees){
  publicationFile=tache.catch(function(){});
  return tache.then(function(fait){
    if(fait===false)return false;
+   if(publicationEnAttente&&publicationEnAttente.cle===cle)
+    publicationEnAttente=null;
    etatDirect[cle]={ok:true,at:Date.now(),
     texte:"En direct : dernière mise à jour à "+
      heureSec(Date.now())+". Les joueurs qui ont scanné "+
@@ -105,6 +122,13 @@ function publierDirect(cle,donneesPreparees){
   }).catch(function(e){
    etatDirect[cle]={ok:false,at:Date.now(),
     texte:messageErreurDirect(e)};
+   /* v116 : gardé en attente, republié tout seul au retour
+      du réseau, sans nouvelle action de Yann. */
+   if(cle===openTournoiKey)
+    publicationEnAttente={cle:cle,donnees:donnees,
+     depuis:publicationEnAttente&&
+      publicationEnAttente.cle===cle
+      ?publicationEnAttente.depuis:Date.now()};
    majZoneDirect();
    return false;});}
 function planifierPublication(){
@@ -423,5 +447,6 @@ window.PadelV87={
  lienDirect:lienDirect,
  publierDirect:publierDirect,
  modeTournoi:modeTournoi,
- messageErreurDirect:messageErreurDirect};
+ messageErreurDirect:messageErreurDirect,
+ publicationEnAttente:function(){return publicationEnAttente;}};
 })();

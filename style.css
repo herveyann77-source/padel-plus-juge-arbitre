@@ -14421,3 +14421,44 @@ body.tv-tele #screen-tv .tvfull{height:100dvh}
  font-size:13.5px;cursor:pointer;min-height:38px;flex:none}
 .sigeffacer:hover{border-color:#0aa887}
 @media print{.sigeffacer,.sighint{display:none!important}}
+
+/* ===== v116 : points validés 20/12/2026 ===== */
+/* Point 3 : alerte copie courte, entière, touchable */
+.supa-retard{white-space:nowrap!important;overflow:visible!important;
+ text-overflow:clip!important;max-width:none!important;
+ min-height:44px;cursor:pointer;border:0;font:inherit}
+/* Point 2 : pastille télé en retard */
+.tele-retard{display:inline-flex;align-items:center;min-height:44px;
+ background:#9a5b00;color:#fff;font-weight:700;font-size:13.5px;
+ border-radius:999px;padding:9px 16px;white-space:nowrap}
+/* Point 5 : signal score proposé + contraires côte à côte */
+.v88-signal{position:fixed;right:16px;bottom:calc(76px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+ z-index:72;min-height:48px;background:#0b7a6e;color:#fff;border:0;
+ font-weight:800;font-size:15px;border-radius:999px;padding:12px 20px;
+ box-shadow:0 10px 26px rgba(10,44,74,.30);cursor:pointer}
+.v88-groupe{margin:10px 0}
+.v88-contraires{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.v88-contraires-lab{grid-column:1/-1;font-weight:800;color:#9a5b00;margin:0}
+@media (max-width:760px){.v88-contraires{grid-template-columns:1fr}}
+/* Point 7 : jauge et archives */
+.v116-jauge{height:12px;background:#d7e3ee;border-radius:999px;overflow:hidden;margin:8px 0}
+.v116-jauge span{display:block;height:100%;background:linear-gradient(90deg,#0b7a6e,#19b8a6);border-radius:999px}
+.v116-archivable{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid #e3edf5}
+.v116-archivable .btn{min-height:44px}
+.v116-classement{margin:8px 0;padding-left:22px;line-height:1.55}
+/* Point 9 : textes entiers, zones tactiles 44 px minimum */
+button,.btn,.indnavy,.indgreen,.indpill,.sigeffacer,
+.pm-lancer,.pm-scorebtn,.pm-changer,.match-reset,.ab-num,
+.v88-joueur-eq,.v88-joueur-score,.v88-joueur-envoyer{
+ min-height:44px}
+.match-reset,.ab-num{min-width:44px}
+.pf-email,.fiche-email,.player-email,.team-email{
+ white-space:normal!important;overflow:visible!important;
+ text-overflow:clip!important;word-break:break-all}
+input[type="search"],.recherche-globale input{min-height:44px}
+.ab-setlab{font-weight:800;color:#0a2540;margin:14px 0 4px}
+.pooltable th{white-space:normal}
+.worktool,.tp-openbtn,.pm-reset,.pm-piste,.pm-team,.pm-lancer{
+ min-height:44px!important}
+.pm-piste{display:inline-flex;align-items:center}
+.subitem,.match-reset{min-height:44px!important;height:auto!important}

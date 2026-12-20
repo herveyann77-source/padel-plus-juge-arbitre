@@ -100,7 +100,10 @@
     var m = meta();
     var file = lireFile();
     var enAttente = !!file;
-    var reference = m.dernierEnvoiOk || (file && file.depuis) || null;
+    /* v116 : le retard se compte depuis le début de l'attente
+       de CETTE copie, jamais depuis le dernier envoi réussi
+       (après une pause, la première action criait à tort). */
+    var reference = (file && file.depuis) || null;
     var retard = !!(enAttente && reference &&
       Date.now() - reference > RETARD_MS);
     /* Déconnecté avec une copie en attente : alerte tout de

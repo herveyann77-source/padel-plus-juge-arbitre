@@ -473,13 +473,20 @@ function donneesPubliques(){
    return[m.label,m.a?m.a.plain:"",m.b?m.b.plain:"",
     scoreTxt(m)];});
  var poules=[];
- if(!(BRACKET_STATE.format&&BRACKET_STATE.format.direct))
-  poolLettres().forEach(function(l){
-   poules.push([l,poolStandings(l).map(function(s,i){
-    var dest=typeof destinationRangPoulesPoules==="function"
-     ?destinationRangPoulesPoules(i+1):null;
-    return[i+1,teamPlain(s.id),s.pts,
-     dest?"Qualifié pour "+dest:""];})]);});
+ if(!(BRACKET_STATE.format&&BRACKET_STATE.format.direct)){
+  /* v116 : page joueurs basculée en phase finale dès qu'elle
+     est constituée, comme la télé. */
+  var phase2=typeof poulesPuisPoules==="function"&&
+   poulesPuisPoules()&&typeof POOL2_FAITE!=="undefined"&&POOL2_FAITE;
+  var poolsPub=phase2?POOLS2:POOLS;
+  var statePub=phase2?POOL2_STATE:POOL_STATE;
+  poolLettres(poolsPub).forEach(function(l){
+   var lignesPub=poolStandings(l,poolsPub,statePub);
+   poules.push([(phase2?"Phase finale · ":"")+l,
+    lignesPub.map(function(s,i){
+     return[i+1,teamPlain(s.id),s.pts,
+      typeof libelleDestination==="function"
+       ?libelleDestination(l,phase2?2:1,i,lignesPub):""];})]);});}
  return{titre:t.cat+(genreLabel(t)?" "+genreLabel(t):"")+
    " — "+t.club,club:t.club,date:tdDateComplete(t),
   maj:heureFr(Date.now()),ordre:ordre,resultats:resultats,
@@ -596,7 +603,8 @@ function afficherDonneesPubliques(d){
     return "<h3>Poule "+esc(p[0])+"</h3>"+
      p[1].map(function(s){
       return "<div class='v86-public-ligne'><span>"+esc(s[0])+
-       ". "+esc(s[1])+"</span><b>"+esc(s[2])+" pts</b></div>";
+       ". "+esc(s[1])+(s[3]?"<br><small>"+esc(s[3])+"</small>":"")+
+       "</span><b>"+esc(s[2])+" pts</b></div>";
      }).join("");}).join("")+"</div>":"")+
   "<div class='v86-public-card'><h2>Résultats</h2>"+
   (d.resultats.length?d.resultats.map(function(m){
@@ -793,7 +801,7 @@ function installerRecherche(){
  bloc.className="v86-recherche";
  bloc.innerHTML=
   "<input type='search' id='v86Recherche' "+
-  "placeholder='Rechercher : joueur, tournoi, club…' "+
+  "placeholder='Rechercher…' "+
   "aria-label='Rechercher un joueur, un tournoi, un club, "+
   "une règle, une indemnité' autocomplete='off'>"+
   "<div id='v86RechercheResultats' hidden></div>";
@@ -1016,7 +1024,7 @@ window.PadelV86={
  corbeille:function(){return CORBEILLE;},
  controleLancement:controleLancement,
  relanceCles:relanceCles,
- donneesPubliques:donneesPubliques,
+ donneesPubliques:donneesPubliques,afficherDonneesPubliques:afficherDonneesPubliques,
  lienPublic:lienPublic,
  lienPublicAsync:lienPublicAsync,
  rechercher:rechercher,
