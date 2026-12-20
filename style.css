@@ -6764,13 +6764,13 @@ details.indmonth[open] .indmonth-chev{transform:rotate(90deg)}
  display:grid;place-items:center;background:#ffffff;padding:6px}
 .sigbox img{max-height:110px;max-width:100%}
 .indsend{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
-.indsend button{border:0;border-radius:14px;background:#123a8f;color:#ffffff;
- font:inherit;font-weight:800;font-size:17px;padding:20px 12px;cursor:pointer;min-height:76px}
+.indsend button{border:1.5px solid #b9cbda;border-radius:14px;
+ background:#eef2f8;color:#0a2540;font:inherit;font-weight:800;
+ font-size:17px;padding:16px 12px;cursor:pointer;min-height:68px}
 .indsend button span{display:block;font-size:13px;font-weight:600;opacity:.85;margin-top:3px}
-.indsend button:hover{background:#0e2f74}
-.indapercu{border:1.5px solid #0aa887;border-radius:14px;padding:16px 18px;
- margin-top:14px;background:#eef6fb}
-.indapercu .inddoc{margin-top:16px}
+.indsend button:hover{border-color:#0aa887}
+.indsend button.on{border-color:#123a8f;background:#123a8f;color:#ffffff}
+.indsend button.on:hover{background:#0e2f74}
 .indbtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
 /* Organisation copiée des captures de Yann : Mes clubs plié,
    onglets turquoise Padel+, deux cartes, fiche blanche à lignes,
@@ -14903,7 +14903,6 @@ body #screen-tirage .bm-piste{
 .fiche6-hint{flex-direction:column;gap:6px;color:#078b84}
 .fiche6-hint strong{font-size:19px}
 .fiche6-hint span{font-size:15px;color:#5b7a8e}
-.indapercu .inddoc.fiche6{margin-top:16px}
 @media(max-width:760px){
  .fiche6-title{font-size:27px}
  .fiche6-card{padding:18px}
@@ -14913,3 +14912,22 @@ body #screen-tirage .bm-piste{
 @media print{
  .inddoc.fiche6{margin:0}
  .fiche6-card{box-shadow:none}}
+
+/* ===== v122 : fiche officielle complète, une seule visible =====
+   Coordonnées juge-arbitre et club en haut de la carte,
+   deux colonnes, puis tournoi, prix, paiement, total, signatures. */
+.fiche6-coords{display:grid;grid-template-columns:1fr 1fr;gap:28px;
+ padding:2px 2px 18px;border-bottom:1px solid #dbe7ef;margin-bottom:6px}
+.fiche6-coord small{display:block;color:#078b84;font-size:13px;
+ font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:7px}
+.fiche6-coord b,.fiche6-coord span{display:block;color:#0a2b45;line-height:1.45}
+.fiche6-coord b{font-size:19px}
+.fiche6-coord span{font-size:16px;color:#33566e}
+@media(max-width:760px){.fiche6-coords{grid-template-columns:1fr;gap:16px}}
+
+/* ===== v122 : indemnité automatique dans Mes indemnités =====
+   Tournoi fini : le montant calculé s'affiche dans la même
+   colonne que l'ancienne case, sans champ à remplir. */
+body .indmontant-auto{min-height:44px;justify-content:flex-end;
+ font-size:18px;font-weight:850;color:#0a2540;
+ font-variant-numeric:tabular-nums;white-space:nowrap}

@@ -7668,7 +7668,8 @@ var FRAIS_DEFAUT={P25:32,P50:37,P100:42,P250:52,P500:62,
 var clubsIndemState={clubs:{},frais:{},
  fiche:{club:"Carré Padel",cat:"P250",tournoiKey:"",
   onglet:"fiche",fraisPadelMatch:81.26,fraisPaiement:0,
-  formePaiement:"Virement",signature:"",signatures:{},recuLe:"",apercu:"",
+  formePaiement:"Virement",signature:"",signatures:{},recuLe:"",
+  envoiChoix:"fiche",
   moi:{nom:"HERVE",prenom:"Yann",
    adresse:"6 allée des chaumes 77150 LÉSIGNY",titre:"JAP2",
    email:"yann.padel@icloud.com",tel:"06 10 21 11 15"}}};
@@ -7730,8 +7731,14 @@ function indStatut(id){
   suivant:"acalculer",action:"saisir ou calculer le montant"};
  return IND_STATUTS.filter(function(s){return s.id===id;})[0]
   ||IND_STATUTS[0];}
-/* Aucun montant, aucun statut inventé : sans saisie de Yann,
-   l'indemnité est « À calculer » et ne compte dans aucun total. */
+/* v122 (Yann, 20/12/2026) : dès qu'un tournoi est fini, son
+   indemnité est calculée automatiquement depuis ses équipes,
+   ses paiements et ses tubes de balles, puis elle apparaît
+   toute seule dans la liste mensuelle, le bilan du mois, le
+   bilan par club et le récapitulatif annuel. Aucun report
+   manuel. Un montant saisi autrefois ne sert plus que de
+   secours si le compartiment du tournoi ne contient pas les
+   données permettant le calcul ; aucun montant n'est inventé. */
 function indemnitePour(t){
  /* Tournoi annulé : aucune indemnité, 0 €, jamais « À calculer ».
     Le montant éventuellement saisi avant l'annulation reste
@@ -7747,14 +7754,19 @@ function indemnitePour(t){
   return {montant:0,connu:true,statut:"salaire",salaire:true};
  var key=calTournoiKey(t);
  var e=indemnitesState.byKey[key]||{};
- var connu=typeof e.montant==="number"&&isFinite(e.montant);
+ var auto=indemniteAutomatiquePour(t);
+ var manuelConnu=typeof e.montant==="number"&&isFinite(e.montant);
+ var connu=auto.montant!==null||manuelConnu;
  var statut;
- if(e.statut==="acalculer"||!connu)statut="acalculer";
+ if(!connu)statut="acalculer";
  else if(IND_STATUTS.some(function(x){return x.id===e.statut;}))
   statut=e.statut;
  else if(e.paye===true)statut="recu";
  else statut="aenvoyer";
- return {montant:connu?e.montant:null,connu:connu,statut:statut};}
+ return {montant:auto.montant!==null?auto.montant
+   :manuelConnu?e.montant:null,
+  connu:connu,statut:statut,auto:auto.montant!==null,
+  fini:auto.fini};}
 function fmtEuros(n){
  return (+n||0).toLocaleString("fr-FR",{minimumFractionDigits:2,
   maximumFractionDigits:2})+" €";}
@@ -7787,6 +7799,7 @@ function allocationIndemnites(){
   var club=clubIndemNom(t.club);
   var montantNum=ind.connu?ind.montant:0;
   parKey[key]={montant:ind.montant,connu:ind.connu,
+   auto:!!ind.auto,fini:!!ind.fini,
    annule:!!ind.annule,salaire:!!ind.salaire,
    statutManuel:ind.statut,
    verse:0,reste:ind.statut==="recu"?0:montantNum,
@@ -7979,6 +7992,61 @@ function tournoiLibelle(){
  return [t.cat,detail].filter(Boolean).join(" ")+
   (t.cat||detail?" — ":"")+clubIndemNom(t.club)+
   " — "+dateFrLongue(t.date);}
+/* Compartiment d'un tournoi quelconque, ouvert ou non : le
+   calcul automatique lit ses propres équipes/paiements, jamais
+   ceux du tournoi actuellement affiché. */
+function bucketTournoiIndem(t){
+ if(!t)return null;
+ var key=calTournoiKey(t);
+ if(key===bucketActuelKey&&
+    typeof synchroniserBucket==="function")synchroniserBucket();
+ return (typeof TOURNOIS_DATA!=="undefined"&&TOURNOIS_DATA[key])||null;}
+function poulesTermineesIndem(pools,state){
+ var lettres=Object.keys(pools||{}).filter(function(l){
+  return Array.isArray(pools[l])&&pools[l].length;});
+ return lettres.length>0&&lettres.every(function(l){
+  var matchs=((state||{})[l]||{}).m||{};
+  return poolOrdreDefaut(pools[l].length).every(function(id){
+   return matchs[id]&&matchs[id].etat==="termine";});});}
+function tournoiFiniIndem(t){
+ if(!t||tournoiAnnule(t))return false;
+ if(t.cloture)return true;
+ if(t.date<CAL_TODAY)return true;
+ if(t.date>CAL_TODAY)return false;
+ /* Aujourd'hui : fini dès que le dernier match prévu est
+    terminé, sans attendre la clôture ni le lendemain. */
+ var b=bucketTournoiIndem(t);
+ if(!b||!Array.isArray(b.teams)||!b.teams.length)return false;
+ var format=(b.bracket||{}).format||{};
+ var grande=t.grandeFormule||format.grandeFormule||"";
+ var phase1=poulesTermineesIndem(b.orgPools,b.pool);
+ if(grande==="poules-poules"){
+  var p2=b.pool2||{};
+  return phase1&&!!p2.faite&&
+   poulesTermineesIndem(p2.pools,p2.state);}
+ var aDesPoules=grande!=="direct"&&!format.direct&&
+  Object.keys(b.orgPools||{}).some(function(l){
+   return Array.isArray(b.orgPools[l])&&b.orgPools[l].length;});
+ if(aDesPoules&&!phase1)return false;
+ var bracket=b.bracket||{},taille=+bracket.taille||0;
+ if(taille<=1)return aDesPoules?phase1:b.teams.length<=1;
+ var par=(bracket.parTaille||{})[taille]||{};
+ return !!(par.f1&&par.f1.etat==="termine");}
+function indemniteAutomatiquePour(t){
+ var fini=tournoiFiniIndem(t);
+ if(!fini||tournoiAnnule(t)||tournoiDansSalaire(t))
+  return {fini:fini,montant:null};
+ var b=bucketTournoiIndem(t);
+ if(!b||!Array.isArray(b.teams)||!b.teams.length)
+  return {fini:true,montant:null};
+ var r=calculFiche(t);
+ /* Aucun joueur marqué payé : les données de paiement ne sont
+    pas là, on n'invente pas un 0 € qui écraserait un montant
+    connu. Dès qu'un paiement est coché, le total suit tout
+    seul, y compris si des joueurs restent à payer. */
+ if(!r.rows.length||r.joueursPayes<=0)
+  return {fini:true,montant:null};
+ return {fini:true,montant:arrondi2(r.indemnite)};}
 /* Paiements du tournoi : une ligne par joueur, équipe par
    équipe, exactement comme dans Équipes. Rien à ressaisir. */
 function ficheBucket(){
@@ -7986,9 +8054,14 @@ function ficheBucket(){
  if(!key||key===bucketActuelKey)return null;
  if(typeof synchroniserBucket==="function")synchroniserBucket();
  return (typeof TOURNOIS_DATA!=="undefined"&&TOURNOIS_DATA[key])||null;}
-function paiementsTournoi(){
+function paiementsTournoi(tournoi){
  var rows=[];
- var bFiche=ficheBucket();
+ var bFiche=tournoi
+  ?(calTournoiKey(tournoi)===bucketActuelKey
+    ?null:bucketTournoiIndem(tournoi))
+  :ficheBucket();
+ if(tournoi&&calTournoiKey(tournoi)!==bucketActuelKey&&!bFiche)
+  return rows;
  var teamsFiche=bFiche?(bFiche.teams||[]):TEAMS;
  teamsFiche.forEach(function(t){[0,1].forEach(function(idx){
   var p=bFiche
@@ -8002,8 +8075,13 @@ function paiementsTournoi(){
  return rows;}
 /* Matchs où un tube neuf a été ouvert : chaque balle cochée
    pendant le tournoi compte pour un tube, déduit tout seul. */
-function matchsAvecTube(){
- var bFiche=ficheBucket();
+function matchsAvecTube(tournoi){
+ var bFiche=tournoi
+  ?(calTournoiKey(tournoi)===bucketActuelKey
+    ?null:bucketTournoiIndem(tournoi))
+  :ficheBucket();
+ if(tournoi&&calTournoiKey(tournoi)!==bucketActuelKey&&!bFiche)
+  return [];
  if(bFiche){
   var listeB=[];
   var poolB=bFiche.pool||{};
@@ -8051,15 +8129,19 @@ function matchsAvecTube(){
    ?nomsTour[m[1]]+(m[2]?" n°"+m[2]:""):"Tableau final · "+k;
   liste.push(lab);});
  return liste;}
-function calculFiche(){
- var f=clubsIndemState.fiche,c=clubIndem(f.club);
- var rows=paiementsTournoi();
+function calculFiche(tournoi){
+ var f=tournoi?Object.assign({},clubsIndemState.fiche,{
+   club:clubIndemNom(tournoi.club),cat:tournoi.cat,
+   tournoiKey:calTournoiKey(tournoi)})
+  :clubsIndemState.fiche;
+ var c=clubIndem(f.club);
+ var rows=paiementsTournoi(tournoi);
  var recettes=0,joueursPayes=0,nonPayes=0,parMode={};
  rows.forEach(function(r){
   if(r.paye){recettes+=r.montant;joueursPayes++;
    parMode[r.mode]=(parMode[r.mode]||0)+r.montant;}
   else nonPayes++;});
- var tubesListe=matchsAvecTube(),tubes=tubesListe.length;
+ var tubesListe=matchsAvecTube(tournoi),tubes=tubesListe.length;
  var tubePrix=c.tubePrix===""||c.tubePrix==null
   ?tubeDefautIndem():(+c.tubePrix||0);
  var balles=tubes*tubePrix;
@@ -8068,11 +8150,12 @@ function calculFiche(){
  var fraisPM=c.nom==="USC Lésigny"?(+f.fraisPadelMatch||0):0;
  var fraisPaiement=c.nom==="USC Lésigny"?(+f.fraisPaiement||0):0;
  var reste=recettes-homologation-ballesDeduites-fraisPM-fraisPaiement;
- var indemnite=(tournoiFiche()&&(tournoiAnnule(tournoiFiche())||
-   tournoiDansSalaire(tournoiFiche())))
+ var tournoiCalc=tournoi||tournoiFiche();
+ var indemnite=(tournoiCalc&&(tournoiAnnule(tournoiCalc)||
+   tournoiDansSalaire(tournoiCalc)))
   ?0:c.regle==="moitie"
   ?Math.max(0,reste/2):joueursPayes*(+c.prixJoueur||0);
- return{f:f,c:c,rows:rows,recettes:recettes,parMode:parMode,
+ return{f:f,c:c,tournoi:tournoiCalc,rows:rows,recettes:recettes,parMode:parMode,
   joueursPayes:joueursPayes,nonPayes:nonPayes,tubes:tubes,
   tubesListe:tubesListe,tubePrix:tubePrix,balles:balles,
   ballesDeduites:ballesDeduites,homologation:homologation,
@@ -8199,15 +8282,16 @@ function ceTournoiHTML(){
   "<input type='number' id='ficheFraisPaiement' min='0' step='0.01' "+
   "value='"+f.fraisPaiement+"' data-fiche-field='fraisPaiement'>"+
   "</div>":"")+"</div>"+
-  "<div id='indemCalcZone' style='margin-top:8px'>"+ficheCalcHTML()+
-  "</div></div>";}
+  (r.nonPayes?"<p class='mut small' style='margin:10px 0 0'>Attention : "+
+   r.nonPayes+" joueur(s) pas encore payé.</p>":"")+
+  "</div>";}
 /* Le document fiche, seul, exactement comme affiché : il sert
    à l'écran, à l'aperçu du mail et à la copie mise en forme. */
 function ficheDocumentHTML(avecId){
- /* v121 — présentation du dessin validé point 6, remise
-    vraiment : fiche courte officielle, total une fois en
-    grand, signatures côte à côte au doigt. Hors Lésigny,
-    prix par joueur seulement. */
+ /* v122 — fiche courte officielle complète : coordonnées
+    du juge-arbitre et du club en haut, tournoi, total une
+    seule fois en grand, signatures côte à côte au doigt.
+    Hors Lésigny, prix par joueur seulement. */
  var r=calculFiche(),f=r.f,c=r.c,m=moiIndem();
  var t=tournoiFiche();
  var titre=[f.cat+(t&&t.genre?" "+t.genre:""),c.nom]
@@ -8215,12 +8299,28 @@ function ficheDocumentHTML(avecId){
  function ligne6(label,valeur){
   return "<div class='fiche6-line'><b>"+label+"</b>"+
    "<span>"+valeur+"</span></div>";}
+ function coord6(label,lignes){
+  return "<div class='fiche6-coord'><small>"+label+"</small>"+
+   lignes.filter(Boolean).map(function(x,i){
+    return i?"<span>"+x+"</span>":"<b>"+x+"</b>";}).join("")+
+   "</div>";}
  var h="<div class='inddoc fiche6'"+(avecId?" id='ficheDoc'":"")+">"+
   "<p class='fiche6-eyebrow'>Fiche d'indemnisation</p>"+
   "<h3 class='fiche6-title'>"+indEsc(titre)+"</h3>"+
   "<p class='fiche6-date'>"+
-  (t?dateFrLongue(t.date):"Tournoi sélectionné")+"</p>"+
-  "<div class='fiche6-card'>";
+  (t?dateFrLongue(t.date)+(tournoiHeureTxt(t)?" · "+
+   tournoiHeureTxt(t):""):"Tournoi sélectionné")+"</p>"+
+  "<div class='fiche6-card'>"+
+  "<div class='fiche6-coords'>"+
+  coord6("Juge-arbitre",[
+   indEsc(m.prenom)+" "+indEsc(m.nom)+" · "+indEsc(m.titre),
+   indEsc(m.adresse),indEsc(m.email),indEsc(m.tel)])+
+  coord6("Club",[indEsc(c.nom),
+   c.responsable&&c.responsable!==c.nom
+    ?"Responsable : "+indEsc(c.responsable):"",
+   indEsc(c.adresse),indEsc(c.email),
+   c.tel?indEsc(c.tel):""])+
+  "</div>";
  if(ficheLesigny(r)){
   h+=ligne6("Recettes encaissées",fmtEuros(r.recettes));
   h+=ligne6(f.cat?"Homologation ("+indEsc(f.cat)+")"
@@ -8276,70 +8376,66 @@ function ficheDocumentHTML(avecId){
    "Signature du club "+indEsc(c.nom))+
   "</div></div></div>";
  return h;}
+function envoiAvecBilan(){
+ return clubsIndemState.fiche.envoiChoix==="fiche+bilan";}
 function ficheDocHTML(){
  var r=calculFiche();
  var h=ficheDocumentHTML(true);
  h+="<div class='indbtns'>"+
   "<button class='indnavy' type='button' data-fiche-action='imprimer'>"+
-  "Imprimer / PDF</button>"+
-  "<button class='indgreen' type='button' data-fiche-action='copier-fiche'>"+
-  "Copier la fiche</button>"+
-  (tournoiFiche()?"<button class='btn ghost' type='button' "+
-   "data-fiche-action='reporter'>Reporter ce total dans la liste</button>":"")+
-  "</div>";
+  "Imprimer / PDF</button></div>";
  h+=envoiHTML(r);
  return h;}
 function envoiHTML(r){
  var f=r.f,c=r.c;
+ var avecBilan=envoiAvecBilan();
+ var objet="Indemnisation "+tournoiLibelle()+" — "+
+  fmtEuros(r.indemnite);
+ var corps=ficheTexte()+(avecBilan?"\n\n"+bilanTexte():"");
+ var dest=c.email.replace(/\s+/g,"");
+ function mailEnc(x){
+  return encodeURIComponent(x).replace(/'/g,"%27");}
+ /* Une seule fiche construite à l'écran. En dessous, le choix
+    du contenu puis les actions directes : aucun aperçu répété,
+    aucun second document. Rien ne part sans Yann : il copie,
+    ou il ouvre Mail et clique lui-même sur Envoyer. */
  var h="<div class='indbox indenvoi'>"+
   "<h4>Envoyer au club</h4>"+
-  "<p style='margin:0;color:#0a2540'>À : "+indEsc(c.email)+"</p>"+
-  "<div class='indsend'>"+
-  "<button type='button' data-fiche-action='envoyer-fiche'>Fiche seule"+
+  "<p style='margin:0;color:#0a2540'>À : "+indEsc(c.email)+
+  "<br>Objet : "+indEsc(objet)+"</p>"+
+  "<div class='indsend' role='group' aria-label='Contenu du mail'>"+
+  "<button type='button' class='"+(avecBilan?"":"on")+"' "+
+  "aria-pressed='"+(!avecBilan)+"' "+
+  "data-fiche-action='envoyer-fiche'>Fiche seule"+
   "<span>L'indemnisation signée</span></button>"+
-  "<button type='button' data-fiche-action='envoyer-bilan'>Fiche + bilan"+
-  "<span>Dans un seul mail</span></button></div>";
- if(f.apercu){
-  var avecBilan=f.apercu==="fiche+bilan";
-  var objet="Indemnisation "+tournoiLibelle()+" — "+
-   fmtEuros(r.indemnite);
-  var corps=ficheTexte()+(avecBilan?"\n\n"+bilanTexte():"");
-  var dest=c.email.replace(/\s+/g,"");
-  /* Aperçu = copie exacte des documents affichés, même mise
-     en forme : la fiche, et le bilan si demandé. Rien ne part
-     avant que Yann ouvre sa messagerie et clique Envoyer. */
-  h+="<div class='indapercu'><b>Aperçu du mail — "+
-   (avecBilan?"fiche + bilan":"fiche seule")+"</b>"+
-   "<p style='margin:8px 0 0;color:#0a2540'>À : "+indEsc(c.email)+
-   "<br>Objet : "+indEsc(objet)+"</p>"+
-   ficheDocumentHTML(false)+
-   (avecBilan?bilanDocumentHTML():"")+
-   "<p class='mut small' style='margin:14px 0 0'>C'est exactement "+
-   "ce qui s'affiche ci-dessus. « Copier avec la mise en forme » "+
-   "garde cette présentation quand vous collez dans votre mail ; "+
-   "« Ouvrir dans Mail » prépare le même contenu en texte simple.</p>"+
-   "<div class='indbtns'>"+
-   "<button class='btn' type='button' "+
-   "data-fiche-action='copier-mail-riche'>"+
-   "Copier avec la mise en forme</button>"+
-   "<a class='btn ghost' style='text-decoration:none' href='mailto:"+
-   indEsc(dest)+"?subject="+encodeURIComponent(objet)+
-   "&body="+encodeURIComponent(corps)+"'>Ouvrir dans Mail</a>"+
-   "<button class='btn ghost' type='button' "+
-   "data-fiche-action='copier-mail'>Copier en texte simple</button>"+
-   "<button class='btn ghost' type='button' "+
-   "data-fiche-action='fermer-apercu'>Fermer l'aperçu</button>"+
-   "</div></div>";}
+  "<button type='button' class='"+(avecBilan?"on":"")+"' "+
+  "aria-pressed='"+avecBilan+"' "+
+  "data-fiche-action='envoyer-bilan'>Fiche + bilan"+
+  "<span>Dans un seul mail</span></button></div>"+
+  "<p class='mut small' style='margin:12px 0 0'>"+
+  "« Copier avec la mise en forme » garde la présentation de la "+
+  "fiche quand vous la collez dans votre mail. "+
+  "« Ouvrir dans Mail » prépare le même contenu en texte simple.</p>"+
+  "<div class='indbtns'>"+
+  "<button class='btn' type='button' "+
+  "data-fiche-action='copier-mail-riche'>"+
+  "Copier avec la mise en forme</button>"+
+  "<a class='btn ghost' style='text-decoration:none' href='mailto:"+
+  indEsc(dest)+"?subject="+mailEnc(objet)+
+  "&body="+mailEnc(corps)+"'>Ouvrir dans Mail</a>"+
+  "<button class='btn ghost' type='button' "+
+  "data-fiche-action='copier-mail'>Copier en texte simple</button>"+
+  "</div>";
  h+="<div class='indbtns'>"+recuHTML(r)+
-  "<button type='button' class='indpill' "+
-  "data-fiche-action='voir-mail'>Voir le mail avant d'envoyer</button>"+
   "<button type='button' class='indpill' style='margin-left:auto' "+
   "data-fiche-action='comment' aria-expanded='"+
   !!indemOuverts.comment+"'>Comment ça marche</button></div>";
  if(indemOuverts.comment)
   h+="<p class='mut small' style='margin:12px 0 0'>Rien ne part tout "+
-   "seul : vous voyez d'abord l'aperçu du mail, puis vous l'ouvrez "+
-   "dans votre messagerie et c'est vous qui cliquez sur Envoyer. "+
+   "seul : la fiche de l'onglet « Fiche d'indemnisation » est la "+
+   "seule construite. Choisissez "+
+   "« Fiche seule » ou « Fiche + bilan », puis copiez-la ou ouvrez "+
+   "Mail ; c'est vous qui cliquez sur Envoyer. "+
    "Les montants viennent des paiements cochés dans Équipes"+
    (ficheLesigny(r)?", des tubes de balles neuves cochés sur les "+
     "matchs":"")+" et de la fiche du club dans Actions › "+
@@ -8407,9 +8503,6 @@ function bilanDocHTML(){
  var r=calculFiche();
  var h=bilanDocumentHTML();
  h+="<div class='indbtns'>"+
-  "<button class='indorange' type='button' "+
-  "data-fiche-action='envoyer-bilan'>Bilan + fiche : un seul mail"+
-  "</button>"+
   "<span class='indactions'>"+
   "<button class='indnavy' type='button' data-fiche-action='actions' "+
   "aria-expanded='"+!!indemOuverts.actions+"'>Actions ▾</button>"+
@@ -8417,9 +8510,7 @@ function bilanDocHTML(){
    "<button type='button' data-fiche-action='copier-bilan'>"+
    "Copier le bilan</button>"+
    "<button type='button' data-fiche-action='copier-fiche'>"+
-   "Copier la fiche</button>"+
-   "<button type='button' data-fiche-action='envoyer-fiche'>"+
-   "Envoyer la fiche seule</button></span>":"")+
+   "Copier la fiche</button></span>":"")+
   "</span></div>";
  if(ficheLesigny(r))h+="<details class='fold' data-indem-fold='tubes'"+
   (indemOuverts.tubes?" open":"")+" style='margin-top:14px'>"+
@@ -8440,7 +8531,7 @@ function bilanDocHTML(){
   (ficheLesigny(r)?", des tubes cochés sur les matchs (prix du tube : "+
    "réglé dans Actions › Informations des clubs)":"")+
   " et de la fiche du club. Rien à ressaisir.</p>";
- if(clubsIndemState.fiche.apercu)h+=envoiHTML(r);
+ h+=envoiHTML(r);
  return h;}
 function ficheTexte(){
  var r=calculFiche(),f=r.f,c=r.c,m=moiIndem(),t=tournoiFiche();
@@ -8521,7 +8612,7 @@ function copierTexteIndem(texte,quoi){
    affichés : à coller dans la messagerie, présentation gardée.
    Repli en texte simple si le navigateur refuse le riche. */
 function mailRicheHTML(){
- var avecBilan=clubsIndemState.fiche.apercu==="fiche+bilan";
+ var avecBilan=envoiAvecBilan();
  var style="<style>"+
   ".inddoc{border:1.5px solid #c9dbe8;border-radius:14px;"+
   "background:#ffffff;padding:22px;margin-top:16px}"+
@@ -8549,7 +8640,8 @@ function mailRicheHTML(){
   ".fiche6-eyebrow{color:#078b84;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px}"+
   ".fiche6-title{font-size:28px;line-height:1.1;color:#0a2b45;margin:0}"+
   ".fiche6-date{font-size:16px;color:#49687f;margin:6px 0 16px}"+
-  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:20px 24px}"+
+  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:20px 24px}"
+  ".fiche6-coords{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:2px 2px 16px;border-bottom:1px solid #dbe7ef;margin-bottom:6px}.fiche6-coord small{display:block;color:#078b84;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px}.fiche6-coord b,.fiche6-coord span{display:block;color:#0a2b45;line-height:1.45}.fiche6-coord b{font-size:17px}.fiche6-coord span{font-size:15px}"+
   ".fiche6-line{display:flex;justify-content:space-between;gap:24px;padding:12px 2px;border-bottom:1px solid #dbe7ef;font-size:16px}"+
   ".fiche6-line b{color:#0a2b45}.fiche6-line span{font-weight:800;color:#0a2b45;text-align:right}"+
   ".fiche6-total{margin-top:18px;background:#0a2b45;border-radius:14px;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:18px 22px}"+
@@ -8582,7 +8674,7 @@ function mailRicheHTML(){
   (avecBilan?bilanDocumentHTML():"")+"</div>";}
 function copierMailRiche(){
  var texte=ficheTexte()+
-  (clubsIndemState.fiche.apercu==="fiche+bilan"
+  (envoiAvecBilan()
    ?"\n\n"+bilanTexte():"");
  if(navigator.clipboard&&navigator.clipboard.write&&
     typeof ClipboardItem!=="undefined"){
@@ -8633,7 +8725,8 @@ function telechargerFiche(){
   "display:grid;place-items:center}.sigbox img{max-height:110px;max-width:100%}"+
   ".fiche6-eyebrow{color:#078b84;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px}"+
   ".fiche6-title{font-size:30px;color:#0a2b45;margin:0}.fiche6-date{color:#49687f;margin:8px 0 18px}"+
-  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:22px 26px}"+
+  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:22px 26px}"
+  ".fiche6-coords{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:2px 2px 16px;border-bottom:1px solid #dbe7ef;margin-bottom:6px}.fiche6-coord small{display:block;color:#078b84;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px}.fiche6-coord b,.fiche6-coord span{display:block;color:#0a2b45;line-height:1.45}.fiche6-coord b{font-size:17px}.fiche6-coord span{font-size:15px}"+
   ".fiche6-line{display:flex;justify-content:space-between;gap:24px;padding:13px 2px;border-bottom:1px solid #dbe7ef}"+
   ".fiche6-line span{font-weight:800;text-align:right}"+
   ".fiche6-total{margin-top:18px;background:#0a2b45;border-radius:14px;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:18px 22px}"+
@@ -8644,9 +8737,7 @@ function telechargerFiche(){
   ".fiche6-sigbox{border:2px dashed #35bdb2;background:#f4fbfb}"+
   ".fiche6-hint{display:flex;flex-direction:column;align-items:center;color:#078b84}"+
   "</style></head><body>"+
-  ficheDocTelechargeableHTML()+
-  "<p style='color:#5d7d95;font-size:13px'>Indemnité : "+
-  fmtEuros(r.indemnite)+" — "+indEsc(r.c.nom)+"</p></body></html>";
+  ficheDocTelechargeableHTML()+"</body></html>";
  var blob=new Blob([doc],{type:"text/html;charset=utf-8"});
  var a=document.createElement("a");
  a.href=URL.createObjectURL(blob);
@@ -8871,13 +8962,20 @@ function indCarteHTML(t){
     t.cat+", "+indEsc(t.club)+"'>"+
     "<span class='eur' aria-hidden='true'>€</span></div></div>"
    :"<div class='indside'>"+
-  "<div class='indmontant'><label class='indsr' for='"+idm+
-  "'>Indemnité (€)</label>"+
-  "<input type='number' min='0' step='0.5' value='"+
-  (ind.connu?ind.montant:"")+"' placeholder='À calculer'"+
-  " data-ind-montant='"+key+"' id='"+idm+"' " +
-  "aria-label='Indemnité en euros, "+t.cat+", "+indEsc(t.club)+
-  "'><span class='eur' aria-hidden='true'>€</span></div>"+
+  (ind.auto
+   ?"<div class='indmontant indmontant-auto' "+
+    "aria-label='Indemnité calculée automatiquement : "+
+    fmtEuros(ind.montant)+"'><span>"+
+    (+ind.montant||0).toLocaleString("fr-FR",{
+     minimumFractionDigits:2,maximumFractionDigits:2})+
+    "</span><span class='eur' aria-hidden='true'>€</span></div>"
+   :"<div class='indmontant'><label class='indsr' for='"+idm+
+    "'>Indemnité (€)</label>"+
+    "<input type='number' min='0' step='0.5' value='"+
+    (ind.connu?ind.montant:"")+"' placeholder='À calculer'"+
+    " data-ind-montant='"+key+"' id='"+idm+"' " +
+    "aria-label='Indemnité en euros, "+t.cat+", "+indEsc(t.club)+
+    "'><span class='eur' aria-hidden='true'>€</span></div>")+
   "<button type='button' class='indstatut "+st.id+"' "+
   "data-ind-statut='"+key+"' aria-label='"+
   (alloc.statut==="partiel"
@@ -9181,7 +9279,7 @@ function recapAnnuelHTML(alloc){
   h+="<p class='indrecap-note'>"+r.acalculer+" indemnité"+
    (r.acalculer>1?"s":"")+" à calculer en "+annee+
    ", non comptée"+(r.acalculer>1?"s":"")+
-   " dans le total tant que le montant n'est pas saisi.</p>";
+   " dans le total tant que le calcul n'est pas possible.</p>";
  if(!r.lignes.length)
   h+="<p class='indbilan-vide'>Aucune indemnité connue en "+
    annee+" pour l'instant.</p>";
@@ -9276,7 +9374,7 @@ function renderIndemnites(){
  totaux.recu+=avanceTotale;
  var versementsTotal=versementsListe().reduce(function(n,v){
   return n+v.montant;},0);
- var sousTitres={acalculer:"Montant non saisi",
+ var sousTitres={acalculer:"Calcul pas encore possible",
   aenvoyer:"Fiches non envoyées",
   attente:"Fiches envoyées, en attente",
   partiel:"Versé "+fmtEuros(versePartiel)+" sur "+
@@ -9556,7 +9654,12 @@ document.addEventListener("click",function(e){
    if(champM)champM.focus();
    return;}
   var suivant=indStatut(ind.statut).suivant;
-  indemnitesState.byKey[key]={montant:ind.montant,statut:suivant};
+  var entreeStatut={statut:suivant};
+  var ancienStatut=indemnitesState.byKey[key]||{};
+  if(typeof ancienStatut.montant==="number"&&
+     isFinite(ancienStatut.montant))
+   entreeStatut.montant=ancienStatut.montant;
+  indemnitesState.byKey[key]=entreeStatut;
   renderIndemnites();saveState();
   toast(suivant==="attente"
    ?"Fiche marquée envoyée : en attente du paiement, sauvegardé."
@@ -9596,19 +9699,10 @@ document.addEventListener("click",function(e){
  else if(action==="copier-mail-riche"){copierMailRiche();}
  else if(action==="copier-mail"){
   copierTexteIndem(ficheTexte()+
-   (ff2.apercu==="fiche+bilan"?"\n\n"+bilanTexte():""),"Mail");}
+   (envoiAvecBilan()?"\n\n"+bilanTexte():""),"Mail");}
  else if(action==="envoyer-fiche"||action==="envoyer-bilan"){
-  ff2.apercu=action==="envoyer-bilan"?"fiche+bilan":"fiche";
-  if(action==="envoyer-bilan"&&ff2.onglet!=="fiche"){
-   renderIndemnites();saveState();
-   var ap=document.querySelector(".indapercu");
-   if(ap)ap.scrollIntoView({behavior:"smooth",block:"start"});
-  }else{refreshIndemZones();saveState();
-   var ap2=document.querySelector(".indapercu");
-   if(ap2)ap2.scrollIntoView({behavior:"smooth",block:"start"});}
-  toast("Aperçu prêt : rien n'est envoyé tant que vous ne cliquez pas.");}
- else if(action==="fermer-apercu"){
-  ff2.apercu="";refreshIndemZones();saveState();}
+  ff2.envoiChoix=action==="envoyer-bilan"?"fiche+bilan":"fiche";
+  refreshIndemZones();saveState();}
  else if(action==="fermer-fiche"){
   indemTournoiOuvert="";renderIndemnites();}
  else if(action==="signature-club-effacer"){
@@ -9641,11 +9735,6 @@ document.addEventListener("click",function(e){
  else if(action==="actions"){
   indemOuverts.actions=!indemOuverts.actions;
   refreshIndemZones();}
- else if(action==="voir-mail"){
-  ff2.apercu=ff2.apercu||"fiche";
-  refreshIndemZones();saveState();
-  var ap3=document.querySelector(".indapercu");
-  if(ap3)ap3.scrollIntoView({behavior:"smooth",block:"start"});}
  else if(action==="comment"){
   indemOuverts.comment=!indemOuverts.comment;
   refreshIndemZones();}
@@ -9664,27 +9753,18 @@ document.addEventListener("click",function(e){
     indemnitesState.versements=[];
    indemnitesState.versements.push({id:"v"+Date.now(),
     club:allocR.club,montant:allocR.reste,date:ff2.recuLe});}
-  else if(tR)indemnitesState.byKey[calTournoiKey(tR)]={
-   montant:Math.round(calculFiche().indemnite*100)/100,statut:"recu"};
+  else if(tR){
+   var entreeRecu={statut:"recu"};
+   var ancienRecu=indemnitesState.byKey[calTournoiKey(tR)]||{};
+   if(typeof ancienRecu.montant==="number"&&
+      isFinite(ancienRecu.montant))
+    entreeRecu.montant=ancienRecu.montant;
+   indemnitesState.byKey[calTournoiKey(tR)]=entreeRecu;}
   renderIndemnites();saveState();
   toast("Argent reçu le "+dateFrLongue(ff2.recuLe)+", sauvegardé.");}
  else if(action==="recu-annuler"){
   ff2.recuLe="";renderIndemnites();saveState();
   toast("Mention « argent reçu » retirée.");}
- else if(action==="reporter"){
-  var key2=clubsIndemState.fiche.tournoiKey;
-  var t3=key2?calTournoiByKey(key2):null;
-  if(!t3)return;
-  if(key2!==openTournoiKey||!TEAMS.length){
-   toast("Ouvrez d'abord ce tournoi dans Calendrier, vue Liste, avec "+
-    "ses équipes constituées : le total se calcule sur elles.");
-   return;}
-  var ind3=indemnitePour(t3);
-  var total=Math.round(calculFiche().indemnite*100)/100;
-  indemnitesState.byKey[key2]={montant:total,
-   statut:ind3.statut==="acalculer"?"aenvoyer":ind3.statut};
-  renderIndemnites();saveState();
-  toast("Total reporté dans la liste : "+fmtEuros(total)+", sauvegardé.");}
 
 });
 document.addEventListener("input",function(e){
@@ -24171,7 +24251,8 @@ function applyState(st){
  clubsIndemState={clubs:{},frais:{},
   fiche:{club:"Carré Padel",cat:"P250",tournoiKey:"",
    onglet:"fiche",fraisPadelMatch:81.26,fraisPaiement:0,
-   formePaiement:"Virement",signature:"",signatures:{},recuLe:"",apercu:"",
+   formePaiement:"Virement",signature:"",signatures:{},recuLe:"",
+   envoiChoix:"fiche",
    moi:{nom:"HERVE",prenom:"Yann",
     adresse:"6 allée des chaumes 77150 LÉSIGNY",titre:"JAP2",
     email:"yann.padel@icloud.com",tel:"06 10 21 11 15"}}};
@@ -24180,10 +24261,17 @@ function applyState(st){
    clubsIndemState.clubs=JSON.parse(JSON.stringify(st.clubsIndem.clubs));
   if(st.clubsIndem.frais&&typeof st.clubsIndem.frais==="object")
    clubsIndemState.frais=JSON.parse(JSON.stringify(st.clubsIndem.frais));
-  if(st.clubsIndem.fiche&&typeof st.clubsIndem.fiche==="object")
+  if(st.clubsIndem.fiche&&typeof st.clubsIndem.fiche==="object"){
    Object.keys(clubsIndemState.fiche).forEach(function(k){
     if(st.clubsIndem.fiche[k]!==undefined)
-     clubsIndemState.fiche[k]=st.clubsIndem.fiche[k];});}
+     clubsIndemState.fiche[k]=st.clubsIndem.fiche[k];});
+   /* Ancien état : le choix vivait dans « apercu ». Il devient
+      le choix direct d'envoi, sans rouvrir d'aperçu répété. */
+   if(st.clubsIndem.fiche.envoiChoix===undefined&&
+      st.clubsIndem.fiche.apercu==="fiche+bilan")
+    clubsIndemState.fiche.envoiChoix="fiche+bilan";
+   if(clubsIndemState.fiche.envoiChoix!=="fiche+bilan")
+    clubsIndemState.fiche.envoiChoix="fiche";}}
  migrerClesTournoisAnciennes(st);
  if(typeof renderIndemnites==="function")renderIndemnites();
  CREATED_TOURNOIS=Array.isArray(st.createdTournois)
