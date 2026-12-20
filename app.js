@@ -251,7 +251,8 @@ function poolLettres(pools){
 function poolSlotVide(){
  return{etat:"attente",score:null,wo:false,abandon:false,
   winner:null,balles:false,lanceA:null,duree:null,piste:null,
-  a:null,b:null,format:null,finiA:null};}
+  a:null,b:null,format:null,finiA:null,
+  echauffementMinutes:null};}
 /* Appariements d'une poule de 3 ou 5 : tout le monde se rencontre,
    rotation régulière (chacun se repose à tour de rôle en poule de 5,
    le n°1 se repose au premier match en poule de 3). */
@@ -350,6 +351,8 @@ function resolvePool(letter,pools,state){
     etat:mm.etat,score:mm.score,wo:!!mm.wo,abandon:!!mm.abandon,
     winner:mm.winner,balles:!!mm.balles,lanceA:mm.lanceA,
     duree:mm.duree,
+    echauffementMinutes:typeof mm.echauffementMinutes==="number"
+     ?mm.echauffementMinutes:null,
     piste:(typeof mm.piste==="number"&&mm.piste>=1
      &&mm.piste<=poolNbPistes())?mm.piste
      :poolPisteDefaut(letter,i+1,pools),
@@ -385,6 +388,8 @@ function resolvePool(letter,pools,state){
    abandon:!!st.m[id].abandon,
    winner:st.m[id].winner,balles:!!st.m[id].balles,
    lanceA:st.m[id].lanceA,duree:st.m[id].duree,
+   echauffementMinutes:typeof st.m[id].echauffementMinutes==="number"
+    ?st.m[id].echauffementMinutes:null,
    piste:(typeof st.m[id].piste==="number"&&st.m[id].piste>=1
     &&st.m[id].piste<=poolNbPistes())?st.m[id].piste
     :poolPisteDefaut(letter,i+1,pools),
@@ -566,6 +571,26 @@ function destinationQualifies(){
  return taille<=2?"la finale":taille<=4?"les demi-finales"
   :taille<=8?"les quarts de finale"
   :taille<=16?"les huitièmes de finale":"le tableau final";}
+/* Poules puis poules : destination de chaque rang de
+   qualification, places calculées depuis la formule réelle.
+   Exemple 3 poules de 3 : 1ers places 1 à 3, 2es places
+   4 à 6, 3es places 7 à 9. Si la formule ne permet pas des
+   poules par rang (têtes exemptées, groupe trop petit ou
+   trop grand), aucun chiffre inventé : libellé simple. */
+function destinationRangPoulesPoules(rang){
+ if(typeof poulesPuisPoules!=="function"||!poulesPuisPoules())
+  return null;
+ var plan=typeof planPhase2MemeRang==="function"
+  ?planPhase2MemeRang():null;
+ if(!plan)return "la phase finale des poules";
+ var debut=1,groupe=null;
+ for(var i=0;i<plan.length;i++){
+  if(plan[i].rang<rang)debut+=plan[i].lignes.length;
+  if(plan[i].rang===rang)groupe=plan[i];}
+ if(!groupe)return "la phase finale des poules";
+ var fin=debut+groupe.lignes.length-1;
+ var poule=groupe.tailles.length>1?"les poules":"la poule";
+ return poule+" des places "+debut+" à "+fin;}
 function standingsTable(letter,compact){
  var lignes=poolStandings(letter);
  if(!lignes.length)return "<p class='mut'>Aucune poule constituée pour le moment.</p>";
@@ -584,13 +609,15 @@ function standingsTable(letter,compact){
   :tailleStand<=8?"Quarts de finale"
   :tailleStand<=16?"Huitièmes de finale":"Tableau final";
  return lignes.map(function(s,i){
-  var qual=i<nbQual;
+  var destRang=destinationRangPoulesPoules(i+1);
+  var qual=destRang?true:i<nbQual;
   return "<div class='standrow"+(qual?" qual":"")+"'>"+
    "<span class='rankball'>"+(i+1)+"</span>"+
    "<div><p class='standteam'>"+teamName(s.id)+"</p>"+
    "<p class='standmeta'><span>"+s.v+" victoire"+(s.v>1?"s":"")+" · "+s.d+" défaite"+(s.d>1?"s":"")+"</span>"+
    (compact?"":"<span>Sets "+(s.sets>0?"+":"")+s.sets+" · Jeux "+(s.jeux>0?"+":"")+s.jeux+"</span>")+
-   (qual?"<span class='chip t'>"+destStand+"</span>"
+   (destRang?"<span class='chip t'>Qualifié pour "+destRang+"</span>"
+    :qual?"<span class='chip t'>"+destStand+"</span>"
     :classementPoulesActif()
      ?"<span class='chip'>Matchs de classement</span>"
      :"<span class='chip'>Sans matchs de classement</span>")+
@@ -1142,7 +1169,8 @@ function tournoiSupprimeKey(key){
    indemnités, annulation et compartiment suivent tout seuls. */
 var TOURNOI_CHAMPS_IDENTITE=["cat","genre","club","date","moment",
  "heureDebut","pistes","terrains","qualifies","matchsClassement",
- "formatMatch","meilleursSeconds","meilleursMode",
+ "formatMatch","tempsEchauffement","meilleursSeconds",
+ "meilleursMode",
  "meilleursFormat","equipes","tetes","poules","poulesLabel",
  "grandeFormule","format"];
 function tournoiParamsPourCle(key){
@@ -1285,6 +1313,28 @@ function pistesTournoi(t){
  var detail=tournoiDetailRead(calTournoiKey(t));
  return String(t.pistes||t.terrains||detail.courts||
   pistesDefautClub(t.club)||"")||null;}
+/* Temps d'échauffement du tournoi, en minutes entières :
+   5 par défaut, 0 = le chronomètre du match démarre tout
+   de suite, 30 au maximum. Réglé dans Nouveau tournoi /
+   Modifier le tournoi, sauvegardé avec le tournoi. Au
+   lancement, la durée est figée sur le match : changer le
+   réglage ensuite ne déplace pas un chronomètre en cours,
+   seuls les prochains lancements prennent la nouvelle durée. */
+function normaliserTempsEchauffement(v){
+ if(v==null||v==="")return 5;
+ var n=Math.round(+v);
+ if(!isFinite(n))return 5;
+ return Math.max(0,Math.min(30,n));}
+function tempsEchauffementTournoi(t){
+ return normaliserTempsEchauffement(t&&t.tempsEchauffement);}
+function tempsEchauffementActuel(){
+ var t=(typeof openTournoiKey!=="undefined"&&openTournoiKey)
+  ?calTournoiByKey(openTournoiKey):null;
+ if(t)return tempsEchauffementTournoi(t);
+ var el=document.getElementById("tempsEchauffement");
+ return el?normaliserTempsEchauffement(el.value):5;}
+function texteMinutesEchauffement(min){
+ return min+(min>1?" minutes":" minute");}
 /* Coordonnées publiques du juge-arbitre, fiche Ten'Up du
    P100 Mixte Ozoir du 20/12/2026. Modifiables dans la fiche :
    ce que Yann saisit remplace toujours ces valeurs. */
@@ -3048,6 +3098,12 @@ defScreen("creation","Tournois","Nouveau tournoi",
  crowA("Format du match",
   selectHTML("formatMatch",OPT_MATCH,"D2",
    "Format du match, guide compétition padel FFT 2027"))+
+ crowA("Temps d’échauffement",
+  "<span class='echauffement-reglage'>"+
+  "<input type='number' id='tempsEchauffement' value='5' "+
+  "min='0' max='30' step='1' inputmode='numeric' "+
+  "aria-label='Temps d’échauffement en minutes, 5 par défaut'>"+
+  "<span>minutes</span></span>")+
  crowA("Format du match de barrage",
   segHTML("segDepartageFormat",[["stb","Super tie-break"],
    ["set4","Set de 4 jeux"],["set6","Set de 6 jeux"],
@@ -3641,7 +3697,9 @@ function planBuild(){
     pistePref:s.piste,
     pisteReelle:(s.etat==="encours"||s.etat==="termine")
      &&s.pisteManuelle?s.piste:null,
-    lanceA:s.lanceA,duree:s.duree,balles:!!s.balles,
+    lanceA:s.lanceA,duree:s.duree,
+    echauffementMinutes:typeof s.echauffementMinutes==="number"
+     ?s.echauffementMinutes:null,balles:!!s.balles,
     finiA:typeof st.finiA==="number"?st.finiA:null,
     projete:!!s.projete});});});}
  var directPlan=typeof BRACKET_STATE!=="undefined"&&
@@ -3729,6 +3787,8 @@ function planBuild(){
      &&typeof st.piste==="number"?st.piste:null,
     lanceA:typeof st.lanceA==="number"?st.lanceA:null,
     duree:typeof st.duree==="number"?st.duree:null,
+    echauffementMinutes:typeof st.echauffementMinutes==="number"
+     ?st.echauffementMinutes:null,
     balles:!!st.balles,
     finiA:typeof st.finiA==="number"?st.finiA:null,
     projete:false});});}
@@ -3980,9 +4040,13 @@ function planMatchHTML(m,suivant){
  else if(etat==="attente")
   actions="";
  else if(etat==="encours"){
-  var tp=poolTimerState(m.lanceA||Date.now());
+  var tp=poolTimerState(m.lanceA||Date.now(),
+   m.echauffementMinutes);
   actions="<span class='pm-timer plan-timer "+tp.phase+
-   "' data-pm-timer='"+m.lanceA+"'><span class='pm-tdot'></span>"+
+   "' data-pm-timer='"+m.lanceA+
+   "' data-pm-echauffement='"+(m.echauffementMinutes==null
+    ?tempsEchauffementActuel():m.echauffementMinutes)+
+   "' data-pm-phase='"+tp.phase+"'><span class='pm-tdot'></span>"+
    "<span class='pm-tlab' data-pm-tlab>"+tp.lab+"</span>"+
    "<span class='pm-tval' data-pm-tval>"+tp.val+"</span></span>"+
    /* Flèche retour à la place de Score, comme au Tableau
@@ -4270,17 +4334,21 @@ function planLancer(piste){
   st.m[m.slotId].piste=piste;
   st.m[m.slotId].format=format;
   st.m[m.slotId].lanceA=Date.now();
+  st.m[m.slotId].echauffementMinutes=tempsEchauffementActuel();
   st.m[m.slotId].finiA=null;
  }else{
   bracketSetMatch(m.defId,{etat:"encours",piste:piste,
-   format:format,lanceA:Date.now(),finiA:null});}
+   format:format,lanceA:Date.now(),finiA:null,
+   echauffementMinutes:tempsEchauffementActuel()});}
  planFermerLancement();
  renderPlanning();
  if(typeof refreshPool==="function")refreshPool();
  if(typeof renderBracket==="function")renderBracket();
  saveState();
  toast(m.label+" lancé sur la piste "+piste+", format "+
-  format+(echauffementSecondes()?" : échauffement "+(echauffementSecondes()/60)+" minutes en décompte, puis le ":" : le ")+
+  format+(echauffementSecondes()?" : échauffement "+
+   texteMinutesEchauffement(tempsEchauffementActuel())+
+   " en décompte, puis le ":" : le ")+
   "chronomètre du match monte tout seul. Sauvegardé à "+
   "l'instant.",5200);
 });}
@@ -4444,7 +4512,8 @@ function planAppliquerScore(scoreGagnant,wo,abandon){
  var dureeP=null;
  if(m.lanceA&&!correctionP){
   var ecouleP=(Date.now()-m.lanceA)/1000;
-  var echP=echauffementSecondes();dureeP=Math.round(ecouleP>echP?ecouleP-echP:ecouleP);}
+  var echP=echauffementSecondes(m.echauffementMinutes);
+  dureeP=Math.round(ecouleP>echP?ecouleP-echP:ecouleP);}
  var refs=planScoreRefs(m);
  var vainqueur=planScoreWinner===refs[0]?m.a:m.b;
  var scoreOriente=wo?"WO"
@@ -4880,13 +4949,17 @@ function tvPagePoule(lettre,phase,f,t){
   "<span>J</span><span>V</span><span>D</span><span>Jeux</span>"+
   "<span>Pts</span></div>"+
   lignes.map(function(s,i){
-   var qual=phase!==2&&i<nbQual;
+   var destRang=phase!==2
+    ?destinationRangPoulesPoules(i+1):null;
+   var qual=phase!==2&&(destRang||i<nbQual);
    return "<div class='tvstand"+(qual?" qual":"")+
     (i===0?" premier":"")+"'>"+
     "<span class='tvrank'>"+(i+1)+"</span>"+
     "<span class='tvstand-team'>"+tvEsc(teamPlain(s.id))+
-    (qual?" <em class='tvqual-badge'>✓ Qualifié → "+
-     tvEsc(dest)+"</em>":"")+"</span>"+
+    (destRang?" <em class='tvqual-badge'>✓ Qualifié pour "+
+      tvEsc(destRang)+"</em>"
+     :qual?" <em class='tvqual-badge'>✓ Qualifié → "+
+      tvEsc(dest)+"</em>":"")+"</span>"+
     "<span>"+s.j+"</span><span>"+s.v+"</span>"+
     "<span>"+s.d+"</span>"+
     "<span>"+(s.jeux>0?"+":"")+s.jeux+"</span>"+
@@ -5496,8 +5569,9 @@ function tvLienPoule(t,lettre,phase){
  q.set("maj",String(d.getHours()).padStart(2,"0")+" h "+
   String(d.getMinutes()).padStart(2,"0"));
  q.set("classement",lignes.map(function(s,i){
+  var dest=phase!==2?destinationRangPoulesPoules(i+1):null;
   return (i+1)+"|"+teamPlain(s.id)+"|"+s.v+"-"+s.d+
-   "|"+s.pts;}).join("\n"));
+   "|"+s.pts+"|"+(dest?"Qualifié pour "+dest:"");}).join("\n"));
  q.set("matchs",slots.map(function(s){
   return (s.a?teamPlain(s.a):"À venir")+"|"+
    (s.b?teamPlain(s.b):"À venir")+"|"+
@@ -5552,7 +5626,10 @@ function afficherPagePouleJoueur(){
     "padding:11px 12px;border:1px solid #d7e5ef;border-radius:12px;"+
     "margin-bottom:8px'><b style='color:#0a2540;font-size:22px'>"+
     pfEsc(l[0])+"</b><span style='flex:1;font-weight:700;"+
-    "color:#0a2540'>"+pfEsc(l[1]||"")+"</span>"+
+    "color:#0a2540'>"+pfEsc(l[1]||"")+(l[4]
+     ?"<small style='display:block;color:#0a7a5c;"+
+      "font-weight:800;margin-top:2px'>"+pfEsc(l[4])+
+      "</small>":"")+"</span>"+
     "<span style='color:#5b7a93'>"+pfEsc(l[2]||"")+"</span>"+
     "<b style='color:#0a7a5c;font-size:20px'>"+pfEsc(l[3]||"")+
     " pts</b></div>";}).join("")+
@@ -6025,14 +6102,6 @@ defScreen("reglages","Réglages","Réglages",
  "<div class='card'><h3>Tournoi par défaut</h3>"+
  "<div><label class='f' for='defFormat'>Format de match par défaut — guide FFT 2027</label>"+
  selectHTML("defFormat",OPT_MATCH,"D2","Format de match par défaut, guide compétition padel FFT 2027")+"</div>"+
- "<div style='margin-top:14px'><label class='f' for='defEchauffement'>Échauffement avant chaque match</label>"+
- "<select id='defEchauffement' aria-label='Durée de l échauffement avant chaque match'>"+
- "<option value='0'>Aucun — le chronomètre démarre tout de suite</option>"+
- "<option value='3'>3 minutes</option>"+
- "<option value='5' selected>5 minutes</option>"+
- "<option value='10'>10 minutes</option></select>"+
- "<p class='mut small' style='margin-top:6px'>Décompte au lancement du match, "+
- "puis le chronomètre du match monte tout seul.</p></div>"+
  "<div style='margin-top:14px'><label class='f' for='defMail'>Adresse d'envoi des convocations</label>"+
  "<input type='text' id='defMail' value='yann.padel@icloud.com'>"+
  "<p class='mut small' style='margin-top:6px'>Écrite dans "+
@@ -10011,6 +10080,8 @@ function tdPrepare(){
  if(lieu)lieu.value=lieux[t.club]||t.club;
  var dateEl=document.getElementById("dateT");
  if(dateEl)dateEl.value=t.date;
+ var echEl=document.getElementById("tempsEchauffement");
+ if(echEl)echEl.value=tempsEchauffementTournoi(t);
  updateCreation();
  closeTournoiDetail();
  show("creation");
@@ -10242,6 +10313,7 @@ function caSubmit(){
   tenupObligatoire:false,created:true,manuel:true,
   pistes:pistesDefautClub(caState.club)||"",
   terrains:pistesDefautClub(caState.club)||"",
+  tempsEchauffement:5,
   heureDebut:caState.heure||""};
  CREATED_TOURNOIS.push(nouveau);
  rebuildTournois();
@@ -10664,7 +10736,8 @@ CREATION_SEGS.forEach(function(id){
   if(typeof syncCreationAuto==="function")
    syncCreationAuto(id==="segCat",id);});
 });
-["lieu","dateT","heureDebut","formatMatch"].forEach(function(id){
+["lieu","dateT","heureDebut","formatMatch",
+ "tempsEchauffement"].forEach(function(id){
  document.getElementById(id).addEventListener("change",function(){
   /* Club choisi : ses pistes par défaut se mettent toutes
      seules, modifiables juste après dans Nombre de pistes. */
@@ -10672,10 +10745,21 @@ CREATION_SEGS.forEach(function(id){
      editionTournoiKey)){
    var pistesClub=pistesDefautClub(this.value);
    if(pistesClub)setSeg("segTerrains",pistesClub);}
+  if(id==="tempsEchauffement")
+   this.value=normaliserTempsEchauffement(this.value);
   updateCreation();
   /* Club ou date touché : enregistrement automatique. */
   if(typeof syncCreationAuto==="function")
    syncCreationAuto(id==="lieu"||id==="dateT",id);});});
+/* Échauffement tapé au clavier : dès qu'un nombre entier
+   valable est écrit, il est sauvegardé avec le tournoi,
+   sans attendre la fermeture du clavier. Une case vide
+   pendant la frappe ne remplace rien. */
+document.getElementById("tempsEchauffement")
+ .addEventListener("input",function(){
+  if(!/^\d{1,2}$/.test(this.value)||+this.value>30)return;
+  if(typeof syncCreationAuto==="function")
+   syncCreationAuto(false,"tempsEchauffement");});
 
 /* Mes tournois : un clic sur une ligne ouvre le tournoi et amène
    dans Équipes, ses sous-onglets désormais visibles dans le menu. */
@@ -10706,7 +10790,9 @@ document.addEventListener("click",function(e){
    Quitter l'écran termine le brouillon (voir show). */
 var creationAuto={key:null,confirme:""};
 function resetCreationAuto(){
- creationAuto={key:null,confirme:""};}
+ creationAuto={key:null,confirme:""};
+ var ech=document.getElementById("tempsEchauffement");
+ if(ech)ech.value=5;}
 function valeursCreation(){
  var sexe=segValue("segSexe");
  var club=document.getElementById("lieu").value.split(" — ")[0];
@@ -10724,6 +10810,8 @@ function valeursCreation(){
   grandeFormule:grande,
   formatMatch:matchFormatCode(
    document.getElementById("formatMatch").value),
+  tempsEchauffement:normaliserTempsEchauffement(
+   document.getElementById("tempsEchauffement").value),
   equipes:segValue("segEquipes"),
   tetes:segValue("segTetes"),
   poules:direct?"":segValue("segPoules"),
@@ -10764,6 +10852,9 @@ function appliquerValeursCreation(v){
  if(hd&&v.heureDebut)hd.value=v.heureDebut;
  var fm=document.getElementById("formatMatch");
  if(fm&&v.formatMatch)fm.value=matchFormatCode(v.formatMatch);
+ var ech=document.getElementById("tempsEchauffement");
+ if(ech)ech.value=normaliserTempsEchauffement(
+  v.tempsEchauffement);
  updateCreation();
  if(typeof bracketSyncDepuisCreation==="function")
   bracketSyncDepuisCreation();}
@@ -13895,7 +13986,7 @@ function poolDiff(v){
  var cls=v>0?"pooldiff-pos":v<0?"pooldiff-neg":"pooldiff-zero";
  return "<span class='"+cls+"'>"+(v>0?"+"+v:v)+"</span>";}
 /* Matchs de la poule : cartes M1 à M6 dans l'ordre réel.
-   Lancer un match démarre l'échauffement de 5 minutes en
+   Lancer un match démarre l'échauffement du tournoi en
    décompte, puis le chronomètre du match monte tout seul.
    Balles neuves : mini-pastille de 18 px à droite de la ligne,
    contour gris vide = pas encore données, turquoise pleine avec
@@ -14160,12 +14251,12 @@ function fmtChrono(sec){
  var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
  function deux(n){return(n<10?"0":"")+n;}
  return h?h+":"+deux(m)+":"+deux(s):m+":"+deux(s);}
-function echauffementSecondes(){
- var el=document.getElementById("defEchauffement");
- var min=el?parseInt(el.value,10):5;
- return (isNaN(min)?5:min)*60;}
-function poolTimerState(lanceA){
- var ecoule=(Date.now()-lanceA)/1000,ech=echauffementSecondes();
+function echauffementSecondes(minutes){
+ return (minutes==null?tempsEchauffementActuel()
+  :normaliserTempsEchauffement(minutes))*60;}
+function poolTimerState(lanceA,minutes){
+ var ecoule=(Date.now()-lanceA)/1000,
+  ech=echauffementSecondes(minutes);
  if(ecoule<ech)return{phase:"echauffement",lab:"Échauffement",
   val:fmtChrono(ech-ecoule)};
  return{phase:"match",lab:"Match",val:fmtChrono(ecoule-ech)};}
@@ -14270,11 +14361,7 @@ function poolMatchHTML(letter,s,slots){
    :s.abandon?"Abandon — score au moment de l'arrêt, classement selon ce score"
    :(scoreTB(s.score,fmt)?"Jeu décisif (TB) · ":"")+
     (s.duree!=null?"durée "+Math.round(s.duree/60)+" min":"terminé");}
- else if(s.etat==="encours"){
-  var t=poolTimerState(s.lanceA||Date.now());
-  etatTop="<span class='pm-timer "+t.phase+"' data-pm-timer='"+s.lanceA+"'>"+
-   "<span class='pm-tdot'></span><span class='pm-tlab' data-pm-tlab>"+
-   t.lab+"</span><span class='pm-tval' data-pm-tval>"+t.val+"</span></span>";}
+ else if(s.etat==="encours")etatTop="";
  /* Ni « Suivant » ni « À lancer » au-dessus du bouton :
     Lancer seul suffit (demande Yann 17/12). */
  else if(s.etat==="pret")etatTop="";
@@ -14288,18 +14375,36 @@ function poolMatchHTML(letter,s,slots){
    " data-pm-action='reset-match' data-match='"+s.id+
    "' aria-label='Réinitialiser le match M"+s.num+" de la poule "+
    letter+" : effacer le score et remettre le match à lancer'>"+
-   "↺ Réinitialiser</button>";
- else if(s.etat==="encours")
-  action="<button type='button' class='pm-scorebtn'"+
+   "↺</button>";
+ else if(s.etat==="encours"){
+  /* Parcours clair (Yann 20/12) : Lancer disparaît,
+     « Échauffement 4:50 » apparaît à sa place, à côté un
+     bouton séparé « Score » avec coupe, touchable dès
+     l'échauffement, petite flèche réinitialiser à côté.
+     Après l'échauffement, le compte à rebours devient le
+     chrono du match, Score reste. */
+  var tAct=poolTimerState(s.lanceA||Date.now(),
+   s.echauffementMinutes);
+  action="<span class='pm-actionligne'>"+
+   "<span class='pm-timer "+tAct.phase+" pm-chrono-place'"+
+   " data-pm-timer='"+s.lanceA+
+   "' data-pm-echauffement='"+(s.echauffementMinutes==null
+    ?tempsEchauffementActuel():s.echauffementMinutes)+
+   "' data-pm-phase='"+tAct.phase+
+   "' role='timer' aria-label='"+tAct.lab+", "+tAct.val+"'>"+
+   "<span class='pm-tdot'></span>"+
+   "<span class='pm-tlab' data-pm-tlab>"+tAct.lab+"</span>"+
+   "<span class='pm-tval' data-pm-tval>"+tAct.val+"</span></span>"+
+   "<button type='button' class='pm-scorebtn'"+
    " data-pm-action='score-open' data-match='"+s.id+
    "' aria-expanded='"+scoreOuvert+
-   "' aria-label='Entrer le score du match M"+s.num+
-   "'>✎ Score</button>"+
-   "<button type='button' class='match-reset'"+
+   "' aria-label='Entrer le score du match M"+s.num+"'>"+
+   "Score</button>"+
+   "<button type='button' class='match-reset pm-reset-fleche'"+
    " data-pm-action='reset-match' data-match='"+s.id+
-   "' aria-label='Réinitialiser le match M"+s.num+" de la poule "+
-   letter+" : arrêter le match et le remettre à lancer'>"+
-   "Réinitialiser</button>";
+   "' title='Réinitialiser' aria-label='Réinitialiser le match M"+s.num+
+   " : arrêter le match et le remettre à lancer'>↺</button>"+
+   "</span>";}
  else if(s.etat==="pret")
   action="<button type='button' class='pm-lancer'"+
    " data-pm-action='lancer' data-match='"+s.id+
@@ -15366,7 +15471,8 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
      return x[1]+"-"+x[0];}).join(" "));
   if(m.lanceA&&!correction){
    var ecoule=(Date.now()-m.lanceA)/1000;
-   var echD=echauffementSecondes();m.duree=Math.round(ecoule>echD?ecoule-echD:ecoule);}
+   var echD=echauffementSecondes(m.echauffementMinutes);
+   m.duree=Math.round(ecoule>echD?ecoule-echD:ecoule);}
   poolSelWinner=null;poolAutreOpen=null;poolAbandonOpen=null;
   poolScoreOpen=null;poolLancerOpen=null;poolSaisie=null;
   /* Correction d'un score déjà terminé : les qualifiés
@@ -15657,6 +15763,7 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    st.m[id].a=s.a;st.m[id].b=s.b;
    reordonnerApresChoix(letter,id);
    st.m[id].etat="encours";st.m[id].lanceA=Date.now();
+   st.m[id].echauffementMinutes=tempsEchauffementActuel();
    st.m[id].finiA=null;
    poolLancerOpen=null;
    var lance=slotOf(letter,id);
@@ -15665,7 +15772,9 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    refreshPoolFlip();saveState();
    toast("M"+lance.num+" lancé sur la piste "+lance.piste+
     ", format "+st.m[id].format+
-    (echauffementSecondes()?" : échauffement "+(echauffementSecondes()/60)+" minutes en décompte, puis le ":" : le ")+
+    (echauffementSecondes()?" : échauffement "+
+     texteMinutesEchauffement(tempsEchauffementActuel())+
+     " en décompte, puis le ":" : le ")+
     "chronomètre du match monte tout seul."+
     " Sauvegardé à l'instant.",5200);
    });
@@ -15685,18 +15794,31 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
   if(sel)poolLancerFormat=sel.value;});
  /* Chronomètres : échauffement en décompte, puis match qui monte */
  setInterval(function(){
+  var bascule=false;
   document.querySelectorAll("[data-pm-timer]").forEach(function(el){
-   var t=poolTimerState(+el.getAttribute("data-pm-timer"));
-   /* Garder la classe de la carte (bm-timer, plan-timer) :
-      sans elle, le chrono du tableau perdait son style fin
-      au bout d'une seconde et la bande s'épaississait. */
-   var extra=el.classList.contains("bm-timer")?" bm-timer"
-    :el.classList.contains("plan-timer")?" plan-timer":"";
+   var echAttr=el.getAttribute("data-pm-echauffement");
+   var t=poolTimerState(+el.getAttribute("data-pm-timer"),
+    echAttr==null?null:+echAttr);
+   /* Fin de l'échauffement : Score prend la place du compte
+      à rebours, sans geste de Yann. */
+   if(el.getAttribute("data-pm-phase")==="echauffement"&&
+      t.phase==="match")bascule=true;
+   el.setAttribute("data-pm-phase",t.phase);
+   var extra=(el.classList.contains("bm-timer")?" bm-timer"
+    :el.classList.contains("plan-timer")?" plan-timer":"")+
+    (el.classList.contains("pm-chrono-place")
+     ?" pm-chrono-place":"")+
+    (el.classList.contains("pm-chrono-place-btn")
+     ?" pm-chrono-place-btn":"");
    el.className="pm-timer"+extra+" "+t.phase;
    var lab=el.querySelector("[data-pm-tlab]"),
        val=el.querySelector("[data-pm-tval]");
    if(lab)lab.textContent=t.lab;
    if(val)val.textContent=t.val;});
+  if(bascule){
+   if(typeof refreshPool==="function")refreshPool();
+   if(typeof renderPlanning==="function")renderPlanning();
+   if(typeof renderBracket==="function")renderBracket();}
  },1000);
 })();
 
@@ -16597,14 +16719,19 @@ function bracketCardHTML(r){
       laisser la place au chrono sur la première ligne.
       Pas de bouton Score : la coupe de chaque équipe,
       clic vainqueur puis score. */
-   var t=poolTimerState(r.st.lanceA||Date.now());
+   var t=poolTimerState(r.st.lanceA||Date.now(),
+    r.st.echauffementMinutes);
    /* Version 50, demande Yann 18/12 : une seule ligne fine,
       Quart, format, piste, chronomètre et balle alignés au
       centre, même hauteur. Réinitialiser en toute petite
       icône en bout de ligne. */
    meta=pisteBtn+
     "<span class='pm-timer bm-timer "+t.phase+
-    "' data-pm-timer='"+r.st.lanceA+"'><span class='pm-tdot'>"+
+    "' data-pm-timer='"+r.st.lanceA+
+    "' data-pm-echauffement='"+
+    (r.st.echauffementMinutes==null
+     ?tempsEchauffementActuel():r.st.echauffementMinutes)+
+    "' data-pm-phase='"+t.phase+"'><span class='pm-tdot'>"+
     "</span><span class='pm-tlab' data-pm-tlab>"+t.lab+
     "</span><span class='pm-tval' data-pm-tval>"+t.val+
     "</span></span>"+
@@ -17284,7 +17411,8 @@ function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon){
      return x[1]+"-"+x[0];}).join(" "))};
  if(r.st.lanceA&&!correction){
   var ecoule=(Date.now()-r.st.lanceA)/1000;
-  var echB=echauffementSecondes();patch.duree=Math.round(ecoule>echB?ecoule-echB:ecoule);}
+  var echB=echauffementSecondes(r.st.echauffementMinutes);
+  patch.duree=Math.round(ecoule>echB?ecoule-echB:ecoule);}
  bracketSetMatch(r.def.id,patch);
  bmClose();
  renderBracket();
@@ -17390,6 +17518,7 @@ document.getElementById("screen-tirage").addEventListener("click",
    if(r.etat==="pret")
     bracketSetMatch(id,{etat:"encours",piste:piste,
      lanceA:Date.now(),finiA:null,
+     echauffementMinutes:tempsEchauffementActuel(),
      format:bmOpen&&(matchFormatValide(bmOpen.format)||
       bmOpen.format==="S6")
       ?bmOpen.format:matchFormatDefaut(r.def)});
@@ -17400,7 +17529,9 @@ document.getElementById("screen-tirage").addEventListener("click",
    toast(r.etat==="pret"
     ?r.def.label+" lancé sur la piste "+piste+", format "+
      bracketStateMatch(BRACKET_STATE.taille,id).format+
-     (echauffementSecondes()?" : échauffement "+(echauffementSecondes()/60)+" minutes en décompte, puis le ":" : le ")+
+     (echauffementSecondes()?" : échauffement "+
+      texteMinutesEchauffement(tempsEchauffementActuel())+
+      " en décompte, puis le ":" : le ")+
      "chronomètre du match monte tout seul. Sauvegardé à l'instant."
     :r.def.label+" : piste "+piste+". Sauvegardé à l'instant.",
     5200);};
@@ -18730,12 +18861,14 @@ window.addEventListener("resize",function(){
    immédiate, Annuler en haut peut défaire la réinitialisation. */
 var resetMatchFn=null;
 
-/* ---------- Lancement : jamais en silence si un joueur n'est
-   pas pointé présent (pas de point vert). Alerte claire qui
-   nomme les absents ; « Marquer présents et lancer » les pointe
-   présents (point vert partout) puis lance, « Annuler » ne
-   lance rien. Même règle Poules, Tableau final et Planning. */
-var presenceLancementFn=null;
+/* ---------- Lancement : aucun avertissement de présence
+   (demande Yann 20/12). S'il clique Lancer, le match part,
+   point. Les ronds verts suffisent, c'est lui qui décide :
+   aucun message « ils sont tous là », aucun message
+   « pas encore pointé présent », même s'il manque des
+   joueurs, et les points de présence ne sont pas modifiés.
+   Seuls les blocages réels restent, avant cet appel :
+   piste occupée impossible à choisir, équipe déjà en match. */
 function joueursSansPointVert(teamIds){
  var out=[];
  (teamIds||[]).filter(Boolean).forEach(function(id){
@@ -18745,68 +18878,7 @@ function joueursSansPointVert(teamIds){
     out.push({cle:cle,nom:fmtNom(idx?T(id).p2:T(id).p1)});});});
  return out;}
 function demanderPresenceAvantLancement(teamIds,label,fn){
- var absents=joueursSansPointVert(teamIds);
- if(!absents.length){fn();return;}
- var ov=document.getElementById("presenceOverlay");
- if(!ov){
-  ov=document.createElement("div");
-  ov.className="reset-overlay presence-overlay";
-  ov.id="presenceOverlay";ov.hidden=true;
-  ov.innerHTML="<section class='reset-panel presence-panel' "+
-   "role='alertdialog' aria-modal='true' "+
-   "aria-labelledby='presenceTitle'>"+
-   "<h3 id='presenceTitle'></h3><p id='presenceTexte'></p>"+
-   "<ul class='presence-list' id='presenceListe'></ul>"+
-   "<p>Ils seront pointés présents (point vert) et le match "+
-   "partira. Sinon, annulez : rien ne sera lancé.</p>"+
-   "<div class='reset-btns'>"+
-   "<button type='button' class='reset-garder' "+
-   "id='presenceAnnuler'>Annuler</button>"+
-   "<button type='button' class='presence-lancer' "+
-   "id='presenceLancer'>Marquer présents et lancer</button>"+
-   "</div></section>";
-  document.body.appendChild(ov);
-  function fermerPresence(){
-   ov.hidden=true;presenceLancementFn=null;}
-  ov.addEventListener("click",function(e){
-   if(e.target===ov)fermerPresence();});
-  ov.addEventListener("keydown",function(e){
-   if(e.key==="Escape")fermerPresence();});
-  document.getElementById("presenceAnnuler")
-   .addEventListener("click",fermerPresence);
-  document.getElementById("presenceLancer")
-   .addEventListener("click",function(){
-    var f=presenceLancementFn;
-    var cles=ov.getAttribute("data-cles").split(" ");
-    ov.hidden=true;presenceLancementFn=null;
-    if(typeof CONV_STATE!=="undefined"&&CONV_STATE){
-     if(!CONV_STATE.presences)CONV_STATE.presences={};
-     if(!CONV_STATE.confirmations)CONV_STATE.confirmations={};
-     cles.forEach(function(cle){
-      if(!CONV_STATE.confirmations[cle])
-       CONV_STATE.confirmations[cle]=Date.now();
-      CONV_STATE.presences[cle]=Date.now();});}
-    if(typeof renderTeams==="function"){
-     var rech=document.getElementById("teamSearch");
-     renderTeams(rech?rech.value:"");}
-    if(typeof renderConvocation==="function")renderConvocation();
-    if(f)f();});}
- ov.setAttribute("data-cles",
-  absents.map(function(a){return a.cle;}).join(" "));
- document.getElementById("presenceTitle").textContent=
-  absents.length>1?"Joueurs pas encore présents"
-  :"Joueur pas encore présent";
- document.getElementById("presenceTexte").textContent=label+
-  (absents.length>1
-   ?" : ces joueurs n'ont pas leur point vert « présent » :"
-   :" : ce joueur n'a pas son point vert « présent » :");
- document.getElementById("presenceListe").innerHTML=
-  absents.map(function(a){
-   return "<li><span class='presence-dot' aria-hidden='true'>"+
-    "</span>"+a.nom+"</li>";}).join("");
- presenceLancementFn=fn;
- ov.hidden=false;
- document.getElementById("presenceAnnuler").focus();}
+ if(typeof fn==="function")fn();}
 function demanderResetMatch(label,fn){
  var ov=document.getElementById("resetOverlay");
  if(!ov){
@@ -18844,7 +18916,7 @@ function demanderResetMatch(label,fn){
 function bracketEffacerMatch(id){
  bracketSetMatch(id,{etat:null,score:null,winner:null,wo:false,
   abandon:false,balles:false,piste:null,lanceA:null,duree:null,
-  format:null,finiA:null});}
+  format:null,finiA:null,echauffementMinutes:null});}
 function bracketAvalIds(idsDepart){
  /* Tous les matchs qui dépendent, directement ou non, d'un
     résultat effacé : vainqueur/perdant vers tour suivant ou
@@ -18910,7 +18982,8 @@ function reinitialiserMatchPoule(letter,id,phase){
   return;}
  ctx.state[letter].m[id]={etat:"attente",score:null,wo:false,
   abandon:false,winner:null,balles:false,lanceA:null,duree:null,
-  piste:null,a:null,b:null,format:null,finiA:null};
+  piste:null,a:null,b:null,format:null,finiA:null,
+  echauffementMinutes:null};
  if(poolScoreOpen===letter+"-"+id)poolScoreOpen=null;
  if(poolLancerOpen===letter+"-"+id)poolLancerOpen=null;
  if(poolPisteOpen===letter+"-"+id)poolPisteOpen=null;
@@ -19061,7 +19134,8 @@ function valeursEditionTournoi(t){
   pistes:String(pistesTournoi(t)||poolNbPistes()),
   terrains:String(pistesTournoi(t)||poolNbPistes()),
   formatMatch:t.formatMatch||
-   (formatDef?matchFormatCode(formatDef.value):"D2")};}
+   (formatDef?matchFormatCode(formatDef.value):"D2"),
+  tempsEchauffement:tempsEchauffementTournoi(t)};}
 function majTitreCreation(){
  var titre=document.querySelector("#screen-creation .stitle");
  var bar=document.getElementById("creationEditionBar");
@@ -19120,6 +19194,7 @@ function appliquerEditionValeurs(v){
  [["cat",v.cat],["genre",v.genre],["club",v.club],
   ["date",v.date],["pistes",v.pistes],
   ["heureDebut",v.heureDebut],["formatMatch",v.formatMatch],
+  ["tempsEchauffement",v.tempsEchauffement],
   ["equipes",v.equipes],["grandeFormule",v.grandeFormule],
   ["tetes",v.tetes]].forEach(function(p){
    tpAppliquerInterne(p[0],p[1]);});
@@ -19146,7 +19221,9 @@ function appliquerEditionDepuisCreation(source){
   segDepartage:["meilleursMode",v.meilleursMode],
   segDepartageFormat:["meilleursFormat",v.meilleursFormat],
   segClassement:["matchsClassement",v.matchsClassement],
-  formatMatch:["formatMatch",v.formatMatch]};
+  formatMatch:["formatMatch",v.formatMatch],
+  tempsEchauffement:["tempsEchauffement",
+   v.tempsEchauffement]};
  if(source&&champs[source]){
   tpAppliquer(champs[source][0],champs[source][1]);
   majBandeauEdition();return;}
@@ -19233,6 +19310,8 @@ function tpAppliquerInterne(champ,valeur){
   "meilleursFormat","matchsClassement"];
  var structural=structurels.indexOf(champ)>=0;
  var fCible=structural?tpFormatCible(t,champ,valeur):null;
+ if(champ==="tempsEchauffement")
+  valeur=normaliserTempsEchauffement(valeur);
  if(champ==="genre"&&valeur==="Messieurs")valeur="Hommes";
  if(champ==="club"&&valeur==="Tennis Padel Ozoir")
   valeur="Tennis & Padel Ozoir";
@@ -19248,6 +19327,9 @@ function tpAppliquerInterne(champ,valeur){
  if(champ==="date"){
   var dt=document.getElementById("dateT");
   if(dt)dt.value=valeur;}
+ if(champ==="tempsEchauffement"){
+  var echTp=document.getElementById("tempsEchauffement");
+  if(echTp&&+echTp.value!==valeur)echTp.value=valeur;}
  if(champ==="club"){
   var lieu=document.getElementById("lieu");
   if(lieu)Array.prototype.forEach.call(lieu.options,function(o){
@@ -22643,7 +22725,9 @@ function comparableState(st){
      if(par[id]&&par[id].format===undefined)
       par[id].format=null;
      if(par[id]&&par[id].finiA===undefined)
-      par[id].finiA=null;});});}
+      par[id].finiA=null;
+    if(par[id]&&par[id].echauffementMinutes===undefined)
+      par[id].echauffementMinutes=null;});});}
  /* Ancienne sauvegarde, avant le choix du premier match :
     l'appariement par défaut, pas une fausse action à annuler. */
  ["A","B","C","D","E","F","G","H"].forEach(function(l){
@@ -22664,6 +22748,8 @@ function comparableState(st){
      c.poolMatches[l].m[k].format=null;
     if(c.poolMatches[l].m[k].finiA===undefined)
      c.poolMatches[l].m[k].finiA=null;
+    if(c.poolMatches[l].m[k].echauffementMinutes===undefined)
+     c.poolMatches[l].m[k].echauffementMinutes=null;
     if(!c.formatDefautD&&c.poolMatches[l].m[k].etat==="termine"&&
        !c.poolMatches[l].m[k].wo&&!c.poolMatches[l].m[k].abandon)
      c.poolMatches[l].m[k].score=
@@ -22714,6 +22800,9 @@ function comparableState(st){
    c.fields.defFormat={v:matchFormatCode(c.fields.defFormat.v),c:false};}
  if(c.fields){
   delete c.fields.heureT;
+  delete c.fields.defEchauffement;
+  if(!c.fields.tempsEchauffement)
+   c.fields.tempsEchauffement={v:"5",c:false};
   if(!c.fields.heureDebut)c.fields.heureDebut={v:"09:00",c:false};}
  if(c.segs){
   delete c.segs.segMoment;
@@ -22771,6 +22860,7 @@ function fieldLabel(key){
   selSexe:"le choix Messieurs / Dames / Mixte",selFormat:"la formule du tournoi",
   nbEquipes:"le nombre d'équipes",nbTerrains:"le nombre de pistes",heureDebut:"l'heure de début du tournoi",
   formatMatch:"le format du match",
+  tempsEchauffement:"le temps d'échauffement du tournoi",
   defFormat:"le format de match par défaut",defMail:"l'adresse d'envoi des convocations"};
  if(names[key])return names[key];
  var el=document.getElementById(key);
@@ -23239,6 +23329,8 @@ function applyState(st){
      balles:!!x.balles,
      lanceA:typeof x.lanceA==="number"?x.lanceA:null,
      duree:typeof x.duree==="number"?x.duree:null,
+     echauffementMinutes:typeof x.echauffementMinutes==="number"
+      ?x.echauffementMinutes:null,
      piste:typeof x.piste==="number"&&x.piste>=1?x.piste:null,
      a:typeof x.a==="number"?x.a:null,
      b:typeof x.b==="number"?x.b:null,
@@ -23347,6 +23439,9 @@ function applyState(st){
         piste:typeof x.piste==="number"&&x.piste>=1?x.piste:null,
         lanceA:typeof x.lanceA==="number"?x.lanceA:null,
         duree:typeof x.duree==="number"?x.duree:null,
+        echauffementMinutes:
+         typeof x.echauffementMinutes==="number"
+         ?x.echauffementMinutes:null,
         format:(matchFormatValide(x.format)||x.format==="S6")
          ?x.format:null,
         finiA:typeof x.finiA==="number"?x.finiA:null};});});

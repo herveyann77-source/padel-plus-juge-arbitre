@@ -215,7 +215,10 @@ function afficherPageDirecte(){
      return "<h3>Poule "+esc(p[0])+"</h3>"+
       p[1].map(function(s){
        return "<div class='v86-public-ligne'><span>"+esc(s[0])+
-        ". "+esc(s[1])+"</span><b>"+esc(s[2])+" pts</b></div>";
+        ". "+esc(s[1])+(s[3]?"<small style='display:block;"+
+        "color:#0a7a5c;font-weight:800;margin-top:2px'>"+
+        esc(s[3])+"</small>":"")+"</span><b>"+esc(s[2])+
+        " pts</b></div>";
       }).join("");}).join("")+"</div>":"")+
    "<div class='v86-public-card'><h2>Résultats</h2>"+
    (d.resultats.length?d.resultats.map(function(m){

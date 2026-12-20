@@ -100,7 +100,8 @@ function matchPropre(m){
    out[k]=m[k];});
  ["wo","abandon","balles","pisteManuelle","projete"]
   .forEach(function(k){if(m[k])out[k]=true;});
- ["lanceA","duree","piste","a","b","finiA"].forEach(function(k){
+ ["lanceA","duree","piste","a","b","finiA",
+  "echauffementMinutes"].forEach(function(k){
   var n=nombre(m[k]);if(n!=null)out[k]=n;});
  return out;}
 function etatPoulesPropre(etat){
@@ -180,7 +181,8 @@ var CHAMPS_TOURNOI=["id","date","cat","genre","club","moment",
  "heureDebut","pistes","terrains","equipes","tetes","poules",
  "poulesLabel","grandeFormule","format","qualifies",
  "meilleursSeconds","meilleursMode","meilleursFormat",
- "matchsClassement","formatMatch","created"];
+ "matchsClassement","formatMatch","tempsEchauffement",
+ "created"];
 function tournoiPropre(t){
  var out={};
  if(!t||typeof t!=="object")return out;

@@ -310,19 +310,15 @@ document.addEventListener("click",function(e){
 },true);
 
 /* ================= 4. Contrôle avant lancement =================
-   Signalé en toutes lettres dans la fenêtre de lancement, partout
-   (Poules, Tableau final, Planning) : joueur pas encore présent,
-   équipe déjà en match sur une autre piste, format absent.
-   La piste occupée reste grisée et impossible, comme avant.
-   L'absence ne bloque pas : la fenêtre « Marquer présents et
-   lancer » existante demande, Yann décide. */
+   Aucun avertissement de présence (demande Yann 20/12) :
+   ni « ils sont tous là », ni « pas encore pointé présent ».
+   Les ronds verts suffisent, c'est lui qui décide. Seuls les
+   blocages réels sont signalés : équipe déjà en match sur une
+   autre piste, format absent. La piste occupée reste grisée
+   et impossible à choisir, comme avant. Sans blocage réel,
+   aucun message du tout. */
 function controleLancement(teamIds,idents,excludeKey,format){
  var alertes=[];
- var absents=(typeof joueursSansPointVert==="function")
-  ?joueursSansPointVert((teamIds||[]).filter(Boolean)):[];
- absents.forEach(function(a){
-  alertes.push({niveau:"attention",
-   texte:a.nom+" n'est pas encore pointé présent (point vert)."});});
  var deja=(idents&&idents.length&&
    typeof planJoueDeja==="function")
   ?planJoueDeja(idents,excludeKey):null;
@@ -341,10 +337,7 @@ var controlesFermes={};
 function controleSignature(cle,alertes){
  return cle+"|"+alertes.map(function(a){return a.texte;}).join("|");}
 function controleHTML(alertes){
- if(!alertes.length)
-  return "<p class='v86-controle ok'>✓ Contrôle : tout le monde "+
-   "est présent, personne ne joue déjà ailleurs, le format "+
-   "est choisi.</p>";
+ if(!alertes.length)return "";
  return "<div class='v86-controle' role='alert'>"+
   "<button type='button' class='v86-controle-fermer'"+
   " data-v86-controle-fermer aria-label='Fermer cette alerte'>×</button>"+
@@ -358,6 +351,7 @@ function injecterControle(conteneur,alertes,cle){
  if(ancien)ancien.remove();
  var signature=controleSignature(cle||"",alertes);
  if(alertes.length&&controlesFermes[signature])return;
+ if(!alertes.length)return;
  var tmp=document.createElement("div");
  tmp.innerHTML=controleHTML(alertes);
  var noeud=tmp.firstChild;
@@ -482,7 +476,10 @@ function donneesPubliques(){
  if(!(BRACKET_STATE.format&&BRACKET_STATE.format.direct))
   poolLettres().forEach(function(l){
    poules.push([l,poolStandings(l).map(function(s,i){
-    return[i+1,teamPlain(s.id),s.pts];})]);});
+    var dest=typeof destinationRangPoulesPoules==="function"
+     ?destinationRangPoulesPoules(i+1):null;
+    return[i+1,teamPlain(s.id),s.pts,
+     dest?"Qualifié pour "+dest:""];})]);});
  return{titre:t.cat+(genreLabel(t)?" "+genreLabel(t):"")+
    " — "+t.club,club:t.club,date:tdDateComplete(t),
   maj:heureFr(Date.now()),ordre:ordre,resultats:resultats,

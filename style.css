@@ -13747,3 +13747,427 @@ body.tv-tele #screen-tv .tvfull:-webkit-full-screen{
 .tvtele-qr{width:min(190px,55vw);margin:10px auto}
 .tvtele-etapes{margin:10px auto;font-size:17px;line-height:1.4}
 .tvtele-etapes li{margin:5px 0}
+
+/* ===== v103 : badge échauffement / chrono entièrement visible =====
+   Cause du défaut vu sur capture réelle : la colonne de droite
+   des matchs de poule avait une hauteur fixe de 74 px, trop
+   petite pour badge + Score + Réinitialiser ; le badge dépassait
+   en haut de la carte et était coupé sous le bouton Score.
+   La carte grandit maintenant avec son contenu, le badge est
+   dans le flux, entier, avec un vrai espace avant Score.
+   Même règle Tableau final et Planning. */
+#screen-poules .pmatch.encours{height:auto;min-height:0;
+ padding-top:12px;padding-bottom:12px;overflow:visible}
+#screen-poules .pmatch.encours .pm-line{align-items:center;
+ min-height:0}
+#screen-poules .pmatch.encours .pm-rightcol{height:auto;
+ min-height:0;justify-content:center;gap:8px;overflow:visible}
+#screen-poules .pmatch.encours .pm-rightcol .pm-timer{
+ position:static;transform:none;margin:0;flex:none;
+ display:inline-flex;align-items:center;gap:6px;
+ white-space:nowrap;max-width:100%;box-sizing:border-box;
+ padding:6px 10px;line-height:1.25}
+#screen-poules .pmatch.encours .pm-rightcol .pm-action{
+ display:flex;flex-direction:column;align-items:center;gap:6px}
+#screen-tirage .bm-card.encours{overflow:visible}
+#screen-tirage .bm-card.encours .bm-head{flex-wrap:wrap;
+ row-gap:6px;align-items:center}
+#screen-tirage .bm-card.encours .bm-timer{position:static;
+ transform:none;flex:none;display:inline-flex;align-items:center;
+ gap:6px;white-space:nowrap;max-width:100%;box-sizing:border-box;
+ margin-right:0;padding:5px 9px;line-height:1.25}
+.plan-match.encours{overflow:visible}
+.plan-match.encours .plan-actions{height:auto;min-height:0;
+ flex-wrap:wrap;row-gap:8px;align-items:center}
+.plan-match.encours .plan-timer{position:static;transform:none;
+ flex:1 1 100%;display:inline-flex;align-items:center;
+ justify-content:center;gap:6px;white-space:nowrap;
+ max-width:100%;box-sizing:border-box;margin-right:0;
+ padding:6px 10px;line-height:1.25}
+
+/* Proposition Yann 20/12 (v103) : pendant l'échauffement, le
+   compte à rebours prend exactement la place du bouton Score,
+   petite flèche retour ↺ à côté ; échauffement fini, Score
+   apparaît à cette place, flèche toujours à côté, chrono du
+   match en petit au-dessus. Aucun élément caché ou coupé. */
+#screen-poules .pmatch.encours .pm-rightcol{width:196px}
+#screen-poules .pm-actionligne{display:flex;align-items:center;
+ gap:8px;justify-content:center}
+#screen-poules .pm-echauffement-place{width:140px;min-width:140px;
+ min-height:42px;box-sizing:border-box;display:inline-flex;
+ align-items:center;justify-content:center;gap:6px;
+ white-space:nowrap;border-radius:9px;padding:8px 6px;
+ font-weight:800}
+#screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+ width:140px;min-width:140px;min-height:42px}
+#screen-poules .pm-reset-fleche{flex:none;width:42px;height:42px;
+ min-height:42px;padding:0;border-radius:50%;font-size:20px;
+ line-height:1;display:inline-grid;place-items:center;cursor:pointer}
+@media(max-width:820px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:188px}
+ #screen-poules .pm-echauffement-place,
+ #screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+  width:132px;min-width:132px}}
+/* Échauffement touchable (v103) : même place que Score, ouvre
+   directement la saisie sans attendre la fin du compte à rebours. */
+#screen-poules .pm-echauffement-btn{cursor:pointer;font:inherit;
+ text-align:center}
+#screen-poules .pm-echauffement-btn:hover{filter:brightness(.97)}
+#screen-poules .pm-echauffement-btn:focus-visible{
+ outline:3px solid #0aa887;outline-offset:2px}
+/* Bouton échauffement évident (v103) : coupe bien visible +
+   « Échauffement 4:50 » + « Score » en petit dessous, pour
+   comprendre sans Yann qu'on touche là pour entrer le résultat.
+   Après l'échauffement : coupe + « Score », même place. */
+#screen-poules .pm-echauffement-btn{flex-direction:column;
+ gap:1px;min-height:54px;padding:6px 6px;line-height:1.15}
+#screen-poules .pm-echauffement-ligne{display:inline-flex;
+ align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+#screen-poules .pm-coupe{font-size:19px;line-height:1;flex:none}
+#screen-poules .pm-echauffement-score{font-size:12.5px;
+ font-weight:800;letter-spacing:.04em;text-transform:uppercase;
+ opacity:.85;line-height:1.1}
+#screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+ min-height:54px;display:inline-flex;align-items:center;
+ justify-content:center;gap:7px}
+#screen-poules .pmatch.encours .pm-reset-fleche{
+ width:46px;height:46px;min-height:46px}
+/* Bouton échauffement élargi : coupe, mot et compte à rebours
+   entiers dans le bouton, rien ne touche les bords. */
+#screen-poules .pmatch.encours .pm-rightcol{width:224px}
+#screen-poules .pm-echauffement-btn,
+#screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+ width:168px;min-width:168px}
+#screen-poules .pm-echauffement-btn .pm-tlab{font-size:11px;
+ letter-spacing:.03em}
+#screen-poules .pm-echauffement-btn .pm-tval{font-size:16px}
+@media(max-width:820px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:216px}
+ #screen-poules .pm-echauffement-btn,
+ #screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+  width:160px;min-width:160px}}
+
+/* Parcours clair match lancé (v103, correction Yann) :
+   Échauffement 4:50 | 🏆 Score | ↺, trois éléments séparés,
+   rien empilé, rien caché ni coupé. Après l'échauffement,
+   le premier devient le chrono du match, Score reste. */
+#screen-poules .pmatch.encours .pm-rightcol{width:338px}
+#screen-poules .pmatch.encours .pm-actionligne{display:flex;
+ align-items:center;justify-content:center;gap:8px;flex-wrap:nowrap}
+#screen-poules .pm-chrono-place{width:158px;min-width:158px;
+ min-height:54px;box-sizing:border-box;display:inline-flex;
+ align-items:center;justify-content:center;gap:6px;
+ white-space:nowrap;border-radius:9px;padding:8px 6px;
+ font-weight:800}
+#screen-poules .pm-chrono-place .pm-tlab{font-size:11px;
+ letter-spacing:.03em}
+#screen-poules .pm-chrono-place .pm-tval{font-size:16px}
+#screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+ width:112px;min-width:112px;min-height:54px}
+@media(max-width:1024px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:318px}
+ #screen-poules .pm-chrono-place{width:148px;min-width:148px}
+ #screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+  width:104px;min-width:104px}}
+@media(max-width:820px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:300px}
+ #screen-poules .pm-chrono-place{width:140px;min-width:140px}
+ #screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+  width:98px;min-width:98px}}
+/* Noms entiers sur match lancé : colonne de droite resserrée,
+   Échauffement, Score et flèche restent séparés et lisibles. */
+#screen-poules .pmatch.encours .pm-rightcol{width:272px}
+#screen-poules .pmatch.encours .pm-actionligne{gap:6px}
+#screen-poules .pm-chrono-place{width:136px;min-width:136px;
+ padding:8px 4px}
+#screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+ width:86px;min-width:86px}
+#screen-poules .pmatch.encours .pm-reset-fleche{
+ width:40px;height:40px;min-height:40px}
+#screen-poules .pmatch.encours .pm-contre{display:none}
+@media(max-width:1024px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:260px}
+ #screen-poules .pm-chrono-place{width:130px;min-width:130px}
+ #screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+  width:82px;min-width:82px}}
+@media(max-width:820px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:248px}
+ #screen-poules .pm-chrono-place{width:124px;min-width:124px}
+ #screen-poules .pm-chrono-place .pm-tlab{font-size:10px}
+ #screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+  width:78px;min-width:78px}}
+
+/* ===== v104 : match lancé, une seule ligne fine et classe =====
+   Yann rejette la v103 : échauffement trop gros, trop épais.
+   À droite du match lancé, une seule ligne discrète, même
+   hauteur pour les trois éléments : petite pastille
+   « Échauffement 4:59 » en texte fin, bouton « Score » fin,
+   petite flèche ↺. Après l'échauffement, « Match 1:01 »
+   dans la même pastille, Score et flèche inchangés.
+   Même finesse Tableau final et Planning. */
+#screen-poules .pmatch.encours .pm-rightcol{width:238px}
+#screen-poules .pmatch.encours .pm-actionligne{display:flex;
+ align-items:center;justify-content:center;gap:6px;flex-wrap:nowrap}
+#screen-poules .pm-chrono-place{width:auto;min-width:0;
+ min-height:36px;height:36px;box-sizing:border-box;
+ display:inline-flex;align-items:center;justify-content:center;
+ gap:5px;white-space:nowrap;border-radius:999px;
+ padding:0 11px;font-weight:600}
+#screen-poules .pm-chrono-place .pm-tdot{width:6px;height:6px}
+#screen-poules .pm-chrono-place .pm-tlab{font-size:12.5px;
+ font-weight:600;letter-spacing:0;text-transform:none}
+#screen-poules .pm-chrono-place .pm-tval{font-size:13px;
+ font-weight:700;font-variant-numeric:tabular-nums}
+#screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+ width:auto;min-width:0;min-height:36px;height:36px;
+ padding:0 16px;border-radius:999px;font-size:13.5px;
+ font-weight:700;display:inline-flex;align-items:center;
+ justify-content:center}
+#screen-poules .pmatch.encours .pm-reset-fleche{
+ width:36px;height:36px;min-height:36px;padding:0;
+ border-radius:50%;font-size:16px;line-height:1;
+ display:inline-grid;place-items:center}
+@media(max-width:1024px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:230px}
+ #screen-poules .pm-chrono-place{padding:0 9px}
+ #screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+  padding:0 13px}}
+@media(max-width:820px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:222px}
+ #screen-poules .pm-chrono-place{padding:0 8px;gap:4px}
+ #screen-poules .pm-chrono-place .pm-tlab{font-size:12px}
+ #screen-poules .pm-chrono-place .pm-tval{font-size:12.5px}
+ #screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+  padding:0 12px;font-size:13px}}
+/* Tableau final : même pastille fine dans la bande du haut. */
+#screen-tirage .bm-card.encours .bm-timer{min-height:30px;
+ height:30px;box-sizing:border-box;padding:0 10px;
+ border-radius:999px;gap:5px}
+#screen-tirage .bm-card.encours .bm-timer .pm-tlab{
+ font-size:12px;font-weight:600;letter-spacing:0;
+ text-transform:none}
+#screen-tirage .bm-card.encours .bm-timer .pm-tval{
+ font-size:12.5px;font-weight:700;
+ font-variant-numeric:tabular-nums}
+#screen-tirage .bm-card.encours .bm-reset-ico{
+ width:30px;height:30px;min-height:30px;padding:0;
+ border-radius:50%;font-size:15px;line-height:1;
+ display:inline-grid;place-items:center}
+/* Planning : pastille fine sur la ligne des actions,
+   plus jamais en pleine largeur, flèche même hauteur. */
+.plan-match.encours .plan-actions{flex-wrap:nowrap;gap:6px}
+.plan-match.encours .plan-timer{flex:none;width:auto;
+ min-height:36px;height:36px;box-sizing:border-box;
+ display:inline-flex;align-items:center;justify-content:center;
+ gap:5px;white-space:nowrap;border-radius:999px;
+ padding:0 11px;margin-right:0}
+.plan-match.encours .plan-timer .pm-tlab{font-size:12.5px;
+ font-weight:600;letter-spacing:0;text-transform:none}
+.plan-match.encours .plan-timer .pm-tval{font-size:13px;
+ font-weight:700;font-variant-numeric:tabular-nums}
+.plan-match.encours .plan-reset-fleche{width:36px;height:36px;
+ min-height:36px;padding:0;border-radius:50%;font-size:16px;
+ line-height:1;display:inline-grid;place-items:center;
+ margin-left:auto}
+
+/* v104, précision Yann : repartir de l'existant avant v103,
+   rien de gros. Pastille encore plus petite, aucun
+   chevauchement sur les noms, Score descendu dans la ligne
+   fine, juste une petite flèche discrète, sans le mot
+   « Réinitialiser ». */
+#screen-poules .pmatch.encours .pm-rightcol{width:232px}
+#screen-poules .pm-chrono-place{flex:0 0 auto;height:34px;
+ min-height:34px;padding:0 9px;gap:4px}
+#screen-poules .pm-chrono-place .pm-tlab{font-size:11.5px}
+#screen-poules .pm-chrono-place .pm-tval{font-size:12px}
+#screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+ flex:0 0 auto;height:34px;min-height:34px;padding:0 13px;
+ font-size:13px}
+#screen-poules .pmatch.encours .pm-reset-fleche{
+ flex:0 0 auto;width:34px;height:34px;min-height:34px;
+ font-size:15px}
+#screen-poules .pmatch.termine .match-reset{width:34px;
+ height:34px;min-height:34px;padding:0;border-radius:50%;
+ font-size:15px;line-height:1;display:inline-grid;
+ place-items:center}
+@media(max-width:820px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:220px}
+ #screen-poules .pm-chrono-place{padding:0 7px}
+ #screen-poules .pm-chrono-place .pm-tlab{font-size:11px}
+ #screen-poules .pmatch.encours .pm-rightcol .pm-scorebtn{
+  padding:0 11px}}
+
+/* v104, précision Yann : petite croix/flèche réinitialiser
+   tout en haut à droite de la cellule du match, au-dessus
+   de la balle neuve. Discrète, touchable, ne couvre rien :
+   la ligne fine ne garde que pastille et Score, les noms
+   redeviennent entiers. */
+#screen-poules .pmatch.encours{position:relative}
+#screen-poules .pmatch.encours .pm-rightcol{width:214px}
+#screen-poules .pm-chrono-place{padding:0 8px}
+#screen-poules .pm-chrono-place .pm-tlab{font-size:11px}
+#screen-poules .pm-chrono-place .pm-tval{font-size:11.5px}
+#screen-poules .pmatch.encours .pm-reset-fleche{
+ position:absolute;top:5px;right:9px;width:28px;height:28px;
+ min-height:28px;padding:0;border-radius:50%;
+ background:transparent;border-color:transparent;
+ color:#8aa5b8;font-size:15px;line-height:1;z-index:2}
+#screen-poules .pmatch.encours .pm-reset-fleche:hover{
+ background:#fdecec;border-color:#f3c2c2;color:#a61f1f}
+@media(max-width:820px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:204px}}
+
+/* ===== v105 : match lancé, ensemble décalé et aéré =====
+   Yann sur la capture v104 : trop serré côté échauffement.
+   L'ensemble pastille + Score est décalé légèrement vers la
+   droite, l'espace entre pastille et Score passe de 6 à
+   12 px, la balle s'écarte d'autant, la flèche ↺ garde sa
+   place en haut à droite au-dessus de la balle. Fin et
+   discret inchangés, noms entiers, rien caché ni coupé.
+   Même aération Tableau final et Planning. */
+#screen-poules .pmatch.encours{padding-right:6px}
+#screen-poules .pmatch.encours .pm-rightcol{width:226px}
+#screen-poules .pmatch.encours .pm-actionligne{gap:12px;
+ justify-content:flex-end}
+#screen-poules .pmatch.encours .pm-ballescol{margin-left:10px}
+#screen-poules .pmatch.encours .pm-reset-fleche{right:13px}
+@media(max-width:820px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:214px}
+ #screen-poules .pmatch.encours .pm-actionligne{gap:10px}}
+/* Tableau final : même aération dans la bande du haut. */
+#screen-tirage .bm-card.encours .bm-head{gap:5px 10px;
+ padding:2px 12px}
+/* Planning : même aération sur la ligne des actions. */
+.plan-match.encours .plan-actions{gap:12px}
+
+/* ===== v105 : Vue TV, marge de sécurité vraie télé =====
+   Yann sur sa télé : Vue TV trop large, heure en haut à
+   droite pas entière, bordures des cellules coupées par le
+   rognage de la télé. Marge de sécurité tout autour,
+   surtout fenêtre télé Safari plein écran : heure, titres,
+   bordures et barre du bas entièrement visibles. Juste la
+   marge nécessaire, le contenu reste grand. */
+#screen-tv .tvfull{padding:clamp(20px,3vh,44px)
+ clamp(22px,3vw,64px)}
+body.tv-tele #screen-tv .tvfull{padding:3.4vh 3.4vw}
+body.tv-tele #screen-tv .tvfull:fullscreen,
+body.tv-tele #screen-tv .tvfull:-webkit-full-screen{
+ padding:3.4vh 3.4vw}
+@media(max-width:900px){
+ #screen-tv .tvfull{padding:18px 20px}
+ body.tv-tele #screen-tv .tvfull{padding:22px 24px}}
+/* Vue TV normale iPad : barre du bas jamais collée au bord. */
+#screen-tv .tvfull{height:calc(100vh - 116px)}
+body.tv-tele #screen-tv .tvfull{height:100dvh}
+
+/* ===== v106 : Score centré entre pastille et balle =====
+   Yann sur la capture v105 : encore un peu plus à droite,
+   Score n'est pas centré entre « Échauffement » à gauche
+   et la balle neuve à droite. En v105 les écarts mesurés
+   étaient 12 px à gauche et 22 px à droite. La colonne
+   de droite s'élargit de 10 px (Score avance vers la
+   droite) et la balle se rapproche d'autant : écart de
+   gauche = écart de droite = 12 px. Quand « Échauffement »
+   devient le temps du match, la pastille rétrécit mais
+   l'écart pastille/Score et l'écart Score/balle restent
+   égaux : Score est recentré automatiquement, toujours
+   à équidistance des deux côtés. Fin et discret inchangés,
+   flèche ↺ en haut à droite au-dessus de la balle. */
+#screen-poules .pmatch.encours .pm-rightcol{width:236px}
+#screen-poules .pmatch.encours .pm-actionligne{gap:12px;
+ justify-content:flex-end}
+#screen-poules .pmatch.encours .pm-ballescol{margin-left:0}
+@media(max-width:820px){
+ #screen-poules .pmatch.encours .pm-rightcol{width:224px}
+ #screen-poules .pmatch.encours .pm-actionligne{gap:12px}}
+/* Tableau final et Planning : pas de bouton Score (coupe /
+   flèche), même écart régulier de 12 px autour de la
+   pastille, finesse inchangée. */
+#screen-tirage .bm-card.encours .bm-head{gap:5px 12px}
+.plan-match.encours .plan-actions{gap:12px}
+
+/* ===== v107 : destination de chaque rang, Vue TV =====
+   Poules puis poules : 1ers, 2es, 3es affichent chacun
+   leur poule de places. Badge sous le nom, lisible de
+   loin, visible aussi quand deux poules partagent la page. */
+.tvfull .tvpoule .tvqual-badge{display:block;width:fit-content;
+ max-width:100%;margin:5px 0 0;white-space:normal;
+ line-height:1.25}
+.tvfull .tvpoules-duo .tvstand-team{white-space:normal}
+.tvfull .tvpoules-duo .tvqual-badge{display:block;
+ font-size:12.5px;padding:2px 10px;margin:4px 0 0}
+.tvfull .tvpoules-duo .tvstand.qual .tvstand-team::before{
+ content:none}
+@media(max-width:900px){
+ .tvfull .tvpoules-duo .tvqual-badge{font-size:11px;
+  padding:1px 8px}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo{gap:10px}
+ .tvfull .tvpoules-duo .tvpoule{padding:6px 12px 7px}
+ .tvfull .tvpoules-duo .tvpoule-titre{font-size:22px;
+  margin-bottom:4px}
+ .tvfull .tvpoules-duo .tvpoule-lettre{width:32px;
+  height:32px;font-size:20px}
+ .tvfull .tvpoules-duo .tvstand-head{padding-top:2px;
+  padding-bottom:2px}
+ .tvfull .tvpoules-duo .tvstand{padding-top:3px;
+  padding-bottom:3px}
+ .tvfull .tvpoules-duo .tvstand-team{font-size:19px;
+  line-height:1.08}
+ .tvfull .tvpoules-duo .tvqual-badge{font-size:11px;
+  padding:1px 8px;margin-top:2px}
+ .tvfull .tvpoules-duo .tvqr-svg{width:72px}
+ .tvfull .tvpoules-duo .tvqr-titre{font-size:12px;
+  margin-bottom:5px}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvstand-head{display:none}
+ .tvfull .tvpoules-duo .tvpoule-titre{font-size:20px}
+ .tvfull .tvpoules-duo .tvstand{padding-top:2px;
+  padding-bottom:2px}
+ .tvfull .tvpoules-duo .tvstand-team{font-size:18px}
+ .tvfull .tvpoules-duo .tvqual-badge{font-size:10.5px}
+ .tvfull .tvpoules-duo .tvqr-svg{width:64px}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo{gap:8px}
+ .tvfull .tvpoules-duo .tvpoule{padding-top:5px;
+  padding-bottom:5px}
+ .tvfull .tvpoules-duo .tvqual-badge{margin-top:1px}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvstand-team{line-height:1.02}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvstand-pts{font-size:26px}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvpoule-titre{margin-bottom:2px}
+ .tvfull .tvpoules-duo .tvpoule-lettre{width:30px;
+  height:30px}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvpoule-titre>span:nth-child(2){
+  padding-top:2px;padding-bottom:3px;line-height:1.05}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvstand-team{min-width:0;
+  overflow-wrap:anywhere}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvstand-team{display:block;
+  white-space:normal;word-break:break-word}}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{
+  white-space:normal;overflow-wrap:anywhere}}
+
+/* ===== v107 : temps d'échauffement du tournoi =====
+   Petite case dans Format des matchs, 5 minutes par défaut. */
+.echauffement-reglage{display:inline-flex;align-items:center;
+ gap:10px}
+#screen-creation .echauffement-reglage input{width:92px;
+ min-height:56px;text-align:center;font-size:20px;
+ font-weight:800}
+.echauffement-reglage>span{font-size:18px;font-weight:700;
+ color:var(--navy)}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvpoule-titre{margin-bottom:0}
+ .tvfull .tvpoules-duo .tvstand{padding-top:1px;
+  padding-bottom:1px}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{
+  font-size:16.5px;line-height:1.02}
+ .tvfull .tvpoules-duo .tvqual-badge{font-size:10px;
+  line-height:1.15;padding-top:0;padding-bottom:1px;
+  margin-top:1px}}
