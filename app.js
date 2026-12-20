@@ -81,19 +81,43 @@ function pfTel2(tel){
  var n=(parseInt(d.slice(-2),10)+37)%100;
  d=d.slice(0,-2)+(n<10?"0":"")+n;
  return d.replace(/(\d{2})(?=\d)/g,"$1 ");}
+/* Naissance lue sans jamais la réécrire : format Moja ISO,
+   31/03/1978, 31-03-1978 ou « 31 mars 1978 ». L'âge affiché
+   est calculé à la lecture, partout. */
+function naissanceDate(val){
+ var txt=String(val==null?"":val).trim();
+ if(!txt)return null;
+ var m=txt.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+ var an,mois,jour;
+ if(m){an=+m[1];mois=+m[2];jour=+m[3];}
+ else{
+  m=txt.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+  if(m){jour=+m[1];mois=+m[2];an=+m[3];}
+  else{
+   var moisFr={janvier:1,fevrier:2,mars:3,avril:4,mai:5,juin:6,
+    juillet:7,aout:8,septembre:9,octobre:10,novembre:11,
+    decembre:12};
+   var propre=pfSansAccents(txt).replace(/\s+/g," ");
+   m=propre.match(/^(\d{1,2})(?:er)? ([a-z]+) (\d{4})$/);
+   if(!m||!moisFr[m[2]])return null;
+   jour=+m[1];mois=moisFr[m[2]];an=+m[3];}}
+ var d=new Date(an,mois-1,jour,12);
+ if(isNaN(d)||d.getFullYear()!==an||d.getMonth()!==mois-1||
+    d.getDate()!==jour)return null;
+ return d;}
 function ageDepuisNaissance(iso){
- var p=String(iso||"").split("-");
- if(p.length!==3)return "";
- var naiss=new Date(+p[0],+p[1]-1,+p[2],12);
- if(isNaN(naiss))return "";
+ var naiss=naissanceDate(iso);
+ if(!naiss)return "";
  var auj=new Date();
  var age=auj.getFullYear()-naiss.getFullYear();
  var m=auj.getMonth()-naiss.getMonth();
  if(m<0||(m===0&&auj.getDate()<naiss.getDate()))age--;
  return age>=0&&age<120?age:"";}
 function pfDateFr(iso){
- var p=String(iso||"").split("-");
- return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:"À renseigner";}
+ var d=naissanceDate(iso);
+ if(!d)return "À renseigner";
+ return ("0"+d.getDate()).slice(-2)+"/"+
+  ("0"+(d.getMonth()+1)).slice(-2)+"/"+d.getFullYear();}
 function pfCategorie(age){
  if(age===""||age==null||isNaN(+age))return "Âge à renseigner";
  return age>=55?"+55":age>=45?"+45":age>=35?"+35":"Senior";}
@@ -119,6 +143,11 @@ function getPlayer(t,idx){
  var p=playerDefaults(t,idx);
  var e=PLAYER_EDITS[t.id+"-"+idx]||{};
  Object.keys(e).forEach(function(k){p[k]=e[k];});
+ /* Âge vide mais naissance connue : âge calculé à la
+    lecture, naissance inchangée. */
+ if(p.age===""||p.age==null){
+  var ageCalcule=ageDepuisNaissance(p.naissance);
+  if(ageCalcule!=="")p.age=ageCalcule;}
  p.team=t;p.idx=idx;
  p.partnerNom=idx?t.p1:t.p2;
  return p;}
@@ -139,6 +168,10 @@ function applyPlayerEdits(){
   if(e.nom!=null){if(idx)t.p2=e.nom;else t.p1=e.nom;}
   if(e.rank!=null){if(idx)t.r2=+e.rank||t.r2;else t.r1=+e.rank||t.r1;}
   if(e.age!=null){if(idx)t.age2=+e.age||t.age2;else t.age1=+e.age||t.age1;}
+  if((idx?t.age2:t.age1)==null||(idx?t.age2:t.age1)===""){
+   var ageNaiss=ageDepuisNaissance(e.naissance||
+    (idx?t.naissance2:t.naissance1));
+   if(ageNaiss!==""){if(idx)t.age2=ageNaiss;else t.age1=ageNaiss;}}
   if(e.licence!=null){
    if(idx)t.lic2="Licence "+e.licence;else t.lic1="Licence "+e.licence;}});
  TEAMS.forEach(function(t){t.poids=t.r1+t.r2;});}
@@ -306,6 +339,15 @@ function poolPhase(kind){
    Un clic sur « Piste N » change la piste à la main ; ce choix
    est sauvegardé et gardé quand l'ordre des matchs s'ajuste. */
 function poolNbPistes(){
+ /* Le tournoi ouvert fait foi, pas le bouton resté dans la
+    page de création : fenêtre télé Safari, le réglage
+    affiché peut encore dire 4 alors que le tournoi en a 3. */
+ try{
+  if(typeof openTournoiKey!=="undefined"&&openTournoiKey&&
+     typeof calTournoiByKey==="function"&&
+     typeof pistesTournoi==="function"){
+   var nt=+pistesTournoi(calTournoiByKey(openTournoiKey));
+   if(nt>=1)return nt;}}catch(e){}
  var b=document.querySelector("#segTerrains button.on");
  var n=b?+b.getAttribute("data-v"):4;
  return n>=1?n:4;}
@@ -4294,10 +4336,6 @@ function planRenderLancement(){
   " aria-label='Fermer sans lancer'>×</button>"+
   "<p class='bm-sub'>"+(m.a?m.a.plain:"")+" contre "+
   (m.b?m.b.plain:"")+"</p>"+
-  (deja?"<p class='plan-alerte' style='margin:10px 0'>"+
-   "Impossible de lancer : "+deja.equipe.plain+
-   " joue déjà « "+deja.match.label+" ». Attendez la fin de "+
-   "ce match.</p>":"")+
   matchFormatSelectHTML(
    (matchFormatValide(planLaunchFormat)||planLaunchFormat==="S6")
    ?planLaunchFormat:m.format,
@@ -4307,6 +4345,9 @@ function planRenderLancement(){
    ?"<p class='lx-hint'>Aucune piste "+
     "libre : impossible de lancer pour le moment, attendez la "+
     "fin d'un match en cours.</p>":"")+
+  "<button type='button' class='lancer-annuler' data-plan-close"+
+  " aria-label='Annuler et fermer sans lancer ce match'>"+
+  "× Annuler — ne pas lancer</button>"+
   "</section>";
  ov.hidden=false;
  var close=ov.querySelector(".bm-close");
@@ -6926,18 +6967,25 @@ function supaStatutTexte(st){
 function majSupaStatut(st){
  var retard=document.getElementById("supaRetard");
  if(retard){
-  retard.hidden=!(st&&(st.retard||st.conflit));
+  var alerte=!!(st&&(st.alerte||st.retard||st.conflit||
+   (st.enAttente&&!st.connecte)));
+  retard.hidden=!alerte;
   retard.textContent=st&&st.conflit?
-   "Copie Supabase d'un autre appareil — choix dans Réglages, Mes sauvegardes":
-   "Copie Supabase en retard — sauvegarde iPad OK";}
+   "Copie Supabase d'un autre appareil — choix dans Réglages":
+   st&&!st.connecte&&st.enAttente?
+   "Copie Supabase en attente · reconnectez-vous dans Réglages · sauvegarde iPad OK":
+   "Copie Supabase en retard · dernier envoi "+
+   (st&&st.dernierEnvoiOk?supaHeure(st.dernierEnvoiOk):"jamais")+
+   " · sauvegarde iPad OK";
+  retard.title=retard.textContent;}
  var ligne=document.getElementById("supaStatut");
  if(ligne)ligne.textContent=supaStatutTexte(st);
  var resume=document.getElementById("supaStatutResume");
  if(resume){
   resume.textContent=supaStatutTexte(st);
-  resume.className="sauv-resume"+(st&&(st.retard||st.conflit)
+  resume.className="sauv-resume"+(st&&(st.alerte||st.retard||st.conflit)
    ?" alerte":st&&st.connecte?" ok":" attention");}
- if(st&&(st.retard||st.conflit)&&sauvegardesOuvertes===null){
+ if(st&&(st.alerte||st.retard||st.conflit)&&sauvegardesOuvertes===null){
   var corps=document.getElementById("sauvegardesCorps");
   if(corps&&corps.hidden)renderSauvegardes();}
  majSupaZone(st);}
@@ -7086,7 +7134,7 @@ function renderSauvegardes(){
  var derniere=lastSavedAt?fmtTime(lastSavedAt):"à l'instant";
  var stSupa=window.PadelPlusSupabase
   ?PadelPlusSupabase.statut():null;
- var alerte=!!(stSupa&&(stSupa.retard||stSupa.conflit));
+ var alerte=!!(stSupa&&(stSupa.alerte||stSupa.retard||stSupa.conflit));
  var ouvert=sauvegardesOuvertes!=null
   ?sauvegardesOuvertes:alerte;
  zone.innerHTML=
@@ -13514,7 +13562,8 @@ function ouvrirFicheIndividuelle(d,fromBtn){
    (href?"":" aria-disabled='true' tabindex='-1'")+">"+
    icon+"<span>"+titre+"</span><small>"+
    pfEsc(pfPrenom(p.nom))+"</small></a>";}
- var age=d.naissance?ageDepuisNaissance(d.naissance):"";
+ var age=d.age!=null&&d.age!==""?d.age:
+  (d.naissance?ageDepuisNaissance(d.naissance):"");
  document.getElementById("teamModalBody").innerHTML=
   "<div class='pf-head'><div class='pf-headrow'>"+
   "<div class='pf-avatar' aria-hidden='true'>"+
@@ -14620,28 +14669,44 @@ function poolMatchHTML(letter,s,slots){
     match dessus, avec le format choisi. */
  if(poolLancerOpen===letter+"-"+s.id&&s.etat==="pret"){
   var occL=poolPistesOccupees(),nbPL=poolNbPistes(),boutonsL="",libres=0;
+  var dejaLancer=typeof planJoueDeja==="function"
+   ?planJoueDeja(["t"+s.a,"t"+s.b],
+     (poolPhaseVue===2?"poule2-":"poule-")+letter+"-"+s.id):null;
   for(var pl=1;pl<=nbPL;pl++){
    var occupeeL=occL[pl];
-   if(!occupeeL)libres++;
+   var bloqueL=!!occupeeL||!!dejaLancer;
+   if(!bloqueL)libres++;
    boutonsL+="<button type='button' class='"+
-    (occupeeL?"occupee":pl===s.piste?"prevue":"libre")+
+    (bloqueL?"occupee":pl===s.piste?"prevue":"libre")+
     "' data-pm-action='lancer-piste'"+
     " data-match='"+s.id+"' data-piste='"+pl+"'"+
-    (occupeeL?" disabled":"")+
+    (bloqueL?" disabled":"")+
     " aria-label='Lancer M"+s.num+" sur la piste "+pl+
     (occupeeL?", occupée par "+occupeeL.label:
+     dejaLancer?", impossible, une équipe joue déjà":
      pl===s.piste?", prévue au planning, libre":", libre")+"'>"+
     lxPisteInner(pl,
-     occupeeL?"Occupée":pl===s.piste?"Prévue au planning":"Libre",
-     occupeeL?occupeeL.label:"")+"</button>";}
-  deplie+="<div class='pm-changezone'><p class='pm-step'>"+
+     occupeeL?"Occupée":dejaLancer?"Impossible":
+      pl===s.piste?"Prévue au planning":"Libre",
+     occupeeL?occupeeL.label:
+      dejaLancer?"Équipe déjà en match":"")+"</button>";}
+  deplie+="<div class='pm-changezone pm-lancerzone'>"+
+   "<div class='pm-lancerhead'><p class='pm-step'>"+
    "Lancer M"+s.num+"</p>"+
+   "<button type='button' class='pm-lancer-fermer'"+
+   " data-pm-action='lancer-fermer' data-match='"+s.id+"'"+
+   " aria-label='Fermer ce panneau sans lancer le match M"+s.num+"'>"+
+   "× Fermer</button></div>"+
    matchFormatSelectHTML(poolLancerFormat||matchFormatDefaut(null),
     "data-pm-format data-match='"+s.id+"'")+
    lxPisteSection(nbPL,boutonsL)+
-   (libres?"":"<p class='lx-hint'>"+
+   (!dejaLancer&&!libres?"<p class='lx-hint'>"+
     "Aucune piste libre : impossible de lancer pour le moment, "+
-    "attendez la fin d'un match en cours.</p>")+"</div>";}
+    "attendez la fin d'un match en cours.</p>":"")+
+   "<button type='button' class='lancer-annuler'"+
+   " data-pm-action='lancer-fermer' data-match='"+s.id+"'"+
+   " aria-label='Annuler et fermer sans lancer le match M"+s.num+"'>"+
+   "× Annuler — ne pas lancer</button></div>";}
  /* Changement manuel de piste : piste libre = on s'y met ;
     piste occupée par un match en cours = échange de pistes
     avec le match occupant. Match terminé : pas d'échange. */
@@ -15766,6 +15831,11 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
     (st.m[id].balles?"données ✓":"remises à donner")+
     ". Sauvegardé à l'instant.");
    return;}
+  if(action==="lancer-fermer"){
+   /* Fermeture seule : aucun lancement, aucun changement de
+      format, piste, score ou présence, aucune sauvegarde. */
+   poolLancerOpen=null;poolLancerFormat=null;
+   refreshPool();return;}
   if(action==="lancer"){
    if(s.etat!=="pret")return;
    poolLancerOpen=poolLancerOpen===letter+"-"+id?null:letter+"-"+id;
@@ -17227,26 +17297,32 @@ function bmRender(){
     "</button></div>";}}
  else if(bmOpen.mode==="piste"){
   var occ=poolPistesOccupees(),nb=poolNbPistes(),boutons="",libres=0;
+  var dejaBm=r.etat==="pret"&&typeof planJoueDeja==="function"
+   ?planJoueDeja([r.a,r.b].filter(Boolean).map(function(eq){
+      return eq.teamId?"t"+eq.teamId:eq.key;}),"tab-"+r.def.id):null;
   for(var pl=1;pl<=nb;pl++){
    var occupant=occ[pl];
    var meme=occupant&&occupant.letter==="Tableau"&&
     occupant.slot.id===r.def.id&&
     BRACKET_STATE.taille===BRACKET_STATE.taille&&
     r.st.piste===pl;
-   if(!occupant)libres++;
-   var prevueB=!occupant&&r.etat==="pret"&&r.st.piste===pl;
+   var bloqueBm=(occupant&&!meme)||!!dejaBm;
+   if(!bloqueBm)libres++;
+   var prevueB=!bloqueBm&&r.etat==="pret"&&r.st.piste===pl;
    boutons+="<button type='button' class='"+
-    (meme?"on":occupant?"occupee":prevueB?"prevue":"libre")+
+    (meme?"on":bloqueBm?"occupee":prevueB?"prevue":"libre")+
     "' data-bm-action='lancer-piste' data-match='"+r.def.id+
-    "' data-piste='"+pl+"'"+(occupant&&!meme?" disabled":"")+
+    "' data-piste='"+pl+"'"+(bloqueBm?" disabled":"")+
     " aria-label='Piste "+pl+
     (meme?", piste actuelle du match"
      :occupant?", occupée par "+occupant.label:
+      dejaBm?", impossible, une équipe joue déjà":
       prevueB?", prévue au planning, libre":", libre")+"'>"+
     lxPisteInner(pl,
      meme?"Piste actuelle ✓":occupant?"Occupée":
-      prevueB?"Prévue au planning":"Libre",
-     meme?"Votre match ici":occupant?occupant.label:"")+
+      dejaBm?"Impossible":prevueB?"Prévue au planning":"Libre",
+     meme?"Votre match ici":occupant?occupant.label:
+      dejaBm?"Équipe déjà en match":"")+
     "</button>";}
   html="<h3 id='bmTitle'>"+(r.etat==="pret"?"Lancer":"Changer de piste")+
    " — "+r.def.label+"</h3>"+
@@ -17263,9 +17339,14 @@ function bmRender(){
    lxPisteSection(nb,boutons,
     r.etat==="pret"?"Touchez une piste libre pour lancer":
      "Touchez une piste libre pour changer")+
-   (libres?"":"<p class='lx-hint'>"+
+   (!dejaBm&&!libres?"<p class='lx-hint'>"+
     "Aucune piste libre : impossible de lancer pour le moment, "+
-    "attendez la fin d'un match en cours.</p>");}
+    "attendez la fin d'un match en cours.</p>":"")+
+   "<button type='button' class='lancer-annuler' data-bm-close"+
+   " aria-label='Annuler et fermer sans "+
+   (r.etat==="pret"?"lancer ce match":"changer de piste")+"'>"+
+   "× Annuler — "+(r.etat==="pret"?"ne pas lancer":"ne rien changer")+
+   "</button>";}
  else{
   var titre=r.etat==="termine"?"Corriger le score":"Entrer le score";
   var fmtB=matchFormatEffectif(r.st.format,r.def);
@@ -19472,18 +19553,9 @@ function renderClassementFinal(){
  var data=classementFinalData();
  if(!data){zone.innerHTML="";return;}
  boutonsCf.forEach(function(b){b.disabled=data.connues===0;});
- var tranche=data.N<=8?"4 à 8":data.N<=12?"9 à 12":
-  data.N<=16?"13 à 16":data.N<=20?"17 à 20":
-  data.N<=24?"21 à 24":data.N<=28?"25 à 28":"29 à 32 et +";
- zone.innerHTML=
-  "<div class='cf-summary'><b>"+data.connues+" place"+
-  (data.connues>1?"s":"")+" connue"+(data.connues>1?"s":"")+
-  " sur "+data.N+"</b>"+
-  "<span>Barème "+data.cat+(data.cat==="P500"?" "+data.genre:
-   " · "+tranche+" paires")+
-  " · points par joueur, guide FFT 2027</span>"+
-  (data.noteClassement?"<span>"+data.noteClassement+"</span>":"")+
-  "</div><div class='cf-list'>"+
+ /* Pas de bloc d'explication au-dessus du classement :
+    chaque ligne porte déjà sa place, son détail et ses points. */
+ zone.innerHTML="<div class='cf-list'>"+
   data.rows.map(function(r){
    var podium=r.etat==="connu"&&r.place<=3;
    return "<div class='cf-row "+r.etat+(podium?" podium":"")+"'>"+
@@ -19560,11 +19632,6 @@ function classementFinalData(){
       sets:st.sets,jeux:st.jeux,finie:finie2});});});
    var parRang=lignes2.length>0&&lignes2.every(function(e){
     return e.bloc>0;});
-   if(parRang)noteRang="Poules de même rang : les vainqueurs "+
-    "de la qualification prennent les premières places, "+
-    "puis les seconds, puis les troisièmes, etc. Dans chaque "+
-    "poule de la phase finale, départage au rang, aux "+
-    "victoires, puis au goal-average (sets, puis jeux).";
    lignes2.sort(function(a,b){
     return (parRang?a.bloc-b.bloc:0)||
      a.rang-b.rang||b.victoires-a.victoires||
@@ -19658,12 +19725,6 @@ function classementFinalData(){
     d'équipe, pour garder une place fixe et stable. */
  if(!fCf.direct&&!classementPoulesActif()&&N>B&&
     poolLettres().length){
-  noteClassement="Places "+(B+1)+" à "+N+" : sans matchs de "+
-   "classement des poules, les non-qualifiés sont classés "+
-   "par place de poule (tous les deuxièmes, puis tous les "+
-   "troisièmes, etc.), puis au nombre de victoires et au "+
-   "goal-average (sets, puis jeux). Place fixe pour chaque "+
-   "équipe.";
   var nbQ=fCf.qualifies||poolNbQualifies(),eliminees=[];
   var qualifiesCf=fCf.meilleurs
    ?meilleursSecondsQualifies(fCf):[];
@@ -23845,4 +23906,7 @@ document.addEventListener("visibilitychange",function(){
 setInterval(updateSaveIndicator,1000);
 
 /* Copie Supabase : statut, alerte de retard, conflit éventuel */
-if(window.PadelPlusSupabase)PadelPlusSupabase.configurer({onStatus:majSupaStatut,lectureSeule:TV_TELE});
+if(window.PadelPlusSupabase){
+ PadelPlusSupabase.configurer({onStatus:majSupaStatut,lectureSeule:TV_TELE});
+ if(!TV_TELE)setInterval(function(){
+  majSupaStatut(PadelPlusSupabase.statut());},15000);}

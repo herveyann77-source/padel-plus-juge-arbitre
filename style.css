@@ -6929,11 +6929,6 @@ details.fold.mesclubs>summary .cf-sub{color:var(--mut);font-size:14.5px;
  box-shadow:none}
 .cf-btn.ghost:hover{background:#e3edf5}
 .cf-btn:focus-visible{outline:3px solid #0aa887;outline-offset:2px}
-.cf-summary{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;
- background:linear-gradient(120deg,#0a2540,#0e4d64);color:#ffffff;
- border-radius:18px;padding:18px 22px;margin:0 0 18px}
-.cf-summary b{font-size:22px;font-weight:900}
-.cf-summary span{font-size:15.5px;font-weight:600;color:#cfe2ef}
 .cf-list{display:grid;gap:10px}
 .cf-row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;
  gap:16px;align-items:center;background:#ffffff;
@@ -12489,7 +12484,7 @@ body #screens #screen-creation .themebloc:hover{
   gap:7px}}
 /* Duo : les 4 lignes entières dans le cadre. */
 .tvfull .tvpoules-duo .tvpoule{padding:7px 14px 7px}
-.tvfull .tvpoules-duo .tvpoule-titre{font-size:26px;margin-bottom:5px}
+.tvfull .tvpoules-duo .tvpoule-titre{font-size:21.5px;margin-bottom:2px}
 .tvfull .tvpoules-duo .tvpoule-lettre{
  width:38px;height:38px;font-size:23px}
 .tvfull .tvpoules-duo .tvpoule-corps .tvstand-head{padding-top:2px;padding-bottom:2px}
@@ -14262,3 +14257,118 @@ body.tv-tele #screen-tv .tvfull{height:100dvh}
 .pf-body{padding-bottom:12px}
 .pf-body>.pf-closebtn{margin-top:12px}
 #pfEmail{font-size:14px;letter-spacing:-.01em}
+
+/* ===== v109 : Safari toujours visible, copie Supabase =====
+   Capture réelle : au survol souris, le fond vert très clair
+   général repeignait « Ouvrir dans Safari » et le texte blanc
+   devenait invisible. Bouton protégé dans tous les états. */
+#tvTeleOuvrirSafari{display:flex!important;align-items:center;
+ justify-content:center;width:100%;min-height:64px;
+ box-sizing:border-box;background:#00a88f!important;
+ color:#ffffff!important;opacity:1!important;
+ visibility:visible!important;text-decoration:none!important;
+ font-size:25px;font-weight:900;border-radius:18px;
+ padding:17px 22px}
+#tvTeleOuvrirSafari:hover,#tvTeleOuvrirSafari:focus-visible,
+#tvTeleOuvrirSafari:active{background:#008f78!important;
+ color:#ffffff!important;text-decoration:none!important}
+/* Alerte copie Supabase : visible dans la barre du haut,
+   jamais bloquante, aucun clic à faire pour continuer. */
+.supa-retard{position:static!important;left:auto;bottom:auto;display:inline-flex!important;align-items:center;
+ max-width:min(520px,46vw);padding:7px 12px;border-radius:999px;
+ background:#fff3d6;color:#7a4a00;border:1.5px solid #e8b64c;
+ font-size:12.5px;font-weight:800;line-height:1.25;
+ pointer-events:none;white-space:nowrap;overflow:hidden;
+ text-overflow:ellipsis}
+.supa-retard[hidden]{display:none!important}
+@media(max-width:900px){
+ .supa-retard{max-width:38vw;font-size:11.5px;padding:6px 9px}}
+
+/* ===== v109 : poules en duo plus lisibles sur télé =====
+   Yann sur vraie télé : A+B ensemble un peu petit. Noms,
+   lignes, titre, points et badge légèrement agrandis,
+   proportionnels à l'écran, marge de sécurité inchangée. */
+.tvfull .tvpoules-duo{gap:clamp(12px,1.6vh,22px)}
+.tvfull .tvpoules-duo .tvpoule{
+ padding:clamp(7px,1vh,12px) clamp(14px,1.2vw,24px)}
+.tvfull .tvpoules-duo .tvpoule-titre{
+ font-size:clamp(23px,1.55vw,30px);margin-bottom:clamp(4px,.6vh,9px)}
+.tvfull .tvpoules-duo .tvpoule-lettre{
+ width:clamp(36px,2.3vw,46px);height:clamp(36px,2.3vw,46px);
+ font-size:clamp(22px,1.5vw,28px)}
+.tvfull .tvpoules-duo .tvpoule-corps{
+ grid-template-columns:minmax(0,1fr) clamp(118px,8vw,154px);
+ gap:clamp(18px,1.8vw,34px)}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-head{
+ padding:clamp(4px,.6vh,8px) 14px;font-size:clamp(12px,.8vw,16px)}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+ padding:clamp(3px,.42vh,6px) 14px;
+ font-size:clamp(19px,1.2vw,24px)}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{
+ font-size:clamp(20.5px,1.33vw,25.5px);line-height:1.1}
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-pts{
+ font-size:clamp(29px,1.9vw,38px)}
+.tvfull .tvpoules-duo .tvqual-badge{
+ font-size:clamp(11px,.68vw,12.8px);padding:1px 10px;margin-top:2px}
+.tvfull .tvpoules-duo .tvqr-svg{width:clamp(88px,6vw,118px)}
+.tvfull .tvpoules-duo .tvqr-titre{font-size:clamp(13px,.85vw,16px)}
+.tvfull .tvpoules-duo .tvpoule.dense .tvstand{
+ padding:clamp(3px,.55vh,7px) 14px}
+.tvfull .tvpoules-duo .tvpoule.dense .tvstand-team{
+ font-size:clamp(19px,1.35vw,26px)}
+.tvfull .tvpoules-duo .tvpoule.dense .tvqual-badge{
+ font-size:clamp(10.5px,.7vw,13px)}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo{gap:12px}
+ .tvfull .tvpoules-duo .tvpoule{padding:6px 14px}
+ .tvfull .tvpoules-duo .tvpoule-titre{font-size:26px;margin-bottom:5px}
+ .tvfull .tvpoules-duo .tvpoule-lettre{width:34px;height:34px;font-size:21px}
+ .tvfull .tvpoules-duo .tvpoule-corps{
+  grid-template-columns:minmax(0,1fr) 96px;gap:14px;align-items:start}
+ .tvfull .tvpoules-duo .tvstand-head{display:none}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{padding:2px 12px;font-size:18px}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{font-size:18.5px;line-height:1.06}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-pts{font-size:29px}
+ .tvfull .tvpoules-duo .tvqual-badge{font-size:10.5px;padding:0 8px 1px}
+ .tvfull .tvpoules-duo .tvqr-svg{width:66px}
+ .tvfull .tvpoules-duo .tvqr-titre{font-size:11px;margin-bottom:4px}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+  grid-template-columns:30px minmax(0,1fr) 28px 28px 28px 46px 50px;
+  gap:7px}}
+@media(max-width:900px){
+ .tvfull .tvpoules-duo .tvstand-team{font-size:19px}
+ .tvfull .tvpoules-duo .tvpoule-titre{font-size:23px}}
+
+/* ===== v110 : fermer le panneau de lancement =====
+   Ouvert par erreur en tournoi réel : une croix évidente et
+   un Annuler en toutes lettres, partout. Fermer ne lance
+   rien et ne change ni format, ni piste, ni score, ni
+   présence. */
+#screen-poules .pm-lancerhead{display:flex;align-items:center;
+ justify-content:space-between;gap:16px;margin-bottom:10px}
+#screen-poules .pm-lancerhead .pm-step{margin:0}
+#screen-poules .pm-lancer-fermer{flex:none;min-height:44px;
+ padding:8px 18px;border:1.5px solid #b9c8d6;border-radius:999px;
+ background:#ffffff;color:#0a2540;font-size:16px;font-weight:900;
+ cursor:pointer}
+#screen-poules .pm-lancer-fermer:hover{background:#eef4f8;
+ border-color:#0a2540}
+#screen-poules .pm-lancer-alerte{margin:0 0 12px}
+.lancer-annuler{display:block;width:100%;min-height:50px;
+ margin-top:14px;padding:11px 18px;border:1.5px solid #b9c8d6;
+ border-radius:12px;background:#ffffff;color:#0a2540;
+ font-size:16.5px;font-weight:900;cursor:pointer}
+.lancer-annuler:hover{background:#eef4f8;border-color:#0a2540}
+.lancer-annuler:focus-visible,
+#screen-poules .pm-lancer-fermer:focus-visible{
+ outline:3px solid #0aa887;outline-offset:2px}
+
+/* v110 suite : la fenêtre Format/Piste (Planning, Tableau final)
+   ne doit jamais passer sous le menu de gauche : elle se centre
+   dans la zone visible à droite du menu, entièrement lisible. */
+@media(min-width:1081px){
+ body:has(.app:not(.menu-hidden)) .bm-overlay{
+  padding-left:256px}
+ body:has(.app:not(.menu-hidden)) .bm-panel{
+  width:min(760px,calc(100vw - 296px))}}

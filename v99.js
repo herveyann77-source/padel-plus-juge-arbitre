@@ -228,7 +228,9 @@ function etatVueTV(cle){
    formatMatch:{v:fm?fm.value:"D2",c:false},
    defFormat:{v:def?def.value:"D2",c:false}},
   segs:{poolTabs:typeof currentPool!=="undefined"
-   ?currentPool:"A"},
+   ?currentPool:"A",
+   segTerrains:String(typeof poolNbPistes==="function"
+    ?poolNbPistes():4)},
   texts:{},buttons:{},launch:[],timers:[],
   formatDefautD:true,formatDefautD2:true,
   classementDefautNon:true,classementPoulesNonV2:true,
@@ -421,7 +423,7 @@ function aideOuverture(url,message){
   "<p>"+esc(message||
    "La télé s’ouvre dans Safari, séparée de ton icône. "+
    "Ton iPad reste libre pour saisir les scores.")+"</p>"+
-  "<p><a class='tvtele-gros-bouton' id='tvTeleOuvrirSafari' "+
+  "<p><a class='btn tvtele-gros-bouton' id='tvTeleOuvrirSafari' "+
   "href='"+esc(lienSafari(url))+"' target='_blank' "+
   "rel='noopener external'>Ouvrir dans Safari</a></p>"+
   "<p><button type='button' class='btn tvtele-copier' "+
@@ -477,7 +479,7 @@ if(!window.PADEL_TV_TELE){
     JETONS_TELE=etat.pageTeleV99;}
  }catch(e){}
  window.PadelV102=window.PadelV100=window.PadelV99={tele:false,lienTele:lienTele,lienSafari:lienSafari,
-  publierTele:publierTele,etatVueTV:etatVueTV,
+  publierTele:publierTele,etatVueTV:etatVueTV,aideOuverture:aideOuverture,
   jetons:function(){return JETONS_TELE;}};
  return;
 }

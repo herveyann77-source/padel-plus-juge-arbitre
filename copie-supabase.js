@@ -14,7 +14,7 @@
   var FILE_KEY = "padelplus-supabase-file-v1";
   var META_KEY = "padelplus-supabase-meta-v1";
   var SESSION_KEY = "padelplus-supabase-session-v1";
-  var RETARD_MS = 2 * 60 * 1000;        /* alerte si copie vieille de +2 min */
+  var RETARD_MS = 60 * 1000;            /* alerte visible dès 1 min sans envoi */
   var HISTORIQUE_MS = 5 * 60 * 1000;    /* copie datée au plus toutes les 5 min */
   var HISTORIQUE_MAX = 50;              /* copies datées conservées côté Supabase */
   var ATTENTE_MAX_MS = 5000;            /* envoi forcé après 5 s d'actions en rafale */
@@ -101,6 +101,10 @@
     var reference = m.dernierEnvoiOk || (file && file.depuis) || null;
     var retard = !!(enAttente && reference &&
       Date.now() - reference > RETARD_MS);
+    /* Déconnecté avec une copie en attente : alerte tout de
+       suite, jamais découverte par hasard en plein tournoi. */
+    var alerte = !!(retard || pauseConflit ||
+      (enAttente && !session()));
     return {
       branche: branche(),
       connecte: !!session(),
@@ -110,6 +114,7 @@
       dernierEnvoiOk: m.dernierEnvoiOk || null,
       derniereErreur: m.derniereErreur || null,
       retard: retard,
+      alerte: alerte,
       conflit: pauseConflit ? conflitInfo : null
     };
   }
@@ -169,6 +174,8 @@
       /permission denied/i.test(corps || "");
     e.sessionRefusee = (reponse.status === 401 ||
       reponse.status === 403) && !e.droitsManquants;
+    e.refreshRefuse = /invalid_grant|invalid refresh|refresh token/i
+      .test(String(corps || ""));
     return e;
   }
   function sauverSession(donnees, email) {
@@ -226,12 +233,14 @@
   }
 
   var refreshEnCours = null;
-  function sessionValide() {
+  function sessionValide(forcer) {
     var s = session();
     if (!s) return Promise.reject(new Error("non connecté à Supabase"));
-    if (s.expireA - Date.now() > 60000) return Promise.resolve(s);
+    if (!forcer && s.expireA - Date.now() > 60000)
+      return Promise.resolve(s);
     if (!s.refreshToken) {
       ecrireJSON(SESSION_KEY, null);
+      signaler();
       return Promise.reject(new Error("session Supabase expirée, reconnectez-vous"));
     }
     /* Un seul renouvellement à la fois : les appels parallèles
@@ -243,10 +252,20 @@
         refresh_token: s.refreshToken
       }).then(function (donnees) {
         refreshEnCours = null;
-        return sauverSession(donnees, s.email);
+        var nouvelle = sauverSession(donnees, s.email);
+        signaler();
+        return nouvelle;
       }, function (e) {
         refreshEnCours = null;
-        ecrireJSON(SESSION_KEY, null);
+        /* Réseau coupé, Supabase en pause ou erreur 5xx :
+           la session est gardée, la copie repartira seule.
+           On ne déconnecte que si le jeton de renouvellement
+           est définitivement refusé par Supabase. */
+        if (e && (e.refreshRefuse ||
+            ((e.statut === 400 || e.statut === 401 ||
+              e.statut === 403) && e.sessionRefusee))) {
+          ecrireJSON(SESSION_KEY, null);
+        }
         signaler();
         throw e;
       });
@@ -254,10 +273,10 @@
     return refreshEnCours;
   }
 
-  function appelTable(chemin, options) {
+  function appelTable(chemin, options, dejaReessaye) {
     return sessionValide().then(function (s) {
       options = options || {};
-      options.headers = options.headers || {};
+      options.headers = Object.assign({}, options.headers || {});
       options.headers["apikey"] = config.clePublique;
       options.headers["Authorization"] = "Bearer " + s.accessToken;
       if (options.body) options.headers["Content-Type"] = "application/json";
@@ -267,6 +286,19 @@
         if (!r.ok) throw erreurHttp(r, texte);
         return texte ? JSON.parse(texte) : null;
       });
+    }).catch(function (e) {
+      /* Jeton d'accès refusé alors qu'on le croyait valide :
+         renouvellement forcé, puis le même appel repart une
+         fois, sans geste de Yann. Les droits manquants (42501)
+         ne sont pas une session expirée : pas de boucle. */
+      if (!dejaReessaye && e && e.sessionRefusee &&
+          !e.droitsManquants && session() &&
+          session().refreshToken) {
+        return sessionValide(true).then(function () {
+          return appelTable(chemin, options, true);
+        });
+      }
+      throw e;
     });
   }
 
@@ -408,7 +440,7 @@
       m.derniereErreur = String(e && e.message || e);
       sauverMeta(m);
       signaler();
-      var delais = [5000, 15000, 30000, 60000, 120000];
+      var delais = [5000, 15000, 30000, 60000, 60000];
       planifier(delais[Math.min(echecs - 1, delais.length - 1)]);
       return false;
     });
@@ -525,13 +557,30 @@
     if (!config.lectureSeule && branche() && session()) {
       verifierConflit().then(function () { planifier(0); });
     }
+    signaler();
     if (minuteurRetard) clearInterval(minuteurRetard);
     minuteurRetard = setInterval(signaler, 30000);
     return statut();
   }
 
+  /* Veille permanente, hors fenêtre télé : toutes les
+     30 secondes, si une copie attend, nouvel essai et
+     statut réémis pour que l'alerte apparaisse dès le
+     retard, sans attendre une action de Yann. */
+  if (typeof global.setInterval === "function") {
+    global.setInterval(function () {
+      if (config.lectureSeule) return;
+      if (lireFile()) {
+        signaler();
+        if (session() && !pauseConflit) planifier(0);
+      }
+    }, 30000);
+  }
   if (typeof global.addEventListener === "function") {
-    global.addEventListener("online", function () { planifier(0); });
+    global.addEventListener("online", function () {
+      signaler(); planifier(0);
+    });
+    global.addEventListener("offline", function () { signaler(); });
     global.addEventListener("focus", function () { planifier(0); });
     if (global.document && global.document.addEventListener) {
       global.document.addEventListener("visibilitychange", function () {
