@@ -8304,7 +8304,10 @@ function envoiHTML(r){
  var avecBilan=envoiAvecBilan();
  var objet="Indemnisation "+tournoiLibelle()+" — "+
   fmtEuros(r.indemnite);
- var corps=ficheTexte()+(avecBilan?"\n\n"+bilanTexte():"");
+ /* Mail ne reçoit plus la fiche en texte à effacer : juste
+    « Bonjour, » et la place vide pour coller la copie mise
+    en forme, fiche seule comme fiche + bilan. */
+ var corps="Bonjour,\n\n";
  var dest=c.email.replace(/\s+/g,"");
  function mailEnc(x){
   return encodeURIComponent(x).replace(/'/g,"%27");}
@@ -8326,9 +8329,10 @@ function envoiHTML(r){
   "data-fiche-action='envoyer-bilan'>Fiche + bilan"+
   "<span>Dans un seul mail</span></button></div>"+
   "<p class='mut small' style='margin:12px 0 0'>"+
-  "« Copier avec la mise en forme » garde la présentation de la "+
-  "fiche quand vous la collez dans votre mail. "+
-  "« Ouvrir dans Mail » prépare le même contenu en texte simple.</p>"+
+  "1. Touchez « Copier avec la mise en forme ». "+
+  "2. Touchez « Ouvrir dans Mail » : destinataire et objet "+
+  "sont prêts, le message contient juste « Bonjour, ». "+
+  "3. Collez la fiche dans la place vide, sous « Bonjour, ».</p>"+
   "<div class='indbtns'>"+
   "<button class='btn' type='button' "+
   "data-fiche-action='copier-mail-riche'>"+
@@ -8350,8 +8354,9 @@ function envoiHTML(r){
   h+="<p class='mut small' style='margin:12px 0 0'>Rien ne part tout "+
    "seul : la fiche de l'onglet « Fiche d'indemnisation » est la "+
    "seule construite. Choisissez "+
-   "« Fiche seule » ou « Fiche + bilan », puis copiez-la ou ouvrez "+
-   "Mail ; c'est vous qui cliquez sur Envoyer. "+
+   "« Fiche seule » ou « Fiche + bilan », copiez avec la mise "+
+   "en forme, ouvrez Mail (juste « Bonjour, » préparé), collez "+
+   "dans la place vide ; c'est vous qui cliquez sur Envoyer. "+
    "Les montants viennent des paiements cochés dans Équipes"+
    (ficheLesigny(r)?", des tubes de balles neuves cochés sur les "+
     "matchs":"")+" et de la fiche du club dans Actions › "+
@@ -8556,8 +8561,8 @@ function copierTexteIndem(texte,quoi){
  function fait(){statutCopieIndem(quoi+
   " copié en texte simple — collez-le dans votre mail.",true);}
  function echec(){statutCopieIndem(
-  "Copie impossible sur cet iPad : touchez « Ouvrir dans "+
-  "Mail », le contenu y est déjà préparé.",false);}
+  "Copie impossible sur cet iPad : réessayez « Copier avec "+
+  "la mise en forme », Mail ne prépare que « Bonjour, ».",false);}
  /* D'abord pendant le geste, ensuite seulement l'asynchrone. */
  if(copieSynchroneIndem(null,texte)){fait();return;}
  if(navigator.clipboard&&navigator.clipboard.writeText)
@@ -8633,14 +8638,14 @@ function copierMailRiche(){
    ?"\n\n"+bilanTexte():"");
  var html=mailRicheHTML();
  function faitRiche(){statutCopieIndem(
-  "Fiche copiée avec la mise en forme — dans Mail, touchez "+
-  "le message, puis Coller.",true);}
+  "Fiche copiée avec la mise en forme — touchez « Ouvrir "+
+  "dans Mail », puis collez sous « Bonjour, ».",true);}
  function faitTexte(){statutCopieIndem(
   "Mise en forme refusée par l'iPad : fiche copiée en texte "+
   "simple — collez-la dans votre mail.",true);}
  function echec(){statutCopieIndem(
-  "Copie impossible sur cet iPad : touchez « Ouvrir dans "+
-  "Mail », le contenu y est déjà préparé.",false);}
+  "Copie impossible sur cet iPad : réessayez la copie, "+
+  "Mail ne prépare que « Bonjour, ».",false);}
  /* 1. Pendant le geste : sélection du bloc mis en forme.
     C'est le chemin que Safari iPad accepte à coup sûr. */
  if(copieSynchroneIndem(html,texte)){faitRiche();return;}
