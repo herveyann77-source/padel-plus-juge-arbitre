@@ -1,4 +1,26 @@
-# Padel+ nouveau — étape 2 : un tournoi de bout en bout
+# Padel+ JA — logiciel juge-arbitre de Yann
+
+Version en ligne : 123 (21 décembre 2026, 11 h 20), à l'adresse unique
+https://herveyann77-source.github.io/padel-plus-juge-arbitre/
+Premier tournoi réel couru dessus le dimanche 20 décembre 2026 (Ozoir).
+Rien ne part en ligne sans le clic de Yann ; à chaque mise en ligne,
+numero +1 dans `version.js` avec date/heure, et même numéro dans
+`sw.js` (CACHE vN).
+
+## Tests automatiques (avant chaque livraison)
+
+`node tests-tout.mjs` lance les quatre suites dans Chromium
+(profil jetable, Supabase simulé, aucune donnée de Yann) :
+`test.mjs` (parcours complet), `tests-v86.mjs`, `tests-v116.mjs`,
+`tests-v118.mjs`. Le 21 décembre 2026, après le ménage du code
+(25 fonctions mortes retirées d'`app.js`, 3 653 déclarations CSS
+jamais gagnantes retirées de `style.css`, écrans vérifiés identiques
+avant/après), les quatre suites passent : 113 contrôles verts.
+Ce ménage est en ligne depuis la version 123 (21 décembre 2026, 11 h 20), au clic de Yann.
+
+## Historique (décembre 2026, construction)
+
+### Étape 2 : un tournoi de bout en bout
 
 Construit à côté du Padel+ actuel, sans y toucher. Aucune donnée réelle.
 
