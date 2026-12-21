@@ -1,6 +1,6 @@
 # Padel+ JA — logiciel juge-arbitre de Yann
 
-Version en ligne : 123 (21 décembre 2026, 11 h 20), à l'adresse unique
+Version en ligne : 124 (21 décembre 2026, 13 h 32), à l'adresse unique
 https://herveyann77-source.github.io/padel-plus-juge-arbitre/
 Premier tournoi réel couru dessus le dimanche 20 décembre 2026 (Ozoir).
 Rien ne part en ligne sans le clic de Yann ; à chaque mise en ligne,

@@ -8338,7 +8338,10 @@ function envoiHTML(r){
   "&body="+mailEnc(corps)+"'>Ouvrir dans Mail</a>"+
   "<button class='btn ghost' type='button' "+
   "data-fiche-action='copier-mail'>Copier en texte simple</button>"+
-  "</div>";
+  "</div>"+
+  "<p id='indemCopieStatut' role='status' aria-live='polite' "+
+  "style='margin:10px 0 0;min-height:20px;font-weight:700;"+
+  "color:#44637c'></p>";
  h+="<div class='indbtns'>"+recuHTML(r)+
   "<button type='button' class='indpill' style='margin-left:auto' "+
   "data-fiche-action='comment' aria-expanded='"+
@@ -8509,18 +8512,57 @@ function bilanTexte(){
    fmtEuros(+r.c.prixJoueur||0)+" par joueur = − "+fmtEuros(r.indemnite));
  }
  return l.join("\n");}
+/* Statut de copie visible sous les boutons d'envoi : toast()
+   ne montre rien (bandeaux supprimés), donc le résultat de la
+   copie s'écrit ici, honnêtement, copié ou pas. */
+function statutCopieIndem(message,ok){
+ var el=document.getElementById("indemCopieStatut");
+ if(el){el.textContent=message;
+  el.style.color=ok?"#078b84":"#c62828";}
+ toast(message);}
+/* Copie synchrone pendant le geste du doigt. Sur iPad Safari,
+   une copie lancée après un refus asynchrone a perdu le geste
+   et échoue en silence : c'est ce qui est arrivé le 21 décembre
+   2026, collage impossible dans Mail. On copie donc d'abord
+   tout de suite, par sélection d'un bloc mis en forme, comme
+   un copier manuel ; le presse-papiers reçoit la présentation
+   et le texte. Renvoie vrai seulement si le navigateur dit oui. */
+function copieSynchroneIndem(html,texte){
+ var d=document.createElement("div");
+ d.setAttribute("contenteditable","true");
+ d.style.cssText="position:fixed;left:0;top:0;width:700px;"+
+  "opacity:0.01;pointer-events:none;z-index:-1;background:#fff";
+ /* Le <style> du HTML autonome ne doit pas partir en texte
+    dans le collage : la présentation vient des styles de la
+    page, appliqués au bloc sélectionné. */
+ if(html){d.innerHTML=html;
+  d.querySelectorAll("style").forEach(function(el){el.remove();});}
+ else d.textContent=texte;
+ document.body.appendChild(d);
+ /* Safari iPad ne copie que la sélection du bloc qui a le
+    focus : on le lui donne avant de sélectionner. */
+ try{d.focus();}catch(e){}
+ var sel=window.getSelection(),ok=false;
+ try{
+  var r=document.createRange();
+  r.selectNodeContents(d);
+  sel.removeAllRanges();sel.addRange(r);
+  ok=document.execCommand("copy")===true;
+ }catch(e){ok=false;}
+ try{sel.removeAllRanges();}catch(e){}
+ d.remove();
+ return ok;}
 function copierTexteIndem(texte,quoi){
- function fait(){toast(quoi+" copié — prêt à coller.");}
- function secours(){
-  var ta=document.createElement("textarea");
-  ta.value=texte;document.body.appendChild(ta);
-  ta.select();
-  try{document.execCommand("copy");fait();}
-  catch(e){toast("Copie impossible ici : sélectionnez le texte à la main.");}
-  ta.remove();}
+ function fait(){statutCopieIndem(quoi+
+  " copié en texte simple — collez-le dans votre mail.",true);}
+ function echec(){statutCopieIndem(
+  "Copie impossible sur cet iPad : touchez « Ouvrir dans "+
+  "Mail », le contenu y est déjà préparé.",false);}
+ /* D'abord pendant le geste, ensuite seulement l'asynchrone. */
+ if(copieSynchroneIndem(null,texte)){fait();return;}
  if(navigator.clipboard&&navigator.clipboard.writeText)
-  navigator.clipboard.writeText(texte).then(fait,secours);
- else secours();}
+  navigator.clipboard.writeText(texte).then(fait,echec);
+ else echec();}
 /* Copie du mail avec la mise en forme exacte des documents
    affichés : à coller dans la messagerie, présentation gardée.
    Repli en texte simple si le navigateur refuse le riche. */
@@ -8553,7 +8595,7 @@ function mailRicheHTML(){
   ".fiche6-eyebrow{color:#078b84;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px}"+
   ".fiche6-title{font-size:28px;line-height:1.1;color:#0a2b45;margin:0}"+
   ".fiche6-date{font-size:16px;color:#49687f;margin:6px 0 16px}"+
-  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:20px 24px}"
+  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:20px 24px}"+
   ".fiche6-coords{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:2px 2px 16px;border-bottom:1px solid #dbe7ef;margin-bottom:6px}.fiche6-coord small{display:block;color:#078b84;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px}.fiche6-coord b,.fiche6-coord span{display:block;color:#0a2b45;line-height:1.45}.fiche6-coord b{font-size:17px}.fiche6-coord span{font-size:15px}"+
   ".fiche6-line{display:flex;justify-content:space-between;gap:24px;padding:12px 2px;border-bottom:1px solid #dbe7ef;font-size:16px}"+
   ".fiche6-line b{color:#0a2b45}.fiche6-line span{font-weight:800;color:#0a2b45;text-align:right}"+
@@ -8589,16 +8631,41 @@ function copierMailRiche(){
  var texte=ficheTexte()+
   (envoiAvecBilan()
    ?"\n\n"+bilanTexte():"");
+ var html=mailRicheHTML();
+ function faitRiche(){statutCopieIndem(
+  "Fiche copiée avec la mise en forme — dans Mail, touchez "+
+  "le message, puis Coller.",true);}
+ function faitTexte(){statutCopieIndem(
+  "Mise en forme refusée par l'iPad : fiche copiée en texte "+
+  "simple — collez-la dans votre mail.",true);}
+ function echec(){statutCopieIndem(
+  "Copie impossible sur cet iPad : touchez « Ouvrir dans "+
+  "Mail », le contenu y est déjà préparé.",false);}
+ /* 1. Pendant le geste : sélection du bloc mis en forme.
+    C'est le chemin que Safari iPad accepte à coup sûr. */
+ if(copieSynchroneIndem(html,texte)){faitRiche();return;}
+ /* 2. Presse-papiers moderne, valeurs en promesses : Safari
+    refuse les Blob directs dans ClipboardItem. */
  if(navigator.clipboard&&navigator.clipboard.write&&
     typeof ClipboardItem!=="undefined"){
-  var item=new ClipboardItem({
-   "text/html":new Blob([mailRicheHTML()],{type:"text/html"}),
-   "text/plain":new Blob([texte],{type:"text/plain"})});
-  navigator.clipboard.write([item]).then(function(){
-   toast("Mail copié avec la mise en forme — collez-le dans "+
-    "votre messagerie.",5200);},
-  function(){copierTexteIndem(texte,"Mail");});
- }else copierTexteIndem(texte,"Mail");}
+  var item;
+  try{item=new ClipboardItem({
+   "text/html":Promise.resolve(
+    new Blob([html],{type:"text/html"})),
+   "text/plain":Promise.resolve(
+    new Blob([texte],{type:"text/plain"}))});}
+  catch(e){item=null;}
+  if(item){
+   navigator.clipboard.write([item]).then(faitRiche,function(){
+    /* 3. Repli texte simple, dit honnêtement. */
+    if(navigator.clipboard.writeText)
+     navigator.clipboard.writeText(texte).then(faitTexte,echec);
+    else echec();});
+   return;}}
+ /* 3. Repli texte simple, dit honnêtement. */
+ if(navigator.clipboard&&navigator.clipboard.writeText)
+  navigator.clipboard.writeText(texte).then(faitTexte,echec);
+ else echec();}
 /* Fiche téléchargée / imprimée : le canevas tactile devient
    une image, le bouton Effacer et l'aide disparaissent. */
 function ficheDocTelechargeableHTML(){
@@ -8638,7 +8705,7 @@ function telechargerFiche(){
   "display:grid;place-items:center}.sigbox img{max-height:110px;max-width:100%}"+
   ".fiche6-eyebrow{color:#078b84;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px}"+
   ".fiche6-title{font-size:30px;color:#0a2b45;margin:0}.fiche6-date{color:#49687f;margin:8px 0 18px}"+
-  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:22px 26px}"
+  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:22px 26px}"+
   ".fiche6-coords{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:2px 2px 16px;border-bottom:1px solid #dbe7ef;margin-bottom:6px}.fiche6-coord small{display:block;color:#078b84;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px}.fiche6-coord b,.fiche6-coord span{display:block;color:#0a2b45;line-height:1.45}.fiche6-coord b{font-size:17px}.fiche6-coord span{font-size:15px}"+
   ".fiche6-line{display:flex;justify-content:space-between;gap:24px;padding:13px 2px;border-bottom:1px solid #dbe7ef}"+
   ".fiche6-line span{font-weight:800;text-align:right}"+
