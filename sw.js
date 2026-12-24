@@ -3,12 +3,20 @@
    elle est récupérée ; le cache ne sert que sans réseau.
    Changer CACHE à chaque mise en ligne force le nettoyage.
    Le numéro de CACHE = le numéro de version affiché (version.js). */
-const CACHE='padel-plus-juge-arbitre-v128';
+const CACHE='padel-plus-juge-arbitre-v129';
+const CACHE_PHOTOS='padel-plus-photos-v1';
 const FILES=['./','index.html','style.css','donnees-1.js','donnees-2.js','donnees-3.js','donnees-4.js','qr.js','copie-supabase.js','version.js','app.js','ameliorations.js','v87.js','v88.js','v99.js','v112.js','v116.js','manifest.webmanifest','icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(
- caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
+ Promise.all([
+  caches.open(CACHE).then(c=>Promise.all(FILES
+   .filter(f=>f.indexOf('donnees-')!==0)
+   .map(f=>c.add(f).catch(()=>null)))),
+  caches.open(CACHE_PHOTOS).then(c=>Promise.all(FILES
+   .filter(f=>f.indexOf('donnees-')===0)
+   .map(f=>c.add(f).catch(()=>null))))])
+ .then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(
- caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x))))
+ caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE&&x!==CACHE_PHOTOS).map(x=>caches.delete(x))))
  .then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
  if(e.request.method!=='GET')return;
@@ -16,7 +24,8 @@ self.addEventListener('fetch',e=>{
  e.respondWith(
   fetch(e.request,{cache:'no-cache'}).then(r=>{
    const copy=r.clone();
-   caches.open(CACHE).then(c=>c.put(e.request,copy));
+   caches.open(/donnees-\d+\.js$/.test(new URL(e.request.url).pathname)
+    ?CACHE_PHOTOS:CACHE).then(c=>c.put(e.request,copy));
    return r;})
   .catch(()=>caches.match(e.request,{ignoreSearch:true})
    .then(r=>r||caches.match('index.html'))));});

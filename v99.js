@@ -210,6 +210,13 @@ function detailsPropres(cleSeule){
   if(cleSeule&&k!==cleSeule)return;
   if(source.supprimes[k])supprimes[k]=true;});
  return{phone:"",email:"",byId:byId,supprimes:supprimes};}
+function compteursTS(x){
+ var out={};
+ if(x&&typeof x==="object")
+  Object.keys(x).forEach(function(k){
+   if(/^(total|poule|[1-8])$/.test(k)&&nombre(x[k])!=null)
+    out[k]=nombre(x[k]);});
+ return out;}
 function statsGlobalesPropres(cle){
  /* v118, précision Yann : les statistiques de l'ensemble
     de ses tournois restent sur la Vue TV, mais calculées
@@ -229,10 +236,12 @@ function statsGlobalesPropres(cle){
   var hist=tvHistorique(tActuel,
    typeof planBuild==="function"?planBuild():null);
   if(!hist)return null;
-  var joueurs={};
+  var joueurs={},compteurJoueur=0;
   Object.keys(hist.joueurs||{}).forEach(function(k){
    var j=hist.joueurs[k]||{};
-   joueurs[k]={nom:texte(j.nom),tournois:nombre(j.tournois)||0,
+   /* v129 : clé d'ordre seulement, aucun lien avec la
+      licence, jamais la vraie licence vers la télé. */
+   joueurs["TV"+(++compteurJoueur)]={nom:texte(j.nom),tournois:nombre(j.tournois)||0,
     matchs:nombre(j.matchs)||0,v:nombre(j.v)||0,
     d:nombre(j.d)||0,jeuxPour:nombre(j.jeuxPour)||0,
     jeuxContre:nombre(j.jeuxContre)||0};});
@@ -243,8 +252,8 @@ function statsGlobalesPropres(cle){
    joueurs:joueurs,tournois:nombre(hist.tournois)||0,
    matchs:nombre(hist.matchs)||0,
    forfaits:nombre(hist.forfaits)||0,
-   victoiresTS:clone(hist.victoiresTS||{}),
-   tournoisTS:clone(hist.tournoisTS||{}),
+   victoiresTS:compteursTS(hist.victoiresTS),
+   tournoisTS:compteursTS(hist.tournoisTS),
    quarts:{ts:nombre(hist.quarts&&hist.quarts.ts)||0,
     poule:nombre(hist.quarts&&hist.quarts.poule)||0,
     total:nombre(hist.quarts&&hist.quarts.total)||0}};
@@ -449,7 +458,7 @@ applyState=function(st){
 var _saveState=saveState;
 saveState=function(fromInput){
  if(window.PADEL_TV_TELE)return;
- _saveState(fromInput);
+ if(_saveState(fromInput)===false)return;
  planifierPublicationTele();};
 
 /* ---------- Un seul bouton côté iPad, télé dans Safari ----------

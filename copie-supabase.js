@@ -801,7 +801,7 @@
     return appelTable(TABLE_SCORES_PROPOSES +
       "?select=id,match_key,label,equipes,vainqueur_ref,score,propose_le" +
       "&tournoi_key=eq." + encodeURIComponent(tournoiKey) +
-      "&order=propose_le.asc&limit=50", { method: "GET" });
+      "&order=propose_le.desc&limit=50", { method: "GET" });
   }
   function supprimerScorePropose(id) {
     if (config.lectureSeule)

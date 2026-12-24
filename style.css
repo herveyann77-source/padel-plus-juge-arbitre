@@ -13611,3 +13611,9 @@ body .fft-alerte b{color:#8a6100}
 body .fft-alerte.fft-info{border-color:#9fd8d2;background:#eefaf8;
  color:#0a4a44}
 body .fft-alerte.fft-info b{color:#078b84}
+
+/* v129 point 13 : survol souris seulement, titres TV en deux lignes, zones tactiles invisibles 44 px. */
+@media (hover:none),(pointer:coarse){button:hover,a:hover{transform:none!important}}
+.tvtitle h3,.tvtitle p{white-space:normal!important;text-overflow:clip!important;overflow:visible!important}
+.pool-piste-btn,.pool-changer,.score-btn,.match-arrow{position:relative}
+.pool-piste-btn::after,.pool-changer::after,.score-btn::after,.match-arrow::after{content:"";position:absolute;inset:-6px;min-height:44px}

@@ -351,7 +351,7 @@ renderPlanning=function(){
 var _saveState=saveState;
 saveState=function(fromInput){
  if(window.PADEL_TV_TELE||window.PADEL_JOUEUR)return;
- _saveState(fromInput);
+ if(_saveState(fromInput)===false)return;
  planifierPublication();};
 var _collectState=collectState;
 collectState=function(){

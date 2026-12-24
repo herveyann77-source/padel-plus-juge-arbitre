@@ -935,7 +935,7 @@ var _saveState=saveState;
 saveState=function(fromInput){
  if(window.PADEL_TV_TELE)return;
  try{comparerHistorique();}catch(e){}
- _saveState(fromInput);
+ if(_saveState(fromInput)===false)return;
  majHistoriqueUI();};
 
 /* Clics des nouveaux boutons, un seul endroit. */
