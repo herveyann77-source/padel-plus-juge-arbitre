@@ -302,7 +302,7 @@ function poolLettres(pools){
  return Object.keys(pools||{}).filter(function(l){
   return pools[l]&&pools[l].length;}).sort();}
 function poolSlotVide(){
- return{etat:"attente",score:null,wo:false,abandon:false,
+ return{etat:"attente",score:null,wo:false,abandon:false,disqualifie:false,
   winner:null,balles:false,lanceA:null,duree:null,piste:null,
   a:null,b:null,format:null,finiA:null,
   echauffementMinutes:null};}
@@ -404,7 +404,7 @@ function resolvePool(letter,pools,state){
   var utiliseesG={},slotsG=ordre.map(function(id,i){
    var mm=st.m[id];
    var slot={id:id,kind:"poule",num:i+1,
-    etat:mm.etat,score:mm.score,scoreArret:mm.scoreArret||null,wo:!!mm.wo,abandon:!!mm.abandon,
+    etat:mm.etat,score:mm.score,scoreArret:mm.scoreArret||null,wo:!!mm.wo,abandon:!!mm.abandon,disqualifie:!!mm.disqualifie,
     winner:mm.winner,balles:!!mm.balles,lanceA:mm.lanceA,
     duree:mm.duree,
     echauffementMinutes:typeof mm.echauffementMinutes==="number"
@@ -441,7 +441,7 @@ function resolvePool(letter,pools,state){
   var def=poolSlotDef(id);
   var s={id:id,kind:def.kind,num:i+1,
    etat:st.m[id].etat,score:st.m[id].score,scoreArret:st.m[id].scoreArret||null,wo:!!st.m[id].wo,
-   abandon:!!st.m[id].abandon,
+   abandon:!!st.m[id].abandon,disqualifie:!!st.m[id].disqualifie,
    winner:st.m[id].winner,balles:!!st.m[id].balles,
    lanceA:st.m[id].lanceA,duree:st.m[id].duree,
    echauffementMinutes:typeof st.m[id].echauffementMinutes==="number"
@@ -485,7 +485,7 @@ function resolvePool(letter,pools,state){
  function pointsProjetes(liste){
   var pts={};seeds.forEach(function(id){pts[id]=0;});
   liste.forEach(function(s){
-   if(s.a&&s.b)pts[vainqueur(s)]+=3;});
+   if(s.a&&s.b){pts[vainqueur(s)]+=2;pts[perdant(s)]+=1;}});
   return pts;}
  function trierParImportance(paires,pts){
   return paires.slice().sort(function(x,y){
@@ -575,8 +575,13 @@ function poolFinished(letter,pools,state){
       ?matchFormatEffectif(s.format,null):"D2");
     score=s.winner===s.a?wg
      :parseScore(wg).map(function(x){return x[1]+"-"+x[0];}).join(" ");}
-   return[s.a,s.b,score,s.winner,!!s.abandon];});}
-/* Classement de poule : points (3/0), différence de sets, différence de jeux, confrontation directe */
+   return[s.a,s.b,score,s.winner,!!s.abandon,!!s.wo,!!s.disqualifie];});}
+/* Classement de poule, guide FFT 2027 chapitre I :
+   victoire 2 points, défaite jouée 1 point (abandon compris),
+   défaite par disqualification −1, défaite par WO −2.
+   Égalité de points : différence de sets, puis de jeux, sur
+   toute la poule ; puis les mêmes différences sur les seuls
+   matchs entre les paires à égalité ; enfin tirage au sort. */
 function poolStandings(letter,pools,state){
  pools=pools||POOLS;
  var st={};(pools[letter]||[]).forEach(function(id){st[id]={id:id,pts:0,j:0,v:0,d:0,
@@ -585,9 +590,11 @@ function poolStandings(letter,pools,state){
  finis.forEach(function(m){
    if(!st[m[0]]||!st[m[1]])return;
    var w=m[3]||winnerOf(m),l=w===m[0]?m[1]:m[0];
-   st[w].pts+=3;st[w].v++;st[l].d++;st[m[0]].j++;st[m[1]].j++;
-   /* v116 : abandon déjà converti en score officiel FFT,
-      compté comme un score normal, sets et jeux. */
+   st[w].pts+=2;st[w].v++;st[l].d++;st[m[0]].j++;st[m[1]].j++;
+   st[l].pts+=m[5]?-2:m[6]?-1:1;
+   /* Abandon et disqualification en cours : score officiel
+      FFT (jeux restants au vainqueur), compté sets et jeux.
+      WO : score forfaitaire selon le format. */
    parseScore(m[2]).forEach(function(x,xi){
      if(x[0]>x[1]){st[m[0]].sets++;st[m[0]].setsPlus++;st[m[1]].sets--;st[m[1]].setsMoins++;}
      else if(x[1]>x[0]){st[m[1]].sets++;st[m[1]].setsPlus++;st[m[0]].sets--;st[m[0]].setsMoins++;}
@@ -597,39 +604,54 @@ function poolStandings(letter,pools,state){
  });
  var etatPoule=(state||POOL_STATE||{})[letter]||{};
  var tirage=Array.isArray(etatPoule.tirageEgalite)?etatPoule.tirageEgalite:[];
+ var ordrePoule=pools[letter]||[];
  var lignes=Object.values(st).sort(function(a,b){
-   if(b.pts!==a.pts)return b.pts-a.pts;
-   if(b.sets!==a.sets)return b.sets-a.sets;
-   if(b.jeux!==a.jeux)return b.jeux-a.jeux;
-   var direct=finis.filter(function(m){return (m[0]===a.id&&m[1]===b.id)||(m[0]===b.id&&m[1]===a.id);})[0];
-   if(direct)return (direct[3]||winnerOf(direct))===a.id?-1:1;
-   var ta=tirage.indexOf(a.id),tb=tirage.indexOf(b.id);
-   if(ta>=0||tb>=0)return (ta<0?999:ta)-(tb<0?999:tb);
-   return (pools[letter]||[]).indexOf(a.id)-(pools[letter]||[]).indexOf(b.id);});
- /* v118 : égalité parfaite signalée, jamais tranchée en silence.
-    Groupe à points, sets et jeux égaux que la confrontation
-    directe ne départage pas proprement (cycle à 3, ou pas de
-    confrontation) et qu'aucun tirage n'a encore départagé. */
+   return b.pts-a.pts||b.sets-a.sets||b.jeux-a.jeux||
+    ordrePoule.indexOf(a.id)-ordrePoule.indexOf(b.id);});
+ /* Départage entre paires encore à égalité : sets puis jeux
+    sur les seuls matchs qui les ont opposées. */
+ function miniDiff(groupe){
+  var ids=groupe.map(function(x){return x.id;}),mini={};
+  ids.forEach(function(id){mini[id]={sets:0,jeux:0};});
+  finis.forEach(function(m){
+   if(ids.indexOf(m[0])<0||ids.indexOf(m[1])<0)return;
+   parseScore(m[2]).forEach(function(x){
+    if(x[0]>x[1]){mini[m[0]].sets++;mini[m[1]].sets--;}
+    else if(x[1]>x[0]){mini[m[1]].sets++;mini[m[0]].sets--;}
+    mini[m[0]].jeux+=x[0]-x[1];mini[m[1]].jeux+=x[1]-x[0];});});
+  return mini;}
  var terminee=pouleTermineeV118(letter,pools,state);
  lignes.forEach(function(x){x.egaliteParfaite=false;});
- if(terminee){
-  var i=0;
-  while(i<lignes.length){
-   var j=i+1;
-   while(j<lignes.length&&lignes[j].pts===lignes[i].pts&&
-    lignes[j].sets===lignes[i].sets&&lignes[j].jeux===lignes[i].jeux)j++;
-   if(j-i>1){
-    var groupe=lignes.slice(i,j);
-    var dejaTire=groupe.every(function(x){return tirage.indexOf(x.id)>=0;});
-    var separe=false;
-    if(groupe.length===2){
-     var d=finis.filter(function(m){
-      return (m[0]===groupe[0].id&&m[1]===groupe[1].id)||
-       (m[0]===groupe[1].id&&m[1]===groupe[0].id);})[0];
-     separe=!!d;}
-    if(!dejaTire&&!separe)
-     groupe.forEach(function(x){x.egaliteParfaite=true;});}
-   i=j;}}
+ var i=0;
+ while(i<lignes.length){
+  var j=i+1;
+  while(j<lignes.length&&lignes[j].pts===lignes[i].pts&&
+   lignes[j].sets===lignes[i].sets&&lignes[j].jeux===lignes[i].jeux)j++;
+  if(j-i>1){
+   var groupe=lignes.slice(i,j),mini=miniDiff(groupe);
+   groupe.sort(function(a,b){
+    return mini[b.id].sets-mini[a.id].sets||
+     mini[b.id].jeux-mini[a.id].jeux||
+     (tirage.indexOf(a.id)<0?999:tirage.indexOf(a.id))-
+     (tirage.indexOf(b.id)<0?999:tirage.indexOf(b.id))||
+     ordrePoule.indexOf(a.id)-ordrePoule.indexOf(b.id);});
+   lignes.splice.apply(lignes,[i,j-i].concat(groupe));
+   /* Égalité parfaite : même mini-départage, poule terminée,
+      aucun tirage encore fait — signalée, jamais tranchée
+      en silence ; le tirage au sort décide. */
+   if(terminee){
+    var k=0;
+    while(k<groupe.length){
+     var l2=k+1;
+     while(l2<groupe.length&&
+      mini[groupe[l2].id].sets===mini[groupe[k].id].sets&&
+      mini[groupe[l2].id].jeux===mini[groupe[k].id].jeux)l2++;
+     if(l2-k>1&&!groupe.slice(k,l2).every(function(x){
+       return tirage.indexOf(x.id)>=0;}))
+      groupe.slice(k,l2).forEach(function(x){
+       x.egaliteParfaite=true;});
+     k=l2;}}}
+  i=j;}
  return lignes;
 }
 function pouleTermineeV118(letter,pools,state){
@@ -695,7 +717,7 @@ function libelleDestination(letter,phase,i,standings){
  var st=standings[i];
  var rivaux=standings.filter(function(x){
   return x.id!==st.id&&
-   x.pts+3*Math.max(0,standings.length-1-x.j)>=st.pts;}).length;
+   x.pts+2*Math.max(0,standings.length-1-x.j)>=st.pts;}).length;
  var certain=pouleTerminee(letter,pools,state)||rivaux<nbQ;
  var dest=destinationQualifies();
  return certain?"✓ Qualifié → "+dest
@@ -2984,7 +3006,7 @@ function selectHTML(id,opts,def,label){
   var v=Array.isArray(o)?o[0]:o,t=Array.isArray(o)?(o[2]||o[1]):o;
   return "<option value='"+v+"'"+(v===def?" selected":"")+">"+t+"</option>";}).join("")+"</select>";
 }
-var OPT_CAT=["P25","P50","P100","P250","P500"],OPT_SEXE=[["Messieurs",genreChoixHTML("Messieurs")],["Dames",genreChoixHTML("Dames")],["Mixte",genreChoixHTML("Mixte")]];
+var OPT_CAT=["P25","P50","P100","P250","P500","P1000"],OPT_SEXE=[["Messieurs",genreChoixHTML("Messieurs")],["Dames",genreChoixHTML("Dames")],["Mixte",genreChoixHTML("Mixte")]];
 /* Tous les nombres d'équipes possibles, de 5 à 32, pas
    seulement les pairs : un tournoi à 7, 9, 13 ou 27 équipes
    se crée comme les autres. */
@@ -3796,6 +3818,7 @@ var planDragKey=null,planMoveKey=null,planLaunchKey=null;
 var planLaunchFormat=null;
 var planScoreKey=null,planScoreWinner=null;
 var planScoreAbandon=false,planScoreAutre=false;
+var planScoreArretMode="abandon";
 var planScoreAbandonSel=null;
 /* Saisie set par set (formats A, B, C) et mode WO / Abandon /
    Autre, comme dans les Poules et le Tableau final. */
@@ -3859,7 +3882,7 @@ function planBuild(){
     a:planEquipePool(s.a),b:planEquipePool(s.b),
     aLab:null,bLab:null,
     score:s.etat==="termine"?s.score:null,
-    wo:!!s.wo,abandon:!!s.abandon,
+    wo:!!s.wo,abandon:!!s.abandon,disqualifie:!!s.disqualifie,
     winnerSide:s.etat==="termine"
      ?(s.winner===s.a?0:s.winner===s.b?1:null):null,
     winnerRef:s.etat==="termine"?s.winner:null,
@@ -3951,7 +3974,7 @@ function planBuild(){
     a:planEquipeBracket(r.a),b:planEquipeBracket(r.b),
     aLab:r.a?null:def.a.label,bLab:r.b?null:def.b.label,
     score:r.etat==="termine"?st.score:null,
-    wo:!!st.wo,abandon:!!st.abandon,
+    wo:!!st.wo,abandon:!!st.abandon,disqualifie:!!st.disqualifie,
     winnerSide:r.etat==="termine"&&r.winner
      ?(r.winner.key===r.a.key?0:1):null,
     winnerRef:r.etat==="termine"&&r.winner?r.winner.key:null,
@@ -4162,7 +4185,7 @@ function planTeamHTML(m,cote){
     }).join("");
   var scoreLu=m.wo?"WO, forfait, compté "+
     poolWoScoreGagnant(m.format)+" au classement"
-   :(m.abandon?"Abandon, score ":"Score : ")+m.score;
+   :(m.disqualifie?"Disqualification, score ":m.abandon?"Abandon, score ":"Score : ")+m.score;
   score="<button type='button' class='plan-scoreclick"+
    (m.verrouille?" verrouille":"")+
    "' data-plan-score='"+m.key+"' aria-label='"+m.label+
@@ -4606,6 +4629,10 @@ function planRenderScore(){
    " data-plan-score-special='abandon'"+
    " aria-label='Abandon — l’équipe adverse abandonne en cours de match'>"+
    "Abandon</button>"+
+   "<button type='button' class='bm-abandonbtn'"+
+   " data-plan-score-special='disqualification'"+
+   " aria-label='Disqualification — l’équipe adverse est disqualifiée en cours de match, moins 1 point en poule'>"+
+   "Disqualification</button>"+
    "<button type='button' class='bm-autrebtn'"+
    " data-plan-score-special='autre'>Autre score…</button></div>"+
    "</section>";
@@ -4649,21 +4676,25 @@ function planRenderScore(){
    " data-plan-score-abandon aria-expanded='"+planScoreAbandon+
    "' aria-label='Abandon — l’équipe adverse abandonne en cours de match'>"+
    "Abandon</button>"+
+   "<button type='button' class='bm-abandonbtn'"+
+   " data-plan-score-disqualification aria-expanded='"+(planScoreAbandon&&planScoreArretMode==="disqualification")+
+   "' aria-label='Disqualification — l’équipe adverse est disqualifiée en cours de match, moins 1 point en poule'>"+
+   "Disqualification</button>"+
    "<button type='button' class='bm-autrebtn'"+
    " data-plan-score-autre aria-expanded='"+planScoreAutre+
    "'>Autre score…</button></div>";
   if(planScoreAbandon){
    var abPret=abandonSelPret(planScoreAbandonSel,fmt);
    html+="<div class='bm-zone'><p class='bm-step'>"+
-    "Score au moment de l'abandon — <b>touchez les chiffres</b>, "+
+    "Score au moment de "+(planScoreArretMode==="disqualification"?"la disqualification":"l'abandon")+" — <b>touchez les chiffres</b>, "+
     "vainqueur à gauche :</p>"+
     abandonChoixHTML(planScoreAbandonSel,
      "data-plan-score-abandon-num",fmt)+
     "<button type='button' class='bm-valider'"+
     " data-plan-score-valider-abandon"+
-    (abPret?"":" disabled")+">Valider l'abandon</button>"+
+    (abPret?"":" disabled")+">Valider "+(planScoreArretMode==="disqualification"?"la disqualification":"l'abandon")+"</button>"+
     "<p class='bm-hint'>Classement selon le score réel : "+
-    "3 points et le set pour le vainqueur, jeux réels comptés.</p></div>";}
+    "2 points au vainqueur, 1 point à l’équipe qui abandonne, score officiel compté en sets et jeux.</p></div>";}
   if(planScoreAutre){
    var nbSets=["D1","D2","E","F"].indexOf(fmt)>=0?1:3;
    var champs="";
@@ -4684,7 +4715,7 @@ function planRenderScore(){
  ov.hidden=false;
  var close=ov.querySelector(".bm-close");
  if(close)close.focus();}
-function planAppliquerScore(scoreGagnant,wo,abandon){
+function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
  var m=planBuild().byKey[planScoreKey];
  if(!m||(m.etat!=="termine"&&m.etat!=="encours")||
     planScoreWinner==null)return;
@@ -4697,7 +4728,7 @@ function planAppliquerScore(scoreGagnant,wo,abandon){
   dureeP=Math.round(ecouleP>echP?ecouleP-echP:ecouleP);}
  var refs=planScoreRefs(m);
  var vainqueur=planScoreWinner===refs[0]?m.a:m.b;
- var scoreOfficielP=abandon
+ var scoreOfficielP=(abandon||disqualifie)
   ?abandonScoreOfficiel(scoreGagnant,m.format):scoreGagnant;
  var scoreOriente=wo?"WO"
   :(planScoreWinner===refs[0]?scoreOfficielP
@@ -4712,16 +4743,16 @@ function planAppliquerScore(scoreGagnant,wo,abandon){
      du match ne bougent pas, c'est une correction. */
   st.a=slot.a;st.b=slot.b;
   st.etat="termine";st.winner=planScoreWinner;
-  st.wo=!!wo;st.abandon=!!abandon;st.score=scoreOriente;
-  st.scoreArret=abandon?scoreGagnant:null;
+  st.wo=!!wo;st.abandon=!!abandon;st.disqualifie=!!disqualifie;st.score=scoreOriente;
+  st.scoreArret=(abandon||disqualifie)?scoreGagnant:null;
   if(!correctionP){st.finiA=Date.now();st.duree=dureeP;}
   if(!matchFormatValide(st.format))st.format=m.format;
  }else{
   var patchP={etat:"termine",
    equipesLancees:[m.a?m.a.teamId:null,m.b?m.b.teamId:null],
-   winner:planScoreWinner,wo:!!wo,abandon:!!abandon,
+   winner:planScoreWinner,wo:!!wo,abandon:!!abandon,disqualifie:!!disqualifie,
    format:m.format,score:scoreOriente,
-   scoreArret:abandon?scoreGagnant:null};
+   scoreArret:(abandon||disqualifie)?scoreGagnant:null};
   if(!correctionP){patchP.finiA=Date.now();patchP.duree=dureeP;}
   bracketSetMatch(m.defId,patchP);}
  planFermerLancement();
@@ -4748,6 +4779,10 @@ function planAppliquerScore(scoreGagnant,wo,abandon){
   vainqueur.plain+" gagne "+
   (wo?"par WO, compté "+poolWoScoreGagnant(m.format)+
    " au classement"
+   :disqualifie?"par disqualification, arrêt à "+scoreGagnant+
+    ", score officiel "+scoreOfficielP
+   :disqualifie?"par disqualification, arrêt à "+scoreGagnant+
+    ", score officiel "+scoreOfficielB
    :abandon?"par abandon, arrêt à "+scoreGagnant+
     ", score officiel "+scoreOfficielP:scoreGagnant)+
   (avalPlan?". "+avalPlan+" match"+(avalPlan>1?"s":"")+
@@ -4798,7 +4833,7 @@ document.addEventListener("click",function(e){
    planScoreSpecial=specialBtn.getAttribute(
     "data-plan-score-special");
    planScoreWinner=null;planScoreAbandonSel=null;
-   planScoreAbandon=planScoreSpecial==="abandon";
+   planScoreAbandon=planScoreSpecial==="abandon"||planScoreSpecial==="disqualification";planScoreArretMode=planScoreSpecial==="disqualification"?"disqualification":"abandon";
    planScoreAutre=planScoreSpecial==="autre";
    planRenderScore();return;}
   if(e.target.closest("[data-plan-score-retour-sets]")){
@@ -4810,7 +4845,7 @@ document.addEventListener("click",function(e){
    var refChoisie=refsScore[
     +winnerBtn.getAttribute("data-plan-score-winner")];
    planScoreWinner=planScoreWinner===refChoisie?null:refChoisie;
-   planScoreAbandon=planScoreSpecial==="abandon";
+   planScoreAbandon=planScoreSpecial==="abandon"||planScoreSpecial==="disqualification";planScoreArretMode=planScoreSpecial==="disqualification"?"disqualification":"abandon";
    planScoreAutre=planScoreSpecial==="autre";
    planScoreAbandonSel=null;
    planRenderScore();return;}
@@ -4820,7 +4855,14 @@ document.addEventListener("click",function(e){
   if(e.target.closest("[data-plan-score-wo]")){
    planAppliquerScore(null,true,false);return;}
   if(e.target.closest("[data-plan-score-abandon]")){
-   planScoreAbandon=!planScoreAbandon;planScoreAutre=false;
+   var dejaAb=planScoreAbandon&&planScoreArretMode==="abandon";
+   planScoreArretMode="abandon";
+   planScoreAbandon=!dejaAb;planScoreAutre=false;
+   planScoreAbandonSel=null;planRenderScore();return;}
+  if(e.target.closest("[data-plan-score-disqualification]")){
+   var dejaDq=planScoreAbandon&&planScoreArretMode==="disqualification";
+   planScoreArretMode="disqualification";
+   planScoreAbandon=!dejaDq;planScoreAutre=false;
    planScoreAbandonSel=null;planRenderScore();return;}
   var abNum=e.target.closest("[data-plan-score-abandon-num]");
   if(abNum){
@@ -4836,7 +4878,9 @@ document.addEventListener("click",function(e){
    if(!abandonSelPret(planScoreAbandonSel,(planBuild().byKey[planScoreKey]||{}).format)){
     toast("Touchez le score au moment de l'abandon, "+
      "vainqueur à gauche.");return;}
-   planAppliquerScore(abandonSelScore(planScoreAbandonSel),false,true);return;}
+   planAppliquerScore(abandonSelScore(planScoreAbandonSel),false,
+    planScoreArretMode==="abandon",
+    planScoreArretMode==="disqualification");return;}
   if(e.target.closest("[data-plan-score-autre]")){
    planScoreAutre=!planScoreAutre;planScoreAbandon=false;
    planRenderScore();return;}
@@ -6501,6 +6545,28 @@ var REG_CATS=[
    ["Vestiaires","Obligatoires, hommes et femmes séparés (sauf règle de ligue)"]],
   admin:[["Délai d'homologation","4 semaines"],["Droits d'homologation","62 €"],
    ["Prize money","0 à 1 000 €, pris en charge par le club"],
+   ["Résultats dans MOJA","Sous 24 h après la fin"]]},
+ {cat:"P1000",pts:1000,coul:"#7b4bb7",
+  qui:[["Messieurs et dames","Ouvert à tous, sélection au classement (poids de paire)"],
+   ["Épreuves","Dames ou messieurs, pas de mixte"],
+   ["Dames dans un tournoi messieurs","Oui"],
+   ["Paires minimum","Messieurs 24 · Dames 16, tableau final à départ en ligne"],
+   ["Entrée des paires","Au classement, inscriptions closes à J-7, 23 h 59"],
+   ["Wild card","1 pour le tableau final, demande à J-5, 23 h 59"]],
+  formule:[["Formule sportive","Tableau final à départ en ligne, qualifications possibles"],
+   ["Matchs garantis","3 minimum, classement complet fortement recommandé"],
+   ["Formats tableau final","A1 · A2 · B1 · B2, A1 ou A2 dès les huitièmes"],
+   ["Formats matchs de classement","Tout sauf E et F"],
+   ["Durée maximum","3 jours"]],
+  balles:[["Balles neuves","3 par match"],
+   ["Changement de balles","Non obligatoire, obligatoire pour les perdants dès les quarts"]],
+  orga:[["Juge-arbitre","JAP2 minimum, non-joueur, désigné et payé par le club"],
+   ["Pistes minimum","Messieurs 4 · Dames 3, de même nature"],["Hauteur minimale","7 m (8 à 9 m recommandés)"],
+   ["Coaching","Oui, 2 coachs max par paire, déclarés au JA avant le 1er match"],
+   ["Salle de repos","Obligatoire, fruits et barres offerts aux joueurs et coachs"],
+   ["Vestiaires","Obligatoires, hommes et femmes séparés (sauf règle de ligue)"]],
+  admin:[["Délai d'homologation","6 semaines"],["Droits d'homologation","62 €"],
+   ["Prize money","1 000 € minimum, pris en charge par le club"],
    ["Résultats dans MOJA","Sous 24 h après la fin"]]}];
 var regCat="P250";
 function regRows(rows){
@@ -6516,6 +6582,10 @@ function regCharteHTML(){
   "<div class='reghead' style='background:"+c.coul+"'><b>"+c.cat+"</b>"+
   "<span>"+c.pts+" pts au vainqueur, à chaque joueur de la paire</span></div>"+
   "<div class='reggrid'><div><h4>Qui peut jouer</h4>"+regRows(c.qui)+
+  "<h4>Points de poule</h4>"+regRows([
+   ["Victoire","2 points"],["Défaite jouée","1 point, abandon compris"],
+   ["Disqualification","−1 point"],["WO","−2 points"],
+   ["Égalité de points","Différence de sets, puis de jeux ; puis les mêmes différences entre les paires à égalité ; puis tirage au sort"]])+
   "<h4>Balles</h4>"+regRows(c.balles)+"</div>"+
   "<div><h4>Formule et matchs</h4>"+regRows(c.formule)+
   "<h4>Organisation</h4>"+regRows(c.orga)+"</div>"+
@@ -6581,14 +6651,19 @@ var REG_BAREME_P500={
   135,130,125,120,115,110,105,100,85,75,65,55,45,35,25,15],
  Dames:[500,425,375,350,300,275,250,225,190,180,170,160,150,140,130,120,
   100,90,80,70,60,50,40,30,20]};
+var REG_BAREME_P1000={
+ Messieurs:REG_BAREME_P500.Messieurs.map(function(v){return v*2;}),
+ Dames:REG_BAREME_P500.Dames.map(function(v){return v*2;})};
 function regBaremeTable(cat){
- if(cat==="P500"){
-  var rows=REG_BAREME_P500.Messieurs.map(function(v,i){
-   var d=REG_BAREME_P500.Dames[i];
+ if(cat==="P500"||cat==="P1000"){
+  var baremeGrand=cat==="P1000"?REG_BAREME_P1000:REG_BAREME_P500;
+  var plancherDames=cat==="P1000"?"40":"20";
+  var rows=baremeGrand.Messieurs.map(function(v,i){
+   var d=baremeGrand.Dames[i];
    return "<tr><td>"+(i===31?"32 et plus":(i+1)+"<sup>e</sup>")+"</td><td>"+v+"</td><td>"+
-    (d===undefined?"20 (25<sup>e</sup> et plus)":d)+"</td></tr>";}).join("");
+    (d===undefined?plancherDames+" (25<sup>e</sup> et plus)":d)+"</td></tr>";}).join("");
   return "<div class='bareme-wrap'><table class='bareme'><thead><tr><th>Rang final</th>"+
-   "<th>P500 Messieurs</th><th>P500 Dames</th></tr></thead><tbody>"+rows+"</tbody></table></div>"+
+   "<th>"+cat+" Messieurs</th><th>"+cat+" Dames</th></tr></thead><tbody>"+rows+"</tbody></table></div>"+
    "<p class='mut small'>À partir du P500, le barème est le même quel que soit le nombre de paires. "+
    "Points à chaque joueur de la paire.</p>";}
  var rows=REG_BAREMES[cat].map(function(r,i){
@@ -6678,7 +6753,7 @@ var REG_QA=[
  ["Décompte du point", "Comment compte-t-on les points dans un jeu ?", "Comme au tennis : 15, 30 puis 40. À 40 partout, le point décisif peut remplacer l'avantage.", 67],
  ["Décompte du point", "Comment se joue le point décisif à 40 partout ?", "La paire receveuse choisit le côté d'engagement sans changer les positions de relance ; le vainqueur du point gagne le jeu. En mixte, le relanceur est du même sexe que le serveur.", 68],
  ["Décompte du point", "Comment fonctionne l'avantage à 40 partout ?", "Le point suivant donne l'avantage ; gagner le suivant donne le jeu, le perdre ramène à 40 partout, jusqu'à deux points consécutifs.", 69],
- ["Décompte du point", "Quels sont les 9 formats homologués FFT ?", "A1 : 3 sets de 6 jeux. A2 : idem avec point décisif. B1 : 2 sets de 6 jeux, 3e en super jeu décisif à 10 points. B2 : idem avec point décisif. C1 : 2 sets de 4 jeux (jeu décisif à 4/4), 3e en super jeu décisif à 10 points. C2 : idem avec point décisif. D1 : 1 set de 9 jeux (jeu décisif à 8/8). D2 : idem avec point décisif. E : 1 set de 10 points, réservé aux P25.", 70],
+ ["Décompte du point", "Quels sont les 10 formats homologués FFT ?", "A1 : 3 sets de 6 jeux. A2 : idem avec point décisif. B1 : 2 sets de 6 jeux, 3e en super jeu décisif à 10 points. B2 : idem avec point décisif. C1 : 2 sets de 4 jeux (jeu décisif à 4/4), 3e en super jeu décisif à 10 points. C2 : idem avec point décisif. D1 : 1 set de 9 jeux (jeu décisif à 8/8). D2 : idem avec point décisif. E : 1 super jeu décisif à 10 points. F : 1 set de 4 jeux, point décisif, jeu décisif à 3/3. Le guide 2027 limite E et F selon la catégorie et le tour : interdits dans plusieurs tableaux finaux, conseillés en qualifications et matchs de classement.", 70],
  ["Décompte du point", "Quelle différence entre jeu décisif et super jeu décisif ?", "Le jeu décisif se gagne à 7 points avec 2 d'écart (à 6 partout, on continue jusqu'à cet écart) ; le super jeu décisif à 10 points avec 2 d'écart.", 71],
  ["Les délais", "Quel délai pour se présenter après l'heure de convocation ?", "10 minutes. Ensuite, forfait si au moins un joueur manque, sauf force majeure appréciée par le juge-arbitre, qui laisse alors un délai raisonnable.", 72],
  ["Les délais", "En programmation « à suivre », quel délai après le match précédent ?", "10 minutes maximum après sa fin pour être sur la piste.", 73],
@@ -6955,7 +7030,7 @@ function renderReglement(){
   REG_CATS.map(function(c,i){
    var lim=["top 30 000 M · top 3 000 D interdits","top 10 000 M · top 1 000 D interdits",
     "top 5 000 M · top 500 D interdits","top 1 000 M · top 100 D interdits",
-    "ouvert à tous, au poids de paire"][i];
+    "ouvert à tous, au poids de paire","ouvert à tous, au poids de paire, 1 wild card"][i];
    return "<div style='background:"+c.coul+";margin:0 "+(i*4)+"%'><span>"+c.cat+"</span><span>"+lim+"</span></div>";}).join("")+
   "</div>"+
   "<p class='mut small' style='margin-top:12px'>La pyramide des limites par catégorie, du plus ouvert au plus relevé. "+
@@ -8869,7 +8944,7 @@ function clubFicheHTML(c){
   clubChamp(c,"marque","Marque des balles","text",true)+
   "</div></div></details>";}
 function fraisCommunsHTML(){
- var cats=["P25","P50","P100","P250","P500","P1000","P2000","P3000"];
+ var cats=["P25","P50","P100","P250","P500","P1000"];
  return "<details class='fold' data-club-fold='__frais'"+
   (clubsIndemOuverts.__frais?" open":"")+"><summary>"+
   "<span class='cf-sum'>Frais communs à tous les clubs</span> "+
@@ -14673,6 +14748,7 @@ function poolDiff(v){
 var currentPool="A",poolSelWinner=null,poolAutreOpen=null,
  poolChangerOpen=null,poolPisteOpen=null,poolScoreOpen=null,
  poolAbandonOpen=null,poolLancerOpen=null,poolAbandonSel=null,
+ poolArretMode="abandon",
  poolLancerFormat=null;
 /* Saisie set par set en cours dans les Poules (formats A, B, C) :
    {letter,matchId,sa,special} — special = "wo", "abandon" ou
@@ -15146,12 +15222,14 @@ function poolMatchHTML(letter,s,slots){
    :s.winner===s.a?s.score
    :parseScore(s.score).map(function(x){
      return x[1]+"-"+x[0];}).join(" ");
-  var setsAB=(s.wo||s.abandon)
+  var setsAB=(s.wo||s.abandon||s.disqualifie)
    ?parseScore(scoreVainqueur).map(function(x){
      return s.winner===s.a?x:[x[1],x[0]];})
    :parseScore(s.score);
   var scoreAria=s.wo
    ?"WO, forfait, compté "+scoreVainqueur+" au classement"
+   :s.disqualifie
+   ?"Disqualification, score "+scoreVainqueur+" dans le sens du vainqueur"
    :s.abandon
    ?"Abandon, score "+scoreVainqueur+" dans le sens du vainqueur"
    :"Score : "+s.score+(scoreTB(s.score,fmt)?", jeu décisif":"");
@@ -15164,6 +15242,10 @@ function poolMatchHTML(letter,s,slots){
       (x[cote]>x[1-cote]?" setwin":"")+"' aria-hidden='true'>"+
       x[cote]+"</span>";}).join("")+"</button>";});
   meta=s.wo?"WO — forfait, compté "+scoreVainqueur+" au classement"
+   :s.disqualifie?"Disqualification — score officiel "+scoreVainqueur+
+    (s.scoreArret?" (arrêt à "+
+     (s.winner===s.a?s.scoreArret:parseScore(s.scoreArret).map(function(x){return x[1]+"-"+x[0];}).join(" "))+
+     " dans le sens des équipes)":"")
    :s.abandon?"Abandon — score officiel "+scoreVainqueur+
     (s.scoreArret?" (arrêt à "+
      (s.winner===s.a?s.scoreArret:parseScore(s.scoreArret).map(function(x){return x[1]+"-"+x[0];}).join(" "))+
@@ -15315,6 +15397,11 @@ function poolMatchHTML(letter,s,slots){
     " data-match='"+s.id+
     "' aria-label='Abandon — l&rsquo;équipe adverse abandonne en cours de match'>"+
     "Abandon</button>"+
+    "<button type='button' class='pm-abandonbtn'"+
+    " data-pm-action='saisie-special' data-special='disqualification'"+
+    " data-match='"+s.id+
+    "' aria-label='Disqualification — l&rsquo;équipe adverse est disqualifiée en cours de match, moins 1 point en poule'>"+
+    "Disqualification</button>"+
     "<button type='button' class='pm-scorechip autre'"+
     " data-pm-action='saisie-special' data-special='autre'"+
     " data-match='"+s.id+"'>Autre score…</button></div></div>";
@@ -15360,6 +15447,11 @@ function poolMatchHTML(letter,s,slots){
     "' aria-expanded='"+(poolAbandonOpen===letter+"-"+s.id)+
     "' aria-label='Abandon — l&rsquo;équipe adverse abandonne en cours de match'>"+
     "Abandon</button>"+
+    "<button type='button' class='pm-abandonbtn'"+
+    " data-pm-action='disqualification' data-match='"+s.id+
+    "' aria-expanded='"+(poolAbandonOpen===letter+"-"+s.id&&poolArretMode==="disqualification")+
+    "' aria-label='Disqualification — l&rsquo;équipe adverse est disqualifiée en cours de match, moins 1 point en poule'>"+
+    "Disqualification</button>"+
     "<button type='button' class='pm-scorechip autre'"+
     " data-pm-action='autre' data-match='"+s.id+
     "' aria-expanded='"+(poolAutreOpen===letter+"-"+s.id)+
@@ -15367,15 +15459,15 @@ function poolMatchHTML(letter,s,slots){
    if(poolAbandonOpen===letter+"-"+s.id){
     var abPret=abandonSelPret(poolAbandonSel,fmtSaisie);
     deplie+="<div class='pm-autre pm-abandonzone'>"+
-     "<p class='pm-step'>Score au moment de l'abandon — "+
+     "<p class='pm-step'>Score au moment de "+(poolArretMode==="disqualification"?"la disqualification":"l'abandon")+" — "+
      "<b>touchez les chiffres</b>, vainqueur à gauche :</p>"+
      abandonChoixHTML(poolAbandonSel,
       "data-pm-action='abandon-num' data-match='"+s.id+"'",fmtSaisie)+
      "<button type='button' class='pm-valider'"+
      " data-pm-action='valider-abandon' data-match='"+s.id+"'"+
-     (abPret?"":" disabled")+">Valider l'abandon</button>"+
+     (abPret?"":" disabled")+">Valider "+(poolArretMode==="disqualification"?"la disqualification":"l'abandon")+"</button>"+
      "<span class='pm-hint'>Classement selon le score réel : "+
-     "3 points et le set pour le vainqueur, jeux réels comptés.</span></div>";}
+     "2 points au vainqueur, 1 point à l’équipe qui abandonne, score officiel compté en sets et jeux.</span></div>";}
    if(poolAutreOpen===letter+"-"+s.id){
     var nbSets=["D1","D2","E","F"].indexOf(fmtSaisie)>=0?1:3;
     var champs="";
@@ -15499,8 +15591,9 @@ function poolMatchHTML(letter,s,slots){
    poolTeamCell(letter,s,side)+(scoreHTML||"")+"</div>";}
  var scoreCol="";
  if(s.etat==="termine"){
-  var setsCol=(s.wo||s.abandon)
-   ?parseScore(s.winner===s.a?s.score:parseScore(s.score).map(function(x){return x[1]+"-"+x[0];}).join(" ")).map(function(x){return s.winner===s.a?x:[x[1],x[0]];})
+  var setsCol=(s.wo||s.abandon||s.disqualifie)
+   ?parseScore(scoreVainqueur).map(function(x){
+     return s.winner===s.a?x:[x[1],x[0]];})
    :parseScore(s.score);
   scoreCol="<button type='button' class='pm-scorecol' data-pm-action='score-open' data-match='"+s.id+"' aria-expanded='"+scoreOuvert+"'"+(peutCorriger?" title='Touchez le score pour le modifier'":" disabled")+">"+
    setsCol.map(function(x){return "<span class='pm-setpair'><span class='pm-digit"+(x[0]>x[1]?" setwin":"")+"'>"+x[0]+"</span><span class='pm-dash'>-</span><span class='pm-digit"+(x[1]>x[0]?" setwin":"")+"'>"+x[1]+"</span></span>";}).join("")+
@@ -15886,7 +15979,7 @@ function poolCard(letter,phase){
      du tableau final ensuite : matchs de classement. */
   var qualifie=joues>0&&i<nbQ;
   var etat=qualifie?"qualifie qualifie-"+(i+1):
-   (!terminee&&st.pts+3*Math.max(0,taillePoule-1-st.j)>=seuil)
+   (!terminee&&st.pts+2*Math.max(0,taillePoule-1-st.j)>=seuil)
    ?"possible":"elimine";
   /* « ✓ Qualifié » seulement
      quand c'est certain : poule terminée, ou plus assez de
@@ -15895,7 +15988,7 @@ function poolCard(letter,phase){
      encore passer devant, donc égalité possible = pas certain). */
   var rivauxPeuventRattraper=standings.filter(function(x){
    return x.id!==st.id&&
-    x.pts+3*Math.max(0,taillePoule-1-x.j)>=st.pts;}).length;
+    x.pts+2*Math.max(0,taillePoule-1-x.j)>=st.pts;}).length;
   var qualifieCertain=joues>0&&!st.egaliteParfaite&&
    (terminee?i<nbQ:rivauxPeuventRattraper<nbQ);
   var badge=st.egaliteParfaite
@@ -16299,13 +16392,13 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    if(fromComp!==place){
     st.ordre.splice(fromComp,1);
     st.ordre.splice(place,0,comp);}}}
- function appliquerScore(letter,s,winnerId,scoreGagnant,wo,abandon){
+ function appliquerScore(letter,s,winnerId,scoreGagnant,wo,abandon,disqualifie){
   var m=poolCtx().state[letter].m[s.id];
   /* Score entré : les équipes écrites sont figées telles quelles */
   m.a=s.a;m.b=s.b;
   if(s.etat==="pret")reordonnerApresChoix(letter,s.id);
   var correction=s.etat==="termine";
-  m.etat="termine";m.winner=winnerId;m.wo=!!wo;m.abandon=!!abandon;
+  m.etat="termine";m.winner=winnerId;m.wo=!!wo;m.abandon=!!abandon;m.disqualifie=!!disqualifie;
   if(!correction)m.finiA=Date.now();
   var ancienFormat=m.format;
   if(poolFormatChoix&&poolFormatChoix.letter===letter&&
@@ -16316,9 +16409,9 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    m.format=matchFormatDefaut(null);
   var formatChange=ancienFormat!==m.format?m.format:null;
   poolFormatChoix=null;poolFormatOpen=null;
-  var scoreOfficiel=abandon
+  var scoreOfficiel=(abandon||disqualifie)
    ?abandonScoreOfficiel(scoreGagnant,m.format):scoreGagnant;
-  m.scoreArret=abandon?scoreGagnant:null;
+  m.scoreArret=(abandon||disqualifie)?scoreGagnant:null;
   m.score=wo?"WO":(winnerId===s.a?scoreOfficiel
    :parseScore(scoreOfficiel).map(function(x){
      return x[1]+"-"+x[0];}).join(" "));
@@ -16343,6 +16436,8 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    teamPlain(winnerId)+" gagne "+
    (wo?"par WO, compté "+poolWoScoreGagnant(m.format)+
     " au classement"
+    :disqualifie?"par disqualification, arrêt à "+scoreGagnant+
+     ", score officiel "+abandonScoreOfficiel(scoreGagnant,m.format)
     :abandon?"par abandon, arrêt à "+scoreGagnant+
      ", score officiel "+abandonScoreOfficiel(scoreGagnant,m.format)
     :scoreGagnant)+
@@ -16496,8 +16591,11 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    poolScoreOpen=letter+"-"+id;poolLancerOpen=null;
    poolAutreOpen=poolSaisie&&poolSaisie.special==="autre"
     ?letter+"-"+id:null;
-   poolAbandonOpen=poolSaisie&&poolSaisie.special==="abandon"
+   poolAbandonOpen=poolSaisie&&(poolSaisie.special==="abandon"||
+     poolSaisie.special==="disqualification")
     ?letter+"-"+id:null;
+   poolArretMode=poolSaisie&&poolSaisie.special==="disqualification"
+    ?"disqualification":"abandon";
    poolAbandonSel=null;
    refreshPool();return;}
   if(action==="set-team"||action==="set-score"||
@@ -16520,7 +16618,8 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    else if(action==="saisie-special"){
     ps.special=btn.getAttribute("data-special");
     poolSelWinner=null;poolAbandonSel=null;
-    poolAbandonOpen=ps.special==="abandon"?letter+"-"+id:null;
+    poolAbandonOpen=(ps.special==="abandon"||ps.special==="disqualification")?letter+"-"+id:null;
+    poolArretMode=ps.special==="disqualification"?"disqualification":"abandon";
     poolAutreOpen=ps.special==="autre"?letter+"-"+id:null;}
    else{
     ps.special=null;poolSelWinner=null;
@@ -16531,8 +16630,11 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    poolAutreOpen=poolAutreOpen===letter+"-"+id?null:letter+"-"+id;
    poolAbandonOpen=null;
    refreshPool();return;}
-  if(action==="abandon"){
-   poolAbandonOpen=poolAbandonOpen===letter+"-"+id?null:letter+"-"+id;
+  if(action==="abandon"||action==="disqualification"){
+   var modeArret=action==="disqualification"?"disqualification":"abandon";
+   var dejaArret=poolAbandonOpen===letter+"-"+id&&poolArretMode===modeArret;
+   poolArretMode=modeArret;
+   poolAbandonOpen=dejaArret?null:letter+"-"+id;
    poolAutreOpen=null;poolAbandonSel=null;
    refreshPool();return;}
   if(action==="abandon-num"){
@@ -16551,7 +16653,8 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
     toast("Touchez le score au moment de l'abandon, "+
      "vainqueur à gauche.");return;}
    appliquerScore(letter,s,poolSelWinner.teamId,
-    abandonSelScore(poolAbandonSel),false,true);
+    abandonSelScore(poolAbandonSel),false,
+    poolArretMode==="abandon",poolArretMode==="disqualification");
    poolAbandonSel=null;
    return;}
   if(action==="score"||action==="wo"){
@@ -17631,7 +17734,7 @@ function bracketRowHTML(r,cote){
      x[idx]+"</span>";}).join("");
    score="<button type='button' class='bm-score'"+attrs+
     " aria-label='Score : "+r.st.score+
-    (r.st.abandon?", abandon":"")+
+    (r.st.disqualifie?", disqualification":r.st.abandon?", abandon":"")+
     (r.verrouille?"":", touchez pour modifier")+"'>"+boxes+
     "</button>";}}
  return "<div class='bm-row"+(gagne?" gagnante":perdu?" perdante":"")+
@@ -18227,6 +18330,9 @@ function bmRender(){
     "<button type='button' class='bm-abandonbtn'"+
     " data-bm-action='saisie-special' data-special='abandon'"+
     " data-match='"+r.def.id+"'>Abandon</button>"+
+    "<button type='button' class='bm-abandonbtn'"+
+    " data-bm-action='saisie-special' data-special='disqualification'"+
+    " data-match='"+r.def.id+"'>Disqualification</button>"+
     "<button type='button' class='bm-autrebtn'"+
     " data-bm-action='saisie-special' data-special='autre'"+
     " data-match='"+r.def.id+"'>Autre score…</button></div>";
@@ -18271,7 +18377,10 @@ function bmRender(){
     poolWoScoreGagnant(fmt)+"</button>"+
     "<button type='button' class='bm-abandonbtn'"+
     " data-bm-action='abandon' data-match='"+r.def.id+
-    "' aria-expanded='"+!!bmOpen.abandon+"'>Abandon</button>"+
+    "' aria-expanded='"+(!!bmOpen.abandon&&bmOpen.arretMode!=="disqualification")+"'>Abandon</button>"+
+    "<button type='button' class='bm-abandonbtn'"+
+    " data-bm-action='disqualification' data-match='"+r.def.id+
+    "' aria-expanded='"+(!!bmOpen.abandon&&bmOpen.arretMode==="disqualification")+"'>Disqualification</button>"+
     "<button type='button' class='bm-autrebtn'"+
     " data-bm-action='autre' data-match='"+r.def.id+
     "' aria-expanded='"+!!bmOpen.autre+"'>Autre score…</button>"+
@@ -18279,13 +18388,13 @@ function bmRender(){
    if(bmOpen.abandon){
     var pret=abandonSelPret(bmOpen.abandonSel,fmt);
     html+="<div class='bm-zone'><p class='bm-step'>"+
-     "Score au moment de l'abandon — <b>touchez les chiffres</b>, "+
+     "Score au moment de "+(bmOpen.arretMode==="disqualification"?"la disqualification":"l'abandon")+" — <b>touchez les chiffres</b>, "+
      "vainqueur à gauche :</p>"+
      abandonChoixHTML(bmOpen.abandonSel,
       "data-bm-action='abandon-num' data-match='"+r.def.id+"'",fmt)+
      "<button type='button' class='bm-valider'"+
      " data-bm-action='valider-abandon' data-match='"+r.def.id+"'"+
-     (pret?"":" disabled")+">Valider l'abandon</button></div>";}
+     (pret?"":" disabled")+">Valider "+(bmOpen.arretMode==="disqualification"?"la disqualification":"l'abandon")+"</button></div>";}
    if(bmOpen.autre){
     var nbSets=["D1","D2","E","F"].indexOf(fmt)>=0?1:3;
     var champs="";
@@ -18365,16 +18474,17 @@ function bracketSetMatch(id,patch){
  Object.keys(patch).forEach(function(k){st[k]=patch[k];});
  BRACKET_STATE.parTaille[B][id]=st;
  return st;}
-function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon){
+function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon,disqualifie){
  var vainqueur=winnerKey===r.a.key?r.a:r.b;
  var correction=r.etat==="termine";
  var fmtB=matchFormatEffectif(r.st.format,r.def);
- var scoreOfficielB=abandon
+ var scoreOfficielB=(abandon||disqualifie)
   ?abandonScoreOfficiel(scoreGagnant,fmtB):scoreGagnant;
  var patch={etat:"termine",winner:winnerKey,wo:!!wo,
   equipesLancees:[r.a?r.a.teamId:null,r.b?r.b.teamId:null],
-  abandon:!!abandon,finiA:correction?r.st.finiA||null:Date.now(),
-  format:fmtB,scoreArret:abandon?scoreGagnant:null,
+  abandon:!!abandon,disqualifie:!!disqualifie,
+  finiA:correction?r.st.finiA||null:Date.now(),
+  format:fmtB,scoreArret:(abandon||disqualifie)?scoreGagnant:null,
   score:wo?"WO":(winnerKey===r.a.key?scoreOfficielB
    :parseScore(scoreOfficielB).map(function(x){
      return x[1]+"-"+x[0];}).join(" "))};
@@ -18567,7 +18677,7 @@ document.getElementById("screen-tirage").addEventListener("click",
    else if(action==="saisie-special"){
     bmOpen.special=btn.getAttribute("data-special");
     bmOpen.winnerKey=null;bmOpen.abandonSel=null;
-    bmOpen.abandon=bmOpen.special==="abandon";
+    bmOpen.abandon=bmOpen.special==="abandon"||bmOpen.special==="disqualification";bmOpen.arretMode=bmOpen.special==="disqualification"?"disqualification":"abandon";
     bmOpen.autre=bmOpen.special==="autre";}
    else{
     bmOpen.special=null;bmOpen.winnerKey=null;
@@ -18576,12 +18686,15 @@ document.getElementById("screen-tirage").addEventListener("click",
   if(action==="winner"){
    var team=btn.getAttribute("data-team");
    bmOpen.winnerKey=bmOpen.winnerKey===team?null:team;
-   bmOpen.abandon=bmOpen.special==="abandon";
+   bmOpen.abandon=bmOpen.special==="abandon"||bmOpen.special==="disqualification";bmOpen.arretMode=bmOpen.special==="disqualification"?"disqualification":"abandon";
    bmOpen.autre=bmOpen.special==="autre";
    bmOpen.abandonSel=null;
    bmRender();return;}
-  if(action==="abandon"){
-   bmOpen.abandon=!bmOpen.abandon;bmOpen.autre=false;
+  if(action==="abandon"||action==="disqualification"){
+   var modeBm=action==="disqualification"?"disqualification":"abandon";
+   var dejaBm=bmOpen.abandon&&bmOpen.arretMode===modeBm;
+   bmOpen.arretMode=modeBm;
+   bmOpen.abandon=!dejaBm;bmOpen.autre=false;
    bmOpen.abandonSel=null;bmRender();return;}
   if(action==="abandon-num"){
    if(!bmOpen.abandonSel||!Array.isArray(bmOpen.abandonSel.sets))
@@ -18605,7 +18718,9 @@ document.getElementById("screen-tirage").addEventListener("click",
     toast("Touchez le score au moment de l'abandon, "+
      "vainqueur à gauche.");return;}
    bracketApplyScore(r,bmOpen.winnerKey,
-    abandonSelScore(bmOpen.abandonSel),false,true);
+    abandonSelScore(bmOpen.abandonSel),false,
+    bmOpen.arretMode!=="disqualification",
+    bmOpen.arretMode==="disqualification");
    return;}
   if(action==="valider-autre"){
    var sets=[],gw=0,gl=0;
@@ -20364,8 +20479,10 @@ function renderClassementFinal(){
    le Règlement : catégorie, nombre de paires, rang final. */
 function cfPoints(cat,genre,N,place){
  if(typeof REG_BAREMES==="undefined")return null;
- if(cat==="P500"){
-  var t=REG_BAREME_P500[genre==="Dames"?"Dames":"Messieurs"];
+ if(cat==="P500"||cat==="P1000"){
+  var baremeCf=cat==="P1000"?REG_BAREME_P1000:REG_BAREME_P500;
+  var t=baremeCf[genre==="Dames"?"Dames":"Messieurs"];
+  if(genre==="Dames"&&place>=25)return cat==="P1000"?40:20;
   return t[Math.min(place,32)-1];}
  var bareme=REG_BAREMES[cat]||REG_BAREMES.P250;
  var tranche=N<=8?0:N<=12?1:N<=16?2:N<=20?3:N<=24?4:N<=28?5:6;
@@ -22709,7 +22826,7 @@ function accordParIdentite(email,nom,licence){
 function tjPoser(store,j,valeur){
  if(valeur){store[j.id]=true;store[j.aliasNom]=true;}
  else{delete store[j.id];delete store[j.aliasNom];}}
-var TJ_CATS=["P25","P50","P100","P250","P500","Mixte"];
+var TJ_CATS=["P25","P50","P100","P250","P500","P1000","Mixte"];
 function tjFiltre(j){
  var f=TJ_FILTRES;
  if(f.genre==="hommes"&&j.genre!=="Hommes")return false;
@@ -22785,7 +22902,7 @@ function renderTousJoueurs(){
  var nbH=joueurs.filter(function(j){return j.genre==="Hommes";}).length;
  var nbF=joueurs.filter(function(j){return j.genre==="Femmes";}).length;
  var nbMixte=joueurs.filter(function(j){return j.cats.Mixte;}).length;
- if(["toutes","P25","P50","P100","P250","P500"]
+ if(["toutes","P25","P50","P100","P250","P500","P1000"]
   .indexOf(TJ_FILTRES.cat)<0)TJ_FILTRES.cat="toutes";
  if(["tous","hommes","femmes","mixte"]
   .indexOf(TJ_FILTRES.genre)<0)TJ_FILTRES.genre="tous";
@@ -22803,7 +22920,7 @@ function renderTousJoueurs(){
   "<div class='tj-groupe tj-cats' role='group'"+
   " aria-label='Catégories participées'>"+
   tjChip("cat","toutes","Toutes",joueurs.length)+
-  ["P25","P50","P100","P250","P500"].map(function(c){
+  ["P25","P50","P100","P250","P500","P1000"].map(function(c){
    return tjChip("cat",c,c,joueurs.filter(function(j){
     return j.cats[c];}).length);}).join("")+"</div>"+
   "<div class='tj-groupe tj-genres' role='group'"+
@@ -24192,7 +24309,7 @@ function applyState(st){
      etat:["attente","encours","termine"].indexOf(x.etat)>=0
       ?x.etat:"attente",
      score:typeof x.score==="string"?x.score:null,
-     wo:!!x.wo,abandon:!!x.abandon,
+     wo:!!x.wo,abandon:!!x.abandon,disqualifie:!!x.disqualifie,
      winner:typeof x.winner==="number"?x.winner:null,
      balles:!!x.balles,
      lanceA:typeof x.lanceA==="number"?x.lanceA:null,
@@ -24303,7 +24420,7 @@ function applyState(st){
         etat:["encours","termine"].indexOf(x.etat)>=0?x.etat:null,
         score:typeof x.score==="string"?x.score:null,
         winner:typeof x.winner==="string"?x.winner:null,
-        wo:!!x.wo,abandon:!!x.abandon,balles:!!x.balles,
+        wo:!!x.wo,abandon:!!x.abandon,disqualifie:!!x.disqualifie,balles:!!x.balles,
         piste:typeof x.piste==="number"&&x.piste>=1?x.piste:null,
         lanceA:typeof x.lanceA==="number"?x.lanceA:null,
         duree:typeof x.duree==="number"?x.duree:null,
