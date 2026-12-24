@@ -8677,6 +8677,11 @@ function ballesLabel(r){
   (r.tubes>1?"s":"")+" × "+fmtEuros(r.tubePrix)+
   (r.c.marque?", "+indEsc(r.c.marque):"")+")";}
 function ficheLesigny(r){return r.c.nom==="USC Lésigny";}
+/* Ozoir-la-Ferrière (Yann, 25/12/2026) : pas de signature
+   du club sur la fiche d'indemnisation, seulement celle du
+   juge-arbitre. Les autres clubs gardent les deux. */
+function ficheSansSignatureClub(c){
+ return clubIndemNom(c&&c.nom)==="Tennis Padel Ozoir";}
 function calcLignesHTML(r,surligner){
  /* Hors Lésigny (Yann, 20/12/2026) : ni prix des balles ni
     homologation sur la fiche, juste le prix par joueur.
@@ -8879,9 +8884,10 @@ function ficheDocumentHTML(avecId){
   signature6("Signature du juge-arbitre","sigCanvasFiche","",sigFiche,
    indEsc(m.prenom)+" "+indEsc(m.nom),"signature-effacer",
    "Signature de "+indEsc(m.prenom)+" "+indEsc(m.nom))+
-  signature6("Signature du club","sigCanvasClub","sigcanvas-club",
-   signatureClubFiche(),"Nom et fonction","signature-club-effacer",
-   "Signature du club "+indEsc(c.nom))+
+  (ficheSansSignatureClub(c)?"":
+   signature6("Signature du club","sigCanvasClub","sigcanvas-club",
+    signatureClubFiche(),"Nom et fonction","signature-club-effacer",
+    "Signature du club "+indEsc(c.nom)))+
   "</div></div></div>";
  return h;}
 function envoiAvecBilan(){
@@ -9109,8 +9115,9 @@ function ficheTexte(){
  l.push("Forme du paiement : "+f.formePaiement,
   "Total de l'indemnisation : "+fmtEuros(r.indemnite),"",
   "Signature du juge-arbitre : "+m.prenom+" "+m.nom+
-   (signatureFiche()?" (signée)":""),
-  "Signature du club : "+c.nom+
+   (signatureFiche()?" (signée)":""));
+ if(!ficheSansSignatureClub(c))
+  l.push("Signature du club : "+c.nom+
    (signatureClubFiche()?" (signée)":""));
  return l.join("\n");}
 function bilanTexte(){
