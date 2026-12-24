@@ -13574,3 +13574,27 @@ body #screen-tirage .bm-piste{
 body .indmontant-auto{min-height:44px;justify-content:flex-end;
  font-size:18px;font-weight:850;color:#0a2540;
  font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ===== v126 : « Ce n'est pas reçu » bien visible =====
+   Argent reçu coché par erreur : un bouton clair sous le
+   statut, sur la liste comme sur la fiche, remet l'indemnité
+   en attente. Zone tactile 44 px, organisation inchangée. */
+body .indstatut-wrap{grid-column:8;display:flex;
+ flex-direction:column;gap:6px;width:100%;min-width:0}
+body .indstatut-wrap .indstatut{width:100%}
+body .indrecu-annuler{min-height:44px;padding:6px 8px;
+ border:1.5px solid #d99a9a;border-radius:999px;background:#ffffff;
+ color:#a61f1f;font:inherit;font-size:13.5px;font-weight:800;
+ line-height:1.15;text-align:center;cursor:pointer}
+body .indrecu-annuler:hover{background:#fdecec}
+body .indrecu-annuler:focus-visible{outline:3px solid var(--turq2);
+ outline-offset:2px}
+@media(max-width:900px){
+ body .indstatut-wrap{grid-column:auto;flex:1 1 auto}
+ body .indrecu-annuler{white-space:normal}}
+
+/* Seule la carte « Reçu » grandit pour porter le bouton. */
+@media(min-width:901px){
+ body .indcard.recu-annulable{height:auto;min-height:124px}}
+@media(max-width:900px){
+ body .indcard.recu-annulable{height:auto;min-height:216px}}

@@ -7746,6 +7746,24 @@ function allocPour(t){
  return indAllocCache.parKey[calTournoiKey(t)]||
   {montant:null,connu:false,verse:0,reste:0,statut:"acalculer",
    statutManuel:"acalculer",club:clubIndemNom(t.club)};}
+/* v126 (Yann, 21/12/2026) : « Argent reçu » coché par erreur
+   se défait en un toucher clair, sur la liste comme sur la
+   fiche. Le statut revient « En attente », la date reçue est
+   effacée, les totaux et le reste dû suivent tout seuls.
+   Le montant éventuellement saisi à la main est conservé. */
+function remettreIndemniteEnAttente(t){
+ if(!t)return false;
+ var key=calTournoiKey(t);
+ var ancien=indemnitesState.byKey[key]||{};
+ var entree={statut:"attente"};
+ if(typeof ancien.montant==="number"&&isFinite(ancien.montant))
+  entree.montant=ancien.montant;
+ indemnitesState.byKey[key]=entree;
+ if(clubsIndemState.fiche.tournoiKey===key)
+  clubsIndemState.fiche.recuLe="";
+ indAllocCache=null;
+ renderIndemnites();saveState();
+ return true;}
 var versementForm={club:"USC Lésigny",montant:"",date:CAL_TODAY};
 function versementApercuTxt(club,montant){
  var c=(indAllocCache||allocationIndemnites()).parClub[club];
@@ -8364,10 +8382,18 @@ function envoiHTML(r){
  return h+"</div>";}
 function recuHTML(r){
  var f=r.f;
- if(f.recuLe)return "<span class='indsigok' style='font-size:17px'>"+
-  "Argent reçu le "+dateFrLongue(f.recuLe)+"</span>"+
-  "<button class='indnavy' type='button' "+
-  "data-fiche-action='recu-annuler'>Annuler</button>";
+ var tRecu=r.tournoi||tournoiFiche();
+ var allocRecu=tRecu?allocPour(tRecu):null;
+ var recuManuel=allocRecu&&allocRecu.statut==="recu"&&
+  !(allocRecu.verse>0);
+ if(f.recuLe||recuManuel)return "<span class='indsigok' "+
+  "style='font-size:17px'>"+(f.recuLe
+  ?"Argent reçu le "+dateFrLongue(f.recuLe)
+  :"Argent reçu")+"</span>"+
+  "<button class='indrecu-annuler' type='button' "+
+  "data-fiche-action='recu-annuler' "+
+  "aria-label='Ce n'est pas reçu : remettre cette indemnité "+
+  "en attente'>Ce n'est pas reçu</button>";
  return "<label class='f' for='ficheRecuLe' style='margin:0'>"+
   "Argent reçu le</label>"+
   "<input type='date' id='ficheRecuLe' style='width:auto' value='"+
@@ -8880,6 +8906,7 @@ function indCarteHTML(t){
  var ouvert=indemTournoiOuvert===key;
  var idm="indm-"+key.replace(/[^a-z0-9]/gi,"");
  return "<article class='indcard "+(CLUB_TINTS[t.club]||"")+
+  (alloc.statut==="recu"&&!(alloc.verse>0)?" recu-annulable":"")+
   (ouvert&&!annule&&!salaire?" sel":"")+(t.date>CAL_TODAY?" avenir":"")+
   (annule?" annule":"")+(salaire?" salaire":"")+
   (lesigny&&!annule?" lesigny-ind":"")+
@@ -8961,6 +8988,7 @@ function indCarteHTML(t){
     " data-ind-montant='"+key+"' id='"+idm+"' " +
     "aria-label='Indemnité en euros, "+t.cat+", "+indEsc(t.club)+
     "'><span class='eur' aria-hidden='true'>€</span></div>")+
+  "<span class='indstatut-wrap'>"+
   "<button type='button' class='indstatut "+st.id+"' "+
   "data-ind-statut='"+key+"' aria-label='"+
   (alloc.statut==="partiel"
@@ -8974,6 +9002,12 @@ function indCarteHTML(t){
   "'>"+(alloc.statut==="partiel"
    ?"Partiel<span class='reste'>reste "+fmtEuros(alloc.reste)+"</span>"
    :st.label)+"</button>"+
+  (alloc.statut==="recu"&&!(alloc.verse>0)
+   ?"<button type='button' class='indrecu-annuler' "+
+    "data-ind-recu-annuler='"+key+"' "+
+    "aria-label='Ce n'est pas reçu : remettre cette indemnité "+
+    "en attente'>Ce n'est pas reçu</button>":"")+
+  "</span>"+
   "</div>")+"</article>";}
 /* Bilan du mois par club : pas de logos répétés au milieu de
    chaque mois. L'en-tête du mois porte un bouton fin
@@ -9614,6 +9648,12 @@ document.addEventListener("click",function(e){
     toast("Versement supprimé, sauvegardé.");}});
   return;}
  if(e.target.closest("[data-ind-exception]"))return;
+ var ba=e.target.closest("[data-ind-recu-annuler]");
+ if(ba){
+  var tA=calTournoiByKey(ba.getAttribute("data-ind-recu-annuler"));
+  if(tA&&remettreIndemniteEnAttente(tA))
+   toast("Ce n'est pas reçu : indemnité remise en attente, sauvegardé.");
+  return;}
  var b=e.target.closest("[data-ind-statut]");
  if(b){
   var key=b.getAttribute("data-ind-statut");
@@ -9748,8 +9788,11 @@ document.addEventListener("click",function(e){
   renderIndemnites();saveState();
   toast("Argent reçu le "+dateFrLongue(ff2.recuLe)+", sauvegardé.");}
  else if(action==="recu-annuler"){
-  ff2.recuLe="";renderIndemnites();saveState();
-  toast("Mention « argent reçu » retirée.");}
+  var tAnn=tournoiFiche();
+  ff2.recuLe="";
+  if(tAnn)remettreIndemniteEnAttente(tAnn);
+  else{renderIndemnites();saveState();}
+  toast("Ce n'est pas reçu : indemnité remise en attente, sauvegardé.");}
 
 });
 document.addEventListener("input",function(e){
