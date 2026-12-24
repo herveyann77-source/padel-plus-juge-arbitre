@@ -7147,7 +7147,7 @@ border-radius:16px;
  .calpill .l2row{gap:3px;margin-top:3px}
  .calgenre{font-size:8.5px;padding:1px 3px;gap:0}
  .calgenre:before{display:none}
- .calpill .lmoment{font-size:9.5px;overflow-wrap:anywhere}
+ .calpill .lmoment{font-size:10.5px;overflow-wrap:anywhere}
  .calpill .lheure{margin-left:0;font-size:10px}
  .ca-overlay{padding:10px 8px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
  .ca-panel{padding:12px 16px 20px;border-radius:14px}
@@ -9120,7 +9120,7 @@ details.indmonth>summary{gap:15px}
 @media(min-width:901px) and (max-width:1280px){
  body .indcard{grid-template-columns:64px 220px 50px 50px 72px
   minmax(0,1fr) 140px 130px;column-gap:7px}
- body .indmain img.clublogo{max-width:62px}}
+ body .indmain img.clublogo{max-width:110px}}
 
 /* Barre de menus pleine hauteur : aucun bandeau blanc en bas,
    même avec la zone sûre de l'iPad (indicateur d'accueil). */
@@ -9448,7 +9448,7 @@ body .indcard:hover .inddate{transform:none}
   flex-direction:column;justify-content:flex-start;gap:5px;
   padding-top:0;text-align:left;min-width:0}
  body .indmoment-top{display:grid;
-  grid-template-columns:62px 124px;column-gap:6px;
+  grid-template-columns:max-content max-content;column-gap:6px;
   align-items:center;height:24px}
  body .indperiod{font-size:14px;font-weight:700;
   color:#33566f;white-space:nowrap}
@@ -9480,7 +9480,7 @@ body .indcard:hover .inddate{transform:none}
   justify-self:start;display:flex;
   align-items:center;gap:14px;min-height:26px;text-align:left}
  body .indmoment-top{display:grid;
-  grid-template-columns:62px 124px;column-gap:6px;
+  grid-template-columns:max-content max-content;column-gap:6px;
   align-items:center;height:24px}
  body .indperiod{font-size:14px;font-weight:700;
   color:#33566f;white-space:nowrap}
@@ -10197,8 +10197,8 @@ body #screen-planning .plan-reset-fleche:hover{
  border-color:#c62828;color:#a61f1f;background:#fdecec}
 body #screen-planning .plan-top{padding:5px 7px;gap:4px;flex-wrap:nowrap}
 body #screen-planning .plan-phase{font-size:10.5px;padding:2px 6px;white-space:nowrap}
-body #screen-planning .plan-etat{font-size:9.5px;padding:2px 6px;white-space:nowrap}
-body #screen-planning .plan-top .mf-badge{font-size:9.5px;padding:0;white-space:nowrap}
+body #screen-planning .plan-etat{font-size:10.5px;padding:2px 6px;white-space:nowrap}
+body #screen-planning .plan-top .mf-badge{font-size:10.5px;padding:0;white-space:nowrap}
 body #screen-planning .plan-horaire{font-size:11px;padding-left:8px;padding-right:8px;white-space:nowrap}
 body #screen-planning .plan-teams,
 body #screen-planning .plan-match.termine .plan-teams{padding-left:8px;padding-right:8px}
@@ -13617,3 +13617,27 @@ body .fft-alerte.fft-info b{color:#078b84}
 .tvtitle h3,.tvtitle p{white-space:normal!important;text-overflow:clip!important;overflow:visible!important}
 .pool-piste-btn,.pool-changer,.score-btn,.match-arrow{position:relative}
 .pool-piste-btn::after,.pool-changer::after,.score-btn::after,.match-arrow::after{content:"";position:absolute;inset:-6px;min-height:44px}
+
+/* v130 : genre inconnu écrit en mots, jamais un point d'interrogation. */
+.genre.inconnu{display:inline-block;vertical-align:middle;font-size:10.5px;font-weight:700;color:#5b6b7a;
+ background:#e8eef4;border-radius:999px;padding:2px 9px;
+ white-space:normal;line-height:1.15;text-align:center;
+ max-width:110px}
+
+/* v130 points 12-13 : TV iPad, poules 1180, portrait, zones 44. */
+#screen-tv .tvfull{height:calc(100dvh - 116px)}
+@media(max-width:1400px){
+ .tvplanning{gap:10px}.tvpiste{padding:10px}
+ #btnTvFull{min-width:44px;flex:none}
+ .tvhist-bar{grid-template-columns:minmax(0,1.2fr) 1fr 90px 110px}
+}
+@media(max-width:1180px){
+ .pooltable .hide-sm{display:none}
+}
+@media(max-width:900px){
+ #screen-equipes .orgcols-3,#screen-equipes .orgcols-4,
+ #screen-equipes .orgcols-5{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.bm-scroll{position:relative}
+.bm-scroll::after{content:"›";position:sticky;right:4px;float:right;
+ font-size:34px;font-weight:900;color:#078b84;pointer-events:none}

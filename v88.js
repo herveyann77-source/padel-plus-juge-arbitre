@@ -95,6 +95,8 @@ function propositionValide(p){
   if(refs.indexOf(String(p.vainqueur_ref))<0)return null;
   if(poolScoreProposals(m.format).indexOf(p.score)<0)
    return null;
+  if(p.equipes&&p.equipes!==(m.a.plain+" contre "+m.b.plain))
+   return null;
   return m;
  }catch(e){return null;}}
 function heureProposition(p){
@@ -138,9 +140,13 @@ function propositionsHTML(){
   h+=Object.keys(parMatch).map(function(mk){
    var groupe=parMatch[mk];
    return "<div class='v88-groupe"+(groupe.length>1?" v88-contraires":"")+"'>"+
-    (groupe.length>1?"<p class='v88-contraires-lab'>"+
-     groupe.length+" propositions pour ce match — "+
-     "choisissez la bonne, rien ne compte avant votre geste.</p>":"")+
+    (function(){var sigs={};groupe.forEach(function(p){
+      sigs[p.vainqueur_ref+"|"+p.score]=1;});
+     var contraires=Object.keys(sigs).length>1;
+     return groupe.length>1?"<p class='v88-contraires-lab'>"+
+      groupe.length+" propositions pour ce match"+
+      (contraires?" — scores contraires, choisissez la bonne":" — même score")+
+      ", rien ne compte avant votre geste.</p>":"";})()+
     groupe.map(function(p){
    var m=propositionValide(p);
    var vainqueur=m
@@ -156,6 +162,9 @@ function propositionsHTML(){
       " gagne "+esc(p.score)+"</b>"+esc(heureProposition(p))+"</span>"
      :"<span class='v88-prop-ko'>Ce match n'est plus en "+
       "cours, ou le score ne correspond plus : à refuser.</span>")+
+    ((p.propose_par||p.nom||p.joueur)
+      ?"<span>Proposé par : <b>"+
+       esc(p.propose_par||p.nom||p.joueur)+"</b></span>":"")+
     "</div><div class='v88-prop-btns'>"+
     (m?"<button type='button' class='btn' "+
       "data-v88-valider='"+esc(p.id)+"'>Valider</button>":"")+

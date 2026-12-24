@@ -39,6 +39,24 @@ function fmtTaille(octets){
  return (octets/1048576).toFixed(1).replace(".",",")+" Mo";}
 function estArchive(cle){
  return ARCHIVES.some(function(a){return a.cle===cle;});}
+function classementArchive(t){
+ var cle=calTournoiKey(t);
+ var precedent=openTournoiKey,bucketPrecedent=bucketActuelKey;
+ try{
+  openTournoiKey=cle;chargerBucket(cle);
+  var data=typeof classementFinalData==="function"
+   ?classementFinalData():null;
+  if(!data||!data.rows.length)return null;
+  if(data.rows.some(function(r){return !r.team||
+     r.etat!=="connu";}))return null;
+  return data.rows.map(function(r){
+   return r.place+". "+(r.team.plain||r.team)+
+    (r.points!=null?" — "+r.points+" pts":"");});
+ }catch(e){return null;}
+ finally{
+  openTournoiKey=precedent;
+  if(bucketPrecedent)chargerBucket(bucketPrecedent);
+  else chargerBucket(null);}}
 function tournoisArchivables(){
  if(typeof CAL_TOURNOIS==="undefined")return[];
  if(typeof indAllocCache!=="undefined")indAllocCache=null;
@@ -48,26 +66,21 @@ function tournoisArchivables(){
   if(t.date>=CAL_TODAY||tournoiAnnule(t))return false;
   var bucket=TOURNOIS_DATA[cle];
   if(!bucket||!(bucket.teams||[]).length)return false;
+  if(typeof tournoiCloture!=="function"||!tournoiCloture(t))
+   return false;
   var alloc=typeof allocPour==="function"?allocPour(t):null;
-  /* Certain seulement : joué, indemnité reçue en entier. */
-  return alloc&&alloc.statut==="recu"&&alloc.reste<=0;
+  /* Certain seulement : clôturé, classement final complet,
+     indemnité reçue, rien à payer, ou Lésigny dans le salaire. */
+  var paye=alloc&&(alloc.statut==="recu"&&alloc.reste<=0||
+   alloc.statut==="rien"||alloc.salaire);
+  return paye&&!!classementArchive(t);
  });}
 function essentielTournoi(t){
  var cle=calTournoiKey(t);
  var bucket=TOURNOIS_DATA[cle]||{};
  var equipes=(bucket.teams||[]).map(function(eq){
   return fmtNom(eq.p1)+" / "+fmtNom(eq.p2);});
- var classement=[];
- if(cle===openTournoiKey&&typeof classementFinalData==="function"){
-  try{
-   var data=classementFinalData();
-   if(data&&data.rows)classement=data.rows
-    .filter(function(r){return r.team;})
-    .map(function(r){
-     return r.place+". "+(r.team.plain||r.team)+
-      (r.points!=null?" — "+r.points+" pts":"");});
-  }catch(e){}}
- if(!classement.length)classement=equipes.slice();
+ var classement=classementArchive(t)||[];
  var alloc=typeof allocPour==="function"?allocPour(t):null;
  var fiche=typeof clubsIndemState!=="undefined"
   ?clubsIndemState.fiche:{};
@@ -80,8 +93,22 @@ function essentielTournoi(t){
 function archiverTournoi(cle){
  var t=calTournoiByKey(cle);
  if(!t||estArchive(cle))return false;
+ if(tournoisArchivables().indexOf(t)<0)return false;
  var avant=tailleSauvegarde();
- ARCHIVES.push(essentielTournoi(t));
+ var essentiel=essentielTournoi(t);
+ ARCHIVES.push(essentiel);
+ /* Indemnité préservée dans Mes indemnités, signatures
+    gardées une seule fois, dans l'archive. */
+ if(essentiel.indemnite!=null&&essentiel.indemnite>0)
+  indemnitesState.byKey[cle]={montant:essentiel.indemnite,
+   statut:"recu"};
+ else if(essentiel.indemnite===0)
+  indemnitesState.byKey[cle]={montant:0,statut:"rien"};
+ if(clubsIndemState.fiche.signatures)
+  delete clubsIndemState.fiche.signatures[cle];
+ if(clubsIndemState.fiche.signaturesClub)
+  delete clubsIndemState.fiche.signaturesClub[cle];
+ if(typeof indAllocCache!=="undefined")indAllocCache=null;
  /* Réduction conséquente : le compartiment lourd part,
     l'essentiel vit dans l'archive consultable. */
  TOURNOIS_DATA[cle]={archive:true,teams:[]};
@@ -100,13 +127,14 @@ function archiveHTML(){
  var h="<div class='card v116-archive' id='v116Archive'>"+
   "<h3>Place et archives</h3>"+
   "<p class='mut small'>Place totale du logiciel sur cet iPad : <b>"+
-  fmtTaille(taille)+"</b></p>"+
+  fmtTaille(taille)+"</b> (barre : repère de 5 Mo, "+
+  "pas un quota promis par le navigateur)</p>"+
   "<div class='v116-jauge"+(pct>=90?" rouge":pct>=70?" orange":"")+
   "' role='img' aria-label='Place occupée "+
   fmtTaille(taille)+"'><span style='width:"+Math.max(2,pct)+"%'></span></div>"+
-  (pct>=70?"<p class='mut small'><b>Place bientôt pleine ("+pct+
-   " %) :</b> pensez à archiver en léger les tournois "+
-   "clôturés et payés, ou à exporter une sauvegarde.</p>":"")+
+  (taille>=3670016?"<p class='mut small'><b>Place importante ("+
+   fmtTaille(taille)+") :</b> pensez à archiver en léger les "+
+   "tournois clôturés et payés, ou à exporter une sauvegarde.</p>":"")+
   "<p class='mut small'>Les tournois clôturés, fermés et payés "+
   "peuvent être réduits en archive légère : date, club, "+
   "catégorie, équipes, classement final, indemnité et "+
@@ -123,7 +151,8 @@ function archiveHTML(){
      esc(cle)+"'>Archiver en léger</button></div>";}).join("");
  }else{
   h+="<p class='mut small'>Aucun tournoi prêt à archiver pour "+
-   "le moment (joué et indemnité reçue en entier).</p>";}
+   "le moment (clôturé, classement final complet et "+
+   "indemnité reçue, rien à payer ou dans le salaire).</p>";}
  if(ARCHIVES.length){
   h+="<p style='margin-top:14px'><b>Archives ("+
    ARCHIVES.length+")</b></p>"+
@@ -139,9 +168,13 @@ function archiveHTML(){
       return "<li>"+esc(l.replace(/^\d+\.\s*/,""))+"</li>";
      }).join("")+"</ol>"+
      (a.signature?"<p class='mut small'>Signature du "+
-      "juge-arbitre conservée.</p>":"")+
+      "juge-arbitre :</p><img alt='Signature du juge-arbitre' "+
+      "style='max-width:260px;background:#fff;border:1px solid #d7e5ef;"+
+      "border-radius:10px' src='"+esc(a.signature)+"'>":"")+
      (a.signatureClub?"<p class='mut small'>Signature du "+
-      "club conservée.</p>":"")+
+      "club :</p><img alt='Signature du club' "+
+      "style='max-width:260px;background:#fff;border:1px solid #d7e5ef;"+
+      "border-radius:10px' src='"+esc(a.signatureClub)+"'>":"")+
      "</div></details>";}).join("");
  }
  return h+"</div>";}
