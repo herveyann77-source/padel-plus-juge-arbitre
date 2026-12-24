@@ -2400,10 +2400,10 @@ function renderCalendar(){
    Présentation validée par Yann : photo, logo Padel+, logo et
    couleur du club, grand titre, bouton dessiné, signature.
    Une photo différente par type d'envoi, même cadre partout.
-   Padel+ fabrique l'image 1080×1350 sur l'appareil et Yann la
+   Padel+ fabrique le document 1080×1350 sur l'appareil et Yann le
    partage vers WhatsApp ou Mail en un geste ; rien ne part
    sans son clic dans la feuille de partage. Le bouton dessiné
-   sur l'image n'est pas cliquable : le vrai « Je confirme »
+   dans le document n'est pas cliquable : le vrai « Je confirme »
    demandera un lien, chantier séparé déjà connu. */
 var CARTE_CLUBS={
  "Carré Padel":{accent:"#7b2ff7",accent2:"#a855f7",kicker:"#c9a7ff",sombre:true},
@@ -2690,30 +2690,580 @@ async function genererCarte(spec){
  ctx.textAlign="left";
  ctx.restore();
  return canvas;}
+/* ===== Documents sortants : vrai PDF, jamais HTML =====
+   Yann, 25/12/2026 : fiche, bilan, résultats et tout document
+   envoyé partent en PDF joint ou partageable, en un geste
+   depuis Safari iPad. Le PDF est fabriqué sur l'appareil,
+   sans bibliothèque extérieure et sans envoi automatique :
+   la feuille de partage de l'iPad s'ouvre, Yann choisit Mail
+   ou une autre application, le PDF est déjà joint. Sans
+   partage possible, le même vrai PDF se télécharge en .pdf. */
+function pdfNomFichier(nom){
+ var base=String(nom||"document").replace(/\.(png|jpe?g|html?|csv)$/i,"");
+ base=base.normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+  .replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-+|-+$/g,"")
+  .toLowerCase()||"document";
+ return base+".pdf";}
+function copierTexteSynchrone(texte){
+ if(!texte)return false;
+ var ta=document.createElement("textarea");
+ ta.value=texte;ta.setAttribute("readonly","");
+ ta.style.cssText="position:fixed;left:0;top:0;width:2px;"+
+  "height:2px;opacity:0.01";
+ document.body.appendChild(ta);
+ try{ta.focus();ta.select();
+  ta.setSelectionRange(0,ta.value.length);
+  return document.execCommand("copy")===true;}
+ catch(e){return false;}
+ finally{ta.remove();}}
+function pdfCanvasJpeg(canvas){
+ return new Promise(function(res,rej){
+  function depuisDataUrl(){
+   try{
+    var b64=canvas.toDataURL("image/jpeg",0.92).split(",")[1];
+    var bin=atob(b64),bytes=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    res(bytes);}
+   catch(e){rej(e);}}
+  if(canvas.toBlob){
+   canvas.toBlob(function(blob){
+    if(!blob){depuisDataUrl();return;}
+    blob.arrayBuffer().then(function(buf){
+     res(new Uint8Array(buf));},depuisDataUrl);
+   },"image/jpeg",0.92);}
+  else depuisDataUrl();});}
+function pdfChaineMeta(texte){
+ var s=String(texte||"Padel+"),hex="FEFF";
+ for(var i=0;i<s.length;i++)
+  hex+=s.charCodeAt(i).toString(16).padStart(4,"0").toUpperCase();
+ return "<"+hex+">";}
+async function creerPdfDepuisCanvases(pages,titre){
+ var liste=(Array.isArray(pages)?pages:[pages]).filter(Boolean);
+ if(!liste.length)throw new Error("document vide");
+ var images=[];
+ for(var i=0;i<liste.length;i++){
+  var page=liste[i],canvas=page.canvas||page;
+  images.push({canvas:canvas,jpeg:await pdfCanvasJpeg(canvas),
+   paysage:page.paysage!==undefined?page.paysage:
+    canvas.width>canvas.height,
+   plein:!!page.plein});}
+ var enc=new TextEncoder(),morceaux=[],taille=0,offsets={};
+ function ajouter(x){
+  var b=typeof x==="string"?enc.encode(x):x;
+  morceaux.push(b);taille+=b.length;}
+ function objet(num,contenu){
+  offsets[num]=taille;
+  ajouter(num+" 0 obj\n");
+  if(typeof contenu==="function")contenu();
+  else ajouter(contenu);
+  ajouter("\nendobj\n");}
+ ajouter("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+ var nbObjets=2+images.length*3+1;
+ var pagesRefs=images.map(function(_,i){
+  return (3+i*3)+" 0 R";}).join(" ");
+ objet(1,"<< /Type /Catalog /Pages 2 0 R >>");
+ objet(2,"<< /Type /Pages /Kids ["+pagesRefs+
+  "] /Count "+images.length+" >>");
+ images.forEach(function(im,i){
+  var numPage=3+i*3,numContenu=numPage+1,numImage=numPage+2;
+  var largPage=im.paysage?841.89:595.28;
+  var hautPage=im.paysage?595.28:841.89;
+  var marge=im.plein?0:24;
+  var echelle=Math.min((largPage-marge*2)/im.canvas.width,
+   (hautPage-marge*2)/im.canvas.height);
+  var larg=im.canvas.width*echelle,haut=im.canvas.height*echelle;
+  var x=(largPage-larg)/2,y=(hautPage-haut)/2;
+  var contenu="q\n"+larg.toFixed(2)+" 0 0 "+haut.toFixed(2)+
+   " "+x.toFixed(2)+" "+y.toFixed(2)+" cm\n/Im0 Do\nQ\n";
+  objet(numPage,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+
+   largPage.toFixed(2)+" "+hautPage.toFixed(2)+
+   "] /Resources << /XObject << /Im0 "+numImage+
+   " 0 R >> >> /Contents "+numContenu+" 0 R >>");
+  objet(numContenu,"<< /Length "+enc.encode(contenu).length+
+   " >>\nstream\n"+contenu+"endstream");
+  objet(numImage,function(){
+   ajouter("<< /Type /XObject /Subtype /Image /Width "+
+    im.canvas.width+" /Height "+im.canvas.height+
+    " /ColorSpace /DeviceRGB /BitsPerComponent 8 "+
+    "/Filter /DCTDecode /Length "+im.jpeg.length+
+    " >>\nstream\n");
+   ajouter(im.jpeg);
+   ajouter("\nendstream");});});
+ objet(nbObjets,"<< /Title "+pdfChaineMeta(titre)+
+  " /Creator (Padel+) /Producer (Padel+) >>");
+ var debutXref=taille;
+ ajouter("xref\n0 "+(nbObjets+1)+"\n");
+ ajouter("0000000000 65535 f \n");
+ for(var n=1;n<=nbObjets;n++)
+  ajouter(String(offsets[n]||0).padStart(10,"0")+" 00000 n \n");
+ ajouter("trailer\n<< /Size "+(nbObjets+1)+
+  " /Root 1 0 R /Info "+nbObjets+" 0 R >>\nstartxref\n"+
+  debutXref+"\n%%EOF\n");
+ return new Blob(morceaux,{type:"application/pdf"});}
+async function partagerPdfPages(pages,nomFichier,titre,texte,options){
+ options=options||{};
+ try{
+  var blob=await creerPdfDepuisCanvases(pages,titre);
+  var nom=pdfNomFichier(nomFichier);
+  var fichier=new File([blob],nom,{type:"application/pdf"});
+  if(navigator.canShare&&navigator.share&&
+     navigator.canShare({files:[fichier]})){
+   await navigator.share({files:[fichier],title:titre,
+    text:texte||titre});
+   if(options.statut)options.statut(options.messagePartage||
+    "PDF prêt : choisissez Mail, le PDF est joint.",true);
+   else toast(options.messagePartage||
+    "PDF prêt : choisissez Mail, le PDF est joint.",7000);
+   return true;}
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=nom;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+  if(options.statut)options.statut(options.messageTelecharge||
+   "PDF téléchargé : joignez-le à votre mail.",true);
+  else toast(options.messageTelecharge||
+   "PDF téléchargé sur cet appareil : joignez-le à votre mail. "+
+   "Rien n'a été envoyé.",7000);
+  return true;}
+ catch(e){
+  if(e&&e.name==="AbortError"){
+   if(options.statut)options.statut(
+    "Partage annulé : rien n'a été envoyé.",false);
+   return false;}
+  if(options.statut)options.statut(
+   "PDF impossible sur cet iPad : réessayez. "+
+   "Rien n'a été envoyé.",false);
+  else toast("PDF impossible sur cet appareil. "+
+   "Rien n'a été envoyé.",6000);
+  return false;}}
+async function partagerPdfCanvas(canvas,nomFichier,titre,texte,options){
+ return partagerPdfPages([canvas],nomFichier,titre,texte,options);}
+/* Dessin des documents A4, même identité navy / turquoise. */
+function pdfPage(){
+ var canvas=document.createElement("canvas");
+ canvas.width=1654;canvas.height=2339;
+ var ctx=canvas.getContext("2d");
+ ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.textBaseline="alphabetic";
+ return{canvas:canvas,ctx:ctx};}
+function pdfLignesTexte(ctx,texte,maxW){
+ var lignes=[];
+ String(texte||"").split("\n").forEach(function(par){
+  var mots=par.split(/\s+/).filter(Boolean),courante="";
+  if(!mots.length){lignes.push("");return;}
+  mots.forEach(function(mot){
+   var essai=courante?courante+" "+mot:mot;
+   if(ctx.measureText(essai).width>maxW&&courante){
+    lignes.push(courante);courante=mot;}
+   else courante=essai;});
+  if(courante)lignes.push(courante);});
+ return lignes;}
+function pdfTexte(ctx,texte,x,y,maxW,ligneH,align){
+ var lignes=pdfLignesTexte(ctx,texte,maxW);
+ ctx.textAlign=align||"left";
+ lignes.forEach(function(l,i){
+  var xx=align==="center"?x+maxW/2:
+   align==="right"?x+maxW:x;
+  ctx.fillText(l,xx,y+i*ligneH);});
+ ctx.textAlign="left";
+ return y+lignes.length*ligneH;}
+function pdfEntete(ctx,eyebrow,titre,sous){
+ ctx.fillStyle="#078b84";
+ ctx.font="800 30px Arial, sans-serif";
+ ctx.fillText(String(eyebrow||"").toUpperCase(),110,120);
+ ctx.fillStyle="#0a2b45";
+ ctx.font="900 64px Arial, sans-serif";
+ var y=pdfTexte(ctx,titre,110,205,1434,72);
+ if(sous){
+  ctx.fillStyle="#49687f";
+  ctx.font="600 34px Arial, sans-serif";
+  y=pdfTexte(ctx,sous,110,y+18,1434,44);}
+ ctx.fillStyle="#14d8b4";ctx.fillRect(110,y+28,1434,8);
+ return y+86;}
+function pdfPieds(pages){
+ pages.forEach(function(p,i){
+  var ctx=p.ctx||p.getContext("2d");
+  ctx.fillStyle="#7b93a8";
+  ctx.font="600 25px Arial, sans-serif";
+  ctx.textAlign="left";ctx.fillText("Padel+",110,2265);
+  ctx.textAlign="right";
+  ctx.fillText("Page "+(i+1)+" / "+pages.length,1544,2265);
+  ctx.textAlign="left";});
+ return pages.map(function(p){return p.canvas||p;});}
+function pdfLigneDoc(ctx,label,valeur,y){
+ ctx.font="700 34px Arial, sans-serif";
+ var lignesLabel=pdfLignesTexte(ctx,label,820);
+ ctx.font="800 34px Arial, sans-serif";
+ var lignesValeur=pdfLignesTexte(ctx,String(valeur==null?"":valeur),520);
+ var nb=Math.max(lignesLabel.length,lignesValeur.length,1);
+ var hauteur=Math.max(72,nb*42+28);
+ ctx.fillStyle="#0a2b45";ctx.font="700 34px Arial, sans-serif";
+ lignesLabel.forEach(function(l,i){ctx.fillText(l,140,y+46+i*42);});
+ ctx.font="800 34px Arial, sans-serif";ctx.textAlign="right";
+ lignesValeur.forEach(function(l,i){ctx.fillText(l,1514,y+46+i*42);});
+ ctx.textAlign="left";
+ ctx.fillStyle="#dbe7ef";ctx.fillRect(140,y+hauteur-4,1374,3);
+ return y+hauteur;}
+async function pdfImage(src){
+ if(!src)return null;
+ return carteImg(src);}
+async function fichePdfPage(){
+ var r=calculFiche(),f=r.f,c=r.c,m=moiIndem(),t=tournoiFiche();
+ var p=pdfPage(),ctx=p.ctx;
+ var titre=[f.cat+(t&&t.genre?" "+t.genre:""),c.nom]
+  .filter(Boolean).join(" · ");
+ var y=pdfEntete(ctx,"Fiche d'indemnisation",titre,
+  t?dateFrLongue(t.date)+(tournoiHeureTxt(t)?
+   " · "+tournoiHeureTxt(t):""):"Tournoi sélectionné");
+ /* Carte coordonnées + calcul, comme la fiche à l'écran. */
+ var carteY=y;
+ var coords=[
+  ["Juge-arbitre",[m.prenom+" "+m.nom+" · "+m.titre,
+   m.adresse,m.email,m.tel]],
+  ["Club",[c.nom,
+   c.responsable&&c.responsable!==c.nom?
+    "Responsable : "+c.responsable:"",
+   c.adresse,c.email,c.tel]]];
+ coords.forEach(function(bloc,i){
+  var x=i?850:140;
+  ctx.fillStyle="#078b84";ctx.font="800 26px Arial, sans-serif";
+  ctx.fillText(bloc[0].toUpperCase(),x,carteY+62);
+  var yy=carteY+112;
+  bloc[1].filter(Boolean).forEach(function(ligne,j){
+   ctx.fillStyle="#0a2b45";
+   ctx.font=(j?"600 31px":"800 34px")+" Arial, sans-serif";
+   yy=pdfTexte(ctx,ligne,x,yy,650,40)+4;});});
+ y=carteY+430;
+ ctx.fillStyle="#dbe7ef";ctx.fillRect(140,y-34,1374,3);
+ var lignes=[];
+ if(ficheLesigny(r)){
+  lignes.push(["Recettes encaissées",fmtEuros(r.recettes)]);
+  lignes.push([f.cat?"Homologation ("+f.cat+")":
+   "Homologation (catégorie à renseigner)",
+   f.cat?"− "+fmtEuros(r.homologation):"à calculer"]);
+  lignes.push([ballesLabel(r).replace(/<[^>]+>/g,"")+
+   (c.horsBilan?" — hors bilan":""),
+   c.horsBilan?fmtEuros(r.balles)+" (non déduit)":
+    "− "+fmtEuros(r.balles)]);
+  if(r.fraisPM)lignes.push(["Frais Padel Match",
+   "− "+fmtEuros(r.fraisPM)]);
+  if(r.fraisPaiement)lignes.push(["Frais de paiement",
+   "− "+fmtEuros(r.fraisPaiement)]);
+  lignes.push(["Reste après frais",fmtEuros(r.reste)]);
+  lignes.push(["Indemnité du juge-arbitre (la moitié)",""]);
+  lignes.push(["Reste pour le club",fmtEuros(r.resteClub)]);
+ }else{
+  lignes.push(["Indemnité du juge-arbitre",
+   r.joueursPayes+" joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   fmtEuros(+c.prixJoueur||0)+" par joueur"]);}
+ lignes.push(["Paiement",f.formePaiement]);
+ lignes.forEach(function(l){y=pdfLigneDoc(ctx,l[0],l[1],y);});
+ y+=34;
+ ctx.fillStyle="#0a2b45";
+ carteRond(ctx,140,y,1374,190,28);ctx.fill();
+ ctx.fillStyle="#9ee8df";ctx.font="800 27px Arial, sans-serif";
+ ctx.fillText("À PAYER AU JUGE-ARBITRE",185,y+62);
+ ctx.fillStyle="#ffffff";ctx.font="850 42px Arial, sans-serif";
+ ctx.fillText("Total",185,y+128);
+ ctx.font="950 82px Arial, sans-serif";ctx.textAlign="right";
+ ctx.fillText(fmtEuros(r.indemnite),1469,y+132);ctx.textAlign="left";
+ y+=252;
+ var sigs=[["Signature du juge-arbitre",signatureFiche(),
+  m.prenom+" "+m.nom]];
+ if(!ficheSansSignatureClub(c))
+  sigs.push(["Signature du club",signatureClubFiche(),
+   "Nom et fonction"]);
+ for(var i=0;i<sigs.length;i++){
+  var x=sigs.length===1?140:140+i*707;
+  var larg=sigs.length===1?700:667;
+  ctx.fillStyle="#0a2b45";ctx.font="800 32px Arial, sans-serif";
+  ctx.fillText(sigs[i][0],x,y);
+  ctx.fillStyle="#f4fbfb";ctx.strokeStyle="#35bdb2";
+  ctx.lineWidth=3;ctx.setLineDash([14,10]);
+  carteRond(ctx,x,y+28,larg,250,26);ctx.fill();ctx.stroke();
+  ctx.setLineDash([]);
+  var img=await pdfImage(sigs[i][1]);
+  if(img)carteContenir(ctx,img,x+24,y+44,larg-48,218);
+  else{
+   ctx.fillStyle="#078b84";ctx.font="700 30px Arial, sans-serif";
+   ctx.textAlign="center";
+   ctx.fillText("À signer sur la fiche",x+larg/2,y+165);
+   ctx.textAlign="left";}
+  ctx.fillStyle="#49687f";ctx.font="600 29px Arial, sans-serif";
+  ctx.fillText(sigs[i][2],x,y+330);}
+ ctx.strokeStyle="#c9dbe8";ctx.lineWidth=3;
+ carteRond(ctx,110,carteY,1434,y+372-carteY,34);ctx.stroke();
+ return p;}
+function bilanPdfPages(){
+ var r=calculFiche(),pages=[],p=null,ctx=null,y=0;
+ function nouvellePage(suite){
+  p=pdfPage();ctx=p.ctx;pages.push(p);
+  y=pdfEntete(ctx,"Bilan financier du tournoi",
+   tournoiLibelle()+(suite?" (suite)":""),
+   "Juge-arbitre : "+moiIndem().prenom+" "+moiIndem().nom);
+  ctx.fillStyle="#eef3f7";ctx.fillRect(110,y,1434,64);
+  ctx.fillStyle="#49687f";ctx.font="800 27px Arial, sans-serif";
+  ctx.fillText("Éq.",130,y+43);ctx.fillText("Joueur",230,y+43);
+  ctx.fillText("Mode de paiement",1010,y+43);
+  ctx.textAlign="right";ctx.fillText("Montant",1514,y+43);
+  ctx.textAlign="left";y+=64;}
+ nouvellePage(false);
+ r.rows.forEach(function(row,i){
+  if(y>2070)nouvellePage(true);
+  if(Math.floor(i/2)%2){
+   ctx.fillStyle="#eef2f8";ctx.fillRect(110,y,1434,58);}
+  ctx.fillStyle="#0a2b45";ctx.font="800 29px Arial, sans-serif";
+  if(i%2===0){ctx.textAlign="center";
+   ctx.fillText(String(row.eq),165,y+40);ctx.textAlign="left";}
+  ctx.font="700 30px Arial, sans-serif";
+  ctx.fillText(carteTronquer(ctx,row.nom,740),230,y+40);
+  ctx.fillStyle="#49687f";ctx.font="600 29px Arial, sans-serif";
+  ctx.fillText(carteTronquer(ctx,row.mode,300),1010,y+40);
+  ctx.fillStyle=row.paye?"#0a2b45":"#c62828";
+  ctx.font="800 30px Arial, sans-serif";ctx.textAlign="right";
+  ctx.fillText(row.paye?fmtEuros(row.montant):"à payer",1514,y+40);
+  ctx.textAlign="left";y+=58;});
+ var lignes=[["Total encaissé",fmtEuros(r.recettes)]];
+ Object.keys(r.parMode).forEach(function(mode){
+  lignes.push(["dont "+mode,fmtEuros(r.parMode[mode])]);});
+ if(r.nonPayes)lignes.push(["Pas encore payé",
+  r.nonPayes+" joueur"+(r.nonPayes>1?"s":"")]);
+ if(ficheLesigny(r)){
+  lignes.push([r.f.cat?"Homologation ("+r.f.cat+")":
+   "Homologation (catégorie à renseigner)",
+   r.f.cat?"− "+fmtEuros(r.homologation):"à calculer"]);
+  lignes.push([ballesLabel(r).replace(/<[^>]+>/g,""),
+   r.c.horsBilan?fmtEuros(r.balles)+" (hors bilan)":
+    "− "+fmtEuros(r.balles)]);
+  if(r.fraisPM)lignes.push(["Frais Padel Match",
+   "− "+fmtEuros(r.fraisPM)]);
+  if(r.fraisPaiement)lignes.push(["Frais de paiement",
+   "− "+fmtEuros(r.fraisPaiement)]);
+  lignes.push(["Reste après frais",fmtEuros(r.reste)]);
+  lignes.push(["Indemnité du juge-arbitre",
+   "− "+fmtEuros(r.indemnite)]);
+  lignes.push(["Reste pour le club",fmtEuros(r.resteClub)]);
+ }else{
+  lignes.push(["Indemnité du juge-arbitre",
+   r.joueursPayes+" joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   fmtEuros(+r.c.prixJoueur||0)+" = − "+fmtEuros(r.indemnite)]);}
+ y+=28;
+ lignes.forEach(function(l){
+  if(y>2070)nouvellePage(true);
+  y=pdfLigneDoc(ctx,l[0],l[1],y);});
+ return pages;}
+async function envoyerIndemnisationPdf(type){
+ var r=calculFiche(),c=r.c;
+ var avecBilan=type==="fiche+bilan"||
+  (type==="envoi"&&envoiAvecBilan());
+ var pages;
+ if(type==="bilan")pages=bilanPdfPages();
+ else if(avecBilan)
+  pages=[await fichePdfPage()].concat(bilanPdfPages());
+ else pages=[await fichePdfPage()];
+ var objet="Indemnisation "+tournoiLibelle()+" — "+
+  fmtEuros(r.indemnite);
+ var nom=(avecBilan?"fiche-et-bilan-indemnisation-":
+  type==="bilan"?"bilan-indemnisation-":
+  "fiche-indemnisation-")+tournoiLibelle();
+ return partagerPdfPages(pdfPieds(pages),nom,objet,
+  "Bonjour,\n\nVeuillez trouver en pièce jointe "+
+  (avecBilan?"la fiche d'indemnisation et le bilan du tournoi.":
+   type==="bilan"?"le bilan du tournoi.":
+   "la fiche d'indemnisation du tournoi.")+
+  "\n\nSportivement,\nYann HERVÉ",
+  {statut:statutCopieIndem,
+   messagePartage:"PDF prêt : choisissez Mail, le PDF est joint. "+
+    "Adresse du club copiée : collez-la dans « À ».",
+   messageTelecharge:"PDF téléchargé : joignez-le à votre mail "+
+    "au club. Rien n'a été envoyé."});}
+function classementPdfPages(data){
+ data=data||classementFinalData();
+ var pages=[],p=null,ctx=null,y=0;
+ function nouvellePage(suite){
+  p=pdfPage();ctx=p.ctx;pages.push(p);
+  y=pdfEntete(ctx,"Classement final",
+   data.titre+(suite?" (suite)":""),
+   "Barème "+data.cat+" · points par joueur");
+  ctx.fillStyle="#eef3f7";ctx.fillRect(110,y,1434,64);
+  ctx.fillStyle="#49687f";ctx.font="800 27px Arial, sans-serif";
+  ctx.fillText("Place",130,y+43);ctx.fillText("Équipe",280,y+43);
+  ctx.textAlign="right";ctx.fillText("Points",1514,y+43);
+  ctx.textAlign="left";y+=64;}
+ nouvellePage(false);
+ data.rows.forEach(function(r,i){
+  ctx.font="600 26px Arial, sans-serif";
+  var detailLignes=pdfLignesTexte(ctx,r.detail||"",1040);
+  var hauteur=Math.max(92,72+detailLignes.length*34);
+  if(y+hauteur>2140)nouvellePage(true);
+  if(i%2){ctx.fillStyle="#eef2f8";
+   ctx.fillRect(110,y,1434,hauteur);}
+  ctx.fillStyle="#0a2b45";ctx.font="900 38px Arial, sans-serif";
+  ctx.textAlign="center";
+  ctx.fillText(String(r.placeLabel||r.place),180,y+52);
+  ctx.textAlign="left";ctx.font="800 33px Arial, sans-serif";
+  var noms=r.team?r.team.plain:"Pas encore connu";
+  pdfTexte(ctx,noms,280,y+48,1040,40);
+  ctx.fillStyle="#49687f";ctx.font="600 26px Arial, sans-serif";
+  pdfTexte(ctx,r.detail||"",280,y+88,1040,34);
+  ctx.fillStyle="#0a2b45";ctx.font="900 36px Arial, sans-serif";
+  ctx.textAlign="right";
+  ctx.fillText(r.points==null?"—":r.points+" pts",1514,y+52);
+  ctx.textAlign="left";y+=hauteur;});
+ return pages;}
+async function envoyerClassementPdf(){
+ var data=classementFinalData();
+ if(!data||!TEAMS.length||data.connues===0){
+  toast("Rien à envoyer pour le moment : aucune place connue.");
+  return false;}
+ return partagerPdfPages(pdfPieds(classementPdfPages(data)),
+  "classement-final-"+data.titre,
+  "Classement final — "+data.titre,
+  "Bonjour,\n\nVeuillez trouver en pièce jointe le classement "+
+  "final du tournoi.\n\nSportivement,\nYann HERVÉ");}
+function recapPdfPages(){
+ var annee=anneeIndemnitesChoisie();
+ var r=recapAnnuelData(annee,indAllocCache||allocationIndemnites());
+ var pages=[],p=null,ctx=null,y=0;
+ function nouvellePage(suite){
+  p=pdfPage();ctx=p.ctx;pages.push(p);
+  y=pdfEntete(ctx,"Récapitulatif annuel "+annee,
+   "Toutes mes indemnités de juge-arbitre"+(suite?" (suite)":""),
+   "Tous clubs confondus · Yann HERVÉ · année civile "+annee);
+  if(!suite){
+   ctx.fillStyle="#0a2b45";ctx.font="800 36px Arial, sans-serif";
+   y=pdfTexte(ctx,"Total "+annee+" : "+fmtEuros(r.total)+
+    (r.seuil?" · seuil annuel "+fmtEuros(r.seuil.montant):""),
+    110,y+10,1434,46)+18;
+   if(r.acalculer){
+    ctx.fillStyle="#49687f";ctx.font="600 29px Arial, sans-serif";
+    y=pdfTexte(ctx,r.acalculer+" indemnité"+
+     (r.acalculer>1?"s":"")+" à calculer, non comptée"+
+     (r.acalculer>1?"s":"")+" dans le total.",
+     110,y+6,1434,38)+14;}}
+  ctx.fillStyle="#eef3f7";ctx.fillRect(110,y,1434,64);
+  ctx.fillStyle="#49687f";ctx.font="800 27px Arial, sans-serif";
+  ctx.fillText("Date",130,y+43);ctx.fillText("Club",330,y+43);
+  ctx.textAlign="right";ctx.fillText("Somme",1040,y+43);
+  ctx.fillText("Cumul",1280,y+43);ctx.fillText("À payer",1514,y+43);
+  ctx.textAlign="left";y+=64;}
+ nouvellePage(false);
+ r.lignes.forEach(function(l,i){
+  if(y>2080)nouvellePage(true);
+  if(i%2){ctx.fillStyle="#eef2f8";ctx.fillRect(110,y,1434,58);}
+  ctx.fillStyle="#0a2b45";ctx.font="700 29px Arial, sans-serif";
+  ctx.fillText(dateIndemCourte(l.date),130,y+40);
+  ctx.fillText(carteTronquer(ctx,l.club,560),330,y+40);
+  ctx.textAlign="right";
+  ctx.fillText(fmtEuros(l.somme),1040,y+40);
+  ctx.fillText(fmtEuros(l.cumul),1280,y+40);
+  ctx.fillStyle=l.aPayer>0?"#c62828":"#0a2b45";
+  ctx.fillText(fmtEuros(l.aPayer),1514,y+40);
+  ctx.textAlign="left";y+=58;});
+ if(y>2080)nouvellePage(true);
+ y+=24;
+ y=pdfLigneDoc(ctx,"Total "+annee,fmtEuros(r.total),y);
+ y=pdfLigneDoc(ctx,"À payer",fmtEuros(r.aPayer),y);
+ return pages;}
+async function envoyerRecapPdf(){
+ var annee=anneeIndemnitesChoisie();
+ return partagerPdfPages(pdfPieds(recapPdfPages()),
+  "recapitulatif-annuel-indemnites-"+annee,
+  "Récapitulatif annuel "+annee,
+  "Bonjour,\n\nVeuillez trouver en pièce jointe le "+
+  "récapitulatif annuel "+annee+".\n\nYann HERVÉ");}
+function bilanClubPdfPages(){
+ var annee=anneeIndemnitesChoisie();
+ var alloc=indAllocCache||allocationIndemnites();
+ var clubs=bilanClubAnneeData(annee,alloc);
+ var pages=[],p=null,ctx=null,y=0;
+ function nouvellePage(suite){
+  p=pdfPage();ctx=p.ctx;pages.push(p);
+  y=pdfEntete(ctx,"Bilan par club "+annee,
+   "Indemnités de juge-arbitre"+(suite?" (suite)":""),
+   "Année civile "+annee+" · Yann HERVÉ");}
+ nouvellePage(false);
+ clubs.forEach(function(c){
+  var lignes=[
+   ["Tournois",String(c.tournois)],
+   ["Équipes",String(c.equipes)],
+   ["Joueurs différents",String(c.nbJoueurs)],
+   ["Indemnités",fmtEuros(c.total)],
+   ["Reçu",fmtEuros(c.recu)],
+   ["En attente",fmtEuros(c.attente)],
+   ["Catégories",c.cats.map(function(x){
+     return x.cat+" × "+x.nb;}).join(" · ")||"—"]];
+  if(c.acalculer)lignes.push(["À calculer",
+   c.acalculer+" indemnité"+(c.acalculer>1?"s":"")]);
+  if(c.salaire)lignes.push(["Dans le salaire",
+   c.salaire+" tournoi"+(c.salaire>1?"s":"")]);
+  var hauteur=110+lignes.length*72;
+  if(y+hauteur>2140)nouvellePage(true);
+  ctx.fillStyle="#0a2b45";ctx.font="900 42px Arial, sans-serif";
+  y=pdfTexte(ctx,c.nom,110,y+48,1434,52)+10;
+  lignes.forEach(function(l){y=pdfLigneDoc(ctx,l[0],l[1],y);});
+  y+=54;});
+ if(!clubs.length){
+  ctx.fillStyle="#49687f";ctx.font="600 34px Arial, sans-serif";
+  pdfTexte(ctx,"Aucun tournoi joué en "+annee+" pour l'instant.",
+   110,y+50,1434,44);}
+ return pages;}
+async function envoyerBilanClubPdf(){
+ var annee=anneeIndemnitesChoisie();
+ return partagerPdfPages(pdfPieds(bilanClubPdfPages()),
+  "bilan-par-club-indemnites-"+annee,
+  "Bilan par club "+annee,
+  "Bonjour,\n\nVeuillez trouver en pièce jointe le bilan "+
+  "par club "+annee+".\n\nYann HERVÉ");}
+function bilanMoisPdfPages(cle){
+ var p0=cle.split("-"),nom=CAL_MOIS[+p0[1]-1];
+ nom=nom.charAt(0).toUpperCase()+nom.slice(1)+" "+p0[0];
+ var items=CAL_TOURNOIS.filter(function(t){
+  return t.date.slice(0,7)===cle;});
+ var alloc=indAllocCache||allocationIndemnites();
+ var clubs=clubsMois({cle:cle,items:items},alloc);
+ var pages=[],p=pdfPage(),ctx=p.ctx;pages.push(p);
+ var y=pdfEntete(ctx,"Bilan du mois",nom,
+  "Indemnités de juge-arbitre · Yann HERVÉ");
+ clubs.forEach(function(c){
+  var total=alloc.parClub[c.nom]||{reste:0,avance:0};
+  var lignes=[
+   ["Dû (joués)",fmtEuros(c.du)],
+   ["Versé / reçu",fmtEuros(c.verse)],
+   ["À envoyer",fmtEuros(c.aenvoyer)],
+   ["Reste dû du mois",fmtEuros(c.reste)],
+   ["Reste dû total du club",fmtEuros(total.reste)]];
+  if(y+110+lignes.length*72>2140){
+   p=pdfPage();ctx=p.ctx;pages.push(p);
+   y=pdfEntete(ctx,"Bilan du mois",nom+" (suite)",
+    "Indemnités de juge-arbitre · Yann HERVÉ");}
+  ctx.fillStyle="#0a2b45";ctx.font="900 42px Arial, sans-serif";
+  y=pdfTexte(ctx,c.nom,110,y+48,1434,52)+10;
+  lignes.forEach(function(l){y=pdfLigneDoc(ctx,l[0],l[1],y);});
+  y+=54;});
+ return{pages:pages,nom:nom};}
+async function envoyerBilanMoisPdf(cle){
+ var doc=bilanMoisPdfPages(cle);
+ return partagerPdfPages(pdfPieds(doc.pages),
+  "bilan-indemnites-"+doc.nom,
+  "Bilan du mois — "+doc.nom,
+  "Bonjour,\n\nVeuillez trouver en pièce jointe le bilan "+
+  "du mois.\n\nYann HERVÉ");}
+
 async function partagerCarte(spec,nomFichier){
  try{
   var canvas=await genererCarte(spec);
-  var blob=await new Promise(function(res){
-   canvas.toBlob(res,"image/png");});
-  if(!blob)throw new Error("image");
-  var fichier=new File([blob],nomFichier,{type:"image/png"});
-  if(navigator.canShare&&navigator.canShare({files:[fichier]})){
-   await navigator.share({files:[fichier],
-    title:spec.titre,text:spec.partageTexte||spec.titre});
-   toast("Carte image partagée. Le bouton dessiné sur l'image "+
-    "n'est pas cliquable.",6000);
-   return;}
-  var a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);
-  a.download=nomFichier;
-  document.body.appendChild(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
-  toast("Carte image téléchargée sur cet appareil : partagez-la "+
-   "vers WhatsApp ou Mail. Rien n'a été envoyé.",7000);
- }catch(e){
-  if(e&&e.name==="AbortError")return;
-  toast("Carte image impossible sur cet appareil. "+
-   "Rien n'a été envoyé.",6000);}}
+  return await partagerPdfCanvas(canvas,nomFichier,
+   spec.titre,spec.partageTexte||spec.titre,
+   {messagePartage:"PDF prêt : choisissez Mail ou WhatsApp, "+
+    "le PDF est joint. Le bouton dessiné dans le document "+
+    "n'est pas cliquable.",
+    messageTelecharge:"PDF téléchargé sur cet appareil : "+
+    "joignez-le à votre message. Rien n'a été envoyé."});}
+ catch(e){
+  toast("Document PDF impossible sur cet appareil. "+
+   "Rien n'a été envoyé.",6000);
+  return false;}}
 /* Calendrier envoyé aux joueurs : image du calendrier lui-même,
    exactement comme Yann le voit à l'écran (même mois, mêmes
    cases, mêmes logos, catégories, genres et heures), jamais
@@ -2850,29 +3400,19 @@ async function genererCalendrierExact(){
 async function partagerCalendrierExact(nomFichier){
  try{
   var canvas=await genererCalendrierExact();
-  var blob=await new Promise(function(res){
-   canvas.toBlob(res,"image/png");});
-  if(!blob)throw new Error("image");
-  var fichier=new File([blob],nomFichier,{type:"image/png"});
   var titre="Calendrier des tournois — "+
    CAL_MOIS[calMonth].charAt(0).toUpperCase()+
    CAL_MOIS[calMonth].slice(1)+" "+calYear;
-  if(navigator.canShare&&navigator.canShare({files:[fichier]})){
-   await navigator.share({files:[fichier],title:titre,text:titre});
-   toast("Calendrier partagé, exactement comme à l'écran.");
-   return;}
-  var a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);
-  a.download=nomFichier;
-  document.body.appendChild(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
-  toast("Calendrier téléchargé sur cet appareil, exactement "+
-   "comme à l'écran. Rien n'a été envoyé.",7000);
- }catch(e){
-  if(e&&e.name==="AbortError")return;
-  toast("Image du calendrier impossible sur cet appareil. "+
-   "Rien n'a été envoyé.",6000);}}
-/* Petite horloge rouge dessinée sur la carte image, même
+  return await partagerPdfCanvas(canvas,nomFichier,titre,titre,
+   {messagePartage:"Calendrier PDF prêt : choisissez Mail ou "+
+    "WhatsApp, le PDF est joint.",
+    messageTelecharge:"Calendrier PDF téléchargé sur cet "+
+    "appareil : joignez-le à votre message. Rien n'a été envoyé."});}
+ catch(e){
+  toast("Calendrier PDF impossible sur cet appareil. "+
+   "Rien n'a été envoyé.",6000);
+  return false;}}
+/* Petite horloge rouge dessinée sur le document, même
    réveil que horlogeConvSVG dans l'application. */
 function carteHorloge(ctx,cx,cy,r){
  ctx.save();
@@ -2976,7 +3516,7 @@ document.addEventListener("click",function(e){
  if(type==="calendrier"){
   partagerCalendrierExact(
    "calendrier-"+calYear+"-"+
-   String(calMonth+1).padStart(2,"0")+".png");
+   String(calMonth+1).padStart(2,"0")+".pdf");
   return;}
  var t=convTournoi();
  if(t&&tournoiAnnule(t)&&type!=="libre"){
@@ -2994,7 +3534,7 @@ document.addEventListener("click",function(e){
    return b.id===bid;})[0]||{id:bid,titre:"Toutes les équipes"};
   type="convocation";}
  partagerCarte(carteSpecTournoi(type,bloc),
-  "carte-"+type+".png");});
+  "carte-"+type+".pdf");});
 defScreen("calendrier","Tournois","Calendrier",
  photoHero("","Calendrier","")+
  "<div class='calmodeline'><div class='calviewseg calmodeseg' role='group' aria-label='Affichage : calendrier ou liste'>"+
@@ -3036,11 +3576,11 @@ defScreen("calendrier","Tournois","Calendrier",
  "<summary><span>Envoyer ce calendrier aux joueurs</span>"+
  "<span class='calshare-chevron' aria-hidden='true'>›</span></summary>"+
  "<div class='calshare-body'>"+
- "<p>La carte image reprend le calendrier exactement comme "+
+ "<p>Le PDF reprend le calendrier exactement comme "+
  "affiché ci-dessus.</p>"+
  "<div class='calsharebtns'>"+
  "<button class='btn' type='button' data-carte='calendrier'>"+
- "Partager la carte image</button>"+
+ "Partager en PDF</button>"+
  "<button class='btn ghost' type='button' id='calCopy'>Copier le texte</button>"+
  "<button class='btn ghost' type='button' id='calAccordCopy'>Copier les e-mails</button>"+
  "</div>"+
@@ -5299,11 +5839,8 @@ defScreen("classement","Tournois","Classement final",
  "<div class='openbar' data-openbar data-openbar-title='Classement final' hidden></div>"+
  "<div class='cf-actions'>"+
  "<button type='button' class='cf-btn' data-cf-export "+
- "aria-label='Exporter le classement final en fichier'>"+
- "Exporter le classement</button>"+
- "<button type='button' class='cf-btn ghost' data-cf-copy "+
- "aria-label='Copier le classement final pour le partager'>"+
- "Copier pour partager</button>"+
+ "aria-label='Envoyer le classement final en PDF'>"+
+ "Envoyer le classement en PDF</button>"+
  "</div>"+
  "<div id='finalRankZone'></div>");
 
@@ -8896,8 +9433,8 @@ function ficheDocHTML(){
  var r=calculFiche();
  var h=ficheDocumentHTML(true);
  h+="<div class='indbtns'>"+
-  "<button class='indnavy' type='button' data-fiche-action='imprimer'>"+
-  "Imprimer / PDF</button></div>";
+  "<button class='indnavy' type='button' data-fiche-action='pdf'>"+
+  "Envoyer en PDF</button></div>";
  h+=envoiHTML(r);
  return h;}
 function envoiHTML(r){
@@ -8941,19 +9478,14 @@ function envoiHTML(r){
   "data-fiche-action='envoyer-bilan'>Fiche + bilan"+
   "<span>Dans un seul mail</span></button></div>"+
   "<p class='mut small' style='margin:12px 0 0'>"+
-  "1. Touchez « Copier avec la mise en forme ». "+
-  "2. Touchez « Ouvrir dans Mail » : destinataire et objet "+
-  "sont prêts, le message contient juste « Bonjour, ». "+
-  "3. Collez la fiche dans la place vide, sous « Bonjour, ».</p>"+
+  "Touchez « Envoyer en PDF », puis choisissez Mail : "+
+  "le PDF est déjà joint. L'adresse du club est copiée : "+
+  "collez-la dans « À », puis envoyez.</p>"+
   "<div class='indbtns'>"+
   "<button class='btn' type='button' "+
-  "data-fiche-action='copier-mail-riche'>"+
-  "Copier avec la mise en forme</button>"+
-  "<a class='btn ghost' style='text-decoration:none' href='mailto:"+
-  indEsc(dest)+"?subject="+mailEnc(objet)+
-  "&body="+mailEnc(corps)+"'>Ouvrir dans Mail</a>"+
-  "<button class='btn ghost' type='button' "+
-  "data-fiche-action='copier-mail'>Copier en texte simple</button>"+
+  "data-fiche-action='pdf-envoi'>"+
+  (avecBilan?"Envoyer la fiche + le bilan en PDF":
+   "Envoyer la fiche en PDF")+"</button>"+
   "</div>"+
   "<p id='indemCopieStatut' role='status' aria-live='polite' "+
   "style='margin:10px 0 0;min-height:20px;font-weight:700;"+
@@ -8966,9 +9498,10 @@ function envoiHTML(r){
   h+="<p class='mut small' style='margin:12px 0 0'>Rien ne part tout "+
    "seul : la fiche de l'onglet « Fiche d'indemnisation » est la "+
    "seule construite. Choisissez "+
-   "« Fiche seule » ou « Fiche + bilan », copiez avec la mise "+
-   "en forme, ouvrez Mail (juste « Bonjour, » préparé), collez "+
-   "dans la place vide ; c'est vous qui cliquez sur Envoyer. "+
+   "« Fiche seule » ou « Fiche + bilan », touchez "+
+   "« Envoyer en PDF », choisissez Mail : le PDF est joint, "+
+   "l'adresse du club est copiée à coller dans « À » ; "+
+   "c'est vous qui cliquez sur Envoyer. "+
    "Les montants viennent des paiements cochés dans Équipes"+
    (ficheLesigny(r)?", des tubes de balles neuves cochés sur les "+
     "matchs":"")+" et de la fiche du club dans Actions › "+
@@ -9057,10 +9590,10 @@ function bilanDocHTML(){
   "<button class='indnavy' type='button' data-fiche-action='actions' "+
   "aria-expanded='"+!!indemOuverts.actions+"'>Actions ▾</button>"+
   (indemOuverts.actions?"<span class='indmenu'>"+
-   "<button type='button' data-fiche-action='copier-bilan'>"+
-   "Copier le bilan</button>"+
-   "<button type='button' data-fiche-action='copier-fiche'>"+
-   "Copier la fiche</button></span>":"")+
+   "<button type='button' data-fiche-action='pdf-bilan'>"+
+   "Envoyer le bilan en PDF</button>"+
+   "<button type='button' data-fiche-action='pdf-fiche'>"+
+   "Envoyer la fiche en PDF</button></span>":"")+
   "</span></div>";
  if(ficheLesigny(r))h+="<details class='fold' data-indem-fold='tubes'"+
   (indemOuverts.tubes?" open":"")+" style='margin-top:14px'>"+
@@ -9155,212 +9688,6 @@ function statutCopieIndem(message,ok){
  if(el){el.textContent=message;
   el.style.color=ok?"#078b84":"#c62828";}
  toast(message);}
-/* Copie synchrone pendant le geste du doigt. Sur iPad Safari,
-   une copie lancée après un refus asynchrone a perdu le geste
-   et échoue en silence : c'est ce qui est arrivé le 21 décembre
-   2026, collage impossible dans Mail. On copie donc d'abord
-   tout de suite, par sélection d'un bloc mis en forme, comme
-   un copier manuel ; le presse-papiers reçoit la présentation
-   et le texte. Renvoie vrai seulement si le navigateur dit oui. */
-function copieSynchroneIndem(html,texte){
- var d=document.createElement("div");
- d.setAttribute("contenteditable","true");
- d.style.cssText="position:fixed;left:0;top:0;width:700px;"+
-  "opacity:0.01;pointer-events:none;z-index:-1;background:#fff";
- /* Le <style> du HTML autonome ne doit pas partir en texte
-    dans le collage : la présentation vient des styles de la
-    page, appliqués au bloc sélectionné. */
- if(html){d.innerHTML=html;
-  d.querySelectorAll("style").forEach(function(el){el.remove();});}
- else d.textContent=texte;
- document.body.appendChild(d);
- /* Safari iPad ne copie que la sélection du bloc qui a le
-    focus : on le lui donne avant de sélectionner. */
- try{d.focus();}catch(e){}
- var sel=window.getSelection(),ok=false;
- try{
-  var r=document.createRange();
-  r.selectNodeContents(d);
-  sel.removeAllRanges();sel.addRange(r);
-  ok=document.execCommand("copy")===true;
- }catch(e){ok=false;}
- try{sel.removeAllRanges();}catch(e){}
- d.remove();
- return ok;}
-function copierTexteIndem(texte,quoi){
- function fait(){statutCopieIndem(quoi+
-  " copié en texte simple — collez-le dans votre mail.",true);}
- function echec(){statutCopieIndem(
-  "Copie impossible sur cet iPad : réessayez « Copier avec "+
-  "la mise en forme », Mail ne prépare que « Bonjour, ».",false);}
- /* D'abord pendant le geste, ensuite seulement l'asynchrone. */
- if(copieSynchroneIndem(null,texte)){fait();return;}
- if(navigator.clipboard&&navigator.clipboard.writeText)
-  navigator.clipboard.writeText(texte).then(fait,echec);
- else echec();}
-/* Copie du mail avec la mise en forme exacte des documents
-   affichés : à coller dans la messagerie, présentation gardée.
-   Repli en texte simple si le navigateur refuse le riche. */
-function mailRicheHTML(){
- var avecBilan=envoiAvecBilan();
- var style="<style>"+
-  ".inddoc{border:1.5px solid #c9dbe8;border-radius:14px;"+
-  "background:#ffffff;padding:22px;margin-top:16px}"+
-  ".inddoc h4{text-align:center;margin:0;color:#0a2540;"+
-  "font-size:19px;letter-spacing:.04em}"+
-  ".inddoc-sub{text-align:center;color:#44637c;font-weight:700;"+
-  "margin:2px 0 14px}"+
-  ".inddoc .lrow{display:flex;justify-content:space-between;"+
-  "gap:18px;padding:8px 0;border-bottom:1px solid #eef3f7;"+
-  "font-size:15px}"+
-  ".inddoc .lrow span:first-child{color:#44637c;font-weight:600}"+
-  ".inddoc .lrow b{flex:0 0 45%;text-align:left;color:#0a2540}"+
-  ".inddoc .lrow.surligne{background:#e6ebf7;"+
-  "box-shadow:inset 4px 0 0 #0a2540;padding-left:10px;"+
-  "padding-right:10px}"+
-  ".inddoc .ltot{display:flex;justify-content:space-between;"+
-  "gap:18px;padding:14px 0 4px;font-weight:900;color:#0a2540;"+
-  "font-size:18px}"+
-  ".inddoc .ltot .kpi{font-size:30px;color:#0a2540}"+
-  ".indgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}"+
-  ".sigbox{border:1.5px solid #b9cbda;border-radius:10px;"+
-  "min-height:96px;text-align:center;padding:6px}"+
-  ".sigbox img{max-height:110px;max-width:100%}"+
-  ".fiche6{border:0;background:transparent;padding:0}"+
-  ".fiche6-eyebrow{color:#078b84;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px}"+
-  ".fiche6-title{font-size:28px;line-height:1.1;color:#0a2b45;margin:0}"+
-  ".fiche6-date{font-size:16px;color:#49687f;margin:6px 0 16px}"+
-  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:20px 24px}"+
-  ".fiche6-coords{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:2px 2px 16px;border-bottom:1px solid #dbe7ef;margin-bottom:6px}.fiche6-coord small{display:block;color:#078b84;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px}.fiche6-coord b,.fiche6-coord span{display:block;color:#0a2b45;line-height:1.45}.fiche6-coord b{font-size:17px}.fiche6-coord span{font-size:15px}"+
-  ".fiche6-line{display:flex;justify-content:space-between;gap:24px;padding:12px 2px;border-bottom:1px solid #dbe7ef;font-size:16px}"+
-  ".fiche6-line b{color:#0a2b45}.fiche6-line span{font-weight:800;color:#0a2b45;text-align:right}"+
-  ".fiche6-total{margin-top:18px;background:#0a2b45;border-radius:14px;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:18px 22px}"+
-  ".fiche6-total small{display:block;color:#9ee8df;font-size:12px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}"+
-  ".fiche6-total-label{font-size:20px;font-weight:850}"+
-  ".fiche6-amount{font-size:40px;font-weight:950;color:#fff;white-space:nowrap}"+
-  ".fiche6-signatures{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:22px}"+
-  ".fiche6-sig-title{font-weight:800;color:#0a2b45;margin:0 0 8px}"+
-  ".fiche6-sigbox{border:2px dashed #35bdb2;border-radius:14px;background:#f4fbfb;min-height:104px}"+
-  ".fiche6-hint{display:flex;flex-direction:column;align-items:center;gap:4px;color:#078b84}"+
-  ".mut{color:#44637c}.small{font-size:13.5px}"+
-  ".bilanhead,.bilanrow{display:grid;"+
-  "grid-template-columns:44px 1fr 110px 90px;gap:10px;"+
-  "padding:7px 10px;font-size:15px;color:#0a2540}"+
-  ".bilanhead{color:#44637c;font-weight:700;font-size:13px;"+
-  "border-bottom:1.5px solid #d7e3ee}"+
-  ".bilanrow.alt{background:#eef2f8}"+
-  ".beq{font-weight:800;text-align:center}"+
-  ".bmode{color:#3f5c74}"+
-  ".bmt{text-align:right;font-weight:700}"+
-  ".bmt.apayer{color:#c62828}"+
-  ".bilantot{display:flex;justify-content:space-between;gap:18px;"+
-  "padding:12px 10px;background:#e6ebf7;color:#0a2540;"+
-  "font-size:17px;margin-top:4px;"+
-  "border-left:4px solid #0a2540}"+
-  "</style>";
- return "<div style=\"font-family:-apple-system,Helvetica,Arial,"+
-  "sans-serif;color:#0a2540;max-width:760px\">"+style+
-  ficheDocumentHTML(false)+
-  (avecBilan?bilanDocumentHTML():"")+"</div>";}
-function copierMailRiche(){
- var texte=ficheTexte()+
-  (envoiAvecBilan()
-   ?"\n\n"+bilanTexte():"");
- var html=mailRicheHTML();
- function faitRiche(){statutCopieIndem(
-  "Fiche copiée avec la mise en forme — touchez « Ouvrir "+
-  "dans Mail », puis collez sous « Bonjour, ».",true);}
- function faitTexte(){statutCopieIndem(
-  "Mise en forme refusée par l'iPad : fiche copiée en texte "+
-  "simple — collez-la dans votre mail.",true);}
- function echec(){statutCopieIndem(
-  "Copie impossible sur cet iPad : réessayez la copie, "+
-  "Mail ne prépare que « Bonjour, ».",false);}
- /* 1. Pendant le geste : sélection du bloc mis en forme.
-    C'est le chemin que Safari iPad accepte à coup sûr. */
- if(copieSynchroneIndem(html,texte)){faitRiche();return;}
- /* 2. Presse-papiers moderne, valeurs en promesses : Safari
-    refuse les Blob directs dans ClipboardItem. */
- if(navigator.clipboard&&navigator.clipboard.write&&
-    typeof ClipboardItem!=="undefined"){
-  var item;
-  try{item=new ClipboardItem({
-   "text/html":Promise.resolve(
-    new Blob([html],{type:"text/html"})),
-   "text/plain":Promise.resolve(
-    new Blob([texte],{type:"text/plain"}))});}
-  catch(e){item=null;}
-  if(item){
-   navigator.clipboard.write([item]).then(faitRiche,function(){
-    /* 3. Repli texte simple, dit honnêtement. */
-    if(navigator.clipboard.writeText)
-     navigator.clipboard.writeText(texte).then(faitTexte,echec);
-    else echec();});
-   return;}}
- /* 3. Repli texte simple, dit honnêtement. */
- if(navigator.clipboard&&navigator.clipboard.writeText)
-  navigator.clipboard.writeText(texte).then(faitTexte,echec);
- else echec();}
-/* Fiche téléchargée / imprimée : le canevas tactile devient
-   une image, le bouton Effacer et l'aide disparaissent. */
-function ficheDocTelechargeableHTML(){
- var doc=document.getElementById("ficheDoc");
- if(!doc)return ficheDocumentHTML(false);
- var clone=doc.cloneNode(true);
- [["#sigCanvasFiche",signatureFiche(),"Signature du juge-arbitre"],
-  ["#sigCanvasClub",signatureClubFiche(),"Signature du club"]]
- .forEach(function(pair){
-  var cv=clone.querySelector(pair[0]);
-  if(!cv)return;
-  if(pair[1]){
-   var img=document.createElement("img");
-   img.alt=pair[2];img.src=pair[1];
-   cv.replaceWith(img);
-  }else{
-   var vide=document.createElement("span");
-   vide.className="mut small";vide.textContent="À signer sur la fiche";
-   cv.replaceWith(vide);}});
- clone.querySelectorAll(".sighint,.sigeffacer").forEach(function(el){
-  el.remove();});
- return clone.outerHTML;}
-function telechargerFiche(){
- var r=calculFiche();
- var doc="<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>"+
-  "<title>Fiche d'indemnisation — "+indEsc(tournoiLibelle())+"</title>"+
-  "<style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;"+
-  "color:#0a2540;max-width:760px;margin:32px auto;padding:0 20px}"+
-  "h1{text-align:center;font-size:20px;margin:0}"+
-  ".sub{text-align:center;color:#5d7d95;font-weight:700;margin:4px 0 18px}"+
-  ".lrow{display:flex;justify-content:space-between;gap:18px;padding:8px 0;"+
-  "border-bottom:1px solid #e3ebf2}.lrow span{color:#5d7d95;font-weight:600}"+
-  ".ltot{display:flex;justify-content:space-between;padding:14px 0;"+
-  "font-weight:900;font-size:19px}.sigs{display:grid;"+
-  "grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}"+
-  ".sigbox{border:1.5px solid #b9cbda;border-radius:10px;min-height:100px;"+
-  "display:grid;place-items:center}.sigbox img{max-height:110px;max-width:100%}"+
-  ".fiche6-eyebrow{color:#078b84;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px}"+
-  ".fiche6-title{font-size:30px;color:#0a2b45;margin:0}.fiche6-date{color:#49687f;margin:8px 0 18px}"+
-  ".fiche6-card{background:#fff;border:1.5px solid #c9dbe8;border-radius:18px;padding:22px 26px}"+
-  ".fiche6-coords{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:2px 2px 16px;border-bottom:1px solid #dbe7ef;margin-bottom:6px}.fiche6-coord small{display:block;color:#078b84;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px}.fiche6-coord b,.fiche6-coord span{display:block;color:#0a2b45;line-height:1.45}.fiche6-coord b{font-size:17px}.fiche6-coord span{font-size:15px}"+
-  ".fiche6-line{display:flex;justify-content:space-between;gap:24px;padding:13px 2px;border-bottom:1px solid #dbe7ef}"+
-  ".fiche6-line span{font-weight:800;text-align:right}"+
-  ".fiche6-total{margin-top:18px;background:#0a2b45;border-radius:14px;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:18px 22px}"+
-  ".fiche6-total small{display:block;color:#9ee8df;font-size:12px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}"+
-  ".fiche6-total-label{font-size:20px;font-weight:850}.fiche6-amount{font-size:42px;font-weight:950}"+
-  ".fiche6-signatures{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:22px}"+
-  ".fiche6-sig-title{font-weight:800;margin:0 0 8px}"+
-  ".fiche6-sigbox{border:2px dashed #35bdb2;background:#f4fbfb}"+
-  ".fiche6-hint{display:flex;flex-direction:column;align-items:center;color:#078b84}"+
-  "</style></head><body>"+
-  ficheDocTelechargeableHTML()+"</body></html>";
- var blob=new Blob([doc],{type:"text/html;charset=utf-8"});
- var a=document.createElement("a");
- a.href=URL.createObjectURL(blob);
- a.download="fiche-indemnisation.html";
- document.body.appendChild(a);a.click();a.remove();
- setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
- toast("Fiche téléchargée : ouvrez-la pour l'imprimer ou "+
-  "l'enregistrer en PDF.",5200);}
 function ficheIndemHTML(){
  var f=clubsIndemState.fiche;
  var onglet=f.onglet==="bilan"?"bilan":"fiche";
@@ -9672,7 +9999,11 @@ function detailBilanMoisHTML(m,alloc,nomMois){
  if(!clubs.length)return "";
  var ouvert=!!indemOuverts["bilan-"+m.cle];
  return "<div class='bilanmois' id='bilan-"+m.cle+"'"+
-  (ouvert?"":" hidden")+">"+clubs.map(function(c){
+  (ouvert?"":" hidden")+">"+
+  "<div class='indbtns' style='margin:0 0 10px'>"+
+  "<button type='button' class='indnavy' "+
+  "data-bilan-mois-pdf='"+m.cle+"'>Envoyer ce bilan en PDF"+
+  "</button></div>"+clubs.map(function(c){
   var total=alloc.parClub[c.nom]||{reste:0,avance:0};
   var stat=function(cls,lab,val){
    return "<span class='bm-stat "+cls+"'><span>"+lab+"</span>"+
@@ -9814,6 +10145,8 @@ function bilanClubAnneeHTML(alloc){
   "</summary><div class='indbilan-body'>"+
   "<div class='indbilan-outils'>"+
   choixAnneeIndemnitesHTML(annee,"indemAnneeClub")+
+  "<button type='button' class='indrecap-print' "+
+  "data-indem-bilan-club-pdf>Envoyer en PDF</button>"+
   "<p class='indbilan-note'>Du 1er janvier au 31 décembre "+
   annee+" · tournois joués ou en cours seulement, tournois "+
   "à venir exclus.</p></div>";
@@ -9884,9 +10217,7 @@ function recapAnnuelHTML(alloc){
   "</summary><div class='indbilan-body'>"+
   "<div class='indrecap-actions'>"+
   "<button type='button' class='indrecap-print' "+
-  "data-indem-recap-action='imprimer'>Imprimer / PDF</button>"+
-  "<button type='button' class='indrecap-copy' "+
-  "data-indem-recap-action='copier'>Copier la fiche</button>"+
+  "data-indem-recap-action='pdf'>Envoyer en PDF</button>"+
   "</div><section class='indrecap-doc' id='recapAnnuelDoc'>"+
   "<h3>RÉCAPITULATIF ANNUEL "+annee+"</h3>"+
   "<p class='indrecap-sub'>Toutes mes indemnités de "+
@@ -9970,14 +10301,6 @@ function recapAnnuelTexte(){
   (r.acalculer>1?"s":"")+" à calculer, non comptée"+
   (r.acalculer>1?"s":"")+" dans le total.");
  return l.join("\n");}
-function imprimerRecapAnnuel(){
- document.body.classList.add("print-recap-annuel");
- function fin(){document.body.classList.remove("print-recap-annuel");
-  window.removeEventListener("afterprint",fin);}
- window.addEventListener("afterprint",fin);
- window.print();
- setTimeout(fin,1500);}
-
 function renderIndemnites(){
  var zone=document.getElementById("indemnitesZone");
  var ficheZone=document.getElementById("ficheIndemZone");
@@ -10166,9 +10489,14 @@ document.addEventListener("click",function(e){
  var ra=e.target.closest("[data-indem-recap-action]");
  if(ra){
   e.preventDefault();
-  if(ra.getAttribute("data-indem-recap-action")==="imprimer")
-   imprimerRecapAnnuel();
-  else copierTexteIndem(recapAnnuelTexte(),"Récapitulatif");
+  envoyerRecapPdf();
+  return;}
+ if(e.target.closest("[data-indem-bilan-club-pdf]")){
+  e.preventDefault();envoyerBilanClubPdf();return;}
+ var bmp=e.target.closest("[data-bilan-mois-pdf]");
+ if(bmp){
+  e.preventDefault();e.stopPropagation();
+  envoyerBilanMoisPdf(bmp.getAttribute("data-bilan-mois-pdf"));
   return;}
  var bb=e.target.closest("[data-bilan-mois]");
  if(bb){
@@ -10365,17 +10693,17 @@ document.addEventListener("click",function(e){
  if(action==="onglet-fiche"||action==="onglet-bilan"){
   ff2.onglet=action==="onglet-bilan"?"bilan":"fiche";
   renderIndemnites();saveState();}
- else if(action==="imprimer"){telechargerFiche();}
- else if(action==="copier-fiche"){
+ else if(action==="pdf"||action==="pdf-envoi"){
+  copierTexteSynchrone(calculFiche().c.email.replace(/\s+/g,""));
+  envoyerIndemnisationPdf("envoi");}
+ else if(action==="pdf-fiche"){
   indemOuverts.actions=false;refreshIndemZones();
-  copierTexteIndem(ficheTexte(),"Fiche");}
- else if(action==="copier-bilan"){
+  copierTexteSynchrone(calculFiche().c.email.replace(/\s+/g,""));
+  envoyerIndemnisationPdf("fiche");}
+ else if(action==="pdf-bilan"){
   indemOuverts.actions=false;refreshIndemZones();
-  copierTexteIndem(bilanTexte(),"Bilan");}
- else if(action==="copier-mail-riche"){copierMailRiche();}
- else if(action==="copier-mail"){
-  copierTexteIndem(ficheTexte()+
-   (envoiAvecBilan()?"\n\n"+bilanTexte():""),"Mail");}
+  copierTexteSynchrone(calculFiche().c.email.replace(/\s+/g,""));
+  envoyerIndemnisationPdf("bilan");}
  else if(action==="envoyer-fiche"||action==="envoyer-bilan"){
   ff2.envoiChoix=action==="envoyer-bilan"?"fiche+bilan":"fiche";
   refreshIndemZones();saveState();}
@@ -21336,7 +21664,7 @@ function renderClassementFinal(){
  if(typeof renderStats==="function")renderStats();
  var zone=document.getElementById("finalRankZone");
  var boutonsCf=document.querySelectorAll(
-  "[data-cf-export],[data-cf-copy]");
+  "[data-cf-export]");
  if(!TEAMS.length){
   boutonsCf.forEach(function(b){b.disabled=true;});
   if(zone)zone.innerHTML="<p class='eq-vide'>Aucune équipe "+
@@ -21653,46 +21981,8 @@ function classementFinalTexte(data){
  return lignes.join("\n");}
 document.addEventListener("click",function(e){
  var exp=e.target.closest("[data-cf-export]");
- var cop=e.target.closest("[data-cf-copy]");
- if(!exp&&!cop)return;
- var data=classementFinalData();
- if(!data||!TEAMS.length||data.connues===0){
-  toast("Rien à exporter pour le moment : aucune place connue.");
-  return;}
- if(exp){
-  var csv="Place;Joueur 1;Joueur 2;Points par joueur;Détail\n"+
-   data.rows.map(function(r){
-    return [(r.placeLabel||r.place),
-     r.team?r.team.lignes[0]:"Pas encore connu",
-     r.team?r.team.lignes[1]:"",
-     r.points==null?"":r.points,r.detail]
-     .map(function(v){
-      return "\""+String(v).replace(/"/g,"\"\"")+"\"";})
-     .join(";");}).join("\n");
-  var blob=new Blob(["\ufeff"+csv],
-   {type:"text/csv;charset=utf-8"});
-  var a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);
-  a.download="classement-final-"+data.cat.toLowerCase()+".csv";
-  document.body.appendChild(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
-  toast("Classement exporté en fichier sur cet appareil. "+
-   "Rien n'a été envoyé.",5200);return;}
- var texte=classementFinalTexte(data);
- function fait(){
-  toast("Classement copié : collez-le où vous voulez le "+
-   "partager. Rien n'a été envoyé.",5200);}
- if(navigator.clipboard&&navigator.clipboard.writeText)
-  navigator.clipboard.writeText(texte).then(fait,function(){
-   toast("Copie impossible sur cet appareil.");});
- else{
-  var ta=document.createElement("textarea");
-  ta.value=texte;document.body.appendChild(ta);
-  ta.select();
-  try{document.execCommand("copy");fait();}
-  catch(err){toast("Copie impossible sur cet appareil.");}
-  ta.remove();}});
-
+ if(!exp)return;
+ envoyerClassementPdf();});
 /* Convocation du tournoi sélectionné uniquement :
    Convoquer / Relancer / Résultats / Message libre en haut.
    Chaque groupe tient en une ligne compacte pliée par défaut
@@ -22807,8 +23097,8 @@ function convBlocHTML(t,bloc){
   convHeure(t,bloc.id)+"' aria-label='Heure de convocation "+
   bloc.titre+"'></label>"+
   "<button type='button' class='btn ghost convcartebtn' "+
-  "data-carte='conv:"+bloc.id+"' aria-label='Partager la carte "+
-  "image de convocation — "+bloc.titre+"'>Carte</button>"+
+  "data-carte='conv:"+bloc.id+"' aria-label='Partager le PDF "+
+  "de convocation — "+bloc.titre+"'>PDF</button>"+
   convOuvrirHTML(bloc.id,ouvert)+
   "<button type='button' class='btn convenvoyerbtn' "+
   "data-conv-envoyer='"+bloc.id+"'"+(nb?"":" disabled")+
@@ -22884,8 +23174,8 @@ function convRelancerHTML(t){
   "<span class='convcount'>"+(nb===sans.length
    ?nb+" joueurs":nb+" sur "+sans.length+" joueurs")+"</span>"+
   "<button type='button' class='btn ghost convcartebtn' "+
-  "data-carte='relance' aria-label='Partager la carte image "+
-  "de relance'>Carte</button>"+
+  "data-carte='relance' aria-label='Partager en PDF "+
+  "de relance'>PDF</button>"+
   convOuvrirHTML("relance",ouvert)+
   "<button type='button' class='btn convenvoyerbtn' "+
   "data-conv-envoyer='relance'"+(nb?"":" disabled")+
@@ -22926,9 +23216,10 @@ function convResultatsHTML(t){
   "</div>"+convBadgeHTML(typeof envoi==="number"?envoi:(envoi&&envoi.etat==="envoye"?envoi.at:null),"Envoyés",false,"resultats")+
   "<div class='convbody'>"+
   "<p class='convnote' style='font-size:16px'>Tous les joueurs "+
-  "reçoivent le même message, en copie cachée, avec le "+
-  "classement final du tournoi. Choisissez un joueur pour "+
-  "voir l'aperçu.</p>"+
+  "reçoivent le classement final en PDF joint. "+
+  "Les adresses en copie cachée sont copiées : collez-les "+
+  "dans Cci dans Mail. Choisissez un joueur pour voir "+
+  "l'aperçu.</p>"+
   "<div class='convadd'><label for='convResultatJoueur'>"+
   "Aperçu pour</label><select id='convResultatJoueur' "+
   "data-conv-resultat-joueur>"+
@@ -22951,10 +23242,10 @@ function convResultatsHTML(t){
   "</div></div>"+
   "<div class='convenvoyer'>"+
   "<button type='button' class='btn ghost' data-carte='resultats'>"+
-  "Partager la carte image</button>"+
+  "Partager en PDF</button>"+
   "<button type='button' class='btn' "+
   "data-conv-envoyer='resultats'>"+(envoi?"Renvoyer":"Envoyer")+
-  " les résultats aux "+nbJoueurs+" joueurs</button>"+
+  " les résultats en PDF aux "+nbJoueurs+" joueurs</button>"+
   "</div></div></section>";}
 function convLibreHTML(t){
  var envoi=CONV_STATE.prepares.libre;
@@ -22985,7 +23276,7 @@ function convLibreHTML(t){
   convEsc(CONV_STATE.libreTexte)+"</textarea>"+
   "<div class='convenvoyer'>"+
   "<button type='button' class='btn ghost' data-carte='libre'>"+
-  "Partager la carte image</button>"+
+  "Partager en PDF</button>"+
   "<button type='button' class='btn' "+
   "data-conv-envoyer='libre'>"+(envoi?"Renvoyer":"Envoyer")+
   " le message</button>"+
@@ -23249,10 +23540,8 @@ document.getElementById("screen-convocations")
      ?classementFinalData():null;
     corps="Bonjour,\n\nMerci pour votre participation au "+
      convTitreTournoi(tEnv)+".\n\n"+
-     (cfData&&cfData.connues
-      ?classementFinalTexte(cfData)
-      :"Le classement final vous sera communiqué dès la fin "+
-       "du tournoi.")+rgpd;}
+     "Le classement final du tournoi est joint en PDF "+
+     "à ce message."+rgpd;}
    else if(id==="libre"){
     if(!CONV_STATE.libreObjet.trim()||
        !CONV_STATE.libreTexte.trim()){
@@ -23292,6 +23581,39 @@ document.getElementById("screen-convocations")
     return;}
    var mails=cles.map(function(cle){
     return convJoueur(cle).email;});
+   if(id==="resultats"){
+    var adressesCci=adressesPropres(mails).join(", ");
+    var copieCci=copierTexteSynchrone(adressesCci);
+    (async function(){
+     var pages=[];
+     try{pages.push(await genererCarte(
+      carteSpecTournoi("resultats",null)));}catch(e){}
+     var dataRes=classementFinalData();
+     if(dataRes&&dataRes.connues)
+      pages=pages.concat(classementPdfPages(dataRes));
+     if(!pages.length){
+      toast("Résultats PDF impossibles : aucun classement "+
+       "connu pour le moment. Rien n'a été marqué envoyé.",7000);
+      return;}
+     var okPdf=await partagerPdfPages(pdfPieds(pages),
+      "resultats-"+convTitreTournoi(tEnv),objet,corps,
+      {messagePartage:"Résultats PDF prêts : choisissez Mail, "+
+       "le PDF est joint."+(copieCci?
+        " Adresses copiées : collez-les dans Cci.":
+        " Ajoutez les joueurs en Cci."),
+       messageTelecharge:"Résultats PDF téléchargés : "+
+        "joignez-les à votre mail en copie cachée. "+
+        "Rien n'a été envoyé."});
+     if(!okPdf)return;
+     CONV_STATE.prepares[id]={at:Date.now(),
+      cles:cles.slice(),etat:"brouillon"};
+     renderConvocation();saveState();
+     toast("PDF des résultats prêt pour "+mails.length+
+      " joueur"+(mails.length>1?"s":"")+
+      " : rien ne part sans votre clic sur Envoyer dans Mail. "+
+      "Au retour, confirmez avec « Je confirme : c'est envoyé ».",
+      9000);})();
+    return;}
    var ouvrirMail=function(){
     window.location.href=mailtoGroupe(mails,objet,
      id==="resultats"||id==="libre"?corps:"");};

@@ -432,7 +432,7 @@ renderEqActions=function(vue){
   else{var menu=panel.querySelector(".eq-menu");
    if(menu)menu.appendChild(btn);}}};
 
-/* ============ 3. Carte résultats depuis le Classement ============ */
+/* ============ 3. Résultats PDF depuis le Classement ============ */
 function majCarteResultats(){
  var zone=document.getElementById("finalRankZone");
  if(!zone||!TEAMS.length)return;
@@ -444,19 +444,19 @@ function majCarteResultats(){
  var bloc=document.createElement("details");
  bloc.className="fold v86-fold";
  bloc.id="v88CarteResultats";
- bloc.innerHTML="<summary>Carte résultats à partager"+
+ bloc.innerHTML="<summary>Résultats en PDF à partager"+
   "</summary><div class='foldbody'>"+
   "<p class='mut'>Photo du club, logo, vainqueurs en grand, "+
-  "classement dessous. Le logiciel prépare l'image, il "+
-  "n'envoie jamais tout seul : vous la partagez vers "+
+  "classement dessous. Le logiciel prépare le PDF, il "+
+  "n'envoie jamais tout seul : vous le partagez vers "+
   "WhatsApp ou Mail, ou pas.</p>"+
   (pret?"<div class='v86-btnrow'>"+
    "<button type='button' class='btn' "+
-   "data-v88-carte-apercu>Voir la carte</button>"+
+   "data-v88-carte-apercu>Voir l’aperçu</button>"+
    "<button type='button' class='btn ghost' "+
-   "data-carte='resultats'>Partager la carte résultats"+
+   "data-carte='resultats'>Partager les résultats en PDF"+
    "</button></div><div id='v88CarteZone'></div>"
-   :"<p class='mut'>La carte sera prête quand les "+
+   :"<p class='mut'>Le PDF sera prêt quand les "+
     "vainqueurs seront connus.</p>")+
   "</div>";
  zone.appendChild(bloc);}
@@ -506,7 +506,7 @@ document.addEventListener("click",function(e){
    .then(function(canvas){
     var zone=document.getElementById("v88CarteZone");
     if(zone)zone.innerHTML="<img class='v88-carte-img' "+
-     "alt='Aperçu de la carte résultats' src='"+
+     "alt='Aperçu des résultats en PDF' src='"+
      canvas.toDataURL("image/png")+"'>";
     apercu.disabled=false;})
    .catch(function(){
