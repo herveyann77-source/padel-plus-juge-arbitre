@@ -3225,6 +3225,165 @@ function matchFormatLabel(code){
  if(code==="S6")return "S6 · 1 set à 6 jeux";
  var o=OPT_MATCH.filter(function(x){return x[0]===code;})[0];
  return o?o[1]:OPT_MATCH[7][1];}
+/* ===== Guide FFT décembre 2026, jusqu'au P1000 =====
+   Chapitres I à VI officiels, publication décembre 2026.
+   Padel+ s'arrête au P1000 pour Yann : pas de P2000 ni
+   P3000 dans la création, les chartes ou les contrôles.
+   Contrôles non bloquants : avertissement clair, Yann
+   reste maître du lancement. */
+var FFT_GUIDE_URLS={
+ I:"https://fft-site.cdn.prismic.io/fft-site/J91n3RAZd7M7DJUR_CHAPITREI-R%C3%A8glesG%C3%A9n%C3%A9rales-2027-MAJDECEMBRE2026.pdf",
+ II:"https://fft-site.cdn.prismic.io/fft-site/GpF3HNh9i-IgGrh7_CHAPITREII-ClassementsBar%C3%A8mes%26Assimilations2027-MAJDECEMBRE2026.pdf",
+ III:"https://fft-site.cdn.prismic.io/fft-site/hEVG6AVTKeS_ahWL_CHAPITREIII-CahierdeschargesdesTournois2027-MAJDECEMBRE2026.pdf",
+ IV:"https://fft-site.cdn.prismic.io/fft-site/jWB_LZSRdQOPE7gl_CHAPITREIV-ChampionnatsparPaires2027-MAJDECEMBRE2026.pdf",
+ V:"https://fft-site.cdn.prismic.io/fft-site/MFxd-UB9mr9g2Q4-_CHAPITREV-ChampionnatsparEquipes2027-MAJDECEMBRE2026.pdf",
+ VI:"https://fft-site.cdn.prismic.io/fft-site/5UdNg7GTKhwtH96O_CHAPITREVI-ParaPadel2027-MAJDECEMBRE2026.pdf"};
+var FFT_SEUIL_DATE="2027-02-01";
+var FFT_LIMITES_TOP={P25:[30000,3000],P50:[10000,1000],
+ P100:[5000,500],P250:[1000,100]};
+var FFT_PAIRES_MIN={P25:[4,4,4],P50:[4,4,4],P100:[8,4,8],
+ P250:[12,4,12],P500:[16,8,0],P1000:[24,16,0]};
+function fftGenreTournoi(g){
+ g=String(g||"");
+ if(g==="Hommes"||g==="Messieurs")return "Messieurs";
+ if(g==="Dames"||g==="Femmes")return "Dames";
+ if(g==="Mixte")return "Mixte";
+ return "";}
+function fftSexeJoueur(genreJoueur,genreTournoi){
+ var g=String(genreJoueur||"").toLowerCase();
+ if(/dame|femme|féminin|feminin|^f$/.test(g))return "Dames";
+ if(/messieur|homme|masculin|^m$|^h$/.test(g))return "Messieurs";
+ var t=fftGenreTournoi(genreTournoi);
+ return t==="Mixte"?"":t;}
+function fftLimiteTexte(cat,genre,dateISO){
+ cat=String(cat||"");genre=fftGenreTournoi(genre);
+ if(cat==="P500"||cat==="P1000"){
+  if(genre==="Mixte")return "Pas d'épreuve mixte en "+cat+".";
+  if(dateISO&&dateISO<FFT_SEUIL_DATE)
+   return cat+" : pas de seuil avant le 1er février 2027, "+
+    "sélection au poids de paire. Dès le 1er février 2027, "+
+    "messieurs 8 001 et plus et dames 3 001 et plus interdits.";
+  return cat+" dès le 1er février 2027 : messieurs 8 001 "+
+   "et plus interdits, dames 3 001 et plus interdites ; "+
+   "sélection au poids de paire.";}
+ var lim=FFT_LIMITES_TOP[cat];
+ if(!lim)return "";
+ if(cat==="P250"&&genre==="Mixte")
+  return "P250 mixte : pas de limitation de classement.";
+ return cat+" : top "+lim[0].toLocaleString("fr-FR")+
+  " messieurs et top "+lim[1].toLocaleString("fr-FR")+
+  " dames interdits, borne incluse.";}
+function fftJoueurInterdit(cat,genreTournoi,dateISO,rank,genreJoueur){
+ cat=String(cat||"");rank=+rank;
+ if(!rank||rank<1)return null;
+ var sexe=fftSexeJoueur(genreJoueur,genreTournoi);
+ if(cat==="P500"||cat==="P1000"){
+  if(fftGenreTournoi(genreTournoi)==="Mixte")return null;
+  if(!dateISO||dateISO<FFT_SEUIL_DATE)return null;
+  if(sexe==="Messieurs"&&rank>=8001)
+   return "classé "+rank+" chez les messieurs : "+
+    "8 001 et plus interdits en "+cat+
+    " dès le 1er février 2027";
+  if(sexe==="Dames"&&rank>=3001)
+   return "classée "+rank+" chez les dames : "+
+    "3 001 et plus interdites en "+cat+
+    " dès le 1er février 2027";
+  return null;}
+ var lim=FFT_LIMITES_TOP[cat];
+ if(!lim||!sexe)return null;
+ if(cat==="P250"&&fftGenreTournoi(genreTournoi)==="Mixte")
+  return null;
+ var top=sexe==="Dames"?lim[1]:lim[0];
+ if(rank<=top)
+  return (sexe==="Dames"?"classée ":"classé ")+rank+
+   " : top "+top.toLocaleString("fr-FR")+" interdit en "+cat;
+ return null;}
+function fftFormatsAutorises(cat,contexte){
+ cat=String(cat||"");contexte=contexte||"general";
+ var tous=["A1","A2","B1","B2","C1","C2","D1","D2","E","F"];
+ var sansEF=tous.filter(function(f){return f!=="E"&&f!=="F";});
+ if(cat==="P25")return ["C1","C2","D1","D2","E","F"];
+ if(cat==="P1000"){
+  if(contexte==="classement"||contexte==="poule")
+   return sansEF;
+  if(contexte==="huitieme"||contexte==="quart"||
+     contexte==="demi"||contexte==="finale")
+   return ["A1","A2"];
+  return ["A1","A2","B1","B2"];}
+ if(cat==="P500"&&(contexte==="demi"||contexte==="finale"))
+  return ["A1","A2","B1","B2"];
+ if(cat==="P250"&&contexte==="finale")
+  return ["A1","A2","B1","B2"];
+ if(["P50","P100","P250","P500"].indexOf(cat)>=0)
+  return sansEF;
+ return tous;}
+function fftFormatInterdit(cat,format,contexte){
+ if(!format||format==="S6")return null;
+ var ok=fftFormatsAutorises(cat,contexte);
+ if(ok.indexOf(format)>=0)return null;
+ return "format "+format+" hors guide "+cat+
+  " ici : formats prévus "+ok.join(", ");}
+function fftMatchsMinimum(format){
+ return (format==="E"||format==="F")?5:3;}
+function fftReposRequis(format,serieE){
+ var f=String(format||"");
+ if(f.charAt(0)==="A")return 90;
+ if(f.charAt(0)==="B")return 60;
+ if(f.charAt(0)==="C"||f.charAt(0)==="D")return 30;
+ if(f==="F")return 15;
+ if(f==="E")return (serieE||0)>=3?15:0;
+ return 0;}
+function fftPairesMinimum(cat,genre){
+ var m=FFT_PAIRES_MIN[cat];if(!m)return 0;
+ var g=fftGenreTournoi(genre);
+ return g==="Dames"?m[1]:g==="Mixte"?m[2]:m[0];}
+function fftTournoiActuel(){
+ var t=(typeof openTournoiKey!=="undefined"&&openTournoiKey&&
+  typeof calTournoiByKey==="function")
+  ?calTournoiByKey(openTournoiKey):null;
+ if(t)return{cat:t.cat||tournoiCategorie(),
+  genre:fftGenreTournoi(t.genre),date:t.date||"",
+  equipes:+t.equipes||0,formatMatch:t.formatMatch||""};
+ var catEl=document.querySelector("#segCat button.on");
+ var sexeEl=document.querySelector("#segSexe button.on");
+ var dateEl=document.getElementById("dateT");
+ var eqEl=document.querySelector("#segEquipes button.on");
+ var fmEl=document.getElementById("formatMatch");
+ return{cat:catEl?catEl.getAttribute("data-v"):"P250",
+  genre:fftGenreTournoi(sexeEl?sexeEl.getAttribute("data-v"):""),
+  date:dateEl?dateEl.value:"",equipes:eqEl?+eqEl.getAttribute("data-v"):0,
+  formatMatch:fmEl?fmEl.value:""};}
+function fftAvertissementsEquipes(){
+ var t=fftTournoiActuel(),out=[];
+ if((t.cat==="P500"||t.cat==="P1000")&&t.genre==="Mixte")
+  out.push("Pas d'épreuve mixte en "+t.cat+
+   " dans le guide FFT décembre 2026.");
+ var min=fftPairesMinimum(t.cat,t.genre);
+ var nb=(typeof TEAMS!=="undefined"?TEAMS.length:0);
+ if(min&&nb>0&&nb<min)
+  out.push(nb+" paires constituées : minimum "+
+   min+" paires en "+t.cat+" "+(t.genre||"")+".");
+ if(typeof TEAMS!=="undefined")TEAMS.forEach(function(eq){
+  [[eq.p1,eq.r1,eq.genre1],[eq.p2,eq.r2,eq.genre2]]
+  .forEach(function(j){
+   var raison=fftJoueurInterdit(t.cat,t.genre,t.date,j[1],j[2]);
+   if(raison)out.push(fmtNom(j[0])+" : "+raison+".");});});
+ if(typeof EQ_STATE!=="undefined"&&EQ_STATE.extra)
+  EQ_STATE.extra.forEach(function(eq){
+   [[eq.p1,eq.r1,eq.genre1],[eq.p2,eq.r2,eq.genre2]]
+   .forEach(function(j){
+    var raison=fftJoueurInterdit(t.cat,t.genre,t.date,j[1],j[2]);
+    if(raison)out.push(fmtNom(j[0])+" (en attente) : "+raison+".");});});
+ return out;}
+function fftAlerteHTML(liste,info){
+ if(!liste||!liste.length)return "";
+ var max=4,visibles=liste.slice(0,max);
+ return "<div class='fft-alerte"+(info?" fft-info":"")+
+  "' role='status'><b>"+(info?"Guide FFT décembre 2026":
+  "⚠ Guide FFT décembre 2026")+"</b>"+
+  visibles.map(function(x){return "<span>"+x+"</span>";}).join("")+
+  (liste.length>max?"<span>… et "+(liste.length-max)+
+   " autre(s) point(s) du même type.</span>":"")+"</div>";}
 /* Anciens choix d'avant les codes FFT : ramenés au code le plus proche,
    pour ne rien perdre au rechargement. */
 function matchFormatCode(v){
@@ -3308,7 +3467,8 @@ defScreen("creation","Tournois","Nouveau tournoi",
    ["set9","Set de 9 jeux"]],"stb"),"rowDepartageFormat")+
  "</div>"+
  "<div class='formulebloc themebloc'><h3 class='formuletitle'>Résultat</h3>"+
- crowA("Aperçu","<p class='qualifresume' id='qualifResume'></p>",
+ crowA("Aperçu","<p class='qualifresume' id='qualifResume'></p>"+
+  "<div id='fftCreationAlerte'></div>",
   "rowResultat")+
  "</div>"+
  "</section>"+
@@ -4067,12 +4227,26 @@ function planBuild(){
     début réel du lancement, fin estimée. À venir : début
     et fin estimés, écrits comme tels. */
  var rotDebut=[],rotFin=[];
+ /* Repos FFT décembre 2026 intégré aux horaires estimés :
+    1 h 30 après A, 1 h après B, 30 min après C/D,
+    15 min après F ou 3 E de suite. Une rotation à venir
+    ne démarre pas avant la fin du repos des équipes
+    concernées. Les heures réelles déjà jouées ne bougent
+    jamais ; un repos trop court y est signalé. */
+ var dernierRepos={};
  for(var rot=0;rot<=maxRot;rot++){
   var debutRot=rot===0?planDebutMin()
    :(rotFin[rot-1]!=null?rotFin[rot-1]+5:planDebutMin());
+  var matchsRot=matchs.filter(function(m){return m.rot===rot;});
+  matchsRot.forEach(function(m){
+   if(m.etat==="termine"||m.etat==="encours")return;
+   [m.a,m.b].filter(Boolean).forEach(function(e){
+    var d=dernierRepos[e.ident];
+    if(d)debutRot=Math.max(debutRot,
+     d.fin+fftReposRequis(d.format,d.serieE));});});
   rotDebut[rot]=debutRot;
   var finMax=debutRot;
-  matchs.filter(function(m){return m.rot===rot;})
+  matchsRot
    .forEach(function(m){
     var moy=planDureeMoy(m);
     if(m.etat==="termine"&&m.finiA){
@@ -4089,10 +4263,67 @@ function planBuild(){
     else{
      m.debutMin=debutRot;m.finMin=debutRot+moy;
      m.finExacte=false;}
-    finMax=Math.max(finMax,m.finMin);});
-  rotFin[rot]=finMax;}
+    finMax=Math.max(finMax,m.finMin);
+    [m.a,m.b].filter(Boolean).forEach(function(e){
+     var avant=dernierRepos[e.ident];
+     var requis=avant?fftReposRequis(avant.format,avant.serieE):0;
+     m.reposAvant=m.reposAvant||{};
+     if(avant)m.reposAvant[e.ident]=
+      {gap:m.debutMin-avant.fin,requis:requis,
+       plain:e.plain,formatAvant:avant.format};});});
+  rotFin[rot]=finMax;
+  matchsRot.forEach(function(m){
+   [m.a,m.b].filter(Boolean).forEach(function(e){
+    var avant=dernierRepos[e.ident];
+    dernierRepos[e.ident]={fin:m.finMin,format:m.format,
+     serieE:m.format==="E"
+      ?((avant&&avant.format==="E"?avant.serieE:0)+1):0};});});}
  return{matchs:matchs,byKey:byKey,sequence:sequence,
   maxRot:maxRot,nbPistes:nb,rotDebut:rotDebut,rotFin:rotFin};}
+/* Contrôles FFT du Planning, non bloquants : repos trop
+   court sur heures réelles, format hors guide, début
+   avant 7 h ou après minuit, matchs minimum par paire
+   quand toutes les équipes des matchs sont connues. */
+function fftControlesPlanning(matchs){
+ var t=fftTournoiActuel(),out=[];
+ matchs.forEach(function(m){
+  var contexte=m.source==="poule"?"poule"
+   :m.vue==="classement"||m.vue==="grille"?"classement"
+   :m.vue==="barrage"?"barrage"
+   :m.finale||m.round==="f"?"finale"
+   :m.round==="d"?"demi"
+   :m.round==="q"?"quart"
+   :/huitième/i.test(m.label||"")?"huitieme":"principal";
+  var interdit=fftFormatInterdit(t.cat,m.format,contexte);
+  if(interdit)out.push("« "+m.label+" » : "+interdit+".");
+  if(m.debutMin!=null&&m.debutMin<420)
+   out.push("« "+m.label+" » commencerait avant 7 h.");
+  if(m.debutMin!=null&&m.debutMin>=1440)
+   out.push("« "+m.label+" » commencerait après minuit.");
+  if(m.reposAvant)Object.keys(m.reposAvant).forEach(function(id){
+   var r=m.reposAvant[id];
+   if(r.requis&&r.gap<r.requis)
+    out.push(r.plain+" : repos "+Math.max(r.gap,0)+
+     " min avant « "+m.label+" », minimum FFT "+
+     r.requis+" min après un format "+r.formatAvant+".");});});
+ var inconnu=matchs.some(function(m){return !m.a||!m.b;});
+ if(!inconnu&&matchs.length){
+  var compte={},noms={};
+  matchs.forEach(function(m){
+   [m.a,m.b].filter(Boolean).forEach(function(e){
+    compte[e.ident]=(compte[e.ident]||0)+1;
+    noms[e.ident]=e.plain;});});
+  var formatRef=t.formatMatch||matchs[0].format;
+  var mini=fftMatchsMinimum(formatRef);
+  Object.keys(compte).forEach(function(id){
+   if(compte[id]<mini)
+    out.push(noms[id]+" : "+compte[id]+" match(s) au "+
+     "Planning, minimum FFT "+mini+" en format "+
+     formatRef+".");});}
+ /* Plusieurs compétitions le même jour : autorisées si
+    non simultanées ; le juge-arbitre ne contrôle repos
+    et nombre de matchs que dans son propre tournoi. */
+ return out;}
 /* Contrôles du Planning : dépendances, équipe deux fois dans
    la même rotation, attente de plus de 2 matchs. Renvoie le
    premier problème en toutes lettres, ou null. */
@@ -4323,6 +4554,7 @@ function renderPlanning(){
  var nbA=matchs.filter(function(m){
   return m.etat==="pret"||m.etat==="attente";}).length;
  var probleme=planControle(matchs,data.byKey);
+ var fftAlertes=fftControlesPlanning(matchs);
  /* Prochaine rotation : la première avec un match prêt, dans
     l'ordre du Planning — classement jouable d'abord. Libellé
     « À venir » comme les autres ; « En cours » seulement pour
@@ -4343,6 +4575,7 @@ function renderPlanning(){
    ?"<span class='plan-alerte'>⚠ "+probleme+"</span>"
    :"<span class='ok'>✓ Attente : jamais plus de 2 matchs</span>")+
   "</div>"+
+  fftAlerteHTML(fftAlertes)+
   "<div class='plan-legend'>"+
   (function(){
    var vus={},out=[];
@@ -5988,12 +6221,14 @@ function afficherPagePouleJoueur(){
  return true;}
 function tvPagePyramide(t){
  if(typeof REG_CATS==="undefined")return "";
- var limitesM=["top 30 000 interdits","top 10 000 interdits",
-  "top 5 000 interdits","top 1 000 interdits",
-  "ouvert à tous"];
- var limitesD=["top 3 000 interdites","top 1 000 interdites",
-  "top 500 interdites","top 100 interdites",
-  "ouvert à toutes"];
+ var limitesM=["dès le 01/02/2027 : 8 001 et plus interdits",
+  "dès le 01/02/2027 : 8 001 et plus interdits",
+  "top 1 000 interdits","top 5 000 interdits",
+  "top 10 000 interdits","top 30 000 interdits"];
+ var limitesD=["dès le 01/02/2027 : 3 001 et plus interdites",
+  "dès le 01/02/2027 : 3 001 et plus interdites",
+  "top 100 interdites","top 500 interdites",
+  "top 1 000 interdites","top 3 000 interdites"];
  var cats=REG_CATS.slice().reverse();
  function pyramide(titre,symbole,limites){
   return "<div class='tvpyr-col'><h5><span aria-hidden='true'>"+
@@ -6450,9 +6685,11 @@ defScreen("reglages","Réglages","Réglages",
  "</div>");
 
 /* ================= Règlement FFT =================
-   Valeurs vérifiées dans le Guide de la compétition padel 2027
-   de la FFT (chapitres I, II et III, publications juillet et
-   septembre 2026). Le guide officiel fait foi. */
+   Guide de la compétition padel 2027, publication
+   décembre 2026, chapitres I à VI officiels FFT.
+   Padel+ s'arrête au P1000 : pas de P2000 ni P3000.
+   Reformulé en mots simples, texte intégral non recopié.
+   Le guide officiel fait foi. */
 var REG_CATS=[
  {cat:"P25",pts:25,coul:"#1d9e57",
   qui:[["Messieurs","Interdit au top 30 000 inclus"],["Dames","Interdit au top 3 000 inclus"],
@@ -6460,7 +6697,7 @@ var REG_CATS=[
    ["Paires minimum","Messieurs 4 · Dames 4 · Mixtes 4"],["Entrée des paires","Ordre d'inscription"],
    ["Wild card","Aucune"]],
   formule:[["Formule sportive","Libre"],
-   ["Matchs garantis","3 minimum + tous les matchs de classement en TMC"],
+   ["Matchs garantis","3 minimum en formats A à D, 5 minimum en E/F, + tous les matchs de classement en TMC"],
    ["Formats tableau final et poules","C1 · C2 · D1 · D2 · E · F (E ou F conseillés)"],
    ["Formats matchs de classement","C1 · C2 · D1 · D2 · E · F (E ou F conseillés)"],
    ["Durée maximum","1 jour"]],
@@ -6477,7 +6714,7 @@ var REG_CATS=[
    ["Paires minimum","Messieurs 4 · Dames 4 · Mixtes 4"],["Entrée des paires","Ordre d'inscription"],
    ["Wild card","Aucune"]],
   formule:[["Formule sportive","Libre"],
-   ["Matchs garantis","3 minimum + tous les matchs de classement en TMC"],
+   ["Matchs garantis","3 minimum en formats A à D, 5 minimum en E/F, + tous les matchs de classement en TMC"],
    ["Formats tableau final et poules","Tout sauf E et F"],
    ["Formats matchs de classement","Tout sauf E et F"],
    ["Durée maximum","3 jours"]],
@@ -6494,7 +6731,7 @@ var REG_CATS=[
    ["Paires minimum","Messieurs 8 · Dames 4 · Mixtes 8"],["Entrée des paires","Ordre d'inscription"],
    ["Wild card","Aucune"]],
   formule:[["Formule sportive","Libre"],
-   ["Matchs garantis","3 minimum + tous les matchs de classement en TMC"],
+   ["Matchs garantis","3 minimum en formats A à D, 5 minimum en E/F, + tous les matchs de classement en TMC"],
    ["Formats tableau final et poules","Tout sauf E et F"],
    ["Formats matchs de classement","Tout sauf E et F"],
    ["Durée maximum","3 jours"]],
@@ -6512,7 +6749,7 @@ var REG_CATS=[
    ["Paires minimum","Messieurs 12 · Dames 4 · Mixtes 12"],["Entrée des paires","Ordre d'inscription"],
    ["Wild card","Aucune"]],
   formule:[["Formule sportive","Tableau final messieurs et mixtes dès les demi-finales"],
-   ["Matchs garantis","3 minimum + tous les matchs de classement en TMC"],
+   ["Matchs garantis","3 minimum en formats A à D, 5 minimum en E/F, + tous les matchs de classement en TMC"],
    ["Formats tableau final et poules","Tout sauf E et F · finale en A1, A2, B1 ou B2"],
    ["Formats matchs de classement","Tout sauf E et F"],
    ["Durée maximum","3 jours"]],
@@ -6525,14 +6762,16 @@ var REG_CATS=[
   admin:[["Délai d'homologation","3 semaines"],["Droits d'homologation","52 €"],
    ["Prize money","Non"],["Résultats dans MOJA","Sous 24 h après la fin"]]},
  {cat:"P500",pts:500,coul:"#d9536a",
-  qui:[["Messieurs et dames","Ouvert à tous, sélection au classement (poids de paire)"],
+  qui:[["Messieurs","Dès le 1er février 2027 : 8 001 et plus interdits"],
+   ["Dames","Dès le 1er février 2027 : 3 001 et plus interdites"],
+   ["Avant le 1er février 2027","Pas de seuil, sélection au poids de paire"],
    ["Épreuves","Dames ou messieurs, pas de mixte"],
    ["Dames dans un tournoi messieurs","Oui"],
    ["Paires minimum","Messieurs 16 · Dames 8"],
    ["Entrée des paires","Au classement, inscriptions closes à J-7, 23 h 59"],
    ["Wild card","Aucune"]],
   formule:[["Formule sportive","Dames libre · Messieurs tableau final dès les quarts"],
-   ["Matchs garantis","3 minimum, classement complet fortement recommandé"],
+   ["Matchs garantis","3 minimum en formats A à D, 5 minimum en E/F, classement complet fortement recommandé"],
    ["Formats tableau final","Tout sauf E et F · demi-finales et finale en A1, A2, B1 ou B2"],
    ["Formats matchs de classement","Tout sauf E et F"],
    ["Durée maximum","3 jours"]],
@@ -6547,14 +6786,16 @@ var REG_CATS=[
    ["Prize money","0 à 1 000 €, pris en charge par le club"],
    ["Résultats dans MOJA","Sous 24 h après la fin"]]},
  {cat:"P1000",pts:1000,coul:"#7b4bb7",
-  qui:[["Messieurs et dames","Ouvert à tous, sélection au classement (poids de paire)"],
+  qui:[["Messieurs","Dès le 1er février 2027 : 8 001 et plus interdits"],
+   ["Dames","Dès le 1er février 2027 : 3 001 et plus interdites"],
+   ["Avant le 1er février 2027","Pas de seuil, sélection au poids de paire"],
    ["Épreuves","Dames ou messieurs, pas de mixte"],
    ["Dames dans un tournoi messieurs","Oui"],
    ["Paires minimum","Messieurs 24 · Dames 16, tableau final à départ en ligne"],
    ["Entrée des paires","Au classement, inscriptions closes à J-7, 23 h 59"],
    ["Wild card","1 pour le tableau final, demande à J-5, 23 h 59"]],
   formule:[["Formule sportive","Tableau final à départ en ligne, qualifications possibles"],
-   ["Matchs garantis","3 minimum, classement complet fortement recommandé"],
+   ["Matchs garantis","3 minimum en formats A à D, 5 minimum en E/F, classement complet fortement recommandé"],
    ["Formats tableau final","A1 · A2 · B1 · B2, A1 ou A2 dès les huitièmes"],
    ["Formats matchs de classement","Tout sauf E et F"],
    ["Durée maximum","3 jours"]],
@@ -6586,13 +6827,19 @@ function regCharteHTML(){
    ["Victoire","2 points"],["Défaite jouée","1 point, abandon compris"],
    ["Disqualification","−1 point"],["WO","−2 points"],
    ["Égalité de points","Différence de sets, puis de jeux ; puis les mêmes différences entre les paires à égalité ; puis tirage au sort"]])+
+  "<h4>Repos et même jour</h4>"+regRows([
+   ["Repos minimum","1 h 30 après A · 1 h après B · 30 min après C/D · 15 min après F ou 3 E de suite"],
+   ["Horaires","Aucun match avant 7 h ni début après minuit ; 12 h entre deux journées"],
+   ["Plusieurs compétitions le même jour","Autorisées si elles ne sont pas en même temps, toutes disciplines confondues"],
+   ["Rôle du juge-arbitre","Il ne contrôle nombre de matchs et repos que dans son propre tournoi"]])+
   "<h4>Balles</h4>"+regRows(c.balles)+"</div>"+
   "<div><h4>Formule et matchs</h4>"+regRows(c.formule)+
   "<h4>Organisation</h4>"+regRows(c.orga)+"</div>"+
   "<div><h4>Administratif</h4>"+regRows(c.admin)+"</div></div>"+
-  "<p class='regsrc'>Source : Guide de la compétition padel 2027, chapitres I et III (FFT). "+
-  "<a href='https://fft-site.cdn.prismic.io/fft-site/tNMM-jlQXVDb9Po1_CHAPITREIIICahierdeschargesdestournois2027.pdf' target='_blank' rel='noopener noreferrer'>Ouvrir le chapitre III officiel (cahiers des charges)</a> · "+
-  "<a href='https://fft-site.cdn.prismic.io/fft-site/D00_YbhPgWC-DPTj_CHAPITREI-Re%CC%80glesGe%CC%81ne%CC%81rales-2027.pdf' target='_blank' rel='noopener noreferrer'>Chapitre I (règles générales)</a>. "+
+  "<p class='regsrc'>Source : Guide de la compétition padel 2027, "+
+  "publication décembre 2026, chapitres I et III (FFT), jusqu'au P1000 dans Padel+. "+
+  "<a href='"+FFT_GUIDE_URLS.III+"' target='_blank' rel='noopener noreferrer'>Ouvrir le chapitre III officiel (cahiers des charges)</a> · "+
+  "<a href='"+FFT_GUIDE_URLS.I+"' target='_blank' rel='noopener noreferrer'>Chapitre I (règles générales)</a>. "+
   "Le guide officiel fait foi.</p>";}
 /* Barèmes officiels, chapitre II : rangs 1 à 32 et plus,
    colonnes = nombre de paires dans l'épreuve. */
@@ -6709,7 +6956,7 @@ var REG_QA=[
  ["Les balles", "Quelle couleur pour des balles homologuées ?", "Une couleur unie : jaune ou blanche.", 23],
  ["Les balles", "Nombre minimal de balles par partie ?", "3 balles.", 24],
  ["Les balles", "Peut-on commencer un point avec une seule balle ?", "Non, le jeu doit rester continu. Après une première balle fautive, le partenaire du serveur peut lui en passer une rapidement.", 25],
- ["Les balles", "Des balles neuves sont-elles exigées à chaque partie ?", "Non : elles le sont en début de tournoi et/ou à partir d'un certain stade d'avancement, selon le dernier guide de la compétition.", 26],
+ ["Les balles", "Des balles neuves sont-elles exigées à chaque partie ?", "Non : elles le sont en début de tournoi et/ou à partir d'un certain stade d'avancement, selon le guide de la compétition décembre 2026 et la charte de la catégorie.", 26],
  ["Les balles", "Peut-on remplacer les balles par des neuves en cours de partie ?", "Oui, mais ce n'est obligatoire que si le règlement de l'épreuve le prévoit.", 27],
  ["Les balles", "Quels rythmes de changement de balles sont possibles ?", "Après un nombre impair de jeux, ou au début d'une manche. L'échauffement compte alors pour 2 jeux et un jeu décisif pour 1 jeu.", 28],
  ["Les balles", "Peut-on changer les balles juste avant un jeu décisif ?", "Non, ni avant un super jeu décisif, ni avant une manche disputée en super jeu décisif.", 29],
@@ -6753,7 +7000,7 @@ var REG_QA=[
  ["Décompte du point", "Comment compte-t-on les points dans un jeu ?", "Comme au tennis : 15, 30 puis 40. À 40 partout, le point décisif peut remplacer l'avantage.", 67],
  ["Décompte du point", "Comment se joue le point décisif à 40 partout ?", "La paire receveuse choisit le côté d'engagement sans changer les positions de relance ; le vainqueur du point gagne le jeu. En mixte, le relanceur est du même sexe que le serveur.", 68],
  ["Décompte du point", "Comment fonctionne l'avantage à 40 partout ?", "Le point suivant donne l'avantage ; gagner le suivant donne le jeu, le perdre ramène à 40 partout, jusqu'à deux points consécutifs.", 69],
- ["Décompte du point", "Quels sont les 10 formats homologués FFT ?", "A1 : 3 sets de 6 jeux. A2 : idem avec point décisif. B1 : 2 sets de 6 jeux, 3e en super jeu décisif à 10 points. B2 : idem avec point décisif. C1 : 2 sets de 4 jeux (jeu décisif à 4/4), 3e en super jeu décisif à 10 points. C2 : idem avec point décisif. D1 : 1 set de 9 jeux (jeu décisif à 8/8). D2 : idem avec point décisif. E : 1 super jeu décisif à 10 points. F : 1 set de 4 jeux, point décisif, jeu décisif à 3/3. Le guide 2027 limite E et F selon la catégorie et le tour : interdits dans plusieurs tableaux finaux, conseillés en qualifications et matchs de classement.", 70],
+ ["Décompte du point", "Quels sont les 10 formats homologués FFT ?", "A1 : 3 sets de 6 jeux. A2 : idem avec point décisif. B1 : 2 sets de 6 jeux, 3e en super jeu décisif à 10 points. B2 : idem avec point décisif. C1 : 2 sets de 4 jeux (jeu décisif à 4/4), 3e en super jeu décisif à 10 points. C2 : idem avec point décisif. D1 : 1 set de 9 jeux (jeu décisif à 8/8). D2 : idem avec point décisif. E : 1 super jeu décisif à 10 points. F : 1 set de 4 jeux, point décisif, jeu décisif à 3/3. Guide décembre 2026 : E et F sont limités selon la catégorie et le tour, interdits dans plusieurs tableaux finaux ; 3 matchs minimum par paire en formats A à D, 5 minimum en E et F.", 70],
  ["Décompte du point", "Quelle différence entre jeu décisif et super jeu décisif ?", "Le jeu décisif se gagne à 7 points avec 2 d'écart (à 6 partout, on continue jusqu'à cet écart) ; le super jeu décisif à 10 points avec 2 d'écart.", 71],
  ["Les délais", "Quel délai pour se présenter après l'heure de convocation ?", "10 minutes. Ensuite, forfait si au moins un joueur manque, sauf force majeure appréciée par le juge-arbitre, qui laisse alors un délai raisonnable.", 72],
  ["Les délais", "En programmation « à suivre », quel délai après le match précédent ?", "10 minutes maximum après sa fin pour être sur la piste.", 73],
@@ -6963,31 +7210,39 @@ function renderReglement(){
  zone.innerHTML=
   "<details class='fold'><summary>La charte complète par catégorie</summary>"+
   "<div class='foldbody'>"+regCharteHTML()+"</div></details>"+
-  "<details class='fold'><summary>Limites de classement — guide 2027, lecture seule</summary><div class='foldbody'>"+
-  "<p class='mut' style='line-height:1.6'>Un joueur classé dans le top indiqué, borne incluse, ne peut pas jouer la catégorie. "+
-  "Le guide officiel fait foi.</p>"+
+  "<details class='fold'><summary>Limites de classement — guide décembre 2026, lecture seule</summary><div class='foldbody'>"+
+  "<p class='mut' style='line-height:1.6'>Du P25 au P250, un joueur classé dans le top indiqué, borne incluse, ne peut pas jouer la catégorie. "+
+  "En P500 et P1000, le seuil arrive le 1er février 2027. Le guide officiel fait foi.</p>"+
   limites.map(function(l){
    return "<div class='grid g2' style='margin-top:10px'>"+
     "<div><label class='f' for='lim-"+l[0]+"-M'>"+l[0]+" messieurs — interdit au top</label>"+
     "<input type='number' readonly id='lim-"+l[0]+"-M' value='"+l[1]+"'></div>"+
     "<div><label class='f' for='lim-"+l[0]+"-D'>"+l[0]+" dames — interdit au top</label>"+
     "<input type='number' readonly id='lim-"+l[0]+"-D' value='"+l[2]+"'></div></div>";}).join("")+
-  "<p class='mut small' style='margin-top:12px'>P500 et au-dessus : pas de limitation, sélection au poids de paire. "+
+  "<div class='grid g2' style='margin-top:10px'>"+
+  "<div><label class='f' for='lim-P500-M'>P500 et P1000 messieurs — dès le 01/02/2027, interdits à partir de</label>"+
+  "<input type='number' readonly id='lim-P500-M' value='8001'></div>"+
+  "<div><label class='f' for='lim-P500-D'>P500 et P1000 dames — dès le 01/02/2027, interdites à partir de</label>"+
+  "<input type='number' readonly id='lim-P500-D' value='3001'></div></div>"+
+  "<p class='mut small' style='margin-top:12px'>P500 et P1000 : avant le 1er février 2027, pas de seuil ; "+
+  "dès le 1er février 2027, messieurs 8 001 et plus et dames 3 001 et plus interdits, "+
+  "sélection au poids de paire, pas d'épreuve mixte. "+
   "En mixte, mêmes limites qu'en messieurs et dames jusqu'au P100, pas de limitation en P250 mixte.</p>"+
   "</div></details>"+
-  "<details class='fold'><summary>Barèmes des points (guide 2027)</summary><div class='foldbody'>"+
+  "<details class='fold'><summary>Barèmes des points (guide décembre 2026)</summary><div class='foldbody'>"+
   "<div class='regtabs' role='tablist' aria-label='Catégorie du barème'>"+
   REG_CATS.map(function(x){
    return "<button type='button' role='tab' class='regtab"+(x.cat===regBaremeCat?" on":"")+
     "' style='background:"+x.coul+"' data-regbareme='"+x.cat+"' aria-selected='"+
     (x.cat===regBaremeCat)+"'>"+x.cat+"</button>";}).join("")+"</div>"+
   "<div id='regBaremeZone'>"+regBaremeTable(regBaremeCat)+"</div>"+
-  "<p class='regsrc'>Source : Guide de la compétition padel 2027, chapitre II (FFT). "+
-  "<a href='https://fft-site.cdn.prismic.io/fft-site/baIHcIo_vpLvATka_CHAPITREII-ClassementsBare%CC%80mes%26Assimilations2027-OKV2.pdf' target='_blank' rel='noopener noreferrer'>Ouvrir le chapitre II officiel</a>.</p>"+
+  "<p class='regsrc'>Source : Guide de la compétition padel 2027, publication décembre 2026, chapitre II (FFT). "+
+  "<a href='"+FFT_GUIDE_URLS.II+"' target='_blank' rel='noopener noreferrer'>Ouvrir le chapitre II officiel</a>.</p>"+
   "</div></details>"+
   "<details class='fold'><summary>Les 255 notions ("+REG_QA.length+")</summary>"+
   "<div class='foldbody'>"+
-  "<p class='mut small' style='margin:2px 0 10px'>Les 255 notions officielles, reformulées en mots simples et numérotées comme le document FFT. Touchez une question pour déplier la réponse.</p>"+
+  "<p class='mut small' style='margin:2px 0 10px'>Les 255 notions officielles, reformulées en mots simples et numérotées comme le document FFT. "+
+  "Les règles de compétition ci-dessus suivent le guide décembre 2026, jusqu'au P1000. Touchez une question pour déplier la réponse.</p>"+
   "<input type='search' id='regSearch' placeholder='Posez votre question : balle dans la grille, let, retard…' aria-label='Posez votre question sur les règles du padel'>"+
   "<div style='display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px'>"+
   REG_CHAPITRES.map(function(ch){
@@ -7014,23 +7269,44 @@ function renderReglement(){
     return "<tr><td>"+r[0]+"</td><td>"+r[1]+"</td></tr>";}).join("")+
   "</tbody></table></div>"+
   "<p class='mut small'>En mixte, pas d'équivalence : le poids de la paire est le rang dames de la joueuse + le rang messieurs du joueur.</p>"+
+  "<h4 style='margin:18px 0 6px'>Assimilations FIP 2027</h4>"+
+  "<p class='mut' style='line-height:1.6'>Selon le meilleur classement FIP obtenu dans l'année civile, "+
+  "le joueur reçoit le classement FFT ci-dessous. Au-delà de la grille, classement non déterminé par cette table.</p>"+
+  "<div class='bareme-wrap'><table class='bareme'><thead><tr>"+
+  "<th>Classement FIP messieurs</th><th>Classement FFT</th>"+
+  "<th>Classement FIP dames</th><th>Classement FFT</th></tr></thead><tbody>"+
+  [["1 à 50","1","1 à 25","1"],["51 à 100","2","26 à 50","2"],
+   ["101 à 150","10","51 à 100","3"],["151 à 200","25","101 à 150","10"],
+   ["201 à 250","40","151 à 200","15"],["251 à 300","50","201 à 250","25"],
+   ["301 à 400","80","251 à 300","30"],["401 à 500","200","301 à 400","40"],
+   ["501 à 600","300","401 et plus","Non déterminé"],
+   ["601 et plus","Non déterminé","",""]].map(function(r){
+    return "<tr><td>"+r[0]+"</td><td>"+r[1]+"</td><td>"+r[2]+
+     "</td><td>"+r[3]+"</td></tr>";}).join("")+
+  "</tbody></table></div>"+
+  "<p class='mut small'>Exception : les meilleurs Français au FIP "+
+  "(top 300 messieurs, top 200 dames) sont numérotés strictement de 1 à N ; "+
+  "la FFT peut vérifier l'accord avec leurs résultats sur le circuit national.</p>"+
   "<h4 style='margin:18px 0 6px'>Autres assimilations</h4>"+
   "<ul style='line-height:1.75;margin:4px 0;padding-left:20px'>"+
   "<li><b>Automatique, sans démarche :</b> joueur classé 15 ou mieux au tennis au cours des vingt dernières années, ou ayant été top 15 000 messieurs / top 1 000 dames au padel depuis octobre 2018. Attribuée à l'inscription du premier tournoi.</li>"+
-  "<li><b>Sur demande à la FFT (padel@fft.fr) :</b> joueurs étrangers classés FIP ou A1 Padel, sélectionnés en équipe nationale, ou au classement significatif dans leur pays.</li>"+
+  "<li><b>Sur demande à la FFT (padel@fft.fr) :</b> cas hors grille FIP 2027 ci-dessus, par exemple A1 Padel, sélection en équipe nationale, ou classement significatif dans leur pays.</li>"+
   "<li><b>Non classé :</b> rang du dernier classé + ex-æquo + 1, indiqué directement dans MOJA.</li></ul>"+
-  "<p class='regsrc'>Source : Guide de la compétition padel 2027, chapitre II (FFT).</p>"+
+  "<p class='regsrc'>Source : Guide de la compétition padel 2027, publication décembre 2026, chapitre II (FFT). "+
+  "<a href='"+FFT_GUIDE_URLS.II+"' target='_blank' rel='noopener noreferrer'>Ouvrir le chapitre II officiel</a>.</p>"+
   "</div></details>"+
-  "<details class='fold'><summary>Pyramide des classements FFT · décembre 2026</summary>"+
+  "<details class='fold'><summary>Pyramide des classements FFT · guide décembre 2026</summary>"+
   "<div class='foldbody'>"+
-  "<p class='mut' style='line-height:1.6'>Le classement de décembre 2026 est sorti le mardi 1<sup>er</sup> décembre 2026. "+
-  "Il est individuel, de 1 à N, publié le premier mardi de chaque mois, et retient les 12 meilleurs résultats des 12 derniers mois. "+
-  "Le poids d'une paire est la somme des deux classements : plus il est faible, plus la paire est forte.</p>"+
+  "<p class='mut' style='line-height:1.6'>Classement individuel, de 1 à N, publié le premier mardi de chaque mois "+
+  "(mardi 5 janvier 2027, puis mardi 2 février 2027), 12 meilleurs résultats des 12 derniers mois. "+
+  "Le poids d'une paire est la somme des deux classements : plus il est faible, plus la paire est forte. "+
+  "Padel+ s'arrête au P1000.</p>"+
   "<div class='pyr'>"+
   REG_CATS.map(function(c,i){
    var lim=["top 30 000 M · top 3 000 D interdits","top 10 000 M · top 1 000 D interdits",
     "top 5 000 M · top 500 D interdits","top 1 000 M · top 100 D interdits",
-    "ouvert à tous, au poids de paire","ouvert à tous, au poids de paire, 1 wild card"][i];
+    "dès le 01/02/2027 : M 8 001+ et D 3 001+ interdits",
+    "dès le 01/02/2027 : M 8 001+ et D 3 001+ interdits, 1 wild card"][i];
    return "<div style='background:"+c.coul+";margin:0 "+(i*4)+"%'><span>"+c.cat+"</span><span>"+lim+"</span></div>";}).join("")+
   "</div>"+
   "<p class='mut small' style='margin-top:12px'>La pyramide des limites par catégorie, du plus ouvert au plus relevé. "+
@@ -7652,7 +7928,7 @@ var CLUBS_INDEM=[
    cahier des charges des tournois FFT 2027, prix du tube par
    défaut. Modifiables dans « Frais communs ». */
 var FRAIS_DEFAUT={P25:32,P50:37,P100:42,P250:52,P500:62,
- P1000:62,P2000:62,P3000:62,tubeDefaut:5};
+ P1000:62,tubeDefaut:5};
 var clubsIndemState={clubs:{},frais:{},
  fiche:{club:"Carré Padel",cat:"P250",tournoiKey:"",
   onglet:"fiche",fraisPadelMatch:81.26,fraisPaiement:0,
@@ -11399,6 +11675,36 @@ function updateCreation(){
  if(fm&&fm.value!==code)fm.value=code;
  var grande=segValue("segGrandeFormule")||"poules-tableau";
  var direct=grande==="direct";
+ /* Contrôle FFT non bloquant, guide décembre 2026 :
+    seuils, mixte P500/P1000, paires minimum, format. */
+ (function(){
+  var cat=segValue("segCat"),sexe=segValue("segSexe");
+  var dateEl=document.getElementById("dateT");
+  var dateISO=dateEl?dateEl.value:"";
+  var alertes=[],infos=[];
+  if((cat==="P500"||cat==="P1000")&&sexe==="Mixte")
+   alertes.push("Pas d'épreuve mixte en "+cat+".");
+  var min=fftPairesMinimum(cat,sexe);
+  var nbEq=+segValue("segEquipes")||0;
+  if(min&&nbEq&&nbEq<min)
+   alertes.push(nbEq+" équipes choisies : minimum "+
+    min+" paires en "+cat+" "+sexe+".");
+  var interdit=fftFormatInterdit(cat,code,"general");
+  if(interdit)alertes.push(interdit+".");
+  if(cat==="P500"||cat==="P1000")
+   infos.push(fftLimiteTexte(cat,sexe,dateISO));
+  if((code==="E"||code==="F")&&!interdit)
+   infos.push("Formats E et F : 5 matchs minimum par paire.");
+  var zone=document.getElementById("fftCreationAlerte");
+  if(zone)zone.innerHTML=fftAlerteHTML(alertes)+
+   fftAlerteHTML(infos,true);
+  if(fm)Array.prototype.forEach.call(fm.options,function(o){
+   var base=OPT_MATCH.filter(function(x){
+    return x[0]===o.value;})[0];
+   if(!base)return;
+   o.textContent=base[1]+(fftFormatInterdit(cat,o.value,"general")
+    ?" — hors guide "+cat:"");});
+ })();
  var resume=document.getElementById("qualifResume");
  if(resume){
   if(direct){
@@ -12208,6 +12514,7 @@ function renderTeams(filter){
     "</section></div>":"");
   return;}
  zone.innerHTML=
+  fftAlerteHTML(fftAvertissementsEquipes())+
   (f&&!trouvees?"<p class='orgnone'>Aucun joueur trouvé. Essayez un autre prénom ou un autre nom.</p>":"")+
 
   "<p class='convlegende'>"+
@@ -14846,8 +15153,12 @@ function matchFormatSelectHTML(code,attrs){
   "<label class='lx-format'><select "+attrs+
   " aria-label='Format du match'>"+
   (code==="S6"?[["S6","S6 · 1 set à 6 jeux (barrage)"]].concat(OPT_MATCH):OPT_MATCH).map(function(o){
+   var hors=o[0]!=="S6"&&fftFormatInterdit(
+    tournoiCategorie(),o[0],"general");
    return "<option value='"+o[0]+"'"+
-    (o[0]===code?" selected":"")+">"+o[1]+"</option>";}).join("")+
+    (o[0]===code?" selected":"")+">"+o[1]+
+    (hors?" — hors guide "+tournoiCategorie():"")+
+    "</option>";}).join("")+
   "</select></label></div>";}
 function poolScoreProposals(code){
  code=code||"D2";

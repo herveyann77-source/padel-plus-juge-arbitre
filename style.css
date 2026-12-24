@@ -13598,3 +13598,16 @@ body .indrecu-annuler:focus-visible{outline:3px solid var(--turq2);
  body .indcard.recu-annulable{height:auto;min-height:124px}}
 @media(max-width:900px){
  body .indcard.recu-annulable{height:auto;min-height:216px}}
+
+/* ===== Guide FFT décembre 2026 : avertissements non bloquants =====
+   Discrets, organisation définie ensemble intacte : une ligne
+   ambrée quand une règle est franchie, turquoise pour une
+   simple information de date. Rien ne bloque Yann. */
+body .fft-alerte{display:flex;flex-direction:column;gap:2px;
+ margin:10px 0;padding:10px 14px;border:1.5px solid #e3b341;
+ border-radius:12px;background:#fff8e6;color:#6b4e00;
+ font-size:15px;line-height:1.45;text-align:left}
+body .fft-alerte b{color:#8a6100}
+body .fft-alerte.fft-info{border-color:#9fd8d2;background:#eefaf8;
+ color:#0a4a44}
+body .fft-alerte.fft-info b{color:#078b84}
