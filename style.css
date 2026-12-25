@@ -13861,3 +13861,54 @@ body #screen-equipes #teamOrg.noms-empiles .teamplayers .tp:has(>.tpname){
   grid-template-columns:minmax(0,1fr) 32px;column-gap:3px}
  body #screen-equipes .orgcols-5 .teamplayers .tprankline{
   width:32px}}
+
+/* v140 : tournoi d'essai prêt, constituer maintenant,
+   fiche en attente modifiable. Organisation inchangée. */
+.essai-cta{display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+ margin:0 0 16px;padding:14px 16px;border:1.5px dashed #0aa887;
+ border-radius:14px;background:#f2fdf9;color:#173a52;
+ font-size:15px;line-height:1.45}
+.essai-cta .essai-btn{flex:none;min-height:48px}
+.essai-cta span{flex:1 1 320px}
+.eq-constituer{display:flex;align-items:center;gap:14px;
+ flex-wrap:wrap;margin:14px 0;padding:12px 14px;
+ border:1.5px solid #0aa887;border-radius:14px;
+ background:#f2fdf9;color:#173a52;font-size:15px;line-height:1.45}
+.eq-constituer .eq-constituer-btn{flex:none;min-height:48px}
+.eq-constituer span{flex:1 1 280px}
+.orgcol.col-attente .eq-constituer{margin:10px}
+.bandeau-essai{margin:0 0 14px;padding:12px 14px;
+ border:1.5px dashed #0aa887;border-radius:14px;
+ background:#f2fdf9;color:#173a52;font-size:15px;line-height:1.5}
+
+/* ===== v141 (Yann, 25/12/2026) : enveloppes fines,
+   même taille partout. La zone tactile 44 px des
+   v116/v118 dessinait le cadre rouge/bleu en 44x44
+   en Équipes, Convocation (destinataires et test de
+   Yann) : « l'enveloppe rouge elle m'a l'air vraiment
+   très grosse ». Le visuel redevient fin comme en
+   Poules, Planning et Tableau final : cadre 20x20,
+   enveloppe dessinée 14x14, point gris/vert 10x10
+   centré dans le même cadre 20x20. Les quatre états
+   occupent exactement la même place, les noms ne
+   bougent pas. La zone touchable reste grande, en
+   pseudo-élément invisible, comme les cellules Match
+   v119. Organisation définie ensemble intacte. */
+body .convicon{flex:0 0 20px;width:20px;height:20px;
+ min-width:20px;min-height:20px!important;
+ border-radius:6px;position:relative}
+body .convicon svg{width:14px;height:14px}
+body .convicon .convpoint{width:10px;height:10px;margin:0}
+body .convicon[role="button"]{display:inline-flex;
+ align-items:center;justify-content:center;margin:0;
+ min-width:20px}
+body #screen-poules .poolplayer .convicon .convpoint{
+ width:10px;height:10px}
+body .convicon[role="button"]::after{content:"";
+ position:absolute;inset:-12px -8px}
+body .convlegende .convicon.rouge,
+body .convlegende .convicon.bleu{width:20px;height:20px;
+ border-radius:6px}
+body .convlegende>span>.convpoint{width:10px;height:10px;
+ margin:0 12px 0 5px}
+body .pf-conv-etat .convicon{margin-right:6px}

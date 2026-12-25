@@ -1344,7 +1344,7 @@ var TOURNOI_CHAMPS_IDENTITE=["cat","genre","club","date","moment",
  "formatMatch","tempsEchauffement","meilleursSeconds",
  "meilleursMode",
  "meilleursFormat","equipes","tetes","poules","poulesLabel",
- "grandeFormule","format"];
+ "grandeFormule","format","essai"];
 function tournoiParamsPourCle(key){
  var byId=(typeof tournoiDetails!=="undefined"&&
   tournoiDetails.byId)||{};
@@ -4020,6 +4020,14 @@ defScreen("creation","Tournois","Nouveau tournoi",
     Jamais « grande formule » à l'écran : le choix poules/tableau
     s'appelle Déroulement, dans Format du tournoi. */
  head("","Nouveau tournoi","")+
+ "<div class='essai-cta' id='essaiCta'>"+
+ "<button type='button' class='btn essai-btn' "+
+ "data-tournoi-essai>Créer un tournoi d’essai prêt</button>"+
+ "<span>8 équipes fabriquées, déjà constituées. Votre place "+
+ "est prête : vous renseignez votre nom, votre licence et "+
+ "votre e-mail, puis vous testez la convocation : enveloppe "+
+ "grise, rouge, bleue. Aucun vrai tournoi n’est touché.</span>"+
+ "</div>"+
  "<div class='creation-edition' id='creationEditionBar' hidden>"+
  "<div class='creation-edition-txt'><strong id='creationEditionTitre'></strong>"+
  "<span id='creationEditionEtat'></span>"+
@@ -13134,7 +13142,7 @@ function reorganiserEquipes(f,integrerAttente){
  BRACKET_STATE.taille=bracketTailleDepuisFormat(BRACKET_STATE.format);
  synchroniserBucket();
  return{ajoutees:aAjouter.length,total:TEAMS.length};}
-function constituerEquipesSiPlein(){
+function constituerEquipesSiPlein(force){
  if(TEAMS.length){
   var fActuel=formatTournoiActuel();
   if(TEAMS.length<fActuel.equipes&&EQ_STATE.extra.length)
@@ -13143,7 +13151,8 @@ function constituerEquipesSiPlein(){
  var f=formatTournoiActuel();
  var candidates=EQ_STATE.extra.filter(function(x){
   return x.statutMoja!=="Liste d'attente";});
- if(candidates.length<f.equipes)return false;
+ if(!force&&candidates.length<f.equipes)return false;
+ if(force&&!candidates.length)return false;
  /* Classement manquant : on ne constitue pas, aucun rang inventé. */
  if(candidates.slice(0,f.equipes).some(function(x){
   return !(x.r1>0)||!(x.r2>0);}))return false;
@@ -13200,6 +13209,134 @@ function constituerEquipesSiPlein(){
  BRACKET_STATE.taille=bracketTailleDepuisFormat(BRACKET_STATE.format);
  synchroniserBucket();
  return true;}
+/* Yann, 25/12/2026 : une équipe en attente doit pouvoir
+   entrer dans le tournoi sans attendre les 8 équipes.
+   Bouton clair dans Équipes : les équipes présentes sont
+   constituées tout de suite, rangées au poids comme
+   d'habitude ; les suivantes se rangeront automatiquement
+   à leur arrivée, paiements et enveloppes gardés. */
+function boutonConstituerHTML(){
+ var attendu=equipesAttendues();
+ if(TEAMS.length&&TEAMS.length>=attendu)return "";
+ var nb=(EQ_STATE.extra||[]).filter(function(x){
+  return x.statutMoja!=="Liste d'attente";}).length;
+ if(!nb)return "";
+ var libelle=TEAMS.length
+  ?"Placer dans le tournoi"
+  :"Constituer les équipes présentes ("+nb+" sur "+attendu+")";
+ return "<div class='eq-constituer'>"+
+  "<button type='button' class='btn eq-constituer-btn' "+
+  "data-constituer-equipes>"+libelle+"</button>"+
+  "<span>"+(TEAMS.length
+   ?"Les équipes en attente entrent dans le tournoi, "+
+    "rangées au poids. Sauvegardé à l'instant."
+   :"Elles entrent dans le tournoi tout de suite, rangées "+
+    "au poids. Les équipes suivantes se rangeront "+
+    "automatiquement. Sauvegardé à l'instant.")+
+  "</span></div>";}
+function tournoiEssaiActuel(){
+ var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+ return !!(t&&t.essai);}
+function bandeauEssaiHTML(ou){
+ if(!tournoiEssaiActuel())return "";
+ return "<p class='bandeau-essai' role='status'>"+
+  "<b>Tournoi d’essai</b> — faux joueurs, aucun vrai "+
+  "tournoi touché. Les faux joueurs sont décochés : vous "+
+  "seul recevrez la convocation. "+
+  (ou==="convocation"
+   ?"Envoyez la Poule A, collez dans Mail, envoyez, "+
+    "revenez confirmer « Je confirme : c’est envoyé » : "+
+    "enveloppe rouge. Confirmez depuis votre mail : "+
+    "enveloppe bleue."
+   :"Touchez <b>Yann HERVÉ</b> dans la Poule A, "+
+    "renseignez votre licence et votre e-mail, puis "+
+    "ouvrez Convocation.")+"</p>";}
+/* Tournoi d'essai prêt (Yann, 25/12/2026) : tester la
+   confirmation sans remplir 8 équipes. Faux joueurs sans
+   e-mail, décochés ; sa place à lui, nom prêt, licence et
+   e-mail à renseigner dans sa fiche. Date : demain, pour
+   que la confirmation soit acceptée. */
+function creerTournoiEssai(){
+ if(typeof editionTournoiKey!=="undefined"&&editionTournoiKey){
+  toast("Terminez d'abord la modification du tournoi ouvert.");
+  return;}
+ var demain=new Date();demain.setDate(demain.getDate()+1);
+ var date=demain.getFullYear()+"-"+
+  ("0"+(demain.getMonth()+1)).slice(-2)+"-"+
+  ("0"+demain.getDate()).slice(-2);
+ var t={id:tournoiNouvelId("essai"),date:date,cat:"P25",
+  genre:"Messieurs",club:"Carré Padel",moment:"",
+  heureDebut:"09:00",pistes:"2",terrains:"2",equipes:8,
+  tetes:0,poules:"2x4",poulesLabel:"2 poules de 4",
+  qualifies:1,meilleursSeconds:0,matchsClassement:"non",
+  formatMatch:"D2",tempsEchauffement:5,
+  grandeFormule:"poules-tableau",
+  format:"Poules puis tableau final",
+  created:true,essai:true};
+ CREATED_TOURNOIS.push(t);rebuildTournois();
+ openTournoi(t.id,"equipes");
+ /* Classements au-delà du top 30 000 : un vrai P25,
+    aucune alerte du guide. */
+ var faux=[["Alex ESSAI",31000,"Bruno ESSAI",32000],
+  ["Chris ESSAI",33000,"David ESSAI",34000],
+  ["Eric ESSAI",35000,"Fabien ESSAI",36000],
+  ["Yann HERVÉ",37000,"Partenaire ESSAI",38000],
+  ["Gilles ESSAI",39000,"Hugo ESSAI",40000],
+  ["Ivan ESSAI",41000,"Jules ESSAI",42000],
+  ["Karim ESSAI",43000,"Louis ESSAI",44000],
+  ["Marc ESSAI",45000,"Nils ESSAI",46000]];
+ EQ_STATE.extra=faux.map(function(x){
+  return{p1:x[0],r1:x[1],p2:x[2],r2:x[3]};});
+ constituerEquipesSiPlein();
+ CONV_STATE.heures={A:"08:45",B:"08:45"};
+ /* Faux joueurs décochés partout : seul Yann, poule A,
+    reçoit la convocation d'essai. */
+ CONV_STATE.decoches={};
+ TEAMS.forEach(function(eq){
+  [0,1].forEach(function(idx){
+   var cle=eq.id+"-"+idx;
+   var p=getPlayer(eq,idx);
+   if(p.nom!=="Yann HERVÉ"){
+    CONV_STATE.decoches["A:"+cle]=true;
+    CONV_STATE.decoches["B:"+cle]=true;}});});
+ synchroniserBucket();
+ renderTeams("");renderConvocation();
+ if(typeof renderCalendar==="function")renderCalendar();
+ if(typeof renderMesTournois==="function")renderMesTournois();
+ saveState();
+ toast("Tournoi d’essai prêt : 8 équipes fabriquées, "+
+  "constituées. Touchez Yann HERVÉ dans la Poule A, "+
+  "renseignez votre licence et votre e-mail. "+
+  "Sauvegardé à l'instant ; Annuler en haut peut défaire.",
+  9000);}
+document.addEventListener("click",function(e){
+ if(e.target.closest("[data-tournoi-essai]")){
+  creerTournoiEssai();return;}
+ if(e.target.closest("[data-constituer-equipes]")){
+  var avant=TEAMS.length,fait=false;
+  if(TEAMS.length)
+   fait=reorganiserEquipes(formatTournoiActuel(),true)
+    .ajoutees>0;
+  else fait=constituerEquipesSiPlein(true);
+  if(!fait){
+   toast("Constitution impossible pour le moment : "+
+    "classement manquant, liste d'attente Moja, ou "+
+    "tournoi déjà complet. Rien n'a été changé.",7000);
+   return;}
+  renderTeams(document.getElementById("teamSearch").value);
+  if(typeof refreshPool==="function")refreshPool();
+  if(typeof renderBracket==="function")renderBracket();
+  if(typeof renderPlanning==="function")renderPlanning();
+  if(typeof renderConvocation==="function")renderConvocation();
+  saveState();
+  toast("Équipes constituées : "+TEAMS.length+" équipe"+
+   (TEAMS.length>1?"s":"")+" dans le tournoi"+
+   (TEAMS.length<equipesAttendues()
+    ?" sur "+equipesAttendues()+
+     " attendues, les suivantes se rangeront toutes seules"
+    :"")+". Sauvegardé à l'instant ; Annuler en haut "+
+   "peut défaire.",7000);
+  return;}});
 document.addEventListener("click",function(e){
  if(e.target.closest("[data-garder-ts-poules]")){
   classementCorrigeAvantMatch=false;renderTeams();saveState();
@@ -13314,18 +13451,25 @@ function renderTeams(filter){
    heure:heureTS(),
    ids:ORG_TS,badge:function(id,i){return "TS"+(i+1);}}]:[])
   .concat(Object.keys(ORG_POOLS).filter(function(lettre){
-   return ORG_POOLS[lettre].length;}).map(function(lettre){
+   return ORG_POOLS[lettre].length||
+    (TEAMS.length<equipesAttendues()&&
+     taillesPoules(formatTournoiActuel().poules)
+      .map(function(_,i){return "ABCDEFGH"[i];})
+      .indexOf(lettre)>=0);}).map(function(lettre){
    return{cls:"col-"+lettre.toLowerCase(),titre:"Poule "+lettre,
     heure:heureCol(lettre,"9 h 00"),ids:ORG_POOLS[lettre],
     badge:function(id){return String(id);}};})).concat([]);
  if(!TEAMS.length){
   var attendu=equipesAttendues();
-  zone.innerHTML="<p class='eq-vide'>Aucune équipe constituée "+
+  zone.innerHTML=bandeauEssaiHTML("equipes")+
+   "<p class='eq-vide'>Aucune équipe constituée "+
    "dans ce tournoi pour le moment.<br>"+
    EQ_STATE.extra.length+" / "+attendu+" équipes en attente. "+
-   "Actions, en haut : ajouter une équipe. Dès que les "+
-   attendu+" équipes sont là, elles sont rangées toutes "+
-   "seules : têtes de série, puis poules.</p>"+
+   "Actions, en haut : ajouter une équipe. Quand les "+
+   attendu+" équipes sont là, elles se rangent toutes "+
+   "seules ; vous pouvez aussi constituer maintenant "+
+   "avec les équipes présentes.</p>"+
+   boutonConstituerHTML()+
    (EQ_STATE.extra.length?
     "<div class='orgcols orgcols-1'><section class='orgcol col-attente'>"+
     "<div class='orghead'><h3>En attente</h3>"+
@@ -13351,7 +13495,7 @@ function renderTeams(filter){
       x.r2+"</span></span></span></span></article>";}).join("")+
     "</section></div>":"");
   ajusterFormuleNomsEquipes();return;}
- zone.innerHTML=
+ zone.innerHTML=bandeauEssaiHTML("equipes")+
   (classementCorrigeAvantMatch&&aucunMatchCommence()
    ?"<div class='fft-alerte info'><span>Classement corrigé "+
     "avant le premier match : refaire les têtes de série et "+
@@ -13376,7 +13520,8 @@ function renderTeams(filter){
    return "<section class='orgcol "+col.cls+"' aria-label='"+col.titre+", "+
     col.ids.length+" équipes, convocation à "+col.heure+"'>"+
     "<div class='orghead'><h3>"+col.titre+"</h3>"+
-    "<div class='orgheadsub'><span>"+col.ids.length+" équipes</span>"+
+    "<div class='orgheadsub'><span>"+col.ids.length+
+    " équipe"+(col.ids.length>1?"s":"")+"</span>"+
     "<span class='orgheure'>"+horlogeConvSVG()+col.heure+"</span></div></div>"+
     col.ids.map(function(id,i){
      return teamRowHTML(id,col.badge(id,i),f);}).join("")+
@@ -13390,7 +13535,10 @@ function renderTeams(filter){
    "<div class='orghead'><h3>En attente</h3>"+
    "<div class='orgheadsub'><span>"+EQ_STATE.extra.length+
    " équipe"+(EQ_STATE.extra.length>1?"s":"")+"</span>"+
-   "<span class='orgheure'>à placer</span></div></div>"+
+   "<span class='orgheure'>"+
+   (TEAMS.length<equipesAttendues()?"à placer"
+    :"liste d’attente")+"</span></div></div>"+
+   boutonConstituerHTML()+
    EQ_STATE.extra.map(function(x,i){
     var trouve=!f||sansAccents(x.p1+" "+x.p2).indexOf(f)>=0;
     return "<article class='teamrow"+(f?(trouve?" found":" dim"):"")+
@@ -15199,16 +15347,20 @@ function openPlayerModal(t,idx,fromBtn){
   copyBtn("email","l'e-mail")+"</div></div>"+
   "</div>"+
   "<div class='pf-grid4'>"+
-  "<div class='pf-field'><span class='pf-lab'>Licence</span>"+
-  "<span class='pf-val' id='pfLicenceVal'>"+pfEsc(p.licence)+"</span></div>"+
+  "<div class='pf-field'><label for='pfLicence'>Licence</label>"+
+  "<input id='pfLicence' data-edit='licence' type='text'"+
+  " inputmode='numeric' autocomplete='off' value='"+
+  pfEsc(p.licence)+"' placeholder='À renseigner'></div>"+
   "<div class='pf-field'><label for='pfRank'>Classement</label>"+
   "<input id='pfRank' data-edit='rank' type='number' inputmode='numeric'"+
   " min='1' aria-label='Classement' value='"+p.rank+"'></div>"+
-  "<div class='pf-field'><label for='pfAge'>Âge</label>"+
-  "<input id='pfAge' data-edit='age' type='number' inputmode='numeric'"+
-  " min='10' max='99' aria-label='Âge' value='"+p.age+"'></div>"+
-  "<div class='pf-field'><span class='pf-lab'>Club</span>"+
-  "<span class='pf-val' id='pfClubVal'>"+pfEsc(p.club)+"</span></div>"+
+  "<div class='pf-field'><label for='pfClub'>Club</label>"+
+  "<input id='pfClub' data-edit='club' type='text'"+
+  " autocomplete='off' value='"+pfEsc(p.club)+
+  "' placeholder='À renseigner'></div>"+
+  "<div class='pf-field'><label for='pfNaissance'>Naissance</label>"+
+  "<input id='pfNaissance' data-edit='naissance' type='date' value='"+
+  pfEsc(p.naissance)+"'></div>"+
   "</div>"+
   accordCaseHTML(accordParIdentite(p.email,p.nom,p.licence),
    "data-pf-accord aria-label='Accord informations de "+
@@ -15322,8 +15474,9 @@ function openPlayerModal(t,idx,fromBtn){
   "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
   "<div class='pf-foldbody'>"+
   "<p class='pf-note' style='margin:12px 0 14px'>Téléphone, e-mail, "+
-  "classement et âge se corrigent directement en haut de la fiche. "+
-  "Ici : l'identité.</p>"+
+  "licence, classement, club et naissance se corrigent "+
+  "directement en haut de la fiche, au toucher. "+
+  "Ici : prénom, nom et âge.</p>"+
   "<div class='pf-grid'>"+
   "<div class='pf-field'><label for='pfPrenom'>Prénom</label>"+
   "<input id='pfPrenom' data-edit='prenom' type='text' value='"+
@@ -15331,18 +15484,9 @@ function openPlayerModal(t,idx,fromBtn){
   "<div class='pf-field'><label for='pfNom'>Nom</label>"+
   "<input id='pfNom' data-edit='nomFamille' type='text' value='"+
   pfEsc(nomFamille.toLocaleUpperCase("fr"))+"'></div>"+
-  "<div class='pf-field'><label for='pfLicence'>Licence</label>"+
-  "<input id='pfLicence' data-edit='licence' type='text'"+
-  " inputmode='numeric' value='"+pfEsc(p.licence)+"'></div>"+
-  "<div class='pf-field'><label for='pfClub'>Club</label>"+
-  "<input id='pfClub' data-edit='club' type='text' value='"+
-  pfEsc(p.club)+"'></div>"+
-  "<div class='pf-field'><label for='pfNaissance'>Naissance</label>"+
-  "<input id='pfNaissance' data-edit='naissance' type='date' value='"+
-  pfEsc(p.naissance)+"'></div>"+
-  "<div class='pf-field'><span class='pf-lab'>Naissance (lue)</span>"+
-  "<span class='pf-val' id='pfNaissanceVal'>"+
-  pfDateFr(p.naissance)+"</span></div>"+
+  "<div class='pf-field'><label for='pfAge'>Âge</label>"+
+  "<input id='pfAge' data-edit='age' type='number' inputmode='numeric'"+
+  " min='10' max='99' aria-label='Âge' value='"+p.age+"'></div>"+
   "</div></div></details>"+
   "</div></div>"+
   "<button type='button' class='pf-closebtn' data-pf-close>Fermer</button>"+
@@ -15357,7 +15501,7 @@ function closeTeamModal(){
  if(ov.hidden)return;
  ov.hidden=true;
  document.body.classList.remove("team-open");
- pfCurrent=null;
+ pfCurrent=null;pfExtraCurrent=null;
  if(teamLastFocus&&document.contains(teamLastFocus))teamLastFocus.focus();
  teamLastFocus=null;}
 
@@ -15365,18 +15509,28 @@ function closeTeamModal(){
    équipe en attente, aperçu Moja. Même fenêtre que la fiche
    d'Équipes, coordonnées et contact sous la main ; les
    corrections se font dans le tournoi du joueur. */
+var pfExtraCurrent=null;
 function ouvrirFicheIndividuelle(d,fromBtn){
+ pfExtraCurrent=d.extraRef||null;
  if(fromBtn)teamLastFocus=fromBtn;
  pfCurrent=null;
  var p={nom:d.nom||"",tel:d.tel||"",email:d.email||""};
  var partenaire={nom:d.partenaire||"",tel:d.partenaireTel||""};
  var links=pfContactLinks(p,partenaire);
- function ligne(lab,val){
+ function ligne(lab,val,champ,type){
+  if(pfExtraCurrent&&champ){
+   var idChamp="pfInd"+champ;
+   return "<div class='pf-field'><label for='"+idChamp+"'>"+
+    lab+"</label><input id='"+idChamp+
+    "' data-edit-extra='"+champ+"' type='"+(type||"text")+
+    "' autocomplete='off' value='"+pfEsc(val||"")+
+    "' placeholder='À renseigner'></div>";}
   return "<div class='pf-field'><span class='pf-lab'>"+lab+
    "</span><span class='pf-val'>"+
    (val?pfEsc(val):"À renseigner")+"</span></div>";}
  function cbtn(cls,href,icon,titre){
   return "<a class='pf-cbtn "+cls+(href?"":" off")+
+   "' id='pfIndBtn"+titre.replace("-","")+
    "' href='"+pfEsc(href||"#")+"'"+
    (href&&href.indexOf("https:")===0
     ?" target='_blank' rel='noopener'":"")+
@@ -15402,10 +15556,19 @@ function ouvrirFicheIndividuelle(d,fromBtn){
   (d.contexte?"<span>"+pfEsc(d.contexte)+"</span>":"")+
   "</div></div></div></div>"+
   "<div class='pf-body'>"+
+  (pfExtraCurrent
+   ?"<p class='pf-saved' id='pfIndSaved' role='status'>"+
+    "<i aria-hidden='true'></i>Touchez un champ pour le "+
+    "renseigner : chaque correction est sauvegardée à "+
+    "l’instant.</p>":"")+
   "<div class='pf-grid4'>"+
-  ligne("Téléphone",p.tel)+ligne("E-mail",p.email)+
-  ligne("Licence",d.licence)+ligne("Club",d.club)+
-  ligne("Naissance",d.naissance?pfDateFr(d.naissance):"")+
+  ligne("Téléphone",p.tel,"tel","tel")+
+  ligne("E-mail",p.email,"email","email")+
+  ligne("Licence",d.licence,"licence")+
+  ligne("Club",d.club,"club")+
+  ligne("Naissance",pfExtraCurrent?(d.naissance||"")
+   :(d.naissance?pfDateFr(d.naissance):""),
+   "naissance","date")+
   "</div>"+
   accordCaseHTML(d.accordId?accordParIdentite(p.email,p.nom,d.licence)
    :accordParIdentite(p.email,p.nom,d.licence),
@@ -15471,8 +15634,11 @@ function ficheDepuisNom(el){
    partenaireTel:ie?(x.tel||""):(x.tel2||""),
    contexte:"Équipe en attente"+
     (tournoi?" · "+tournoiNom(tournoi):""),
-   note:"Équipe en attente : la fiche complète (paiement, "+
-    "remplacement) s'ouvre quand l'équipe est constituée."},el);
+   extraRef:{i:+pe[0],idx:ie},
+   note:"Équipe en attente : téléphone, e-mail, licence, "+
+    "club et naissance se renseignent ici, au toucher. "+
+    "La fiche complète (paiement, remplacement) s'ouvre "+
+    "quand l'équipe est constituée."},el);
   return true;}
  var moja=el.getAttribute("data-fiche-moja");
  if(moja&&typeof MOJA_IMPORT!=="undefined"&&MOJA_IMPORT){
@@ -15674,6 +15840,42 @@ document.getElementById("teamOrg").addEventListener("click",function(e){
  openPlayerModal(T(+parts[0]),+parts[1],b);});
 document.getElementById("teamModalBody").addEventListener("input",
  function(e){
+  var elExtra=e.target.closest("[data-edit-extra]");
+  if(elExtra&&pfExtraCurrent){
+   var x=(EQ_STATE.extra||[])[pfExtraCurrent.i];
+   if(!x)return;
+   var idxX=pfExtraCurrent.idx;
+   var champX=elExtra.getAttribute("data-edit-extra");
+   var cleX={tel:idxX?"tel2":"tel",
+    email:idxX?"email2":"email1",
+    licence:idxX?"lic2":"lic1",
+    club:idxX?"club2":"club1",
+    naissance:idxX?"naissance2":"naissance1"}[champX];
+   if(!cleX)return;
+   x[cleX]=elExtra.value;
+   synchroniserBucket();saveState(true);
+   var noteX=document.getElementById("pfIndSaved");
+   if(noteX)noteX.innerHTML="<i aria-hidden='true'></i>"+
+    "Modification sauvegardée à l’instant · "+
+    fmtTime(new Date());
+   var pX={nom:idxX?x.p2:x.p1,
+    tel:idxX?(x.tel2||""):(x.tel||""),
+    email:idxX?(x.email2||""):(x.email1||"")};
+   var partX={nom:idxX?x.p1:x.p2,
+    tel:idxX?(x.tel||""):(x.tel2||"")};
+   var liensX=pfContactLinks(pX,partX);
+   [["pfIndBtnSMS",liensX.sms],["pfIndBtnWhatsApp",liensX.wa],
+    ["pfIndBtnEmail",liensX.mail]].forEach(function(paire){
+     var a=document.getElementById(paire[0]);if(!a)return;
+     a.href=paire[1]||"#";
+     a.classList.toggle("off",!paire[1]);
+     if(paire[1]){a.removeAttribute("aria-disabled");
+      a.removeAttribute("tabindex");}
+     else{a.setAttribute("aria-disabled","true");
+      a.setAttribute("tabindex","-1");}});
+   if(typeof renderTousJoueurs==="function")
+    renderTousJoueurs();
+   return;}
   var el=e.target.closest("[data-edit]");
   if(!el||!pfCurrent)return;
   var t=T(pfCurrent.teamId),idx=pfCurrent.idx;
@@ -21549,6 +21751,8 @@ function majTitreCreation(){
  if(titre)titre.textContent=enEdition?
   "Modifier le tournoi":"Nouveau tournoi";
  if(bar)bar.hidden=!enEdition;
+ var essaiCta=document.getElementById("essaiCta");
+ if(essaiCta)essaiCta.hidden=enEdition;
  if(enEdition)majBandeauEdition();}
 function majBandeauEdition(){
  var bar=document.getElementById("creationEditionBar");
@@ -22569,8 +22773,9 @@ function convNoteFormule(){
    supabase-preparation/02-confirmations.sql). Tant que la
    table n'est pas créée, la page propose la réponse par
    e-mail, honnêtement. L'enveloppe se pose toute seule dans
-   l'application à la réception (Vérifier les confirmations,
-   et à l'ouverture de Convocation). */
+   l'application à la réception : contrôle automatique toutes
+   les 5 secondes tournoi ouvert, et immédiat au retour dans
+   l'application. Aucun bouton à toucher. */
 function convJeton(cle){
  if(!CONV_STATE.jetons)CONV_STATE.jetons={};
  if(!CONV_STATE.jetons[cle]){
@@ -22616,10 +22821,23 @@ function convLienConfirmation(cle,bloc){
    return pj?c+"|"+fmtNom(pj.nom):"";}).filter(Boolean);
   if(joueursLien.length)q.set("joueurs",joueursLien.join("\n"));}
  return base+"?"+q.toString();}
-var convVerifEnCours=false,convVerifDernier=0;
+var convVerifEnCours=false,convVerifDernier=0,
+ convVerifRelancer=false;
 function verifierConfirmations(manuel){
- if(convVerifEnCours||!openTournoiKey)return;
- if(!manuel&&Date.now()-convVerifDernier<60000)return;
+ /* true : ancien appel forcé avec retour écrit.
+    "retour" : retour dans l'application, immédiat et
+    silencieux. false : contrôle automatique, au plus
+    toutes les 5 secondes. */
+ var force=manuel===true||manuel==="retour";
+ var retourEcrit=manuel===true;
+ if(!openTournoiKey||window.PADEL_TV_TELE||
+    window.PADEL_JOUEUR)return;
+ if(convVerifEnCours){
+  if(force)convVerifRelancer=true;
+  return;}
+ if(!force&&Date.now()-convVerifDernier<5000)return;
+ if(manuel==="retour"&&
+    Date.now()-convVerifDernier<750)return;
  if(!window.PadelPlusSupabase||
     !PadelPlusSupabase.lireConfirmations)return;
  convVerifEnCours=true;
@@ -22627,6 +22845,11 @@ function verifierConfirmations(manuel){
  PadelPlusSupabase.lireConfirmations(cleTournoiVerif)
   .then(function(lignes){
    convVerifEnCours=false;
+   if(convVerifRelancer){
+    convVerifRelancer=false;
+    if(openTournoiKey===cleTournoiVerif)
+     setTimeout(function(){
+      verifierConfirmations("retour");},800);}
    /* v118 : si Yann a basculé de tournoi pendant la lecture,
       rien n'est appliqué au mauvais tournoi ; on relit pour
       le tournoi maintenant ouvert. */
@@ -22700,8 +22923,17 @@ function verifierConfirmations(manuel){
     saveState();renderConvocation();
     if(accordsRecus&&typeof renderTousJoueurs==="function")
      renderTousJoueurs();
-    if(typeof renderTeams==="function")
+    var ecranVisible=typeof SCREENS!=="undefined"&&
+     SCREENS[current]?SCREENS[current].id:"";
+    if(ecranVisible==="equipes"&&
+       typeof renderTeams==="function")
      renderTeams(document.getElementById("teamSearch").value);
+    else if(ecranVisible==="poules"&&
+       typeof refreshPool==="function")refreshPool();
+    else if(ecranVisible==="planning"&&
+       typeof renderPlanning==="function")renderPlanning();
+    else if(ecranVisible==="tirage"&&
+       typeof renderBracket==="function")renderBracket();
     toast((testNouvelles?"Test réussi : votre enveloppe "+
       "de test est bleue, confirmé depuis votre mail. "+
       "Aucun joueur du tournoi n'a été marqué.":"")+
@@ -22717,7 +22949,7 @@ function verifierConfirmations(manuel){
       aVerifierNouvelles+" confirmation"+
       (aVerifierNouvelles>1?"s":"")+" à vérifier dans "+
       "Convocation : rien n'a été confirmé tout seul.":""),7000);}
-   else if(manuel)
+   else if(retourEcrit)
     toast((lignes&&lignes.length
      ?"Confirmations vérifiées pour ce tournoi : "+
       "rien de nouveau, celles reçues sont déjà en bleu."
@@ -22729,14 +22961,18 @@ function verifierConfirmations(manuel){
       sur Convocation réessaie tout de suite. Le message
       dit la vraie cause, pas toujours « table absente ». */
    convVerifEnCours=false;convVerifDernier=0;
-   if(!manuel)return;
+   if(convVerifRelancer){
+    convVerifRelancer=false;
+    setTimeout(function(){
+     verifierConfirmations("retour");},1200);}
+   if(!retourEcrit)return;
    var msg=String(e&&e.message||e||"");
    if(/non connecté|session Supabase expirée|connexion Supabase refusée/.test(msg))
     toast("Vous n'êtes pas connecté à Supabase dans "+
      "cette icône : les confirmations ne peuvent pas être "+
      "récupérées ici. Connectez-vous dans Réglages, "+
-     "Mes sauvegardes, puis touchez à nouveau "+
-     "« Vérifier les confirmations reçues ».",9000);
+     "Mes sauvegardes : les confirmations arriveront "+
+     "ensuite toutes seules, sans bouton à toucher.",9000);
    else if(/introuvable/.test(msg))
     toast("Table des confirmations introuvable dans "+
      "Supabase : les clics des joueurs ne peuvent pas "+
@@ -22744,8 +22980,8 @@ function verifierConfirmations(manuel){
      "e-mail et l'enveloppe bleue se pose à la main.",9000);
    else
     toast("Confirmations pas récupérées ("+msg+") : "+
-     "vérifiez le réseau, puis touchez à nouveau "+
-     "« Vérifier les confirmations reçues ».",9000);});}
+     "le contrôle automatique réessaiera tout seul "+
+     "toutes les 5 secondes.",9000);});}
 function afficherPageConfirmation(){
  var q=new URLSearchParams(location.search);
  if(!q.get("confirmer"))return false;
@@ -23579,8 +23815,8 @@ function convTestHTML(){
    "border-radius:9px;padding:6px 10px;color:#6b4e00;"+
    "margin:0 0 8px;line-height:1.35'>"+
    "<b>Confirmations automatiques en pause :</b> "+
-   "connectez-vous dans Réglages, Mes sauvegardes, puis "+
-   "« Vérifier les confirmations reçues ».</p>")+
+   "connectez-vous dans Réglages, Mes sauvegardes : "+
+   "elles arriveront ensuite toutes seules.</p>")+
   "<div class='convtestbar'>"+
   "<button type='button' class='btn ghost convtestbtn' "+
   "data-conv-test aria-label='M&#39;envoyer un test de convocation, à moi seul, en copie cachée'>"+
@@ -23598,13 +23834,16 @@ function convTestHTML(){
   (etat!=="gris"
    ?"<button type='button' class='btn ghost convtestbtn' "+
     "data-conv-test-effacer>Effacer le test</button>":"")+
-  "<button type='button' class='btn ghost convtestbtn' "+
-  "data-conv-verifier>Vérifier les confirmations reçues</button></div>";}
+  "<span class='convtestauto' role='status'>"+
+  "Confirmations récupérées automatiquement toutes les "+
+  "5 secondes, tournoi ouvert. Aucun bouton à toucher."+
+  "</span></div>";}
 function renderConvocation(){
  var zone=document.getElementById("convZone");
  if(!zone)return;
  if(!TEAMS.length){
-  zone.innerHTML=convTestHTML()+
+  zone.innerHTML=bandeauEssaiHTML("convocation")+
+   convTestHTML()+
    "<p class='eq-vide'>Aucune équipe constituée "+
    "dans ce tournoi pour le moment.<br>Les convocations "+
    "apparaîtront dès que les équipes seront rangées. "+
@@ -23629,12 +23868,25 @@ function renderConvocation(){
      " — "+pfEsc(x.raison)+". Rien n'a été confirmé tout "+
      "seul : posez l'enveloppe bleue à la main si c'est juste.</p>";
    }).join("")+"</div>":"";
- zone.innerHTML=convTestHTML()+convModesHTML()+aVerif+corps;
+ zone.innerHTML=bandeauEssaiHTML("convocation")+
+  convTestHTML()+convModesHTML()+aVerif+corps;
  verifierConfirmations(false);}
 setInterval(function(){
  if(openTournoiKey&&!document.hidden&&
     !window.PADEL_TV_TELE&&!window.PADEL_JOUEUR)
-  verifierConfirmations(false);},60000);
+  verifierConfirmations(false);},5000);
+/* Retour de Mail, de Safari ou du réseau : contrôle
+   immédiat, enveloppe bleue toute seule, sans geste. */
+function convVerifAuRetour(){
+ if(openTournoiKey&&!document.hidden&&
+    !window.PADEL_TV_TELE&&!window.PADEL_JOUEUR)
+  verifierConfirmations("retour");}
+window.addEventListener("focus",convVerifAuRetour);
+window.addEventListener("pageshow",convVerifAuRetour);
+window.addEventListener("online",convVerifAuRetour);
+document.addEventListener("visibilitychange",function(){
+ if(document.visibilityState==="visible")
+  convVerifAuRetour();});
 document.getElementById("screen-convocations")
  .addEventListener("click",function(e){
   var mode=e.target.closest("[data-conv-mode]");
@@ -23812,8 +24064,6 @@ document.getElementById("screen-convocations")
     "Le lien personnel Je confirme");
    saveState();
    return;}
-  if(e.target.closest("[data-conv-verifier]")){
-   verifierConfirmations(true);return;}
   var confEnvoi=e.target.closest(
    "[data-conv-confirmer-envoi]");
   if(confEnvoi){
