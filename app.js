@@ -3512,7 +3512,7 @@ function carteSpecTournoi(type,bloc){
     "le message : un seul toucher, c'est confirmé. "+
     (typeof convNoteFormule==="function"
      ?convNoteFormule():""),
-  bouton:"Je confirme mon inscription",
+  bouton:"Touchez votre nom dans le message",
   bouton2:"Une question ? Répondre à Yann",
   partageTexte:(relance?"Relance":"Convocation")+" — "+
    titre+" · "+heure};}
@@ -4638,7 +4638,8 @@ function planHeureEnMin(h){
    avant son heure de convocation + 15 minutes. Sans
    heure réglée par Yann, c'est l'heure affichée en
    Convocation qui compte (par défaut l'heure de début
-   du tournoi, 13 h pour les têtes de série). */
+   du tournoi pour les poules, et pour les têtes de
+   série l'heure automatique après les poules). */
 function planConvocationMinParEquipe(){
  var out={};
  try{
@@ -13359,8 +13360,9 @@ function renderTeams(filter){
   !TEAMS.length&&!(EQ_STATE.extra&&EQ_STATE.extra.length);
  var trouvees=f?TEAMS.filter(function(t){
   return sansAccents(t.p1+" "+t.p2).indexOf(f)>=0;}).length:TEAMS.length;
- /* 5 colonnes côte à côte : Têtes de série convoquées à 13 h 00
-    pour le tableau, poules convoquées à 9 h 00. */
+ /* 5 colonnes côte à côte : chaque en-tête dit l'heure
+    de convocation réelle du groupe (têtes de série :
+    automatique après les poules, sauf heure à la main). */
  function heureCol(blocId,defaut){
   return typeof convHeure==="function"&&
    typeof CONV_STATE!=="undefined"&&CONV_STATE
@@ -13761,7 +13763,13 @@ function eqHeuresHTML(){
     "Les têtes de série en 2 groupes (TS1–TS2, TS3–TS4)"+
     "</button>";}
   note="Une heure par groupe réel : les en-têtes des "+
-   "colonnes ici et la page Convocation suivent à l'instant.";
+   "colonnes ici et la page Convocation suivent à l'instant."+
+   (nbTS>0&&poules.length
+    ?" Têtes de série : heure automatique après les "+
+     "poules (4 poules sur 4 pistes : 3 h 30 après ; "+
+     "2 poules sur 4 pistes : 2 h après). Si vous réglez "+
+     "leur heure à la main, elle reste."
+    :"");
   info.groupes.forEach(function(g){
    /* Raccourci seulement s'il y a plusieurs vraies poules,
       juste avant la première poule. */
@@ -14965,13 +14973,12 @@ document.getElementById("eqActionsPanel")
    var deux=!(CONV_STATE.heures&&
     CONV_STATE.heures.tsDeuxGroupes);
    CONV_STATE.heures.tsDeuxGroupes=deux;
-   if(deux){
-    if(!CONV_STATE.heures.TS1)
-     CONV_STATE.heures.TS1=convHeure(convTournoi(),"TS");
-    if(!CONV_STATE.heures.TS2)
-     CONV_STATE.heures.TS2=convHeure(convTournoi(),"TS");
-   }else{
-    CONV_STATE.heures.TS=convHeure(convTournoi(),"TS1");}
+   /* Ne jamais figer l'heure automatique des têtes de
+      série en la recopiant : sans heure réglée à la main,
+      les deux groupes suivent l'heure des poules. Seule
+      une heure déjà réglée à la main est gardée. */
+   if(!deux&&CONV_STATE.heures.TS1)
+    CONV_STATE.heures.TS=CONV_STATE.heures.TS1;
    renderEqActions("heures");eqApresChangement();
    toast(deux
     ?"Têtes de série en 2 groupes : TS1–TS2 à "+
@@ -22424,8 +22431,75 @@ function convObjet(mot,t){
 function convDe(){
  var el=document.getElementById("defMail");
  return (el&&el.value.trim())||"yann.padel@icloud.com";}
+function convHeureEnMin(h){
+ if(!/^\d{1,2}:\d{2}$/.test(String(h||"")))return null;
+ var p=String(h).split(":");return (+p[0])*60+(+p[1]);}
+function convMinEnHeure(min){
+ min=((Math.round(min)%1440)+1440)%1440;
+ var h=Math.floor(min/60),m=min%60;
+ return (h<10?"0":"")+h+":"+(m<10?"0":"")+m;}
+/* Heure automatique des têtes de série (règle de Yann,
+   25/12/2026) : quand il y a des poules et des têtes de
+   série exemptées, leur heure de convocation par défaut
+   suit l'heure des poules, le temps que les poules se
+   jouent. 4 poules sur 4 pistes : 3 h 30 après l'heure
+   des poules. 2 poules sur 4 pistes : 2 h après. Même
+   calcul partout : 30 minutes + 30 minutes par rotation
+   de poules (matchs de poules répartis sur les pistes),
+   ce qui donne exactement ses deux cas. Si Yann règle
+   l'heure des têtes de série à la main, son heure est
+   gardée et ne bouge plus toute seule. */
+function convDelaiTSMin(t){
+ try{
+  var f=typeof convFormatReel==="function"
+   ?convFormatReel():null;
+  if(!f||f.direct)return null;
+  var tailles=[];
+  if(typeof poolLettres==="function"&&poolLettres().length)
+   tailles=poolLettres().map(function(l){
+    return (POOLS[l]||[]).length;});
+  else if(typeof taillesPoules==="function")
+   tailles=taillesPoules(f.poules);
+  tailles=tailles.filter(function(n){return n>=2;});
+  if(!tailles.length)return null;
+  var matchs=tailles.reduce(function(s,n){
+   return s+n*(n-1)/2;},0);
+  var pistes=0;
+  if(typeof pistesTournoi==="function")
+   pistes=+pistesTournoi(t)||0;
+  if(!(pistes>=1)&&typeof poolNbPistes==="function")
+   pistes=poolNbPistes();
+  if(!(pistes>=1))pistes=4;
+  var rotations=Math.ceil(matchs/pistes);
+  return 30+30*rotations;
+ }catch(e){return null;}}
+function convHeurePoulesMin(t){
+ var base=(t&&(t.convocation||t.heureDebut))||"09:00";
+ var lettres=[];
+ try{
+  var f=typeof convFormatReel==="function"
+   ?convFormatReel():null;
+  if(f&&!f.direct){
+   if(typeof poolLettres==="function"&&poolLettres().length)
+    lettres=poolLettres();
+   else if(typeof taillesPoules==="function")
+    lettres=taillesPoules(f.poules).map(function(_,i){
+     return "ABCDEFGH"[i];});}
+ }catch(e){}
+ var heures=lettres.map(function(l){
+  return convHeureEnMin(
+   (typeof CONV_STATE!=="undefined"&&CONV_STATE&&
+    CONV_STATE.heures&&CONV_STATE.heures[l])||base);})
+  .filter(function(m){return m!=null;});
+ if(heures.length)return Math.min.apply(null,heures);
+ var m=convHeureEnMin(base);
+ return m==null?540:m;}
 function convHeureDefaut(t,bloc){
- if(bloc==="TS"||bloc==="TS1"||bloc==="TS2")return "13:00";
+ if(bloc==="TS"||bloc==="TS1"||bloc==="TS2"){
+  var delai=convDelaiTSMin(t);
+  if(delai!=null)
+   return convMinEnHeure(convHeurePoulesMin(t)+delai);
+  return "13:00";}
  return (t&&(t.convocation||t.heureDebut))||"09:00";}
 function convHeure(t,bloc){
  if(CONV_STATE.heures[bloc])return CONV_STATE.heures[bloc];
@@ -23158,14 +23232,15 @@ function afficherPageConfirmation(){
       "<div id='confNoms' role='radiogroup' "+
       "aria-label='Touchez votre nom pour valider votre "+
       "inscription' style='display:grid;"+
-      "grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px'>"+
+      "grid-template-columns:1fr;gap:10px;margin:12px 0 4px'>"+
       liste.map(function(j){
        return "<button type='button' role='radio' "+
         "aria-checked='false' data-conf-nom='"+pfEsc(j.nom)+"' "+
-        "data-conf-cle='"+pfEsc(j.cle)+"' style='padding:15px 14px;"+
-        "border:2px solid #c9d8e4;border-radius:12px;background:#fff;"+
-        "color:#0a2540;font-size:17px;font-weight:800;"+
-        "text-align:left;cursor:pointer'>"+pfEsc(j.nom)+"</button>";
+        "data-conf-cle='"+pfEsc(j.cle)+"' style='padding:20px 14px;"+
+        "border:4px solid #159947;border-radius:14px;background:#fff;"+
+        "color:#0a2540;font-size:24px;line-height:1.25;"+
+        "font-weight:900;text-align:center;cursor:pointer'>✓ "+
+        pfEsc(j.nom)+"</button>";
        }).join("")+"</div>"+
       "<p id='confStatut' role='status' style='color:#33506b;"+
       "font-size:16px;min-height:24px;text-align:center'></p>";
@@ -23175,10 +23250,11 @@ function afficherPageConfirmation(){
       le mail suffit. La page confirme toute seule à
       l'ouverture, aucun second bouton à toucher. */
    :"<button id='confBouton' type='button' disabled "+
-    "style='width:100%;margin-top:20px;padding:18px;border:0;"+
+    "style='width:100%;margin-top:20px;padding:22px 14px;border:0;"+
     "border-radius:14px;background:#159947;color:#fff;"+
-    "font-size:20px;font-weight:900'>"+
-    "Confirmation en cours…</button>"+
+    "font-size:24px;line-height:1.25;font-weight:900'>"+
+    "Confirmation en cours"+
+    (nom?" — "+pfEsc(nom):"")+"…</button>"+
     "<p id='confStatut' role='status' style='color:#33506b;"+
     "font-size:16px;min-height:24px;text-align:center'>"+
     "Un seul toucher dans le mail suffit, ne touchez "+
@@ -23319,7 +23395,8 @@ function afficherPageConfirmation(){
     return;}
    confEnvoiEnCours=true;
    if(btn){btn.disabled=true;
-    btn.textContent="Confirmation en cours…";}
+    btn.textContent="Confirmation en cours — "+
+     nomSaisi.trim()+"…";}
    var choisi=confBoutonChoisi();
    if(choisi)choisi.textContent=
     "Confirmation en cours — "+nomSaisi.trim();
@@ -23336,7 +23413,7 @@ function afficherPageConfirmation(){
     confEnvoiEnCours=false;
     if(btn){btn.disabled=false;
      btn.style.cursor="pointer";
-     btn.textContent="Je confirme mon inscription";}
+     btn.textContent="✓ "+nomSaisi.trim();}
     var choisi2=confBoutonChoisi();
     if(choisi2)choisi2.textContent="✓ "+nomSaisi.trim();
     zone.querySelectorAll("[data-conf-nom]").forEach(function(x){
@@ -23346,7 +23423,7 @@ function afficherPageConfirmation(){
       "réseau"))+"). "+
      (q.get("confirmer")==="groupe"
       ?"Touchez à nouveau votre nom pour réessayer, ou "
-      :"Touchez le bouton vert pour réessayer, ou ")+
+      :"Touchez votre nom en gros pour réessayer, ou ")+
      "<a href='mailto:herveyann77@yahoo.com"+
      "?subject="+encodeURIComponent("Je confirme mon inscription — "+
       (q.get("titre")||"tournoi"))+
@@ -23420,8 +23497,8 @@ function afficherPageConfirmation(){
     var b=document.getElementById("confBouton"),
      st2=document.getElementById("confStatut");
     if(b){b.disabled=false;b.style.cursor="pointer";
-     b.textContent="Je confirme mon inscription";}
-    if(st2)st2.textContent="Touchez le bouton vert "+
+     b.textContent="✓ "+nom;}
+    if(st2)st2.textContent="Touchez votre nom en gros "+
      "pour confirmer votre inscription.";
     return;}
    confAutoArme=true;
@@ -23524,36 +23601,71 @@ function convDestinataires(bloc,relance){
   ?bloc.cles:convClesBloc(bloc);
  return cles.filter(function(cle){
   return convJoueur(cle)&&convCoche(bloc.id,cle);});}
+/* Nom porté par le bouton de confirmation : joueur
+   personnel, ou nom écrit dans le lien forcé du test
+   de Yann. Jamais un bouton générique « Je confirme »
+   sans nom (Yann, 25/12/2026, version 144 : « il y
+   avait pas mon nom, il y avait juste je confirme »). */
+function convNomConfirmation(cle,lienForce){
+ var j=cle?convJoueur(cle):null;
+ if(j)return fmtNom(j.nom);
+ if(lienForce){
+  try{return new URL(lienForce,location.href)
+   .searchParams.get("nom")||"";}catch(e){return "";}}
+ return "";}
+function convBoutonNomHTML(nom,lien,apercu){
+ return "<p style='font-size:22px;line-height:1.4;"+
+  "color:#0a2540;margin:22px 0 10px'><b>Pour confirmer, "+
+  "touchez votre nom :</b><br>"+
+  "<span style='font-size:17px'>Un seul toucher, c'est "+
+  "confirmé.</span></p>"+
+  "<table role='presentation' cellpadding='0' "+
+  "cellspacing='0' width='100%'><tr>"+
+  "<td style='padding:5px 0'>"+
+  /* Aperçu dans l'application : lien neutralisé,
+     toucher le nom en regardant l'aperçu ne doit
+     confirmer personne. */
+  "<a href='"+(apercu?"#":convEsc(lien))+
+  "' target='_blank' rel='noopener' "+
+  "style='display:block;padding:22px 14px;"+
+  "background:#ffffff;border:4px solid #159947;"+
+  "border-radius:14px;color:#0a2540;text-decoration:none;"+
+  "font-weight:900;font-size:26px;line-height:1.25;"+
+  "text-align:center'>✓ "+pfEsc(nom)+"</a>"+
+  "</td></tr></table>";}
 function convBoutonsNomsHTML(bloc,relance,apercu){
  var cles=convDestinataires(bloc,relance);
  if(!cles.length)return "";
- var lignes=[];
- for(var i=0;i<cles.length;i+=2){
-  lignes.push("<tr>"+cles.slice(i,i+2).map(function(cle){
-   var j=convJoueur(cle);
-   return "<td style='width:50%;padding:5px'>"+
-    /* Aperçu dans l'application : liens neutralisés,
-       toucher un nom en regardant l'aperçu ne doit
-       confirmer personne. */
-    "<a href='"+(apercu?"#":
-     convEsc(convLienConfirmation(cle,bloc)))+
-    "' target='_blank' rel='noopener' "+
-    "style='display:block;padding:15px 10px;"+
-    "background:#ffffff;border:3px solid #159947;"+
-    "border-radius:12px;color:#0a2540;text-decoration:none;"+
-    "font-weight:900;font-size:16px;text-align:center'>"+
-    "✓ "+pfEsc(fmtNom(j.nom))+"</a></td>";}).join("")+
-   (cles.length-i===1?"<td style='width:50%'></td>":"")+
-   "</tr>");}
- return "<p style='font-size:17px;line-height:1.5;"+
-  "color:#0a2540;margin:20px 0 8px'><b>Pour confirmer, "+
-  "touchez votre nom :</b><br>Un seul toucher, c'est "+
-  "confirmé. Ne touchez pas le nom d'un autre joueur.</p>"+
+ /* Tous les noms en gros, un par ligne, pleine
+    largeur : le joueur voit son nom tout de suite et
+    le touche une seule fois (dessin validé par Yann,
+    25/12/2026). */
+ var lignes=cles.map(function(cle){
+  var j=convJoueur(cle);
+  return "<tr><td style='padding:5px 0'>"+
+   /* Aperçu dans l'application : liens neutralisés,
+      toucher un nom en regardant l'aperçu ne doit
+      confirmer personne. */
+   "<a href='"+(apercu?"#":
+    convEsc(convLienConfirmation(cle,bloc)))+
+   "' target='_blank' rel='noopener' "+
+   "style='display:block;padding:20px 14px;"+
+   "background:#ffffff;border:4px solid #159947;"+
+   "border-radius:14px;color:#0a2540;text-decoration:none;"+
+   "font-weight:900;font-size:24px;line-height:1.25;"+
+   "text-align:center'>✓ "+pfEsc(fmtNom(j.nom))+
+   "</a></td></tr>";});
+ return "<p style='font-size:22px;line-height:1.4;"+
+  "color:#0a2540;margin:22px 0 10px'><b>Pour confirmer, "+
+  "touchez votre nom :</b><br>"+
+  "<span style='font-size:17px'>Un seul toucher, c'est "+
+  "confirmé. Ne touchez pas le nom d'un autre joueur.</span></p>"+
   "<table role='presentation' cellpadding='0' "+
   "cellspacing='0' width='100%'>"+lignes.join("")+
   "</table>";}
 function convCorpsTexte(cle,bloc,relance,lienForce){
  var t=convTournoi(),p=cle?convJoueur(cle):null;
+ var nomPerso=convNomConfirmation(cle,lienForce);
  var heureBrute=convHeureEffective(bloc,cle);
  var heure=heureBrute?convHeureFr(heureBrute):"selon votre groupe";
  var cp=t?clubPublic(t.club):null;
@@ -23562,7 +23674,7 @@ function convCorpsTexte(cle,bloc,relance,lienForce){
   "CONVOCATION",
   convTitreTournoi(t),
   "",
-  "Bonjour"+(p?" "+fmtPrenom(p.nom):"")+",",
+  "Bonjour"+(nomPerso?" "+nomPerso.split(" ")[0]:"")+",",
   "",
   "TON HEURE DE CONVOCATION : "+heure,
   t?tdDateComplete(t):"",
@@ -23577,10 +23689,13 @@ function convCorpsTexte(cle,bloc,relance,lienForce){
   lignes.push("",convBlocInfo(bloc).note);}
  if(relance)lignes.push("",
   "Nous n'avons pas encore reçu votre confirmation.");
- if(cle||lienForce)lignes.push("",
-  "✅ Touchez pour confirmer votre inscription "+
-  "(un seul toucher) :",
-  lienForce||convLienConfirmation(cle,bloc));
+ if(cle||lienForce){
+  var nomTexte=convNomConfirmation(cle,lienForce);
+  lignes.push("",
+   "✅ Pour confirmer, touchez le lien à votre nom "+
+   "(un seul toucher, c'est confirmé) :",
+   (nomTexte?nomTexte+" : ":"")+
+   (lienForce||convLienConfirmation(cle,bloc)));}
  else{
   var destTexte=convDestinataires(bloc,relance);
   if(destTexte.length){
@@ -23616,11 +23731,12 @@ function convCorpsTexte(cle,bloc,relance,lienForce){
 /* E-mail de convocation mis en forme, comme les captures de
    Yann : bandeau bleu nuit, grande heure, tableau tournoi /
    lieu / formule / matchs (dynamiques, selon le tournoi
-   sélectionné), composition en tableau, gros bouton vert
-   « Je confirme mon inscription » avec l'adresse cachée
-   derrière le texte, bloc Padel+ Joueur habituel, signature
-   et RGPD. Styles en ligne et tableaux : la mise en forme
-   survit au collage dans Mail. Aucune longue adresse visible. */
+   sélectionné), composition en tableau, tous les noms en
+   gros, un par ligne, le joueur touche son nom une seule
+   fois pour confirmer, bloc Padel+ Joueur habituel,
+   signature et RGPD. Styles en ligne et tableaux : la mise
+   en forme survit au collage dans Mail. Aucune longue
+   adresse visible, aucun bouton générique sans nom. */
 function convEmailHTML(bloc,relance,cle,lienForce,apercu){
  var t=convTournoi();
  var coul=carteClub(t?t.club:"").kicker;
@@ -23629,10 +23745,12 @@ function convEmailHTML(bloc,relance,cle,lienForce,apercu){
  var cp=t?clubPublic(t.club):null;
  var compo=convComposition(bloc);
  var titreCompo=convBlocInfo(bloc).compoTitre;
- var lien=convEsc(lienForce||
-  convLienConfirmation(cle||null,bloc));
- var boutonsNoms=(cle||lienForce)?"":
-  convBoutonsNomsHTML(bloc,relance,apercu);
+ var lienBrut=lienForce||
+  convLienConfirmation(cle||null,bloc);
+ var nomPerso=convNomConfirmation(cle,lienForce);
+ var boutonsNoms=(cle||lienForce)
+  ?(nomPerso?convBoutonNomHTML(nomPerso,lienBrut,apercu):"")
+  :convBoutonsNomsHTML(bloc,relance,apercu);
  function ligne(lab,val,sous){
   return "<tr><td style='padding:11px 2px;border-bottom:1px "+
    "solid #e3ebf2;color:#5a7186;font-size:15px'>"+lab+"</td>"+
@@ -23660,7 +23778,8 @@ function convEmailHTML(bloc,relance,cle,lienForce,apercu){
   "#d7e3ee;border-top:0;border-radius:0 0 16px 16px;"+
   "padding:20px 24px'>"+
   "<p style='font-size:18px;font-weight:800;color:#0a2540;"+
-  "margin:0 0 14px'>Bonjour,</p>"+
+  "margin:0 0 14px'>Bonjour"+
+  (nomPerso?" "+pfEsc(nomPerso.split(" ")[0]):"")+",</p>"+
   (relance?"<p style='font-size:16px;line-height:1.55;"+
    "margin:0 0 14px'>Nous n'avons pas encore reçu votre "+
    "confirmation pour ce tournoi.</p>":"")+
@@ -23700,15 +23819,7 @@ function convEmailHTML(bloc,relance,cle,lienForce,apercu){
     "<p style='color:#5a7186;font-size:13.5px;line-height:1.5;"+
     "margin:10px 0 0'>"+pfEsc(convBlocInfo(bloc).note)+
     "</p>":"")+
-  (boutonsNoms||("<table role='presentation' cellpadding='0' "+
-  "cellspacing='0' width='100%' style='margin-top:20px'>"+
-  "<tr><td style='background:#159947;border-radius:12px;"+
-  "text-align:center'><a href='"+(apercu?"#":lien)+
-  "' target='_blank' "+
-  "rel='noopener' style='display:block;padding:18px 16px;"+
-  "color:#ffffff;text-decoration:none;font-weight:900;"+
-  "font-size:19px'>✓ Je confirme mon inscription</a>"+
-  "</td></tr></table>"))+
+  boutonsNoms+
   "<p style='color:#5a7186;font-size:14px;margin:12px 0 0'>"+
   "En cas d'empêchement, réponds à ce mail.</p>"+
   "<p style='color:#5a7186;font-size:14px;margin:8px 0 0'>"+
