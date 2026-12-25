@@ -13659,3 +13659,121 @@ body .fft-alerte.fft-info b{color:#078b84}
  margin:0 6px 0 0;position:relative}
 .bm-card .bm-names .convicon.compact::after{content:"";
  position:absolute;inset:-12px -8px}
+
+/* ===== Calendrier (Yann, 25/12/2026) : logo du club
+   dans sa case, partout. « Genre non renseigné » en
+   toutes lettres élargissait la ligne au-delà de la
+   case : le logo débordait à gauche, le genre à
+   droite (mesuré 162-164 px dans une case de 142 px
+   à 1366). Même organisation définie ensemble :
+   logo à gauche, catégorie et genre en ligne 1,
+   heure en ligne 2. Le genre inconnu prend la place
+   restante et passe à la ligne dans sa pastille,
+   lisible, sans pousser le logo dehors. ===== */
+body .calday{min-width:0;overflow:hidden}
+body .calpill{width:100%;max-width:100%;min-width:0;
+ box-sizing:border-box;overflow:hidden}
+body .calpill .l1{display:flex;align-items:center;
+ justify-content:flex-start;gap:5px;width:100%;
+ max-width:100%;min-width:0;flex-wrap:nowrap}
+body .calpill .l1 img.clublogo{flex:0 0 38px;width:38px;
+ max-width:38px;height:36px;margin-right:0}
+body .calpill .l1 img.clublogo.lesigny{scale:1}
+body .calpill .l1 .calcat{flex:none;white-space:nowrap}
+body .calpill .l1 .genre{flex:none;margin-left:0}
+body .calpill .l1 .genre.genre-cal.inconnu{
+ flex:1 1 auto;min-width:0;max-width:100%;height:auto;
+ min-height:18px;padding:2px 6px;font-size:9.5px;
+ line-height:1.15;white-space:normal;text-align:center;
+ overflow-wrap:break-word}
+@media(max-width:1250px){
+ body .calpill{padding:8px 5px}
+ body .calpill .l1{gap:4px;font-size:12.5px}
+ body .calpill .l1 img.clublogo{flex-basis:34px;width:34px;
+  max-width:34px;height:32px}
+ body .calpill .l1 .genre.genre-cal.inconnu{
+  padding:2px 4px;font-size:9px}}
+@media(max-width:900px){
+ body .calpill{padding:6px 4px}
+ body .calpill .l1{gap:3px;font-size:11.5px}
+ body .calpill .l1 img.clublogo{flex-basis:30px;width:30px;
+  max-width:30px;height:28px}
+ body .calpill .l1 .genre.genre-cal.inconnu{
+  padding:2px 3px;font-size:8.5px;overflow-wrap:anywhere}}
+/* Même ligne : catégorie et genre groupés à droite du
+   logo, comme défini ensemble ; « renseigné » entier,
+   jamais coupé en deux. */
+body .calpill .l1 img.clublogo{flex-basis:34px;width:34px;
+ max-width:34px;height:34px}
+body .calpill .l1 .calcat{margin-left:auto}
+body .calpill .l1 .genre.genre-cal.inconnu{
+ flex:0 1 64px;padding:2px 5px;font-size:9px;
+ overflow-wrap:normal;word-break:normal}
+@media(max-width:1250px){
+ body .calpill .l1 img.clublogo{flex-basis:31px;width:31px;
+  max-width:31px;height:31px}
+ body .calpill .l1 .genre.genre-cal.inconnu{
+  flex-basis:60px;font-size:8.5px}}
+@media(max-width:900px){
+ body .calpill .l1 img.clublogo{flex-basis:28px;width:28px;
+  max-width:28px;height:28px}
+ body .calpill .l1 .genre.genre-cal.inconnu{
+  flex-basis:56px;font-size:8px;overflow-wrap:anywhere}}
+/* Largeurs plus étroites et deux tournois le même jour :
+   même ligne, logo et catégorie un peu réduits pour que
+   « Genre non renseigné » reste entier et lisible. */
+body .calpill .l1 img.clublogo{flex-basis:31px;width:31px;
+ max-width:31px;height:31px}
+body .calpill .l1 .genre.genre-cal.inconnu{font-size:8.5px}
+body .calday.has2 .calpill .l1 img.clublogo,
+body .calday.hasmany .calpill .l1 img.clublogo{
+ flex-basis:28px;width:28px;max-width:28px;height:28px}
+@media(max-width:1250px){
+ body .calpill{padding:7px 4px}
+ body .calpill .l1{gap:3px;font-size:11.5px}
+ body .calpill .l1 img.clublogo{flex-basis:25px;width:25px;
+  max-width:25px;height:25px}
+ body .calpill .l1 .genre.genre-cal.inconnu{
+  flex-basis:52px;padding:2px 4px;font-size:8px}}
+
+/* ===== Genre non renseigné, partout (Yann, 25/12/2026) :
+   même défaut qu'au Calendrier, balayé sur tout le
+   logiciel. La pastille gardait la hauteur fixe du
+   symbole (22 px, 32 en Vue TV / Vue Joueur) alors que
+   le texte en toutes lettres passe sur deux lignes :
+   la deuxième ligne sortait de la pastille et recouvrait
+   ce qui suit (mesuré : texte 33 px dans 22, 69 dans 32 ;
+   aux indemnités, pastille de 77 px dans une colonne de
+   34, « P1000 » recouvert). Même organisation définie
+   ensemble, rien de redessiné : la pastille prend la
+   hauteur de son texte entier, lisible, jamais coupé,
+   comme au Calendrier. Le Calendrier garde ses règles
+   plus précises ci-dessus. ===== */
+body .genre.inconnu{height:auto;min-height:22px;
+ max-width:88px;padding:3px 9px;font-size:11px;
+ line-height:1.2;white-space:normal;text-align:center}
+body .tvtitle .genre.inconnu,
+body .ptitlebar .genre.inconnu{min-height:32px;
+ max-width:112px;padding:4px 12px;font-size:14px}
+/* Mes indemnités : colonnes fixes alignées, montants et
+   statuts au même endroit d'une carte à l'autre. Pour un
+   tournoi sans genre seulement, la colonne pastille
+   s'élargit (34 → 76, « P1000 » tient dans 58) en
+   prenant sur la colonne période, à somme égale :
+   logo, date, montant et statut ne bougent pas. */
+@media(min-width:901px){
+ body .indcard:has(>.indmain>.genre.inconnu){
+  grid-template-columns:54px 166px 58px 76px 140px
+  minmax(0,1fr) 120px 114px}
+ body .indmain>.genre.inconnu{max-width:76px;
+  padding:3px 7px;font-size:10.5px}}
+@media(max-width:900px){
+ body .indcard:has(>.indmain>.genre.inconnu) .indmain{
+  grid-template-columns:64px minmax(0,1fr) 48px 76px}
+ body .indmain>.genre.inconnu{max-width:76px;
+  padding:3px 7px;font-size:10.5px}}
+/* Trouvé au même balayage : à la Vue Joueur, la catégorie
+   du titre était bleu nuit sur fond bleu nuit, invisible
+   quel que soit le genre. Titre blanc, comme prévu à
+   l'origine pour cet en-tête. */
+#screen-joueur .phone .phero .ptitlebar h3{color:#ffffff}
