@@ -6864,10 +6864,14 @@ border-radius:8px;
  gap:9px;min-height:58px;padding:12px 16px;border-radius:12px;
  background:#ffffff;border:1.5px solid #b9cfe0;
  box-shadow:0 2px 8px rgba(10,37,64,.09)}
-#screen-convocations .convmode svg{width:20px;height:20px}
-#screen-convocations .convmode b{font-size:16.5px;
+#screen-convocations .convmode svg{width:20px;height:20px;
+ flex:none}
+#screen-convocations .convmode b{display:block;
+ font-size:16.5px;line-height:1.25;text-align:left;
+ white-space:normal;overflow-wrap:normal;
  font-weight:800;color:#16344d}
-#screen-convocations .convmode span{font-size:13px;
+#screen-convocations .convmode span{min-width:0;
+ font-size:13px;line-height:1.15;white-space:normal;
  font-weight:700;color:#067a61}
 #screen-convocations .convmode:hover{border-color:#0aa887}
 #screen-convocations .convmode:hover b{color:#0a2540}
@@ -6888,7 +6892,8 @@ border-radius:8px;
  box-shadow:0 3px 12px rgba(10,37,64,.11)}
 #screen-convocations .convbloc-head{background:#0a2540;
  color:#ffffff;padding:12px 16px;gap:6px 12px}
-#screen-convocations .convbloc-head h3{font-size:17px;
+#screen-convocations .convbloc-head h3{min-width:0;
+ font-size:17px;line-height:1.2;white-space:normal;
  font-weight:800;color:#ffffff}
 #screen-convocations .convbloc-head .convcount{
  color:#bcd6e8;font-size:13.5px;font-weight:600}

@@ -3474,7 +3474,7 @@ function carteSpecTournoi(type,bloc){
    if(r.team&&r.etat==="connu")
     classementCarte.push({place:r.placeLabel||r.place,
      noms:r.team.plain});});
-  return{photo:clubPhotoNom(t?t.club:""),kicker:"Résultats",
+  return{photo:clubPhotoNom(t?t.club:""),kicker:"Classement final",
    titre:titre,sous:sous,club:t?t.club:"",podium:podium,
    classementCarte:classementCarte,
    texte:podium.length
@@ -3483,7 +3483,7 @@ function carteSpecTournoi(type,bloc){
     :"Le classement final sera communiqué dès la fin du "+
      "tournoi. Merci à toutes les équipes.",
    bouton:"Voir le classement complet",
-   partageTexte:"Résultats — "+titre};}
+   partageTexte:"Classement final — "+titre};}
  if(type==="libre"){
   return{photo:"IMG_9",kicker:"Message du juge-arbitre",
    titre:CONV_STATE.libreObjet.trim()||titre,sous:sous,
@@ -22368,7 +22368,8 @@ document.addEventListener("click",function(e){
  if(!exp)return;
  envoyerClassementPdf();});
 /* Convocation du tournoi sélectionné uniquement :
-   Convoquer / Relancer / Résultats / Message libre en haut.
+   Convoquer / Relancer / Envoyer le classement final
+   aux joueurs / Message libre en haut.
    Chaque groupe tient en une ligne compacte pliée par défaut
    (titre, nombre de joueurs, heure, Envoyer) ; Destinataires
    se déplie pour cocher/décocher un par un (Prénom NOM en
@@ -23237,8 +23238,9 @@ function afficherPageConfirmation(){
        return "<button type='button' role='radio' "+
         "aria-checked='false' data-conf-nom='"+pfEsc(j.nom)+"' "+
         "data-conf-cle='"+pfEsc(j.cle)+"' style='padding:20px 14px;"+
-        "border:4px solid #159947;border-radius:14px;background:#fff;"+
-        "color:#0a2540;font-size:24px;line-height:1.25;"+
+        "border:4px solid #159947;border-radius:14px;"+
+        "background:#159947;color:#ffffff;font-size:24px;"+
+        "line-height:1.25;"+
         "font-weight:900;text-align:center;cursor:pointer'>✓ "+
         pfEsc(j.nom)+"</button>";
        }).join("")+"</div>"+
@@ -23303,15 +23305,7 @@ function afficherPageConfirmation(){
   (q.get("confirmer")==="groupe"?"":accordHTML)+
   "<p style='color:#5a7186'>En cas d'empêchement, réponds à "+
   "ce mail.</p>"+
-  "<div style='background:#07182e;border-radius:14px;padding:18px;"+
-  "color:#fff;margin-top:16px'>"+
-  "<div style='letter-spacing:2px;font-weight:900;color:"+coul+"'>"+
-  "PADEL+ JOUEUR</div><p style='line-height:1.55'>"+
-  pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
-  "<a target='_blank' rel='noopener' href='"+PADEL_JOUEUR_VIDEO+
-  "' style='display:inline-block;background:"+coul+";color:#07182e;"+
-  "font-weight:900;text-decoration:none;padding:12px 16px;"+
-  "border-radius:10px'>▶ Vidéo : envoyer ton score (28 s)</a></div>"+
+  padelJoueurDiscretHTML()+
   "<p style='color:#5a7186;font-size:13px'>"+
   rgpdTexte().replace(/^\n\n—\n/,"")+"</p>"+
   "<p style='color:#0a2540'>Sportivement,<br>"+
@@ -23336,8 +23330,9 @@ function afficherPageConfirmation(){
    zone.querySelectorAll("[data-conf-nom]").forEach(function(x){
     var on=x===b;
     x.setAttribute("aria-checked",on?"true":"false");
-    x.style.borderColor=on?"#159947":"#c9d8e4";
-    x.style.background=on?"#eafaf0":"#fff";
+    x.style.borderColor=on?"#0f7a38":"#159947";
+    x.style.background=on?"#0f7a38":"#159947";
+    x.style.color="#ffffff";
     x.textContent=(on?"✓ ":"")+x.getAttribute("data-conf-nom");});
    document.getElementById("confStatut").textContent="";
    /* Un seul geste, comme demandé : toucher son nom
@@ -23575,6 +23570,29 @@ var PADEL_JOUEUR_TEXTE="Tous tes tournois sur ton téléphone : "+
  "un code à 4 chiffres, puis touche « Moi » 🔔 Me prévenir ».";
 var PADEL_JOUEUR_VIDEO=
  "https://herveyann77-source.github.io/padel-plus/aide/envoyer-score.mp4";
+/* Case Padel+ Joueur discrète (Yann, 26/12/2026 :
+   « la case Padel+ Joueur moins visible »). La
+   confirmation domine : phrase « Pour confirmer,
+   touchez votre nom » en bandeau bleu nuit et boutons
+   noms fond vert écrit blanc en gros. Padel+ Joueur
+   passe en petit encadré clair, titre et texte en
+   gris-bleu, lien vidéo en simple lien souligné,
+   sans fond bleu nuit ni bouton coloré. Même case
+   discrète dans le mail de convocation (groupé, test,
+   personnel, relance) et sur la page de confirmation.
+   Le contenu ne change pas. */
+function padelJoueurDiscretHTML(){
+ return "<div style='background:#f2f6fa;border:1px solid "+
+  "#d7e3ee;border-radius:12px;padding:12px 14px;"+
+  "margin-top:20px'>"+
+  "<div style='letter-spacing:2px;font-weight:800;"+
+  "color:#5a7186;font-size:11px'>PADEL+ JOUEUR</div>"+
+  "<p style='color:#33506b;line-height:1.5;font-size:13px;"+
+  "margin:6px 0 8px'>"+pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
+  "<a href='"+PADEL_JOUEUR_VIDEO+"' target='_blank' "+
+  "rel='noopener' style='color:#33506b;font-weight:700;"+
+  "text-decoration:underline;font-size:13px'>"+
+  "▶ Vidéo : envoyer ton score (28 s)</a></div>";}
 function convComposition(bloc){
  var ids=bloc&&bloc.ids?bloc.ids:
   (bloc?convClesBloc(bloc).map(function(c){
@@ -23613,12 +23631,22 @@ function convNomConfirmation(cle,lienForce){
   try{return new URL(lienForce,location.href)
    .searchParams.get("nom")||"";}catch(e){return "";}}
  return "";}
+/* Phrase et boutons visibles tous les deux (Yann,
+   26/12/2026, mail test version 146 : cadre blanc bord
+   vert « pas très visible pour les gens »). Inverse :
+   phrase en bandeau bleu nuit écrit blanc, boutons
+   noms fond vert écrit blanc, partout. */
+function convPhraseTouchezNomHTML(sousTexte){
+ return "<div style='background:#0a2540;border-radius:14px;"+
+  "padding:18px 16px;margin:22px 0 10px;text-align:center;"+
+  "color:#ffffff'>"+
+  "<div style='font-size:27px;line-height:1.3;"+
+  "font-weight:900'>Pour confirmer, touchez votre nom</div>"+
+  "<div style='font-size:17px;line-height:1.4;"+
+  "margin-top:6px'>"+sousTexte+"</div></div>";}
 function convBoutonNomHTML(nom,lien,apercu){
- return "<p style='font-size:22px;line-height:1.4;"+
-  "color:#0a2540;margin:22px 0 10px'><b>Pour confirmer, "+
-  "touchez votre nom :</b><br>"+
-  "<span style='font-size:17px'>Un seul toucher, c'est "+
-  "confirmé.</span></p>"+
+ return convPhraseTouchezNomHTML(
+  "Un seul toucher, c'est confirmé.")+
   "<table role='presentation' cellpadding='0' "+
   "cellspacing='0' width='100%'><tr>"+
   "<td style='padding:5px 0'>"+
@@ -23628,8 +23656,8 @@ function convBoutonNomHTML(nom,lien,apercu){
   "<a href='"+(apercu?"#":convEsc(lien))+
   "' target='_blank' rel='noopener' "+
   "style='display:block;padding:22px 14px;"+
-  "background:#ffffff;border:4px solid #159947;"+
-  "border-radius:14px;color:#0a2540;text-decoration:none;"+
+  "background:#159947;border:4px solid #159947;"+
+  "border-radius:14px;color:#ffffff;text-decoration:none;"+
   "font-weight:900;font-size:26px;line-height:1.25;"+
   "text-align:center'>✓ "+pfEsc(nom)+"</a>"+
   "</td></tr></table>";}
@@ -23650,16 +23678,14 @@ function convBoutonsNomsHTML(bloc,relance,apercu){
     convEsc(convLienConfirmation(cle,bloc)))+
    "' target='_blank' rel='noopener' "+
    "style='display:block;padding:20px 14px;"+
-   "background:#ffffff;border:4px solid #159947;"+
-   "border-radius:14px;color:#0a2540;text-decoration:none;"+
+   "background:#159947;border:4px solid #159947;"+
+   "border-radius:14px;color:#ffffff;text-decoration:none;"+
    "font-weight:900;font-size:24px;line-height:1.25;"+
    "text-align:center'>✓ "+pfEsc(fmtNom(j.nom))+
    "</a></td></tr>";});
- return "<p style='font-size:22px;line-height:1.4;"+
-  "color:#0a2540;margin:22px 0 10px'><b>Pour confirmer, "+
-  "touchez votre nom :</b><br>"+
-  "<span style='font-size:17px'>Un seul toucher, c'est "+
-  "confirmé. Ne touchez pas le nom d'un autre joueur.</span></p>"+
+ return convPhraseTouchezNomHTML(
+  "Un seul toucher, c'est confirmé. Ne touchez pas le "+
+  "nom d'un autre joueur.")+
   "<table role='presentation' cellpadding='0' "+
   "cellspacing='0' width='100%'>"+lignes.join("")+
   "</table>";}
@@ -23733,7 +23759,7 @@ function convCorpsTexte(cle,bloc,relance,lienForce){
    lieu / formule / matchs (dynamiques, selon le tournoi
    sélectionné), composition en tableau, tous les noms en
    gros, un par ligne, le joueur touche son nom une seule
-   fois pour confirmer, bloc Padel+ Joueur habituel,
+   fois pour confirmer, case Padel+ Joueur discrète,
    signature et RGPD. Styles en ligne et tableaux : la mise
    en forme survit au collage dans Mail. Aucune longue
    adresse visible, aucun bouton générique sans nom. */
@@ -23825,19 +23851,7 @@ function convEmailHTML(bloc,relance,cle,lienForce,apercu){
   "<p style='color:#5a7186;font-size:14px;margin:8px 0 0'>"+
   "Ajoutez cette adresse à vos contacts pour recevoir les "+
   "futures convocations.</p>"+
-  "<table role='presentation' cellpadding='0' cellspacing='0' "+
-  "width='100%' style='margin-top:20px'><tr><td "+
-  "style='background:#07182e;border-radius:14px;padding:20px'>"+
-  "<div style='letter-spacing:2px;font-weight:900;"+
-  "color:"+coul+";font-size:14px'>PADEL+ JOUEUR</div>"+
-  "<p style='color:#ffffff;line-height:1.55;font-size:15px;"+
-  "margin:10px 0 16px'>"+pfEsc(PADEL_JOUEUR_TEXTE)+"</p>"+
-
-  "<a href='"+PADEL_JOUEUR_VIDEO+"' target='_blank' "+
-  "rel='noopener' style='display:inline-block;color:#ffffff;"+
-  "font-weight:800;text-decoration:none;padding:13px 6px;"+
-  "font-size:15px'>▶ Vidéo : envoyer ton score (28 s)</a>"+
-  "</td></tr></table>"+
+  padelJoueurDiscretHTML()+
   "<p style='margin:20px 0 0;font-size:16px;line-height:1.55'>"+
   "Sportivement,<br><b>Yann HERVÉ</b><br>06 10 21 11 15</p>"+
   "<p style='color:#5a7186;font-size:12.5px;line-height:1.55;"+
@@ -23971,7 +23985,7 @@ function convModesHTML(){
  var modes=[
   ["convoquer","Convoquer",""],
   ["relancer","Relancer",convSansReponse().length+" à relancer"],
-  ["resultats","Résultats",""],
+  ["resultats","Envoyer le classement final aux joueurs",""],
   ["libre","Message libre",""]];
  return "<div class='convmodes' role='group' "+
   "aria-label='Messages de ce tournoi'>"+
@@ -24041,9 +24055,9 @@ function convResultatsHTML(t){
  var envoi=CONV_STATE.prepares.resultats;
  return "<section class='convbloc'><div class='convbloc-head'>"+
   "<span class='convdot' style='background:#14d8b4' "+
-  "aria-hidden='true'></span><h3>Résultats et statistiques</h3>"+
+  "aria-hidden='true'></span><h3>Envoyer le classement final aux joueurs</h3>"+
   "<span class='convcount'>"+nbJoueurs+" joueurs, en copie cachée</span>"+
-  "</div>"+convBadgeHTML(typeof envoi==="number"?envoi:(envoi&&envoi.etat==="envoye"?envoi.at:null),"Envoyés",false,"resultats")+
+  "</div>"+convBadgeHTML(typeof envoi==="number"?envoi:(envoi&&envoi.etat==="envoye"?envoi.at:null),"Classement final envoyé",false,"resultats")+
   "<div class='convbody'>"+
   "<p class='convnote' style='font-size:16px'>Tous les joueurs "+
   "reçoivent le classement final en PDF joint. "+
@@ -24064,7 +24078,7 @@ function convResultatsHTML(t){
   "<div class='convmail'>"+
   "<p class='convde'><b>De :</b> "+convDe()+"<br>"+
   "<b>Cci (copie cachée) :</b> les "+nbJoueurs+" joueurs<br>"+
-  "<b>Objet :</b> Vos résultats — "+convTitreTournoi(t)+"</p>"+
+  "<b>Objet :</b> Classement final — "+convTitreTournoi(t)+"</p>"+
   "<p>Bonjour "+fmtPrenom(p.nom)+",</p>"+
   "<p>Merci pour votre participation au "+convTitreTournoi(t)+
   ". Le classement final du tournoi est joint à ce message.</p>"+
@@ -24075,7 +24089,7 @@ function convResultatsHTML(t){
   "Partager en PDF</button>"+
   "<button type='button' class='btn' "+
   "data-conv-envoyer='resultats'>"+(envoi?"Renvoyer":"Envoyer")+
-  " les résultats en PDF aux "+nbJoueurs+" joueurs</button>"+
+  " le classement final en PDF aux "+nbJoueurs+" joueurs</button>"+
   "</div></div></section>";}
 function convLibreHTML(t){
  var envoi=CONV_STATE.prepares.libre;
@@ -24444,7 +24458,7 @@ document.getElementById("screen-convocations")
      {id:"relance",titre:"Relance"},true);}
    else if(id==="resultats"){
     cles=convClesEquipes(TEAMS.map(function(eq){return eq.id;}));
-    objet="Vos résultats — "+convTitreTournoi(tEnv);
+    objet="Classement final — "+convTitreTournoi(tEnv);
     var cfData=(typeof classementFinalData==="function")
      ?classementFinalData():null;
     corps="Bonjour,\n\nMerci pour votre participation au "+
@@ -24501,23 +24515,23 @@ document.getElementById("screen-convocations")
      if(dataRes&&dataRes.connues)
       pages=pages.concat(classementPdfPages(dataRes));
      if(!pages.length){
-      toast("Résultats PDF impossibles : aucun classement "+
+      toast("Classement final PDF impossible : aucun classement "+
        "connu pour le moment. Rien n'a été marqué envoyé.",7000);
       return;}
      var okPdf=await partagerPdfPages(pdfPieds(pages),
-      "resultats-"+convTitreTournoi(tEnv),objet,corps,
-      {messagePartage:"Résultats PDF prêts : choisissez Mail, "+
+      "classement-final-"+convTitreTournoi(tEnv),objet,corps,
+      {messagePartage:"Classement final PDF prêt : choisissez Mail, "+
        "le PDF est joint."+(copieCci?
         " Adresses copiées : collez-les dans Cci.":
         " Ajoutez les joueurs en Cci."),
-       messageTelecharge:"Résultats PDF téléchargés : "+
+       messageTelecharge:"Classement final PDF téléchargé : "+
         "joignez-les à votre mail en copie cachée. "+
         "Rien n'a été envoyé."});
      if(!okPdf)return;
      CONV_STATE.prepares[id]={at:Date.now(),
       cles:cles.slice(),etat:"brouillon"};
      renderConvocation();saveState();
-     toast("PDF des résultats prêt pour "+mails.length+
+     toast("PDF du classement final prêt pour "+mails.length+
       " joueur"+(mails.length>1?"s":"")+
       " : rien ne part sans votre clic sur Envoyer dans Mail. "+
       "Au retour, confirmez avec « Je confirme : c'est envoyé ».",
