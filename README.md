@@ -1,6 +1,6 @@
 # Padel+ JA — logiciel juge-arbitre de Yann
 
-Version en ligne : 137 (25 décembre 2026, 19 h 44), à l'adresse unique
+Version en ligne : 139 (25 décembre 2026, 19 h 55), à l'adresse unique
 https://herveyann77-source.github.io/padel-plus-juge-arbitre/
 Premier tournoi réel couru dessus le dimanche 20 décembre 2026 (Ozoir).
 Rien ne part en ligne sans le clic de Yann ; à chaque mise en ligne,
@@ -42,6 +42,8 @@ Construit à côté du Padel+ actuel, sans y toucher. Aucune donnée réelle.
 - Planning : le premier match de chaque équipe commence au plus tôt un quart d'heure après l'heure de convocation de son groupe (convocation 9 h 45, début des matchs 10 h), sur l'iPad comme sur la Vue TV.
 - Planning, rotations régulières (règle de Yann, 25 décembre 2026) : match estimé 45 minutes, puis 5 minutes d'échauffement, puis la rotation suivante (M1 10 h → 10 h 45, M2 10 h 50 → 11 h 35, M3 11 h 40), partout, Aide formule comprise. En ligne en version 137 au clic de Yann (25 décembre 2026, 19 h 44).
 - Convocation, formule légère (règle de Yann, 25 décembre 2026) : « 4 poules de 4 équipes », jamais « 4 poules (4 équipes, 4 équipes, 4 équipes, 4 équipes) », dans le mail mis en forme, le texte simple, la relance, le lien de confirmation et l'affichage des anciens liens. Poules inégales regroupées : « 1 poule de 5 équipes et 2 poules de 4 équipes ». En ligne en version 137 au clic de Yann (25 décembre 2026, 19 h 44).
+- Convocation, un seul geste (règle de Yann, 25 décembre 2026) : Envoyer copie le message mis en forme tout seul et ouvre Mail, adresses en copie cachée, prêt à coller ; aucun bouton Copier, aucun bouton PDF, aucune consigne. Le secours discret (Copier le message / Copier les adresses cachées) n'apparaît que si l'appareil refuse la copie automatique, et alors Mail ne s'ouvre pas à vide et rien n'est marqué. En ligne en version 139 au clic de Yann (25 décembre 2026, 19 h 55), puis preuve sur son iPad Safari.
+- Convocation, test de Yann (25 décembre 2026) : son nom n'est pas dans le tournoi, le test a son propre lien à son nom (« Yann HERVÉ (test) », poule A) et sa propre enveloppe dans Convocation : point gris rien fait, enveloppe rouge test envoyé, enveloppe bleue confirmé depuis son mail, point vert présent au toucher, effacer revient au gris. Aucun joueur du tournoi n'est marqué par le test, aucun accord créé. En ligne en version 139 au clic de Yann (25 décembre 2026, 19 h 55), puis son test un geste à la fois sur Safari iPad.
 - Reste à prouver sur l'iPad Safari de Yann et un vrai téléphone de joueur avant de dire 10/10.
 
 ## Menu et écrans de la maquette (16 décembre 2026, soir)

@@ -22176,7 +22176,7 @@ var CONV_STATE=convNormalise(null);
 function convNormalise(x){
  var d={mode:"convoquer",heures:{},decoches:{},ajoutes:{},jetons:{},
   prepares:{},envois:convSeedEnvois(),confirmations:null,
- aVerifier:[],
+ aVerifier:[],test:{},
   presences:{},
   libreObjet:"",libreTexte:"",libreCible:"tous",
   resultatJoueur:"1-0"};
@@ -22185,7 +22185,7 @@ function convNormalise(x){
  if(["convoquer","relancer","resultats","libre"]
   .indexOf(x.mode)>=0)d.mode=x.mode;
  ["heures","decoches","ajoutes","jetons","prepares","envois",
-  "confirmations","presences"].forEach(function(k){
+  "confirmations","presences","aVerifier","test"].forEach(function(k){
   if(x[k]&&typeof x[k]==="object")
    d[k]=JSON.parse(JSON.stringify(x[k]));});
  ["libreObjet","libreTexte","libreCible","resultatJoueur"]
@@ -22298,6 +22298,50 @@ function convEtatLabel(cle){
  if(e==="bleu")return "Confirmé";
  if(e==="rouge")return "Convocation envoyée";
  return "Rien fait";}
+/* Test de confirmation de Yann (25/12/2026) : son nom
+   n'est pas dans le tournoi, il ne doit jamais confirmer
+   à la place d'un joueur. Le test a son propre lien, à
+   son nom, et sa propre enveloppe dans Convocation :
+   point gris rien fait, enveloppe rouge test envoyé,
+   enveloppe bleue confirmé depuis son mail, point vert
+   présent au toucher, puis effacer revient au gris.
+   Aucun joueur du tournoi n'est marqué par le test.
+   Le jeton tourne à chaque envoi du test : une ancienne
+   confirmation de test ne repeint jamais le nouveau. */
+function convTestEtat(){
+ var x=(typeof CONV_STATE!=="undefined"&&CONV_STATE&&
+  CONV_STATE.test)||{};
+ if(x.presence)return "vert";
+ if(x.confirmation)return "bleu";
+ if(x.envoi)return "rouge";
+ return "gris";}
+function convTestJeton(nouveau){
+ if(!CONV_STATE.test||typeof CONV_STATE.test!=="object")
+  CONV_STATE.test={};
+ if(nouveau||!CONV_STATE.test.jeton){
+  var a=new Uint8Array(16);
+  if(window.crypto&&crypto.getRandomValues)
+   crypto.getRandomValues(a);
+  else for(var i=0;i<16;i++)a[i]=Math.floor(Math.random()*256);
+  CONV_STATE.test.jeton=Array.from(a).map(function(x){
+   return ("0"+x.toString(16)).slice(-2);}).join("");}
+ return CONV_STATE.test.jeton;}
+function convLienTest(bloc){
+ var t=convTournoi();
+ var q=new URLSearchParams();
+ q.set("confirmer",convTestJeton(false));
+ q.set("tournoi",openTournoiKey||"");
+ q.set("cle","test");
+ q.set("nom","Yann HERVÉ (test)");
+ if(t){q.set("titre",convTitreTournoi(t));
+  q.set("club",t.club);q.set("date",tdDateComplete(t));}
+ var heureLien=convHeureEffective(bloc,null);
+ q.set("heure",heureLien?convHeureFr(heureLien)
+  :"Selon votre groupe");
+ q.set("groupe",convBlocInfo(bloc).valeur);
+ q.set("formule",convFormuleLabel());
+ q.set("matchs",convMatchsLabel());
+ return location.origin+location.pathname+"?"+q.toString();}
 function convEnveloppeSVG(){
  return "<svg viewBox='0 0 24 24' fill='none' "+
   "stroke='currentColor' stroke-width='2.2' "+
@@ -22397,6 +22441,12 @@ function convNbCoches(bloc){
    État d'affichage seulement : cocher/décocher, lui, est
    sauvegardé comme avant. */
 var CONV_OUVERTS={};
+/* Secours copie (Yann, 25/12/2026) : aucun bouton de copie
+   à l'écran. Envoyer copie tout seul et ouvre Mail en copie
+   cachée. Les deux boutons de secours n'apparaissent, en
+   discret, que si l'appareil a refusé la copie automatique.
+   État d'affichage seulement, jamais sauvegardé. */
+var CONV_SECOURS={};
 /* Jour et heure d'envoi du groupe, à la seconde : celui du
    dernier clic sur Envoyer, sinon celui déjà enregistré pour
    chaque joueur du groupe (poules déjà convoquées). */
@@ -22586,11 +22636,22 @@ function verifierConfirmations(manuel){
    var parJeton={};
    Object.keys(CONV_STATE.jetons||{}).forEach(function(cle){
     parJeton[CONV_STATE.jetons[cle]]=cle;});
-   var nouvelles=0,accordsRecus=0,aVerifierNouvelles=0;
+   var nouvelles=0,accordsRecus=0,aVerifierNouvelles=0,
+    testNouvelles=0;
    if(!Array.isArray(CONV_STATE.aVerifier))
     CONV_STATE.aVerifier=[];
    var tournoiVerif=convTournoi();
    (lignes||[]).forEach(function(l){
+    /* Test de Yann : jeton du test exact seulement.
+       Son enveloppe de test passe au bleu, aucun joueur
+       du tournoi n'est marqué, aucun accord n'est créé. */
+    if(l.jeton&&CONV_STATE.test&&
+       l.jeton===CONV_STATE.test.jeton){
+     if(!CONV_STATE.test.confirmation){
+      CONV_STATE.test.confirmation=
+       Date.parse(l.confirme_le)||Date.now();
+      testNouvelles++;}
+     return;}
     /* Lien personnel : jeton exact seulement. Lien groupé :
        clé choisie + nom exact de ce joueur. Jamais de
        rapprochement par nom/e-mail seul : homonymes et
@@ -22634,13 +22695,18 @@ function verifierConfirmations(manuel){
      if(jAcc&&!tjAccord(jAcc)){
       tjPoser(JOUEURS_STATE.accords,jAcc,true);
       accordsRecus++;}}});
-   if(nouvelles||accordsRecus||aVerifierNouvelles){
+   if(nouvelles||accordsRecus||aVerifierNouvelles||
+      testNouvelles){
     saveState();renderConvocation();
     if(accordsRecus&&typeof renderTousJoueurs==="function")
      renderTousJoueurs();
     if(typeof renderTeams==="function")
      renderTeams(document.getElementById("teamSearch").value);
-    toast((nouvelles?nouvelles+" confirmation"+
+    toast((testNouvelles?"Test réussi : votre enveloppe "+
+      "de test est bleue, confirmé depuis votre mail. "+
+      "Aucun joueur du tournoi n'a été marqué.":"")+
+     (nouvelles?(testNouvelles?" ":"")+nouvelles+
+      " confirmation"+
       (nouvelles>1?"s":"")+" reçue"+(nouvelles>1?"s":"")+
       " : enveloppe bleue posée automatiquement.":"")+
      (accordsRecus?(nouvelles?" ":"")+accordsRecus+
@@ -22729,6 +22795,8 @@ function afficherPageConfirmation(){
     en un seul geste. Jamais pré-cochée, disparaît seulement
     après un accord réellement enregistré. */
  var accordHTML=(function(){
+  /* Test de Yann : pas de case accord, c'est un test. */
+  if(q.get("cle")==="test")return "";
   try{if(localStorage.getItem("padel-accord-infos-donne")==="1")
    return "";}catch(e){}
   return "<label for='confAccord' style='display:flex;gap:14px;"+
@@ -23054,7 +23122,7 @@ function convComposition(bloc){
   var eq=TEAMS.filter(function(x){return x.id===id;})[0];
   if(eq)lignes.push(fmtNom(eq.p1)+" / "+fmtNom(eq.p2));});
  return lignes;}
-function convCorpsTexte(cle,bloc,relance){
+function convCorpsTexte(cle,bloc,relance,lienForce){
  var t=convTournoi(),p=cle?convJoueur(cle):null;
  var heureBrute=convHeureEffective(bloc,cle);
  var heure=heureBrute?convHeureFr(heureBrute):"selon votre groupe";
@@ -23081,7 +23149,7 @@ function convCorpsTexte(cle,bloc,relance){
   "Nous n'avons pas encore reçu votre confirmation.");
  lignes.push("",
   "✅ Cliquez pour confirmer votre inscription :",
-  convLienConfirmation(cle,bloc),
+  lienForce||convLienConfirmation(cle,bloc),
   "",
   "En cas d'empêchement, réponds à ce mail.",
   "",
@@ -23108,7 +23176,7 @@ function convCorpsTexte(cle,bloc,relance){
    derrière le texte, bloc Padel+ Joueur habituel, signature
    et RGPD. Styles en ligne et tableaux : la mise en forme
    survit au collage dans Mail. Aucune longue adresse visible. */
-function convEmailHTML(bloc,relance,cle){
+function convEmailHTML(bloc,relance,cle,lienForce){
  var t=convTournoi();
  var coul=carteClub(t?t.club:"").kicker;
  var heureBrute=convHeureEffective(bloc,cle);
@@ -23116,7 +23184,8 @@ function convEmailHTML(bloc,relance,cle){
  var cp=t?clubPublic(t.club):null;
  var compo=convComposition(bloc);
  var titreCompo=convBlocInfo(bloc).compoTitre;
- var lien=convEsc(convLienConfirmation(cle||null,bloc));
+ var lien=convEsc(lienForce||
+  convLienConfirmation(cle||null,bloc));
  function ligne(lab,val,sous){
   return "<tr><td style='padding:11px 2px;border-bottom:1px "+
    "solid #e3ebf2;color:#5a7186;font-size:15px'>"+lab+"</td>"+
@@ -23217,21 +23286,27 @@ function convEmailHTML(bloc,relance,cle){
   "padding-top:12px'>"+
   rgpdTexte().replace(/^\n\n—\n/,"")+"</p>"+
   "</td></tr></table>";}
-/* Copie riche : HTML mis en forme + texte court de secours,
-   sans longue adresse. Repli par sélection si le presse-
-   papiers moderne est refusé (iPad). */
-function convCopierRiche(bloc,relance,apres,cle){
- var html=convEmailHTML(bloc,relance,cle);
- var lien=convLienConfirmation(cle||null,bloc);
+/* Copie riche automatique (Yann, 25/12/2026) : un seul
+   geste Envoyer. La copie part dans le geste du doigt, par
+   sélection du message mis en forme, comme une copie à la
+   main ; si l'appareil refuse, le presse-papiers moderne
+   (HTML + texte court) prend le relais. Les adresses, elles,
+   sont déjà en copie cachée dans le lien Mail : aucun bouton
+   séparé, rien à copier à la main. */
+function convCopierRiche(bloc,relance,apres,cle,lienForce){
+ var html=convEmailHTML(bloc,relance,cle,lienForce);
  /* Le lien court reste aussi en texte brut : si le bouton
     mis en forme est abîmé par le logiciel de mail, le joueur
     garde un chemin qui marche. */
- var texte=convCorpsTexte(cle||null,bloc,relance);
- function secours(){
+ var texte=convCorpsTexte(cle||null,bloc,relance,lienForce);
+ function copieSynchrone(){
   var d=document.createElement("div");
   d.setAttribute("contenteditable","true");
-  d.style.cssText="position:fixed;left:-9999px;top:0;"+
-   "width:640px;background:#ffffff";
+  /* Dans l'écran mais invisible : sur iPad, une sélection
+     hors écran peut être refusée par Safari. */
+  d.style.cssText="position:fixed;left:0;top:0;"+
+   "width:640px;background:#ffffff;opacity:0.01;"+
+   "pointer-events:none;z-index:-1";
   d.innerHTML=html;document.body.appendChild(d);
   var sel=window.getSelection(),r=document.createRange();
   r.selectNodeContents(d);sel.removeAllRanges();
@@ -23239,27 +23314,30 @@ function convCopierRiche(bloc,relance,apres,cle){
   var ok=false;
   try{ok=document.execCommand("copy");}catch(err){ok=false;}
   sel.removeAllRanges();d.remove();
-  apres(ok);}
+  return ok;}
+ if(copieSynchrone()){apres(true);return;}
  if(navigator.clipboard&&navigator.clipboard.write&&
     typeof ClipboardItem!=="undefined"){
   var item=new ClipboardItem({
    "text/html":new Blob([html],{type:"text/html"}),
    "text/plain":new Blob([texte],{type:"text/plain"})});
   navigator.clipboard.write([item]).then(function(){
-   apres(true);},secours);
- }else secours();}
-function convConsigneHTML(id){
- return "<div class='convconsigne'><span><b>2 gestes :</b> "+
-  "1. Touchez <b>Envoyer</b> — la convocation mise en forme "+
-  "est copiée et Mail s'ouvre en copie cachée. "+
-  "2. Dans Mail, touchez le message vide, <b>Coller</b>, "+
-  "puis Envoyer.</span>"+
+   apres(true);},function(){apres(false);});
+ }else apres(false);}
+/* Aucune consigne, aucun bouton de copie en temps normal :
+   Envoyer fait tout. Ce secours discret n'apparaît que si
+   l'appareil a refusé la copie automatique. */
+function convSecoursHTML(id){
+ if(!CONV_SECOURS[id])return "";
+ return "<div class='convconsigne convsecours' role='status'>"+
+  "<span>L'appareil a refusé la copie automatique. "+
+  "Copiez le message, puis touchez <b>Envoyer</b> : "+
+  "Mail s'ouvrira en copie cachée.</span>"+
   "<button type='button' class='btn ghost convcopierbtn' "+
-  "data-conv-copier='"+id+"'>Copier la convocation mise "+
-  "en forme</button>"+
+  "data-conv-copier='"+id+"'>Copier le message</button>"+
   "<button type='button' class='btn ghost convcopierbtn' "+
   "data-conv-copier-adresses='"+id+"'>Copier les adresses "+
-  "Cci</button></div>";}
+  "cachées</button></div>";}
 
 function convApercuHTML(t,bloc,nb){
  var heure=convHeureFr(convHeure(t,bloc.id));
@@ -23295,9 +23373,6 @@ function convBlocHTML(t,bloc){
   "' data-conv-heure='"+bloc.id+"' value='"+
   convHeure(t,bloc.id)+"' aria-label='Heure de convocation "+
   bloc.titre+"'></label>"+
-  "<button type='button' class='btn ghost convcartebtn' "+
-  "data-carte='conv:"+bloc.id+"' aria-label='Partager le PDF "+
-  "de convocation — "+bloc.titre+"'>PDF</button>"+
   convOuvrirHTML(bloc.id,ouvert)+
   "<button type='button' class='btn convenvoyerbtn' "+
   "data-conv-envoyer='"+bloc.id+"'"+(nb?"":" disabled")+
@@ -23305,7 +23380,7 @@ function convBlocHTML(t,bloc){
   " la convocation — "+bloc.titre+", "+nb+" joueur"+
   (nb>1?"s":"")+" coché"+(nb>1?"s":"")+"'>"+
   (envoi?"Renvoyer":"Envoyer")+"</button></div>"+
-  convBadgeHTML(envoi,null,true,bloc.id)+convConsigneHTML(bloc.id)+
+  convBadgeHTML(envoi,null,true,bloc.id)+convSecoursHTML(bloc.id)+
   "<div class='convbody' id='convBody-"+bloc.id+"'"+
   (ouvert?"":" hidden")+">"+
   "<div class='convgrid'>"+cles.map(function(cle){
@@ -23372,9 +23447,6 @@ function convRelancerHTML(t){
   "aria-hidden='true'></span><h3>Joueurs sans réponse</h3>"+
   "<span class='convcount'>"+(nb===sans.length
    ?nb+" joueurs":nb+" sur "+sans.length+" joueurs")+"</span>"+
-  "<button type='button' class='btn ghost convcartebtn' "+
-  "data-carte='relance' aria-label='Partager en PDF "+
-  "de relance'>PDF</button>"+
   convOuvrirHTML("relance",ouvert)+
   "<button type='button' class='btn convenvoyerbtn' "+
   "data-conv-envoyer='relance'"+(nb?"":" disabled")+
@@ -23384,7 +23456,7 @@ function convRelancerHTML(t){
   "</button></div>"+
   convBadgeHTML((function(){var p=CONV_STATE.prepares.relance;
    return typeof p==="number"?p:p&&p.etat==="envoye"?p.at:null;})(),
-   "Relance envoyée",false,"relance")+convConsigneHTML("relance")+
+   "Relance envoyée",false,"relance")+convSecoursHTML("relance")+
   "<div class='convbody' id='convBody-relance'"+
   (ouvert?"":" hidden")+">"+
   (sans.length?"<div class='convgrid'>"+sans.map(function(cle){
@@ -23487,6 +23559,20 @@ function convEsc(s){
 function convTestHTML(){
  var connecte=!!(window.PadelPlusSupabase&&
   PadelPlusSupabase.statut&&PadelPlusSupabase.statut().connecte);
+ var etat=convTestEtat();
+ var inner=(etat==="rouge"||etat==="bleu")?convEnveloppeSVG()
+  :"<span class='convpoint "+etat+"' aria-hidden='true'></span>";
+ var libelle=etat==="gris"
+  ?"rien fait"
+  :etat==="rouge"
+  ?"test envoyé, en attente : confirmez depuis votre mail"
+  :etat==="bleu"
+  ?"confirmé, test réussi. Touchez l'enveloppe bleue : présent"
+  :"présent. Touchez le point vert : effacer le test";
+ var suite=etat==="bleu"?"présent, point vert"
+  :etat==="vert"?"rien fait, point gris"
+  :etat==="rouge"?"confirmer depuis votre mail"
+  :"envoyer le test";
  return (connecte?""
   :"<p class='convnote' role='status' style='font-size:13.5px;"+
    "background:#fffaf0;border:1px solid #e3b341;"+
@@ -23500,9 +23586,18 @@ function convTestHTML(){
   "data-conv-test aria-label='M&#39;envoyer un test de convocation, à moi seul, en copie cachée'>"+
   "M'envoyer un test</button>"+
   "<span>À vous seul ("+convDe()+"), en copie cachée. "+
-  "Le test copie la mise en forme et ouvre Mail : collez "+
-  "dans le message vide, puis Envoyer. Aucun joueur n'est "+
-  "marqué convoqué.</span>"+
+  "Le lien du test est à votre nom : aucun joueur du "+
+  "tournoi n'est marqué. Mail s'ouvre, collez dans le "+
+  "message vide, puis Envoyer.</span>"+
+  "<span class='convtestetat' data-conv-test-etat>"+
+  "<span class='convicon "+etat+"' role='button' tabindex='0' "+
+  "data-conv-test-cycle aria-label='Yann HERVÉ (test) : "+
+  libelle+", touchez pour passer à "+suite+"' title='"+
+  libelle+"'>"+inner+"</span>"+
+  "<b>Yann HERVÉ (test)</b> — "+libelle+"</span>"+
+  (etat!=="gris"
+   ?"<button type='button' class='btn ghost convtestbtn' "+
+    "data-conv-test-effacer>Effacer le test</button>":"")+
   "<button type='button' class='btn ghost convtestbtn' "+
   "data-conv-verifier>Vérifier les confirmations reçues</button></div>";}
 function renderConvocation(){
@@ -23598,16 +23693,17 @@ document.getElementById("screen-convocations")
     renderTeams(document.getElementById("teamSearch").value);
    saveState();
    convCopierRiche(pbloc,pbid==="relance",function(ok){
+    if(!ok){toast("Copie automatique refusée par "+
+     "l'appareil : Mail n'a pas été ouvert, rien n'est "+
+     "marqué. Réessayez.",8000);return;}
     window.location.href="mailto:"+
      encodeURIComponent(pj.email)+"?subject="+
      encodeURIComponent(convObjet(
       pbid==="relance"?"Relance":"Convocation",convTournoi()));
-    toast(ok?"Convocation personnelle copiée mise en forme : "+
-     "dans Mail, touchez le message vide, Coller, puis "+
-     "Envoyer. Au retour, touchez le point du joueur pour "+
-     "passer l'enveloppe au rouge ; sinon il reste gris."
-     :"Mail ouvert, mais la copie mise en forme a été "+
-     "refusée par l’appareil.",9000);},pcle);
+    toast("Mail ouvert, message copié : touchez le message "+
+     "vide, Coller, puis Envoyer. Au retour, touchez le "+
+     "point du joueur pour passer l'enveloppe au rouge ; "+
+     "sinon il reste gris.",9000);},pcle);
    return;}
   var copierAdr=e.target.closest(
    "[data-conv-copier-adresses]");
@@ -23626,11 +23722,10 @@ document.getElementById("screen-convocations")
     var texteAdr=adresses.join(", ");
     var finiAdr=function(ok){
      toast(ok?adresses.length+" adresses copiées : dans "+
-      "Mail, touchez Cc/Cci, collez dans Cci, vérifiez "+
-      "les noms, puis revenez copier la convocation "+
-      "mise en forme et collez-la dans le message."
-      :"Copie refusée par l’appareil.",9000);};
-    if(navigator.clipboard&&navigator.clipboard.writeText)
+      "Mail, collez-les dans Cci (copie cachée)."
+      :"Copie refusée par l'appareil.",9000);};
+    if(copierTexteSynchrone(texteAdr))finiAdr(true);
+    else if(navigator.clipboard&&navigator.clipboard.writeText)
      navigator.clipboard.writeText(texteAdr)
       .then(function(){finiAdr(true);},
        function(){finiAdr(false);});
@@ -23644,10 +23739,10 @@ document.getElementById("screen-convocations")
     :convBlocs().filter(function(b){return b.id===cid;})[0];
    if(cbloc)convCopierRiche(cbloc,cid==="relance",
     function(ok){
-     toast(ok?"Convocation mise en forme copiée : collez-la "+
-      "dans Mail, dans le message vide."
-      :"Copie refusée par l'appareil : touchez Envoyer, "+
-      "Mail s'ouvrira en copie cachée.",6000);});
+     toast(ok?"Message copié : touchez Envoyer, Mail "+
+      "s'ouvre en copie cachée, puis Coller dans le "+
+      "message vide."
+      :"Copie refusée par l'appareil : réessayez.",6000);});
    return;}
   var testConv=e.target.closest("[data-conv-test]");
   if(testConv){
@@ -23655,20 +23750,57 @@ document.getElementById("screen-convocations")
    if(tTest&&tournoiAnnule(tTest)){
     toast("Tournoi annulé : aucune convocation à tester.");return;}
    var blocsTest=TEAMS.length?convBlocs():[];
-   var blocTest=blocsTest[0]||
+   /* Le test part sur la première poule, comme les
+      joueurs convoqués le matin, pas sur les têtes
+      de série de l'après-midi. */
+   var blocTest=blocsTest.filter(function(b){
+     return !/^TS/.test(b.id);})[0]||blocsTest[0]||
     convGroupesReels().groupes[0]||
     {id:"TOUS",titre:"Toutes les équipes"};
-   var heureTest=convHeureFr(convHeure(tTest,blocTest.id));
    var objetTest="[TEST] "+convObjet("Convocation",tTest);
+   /* Nouveau jeton à chaque test : l'ancienne confirmation
+      de test ne peut pas repeindre celui-ci en bleu. */
+   convTestJeton(true);
+   var lienTest=convLienTest(blocTest);
    convCopierRiche(blocTest,false,function(ok){
+    if(!ok){toast("Copie automatique refusée par "+
+     "l'appareil : Mail n'a pas été ouvert. Réessayez.",
+     8000);return;}
+    CONV_STATE.test={jeton:CONV_STATE.test.jeton,
+     envoi:Date.now()};
+    saveState();renderConvocation();
     window.location.href=mailtoGroupe([convDe()],objetTest);
-    toast(ok?"Test copié mis en forme, Mail ouvert en copie "+
-     "cachée à vous seul ("+convDe()+") : touchez le message "+
-     "vide, Coller, puis Envoyer. Aucun joueur marqué "+
-     "convoqué."
-     :"Mail ouvert en copie cachée à vous seul ("+convDe()+
-     "), mais la copie mise en forme a été refusée par "+
-     "l’appareil.",8000);});
+    toast("Mail ouvert en copie cachée à vous seul ("+
+     convDe()+"), message copié : touchez le message vide, "+
+     "Coller, puis Envoyer. Votre enveloppe de test est "+
+     "rouge. Aucun joueur du tournoi n'est marqué.",
+     8000);},null,lienTest);
+   return;}
+  var testCycle=e.target.closest("[data-conv-test-cycle]");
+  if(testCycle){
+   var etatTest=convTestEtat();
+   if(etatTest==="bleu"){
+    CONV_STATE.test.presence=Date.now();
+    saveState();renderConvocation();
+    toast("Yann HERVÉ (test) : présent, point vert. "+
+     "Touchez le point vert : effacer le test.",5200);}
+   else if(etatTest==="vert"){
+    CONV_STATE.test={};convTestJeton(true);
+    saveState();renderConvocation();
+    toast("Test effacé : point gris, rien fait.",5200);}
+   else if(etatTest==="rouge")
+    toast("Test envoyé, enveloppe rouge : confirmez "+
+     "depuis le mail reçu, l'enveloppe passera au bleu "+
+     "toute seule ici.",7000);
+   else
+    toast("Point gris, rien fait : touchez "+
+     "« M'envoyer un test ».",6000);
+   return;}
+  if(e.target.closest("[data-conv-test-effacer]")){
+   CONV_STATE.test={};convTestJeton(true);
+   saveState();renderConvocation();
+   toast("Test effacé : point gris, rien fait. "+
+    "Aucun joueur du tournoi n'a été marqué.",5200);
    return;}
   var copieLien=e.target.closest("[data-conv-copier-lien]");
   if(copieLien){
@@ -23813,37 +23945,46 @@ document.getElementById("screen-convocations")
       "Au retour, confirmez avec « Je confirme : c'est envoyé ».",
       9000);})();
     return;}
+   /* Un seul geste (Yann, 25/12/2026) : Envoyer copie le
+      message mis en forme tout seul, les adresses sont déjà
+      en copie cachée dans Mail. Il reste, dans Mail :
+      Coller, puis Envoyer. Si la copie est refusée, Mail ne
+      s'ouvre pas à vide : le secours discret apparaît dans
+      le bloc et rien n'est marqué. */
    var ouvrirMail=function(){
     window.location.href=mailtoGroupe(mails,objet,
-     id==="resultats"||id==="libre"?corps:"");};
-   if(id==="resultats"||id==="libre")ouvrirMail();
+     id==="libre"?corps:"");};
+   var marquerBrouillon=function(){
+    CONV_STATE.prepares[id]={at:Date.now(),
+     cles:cles.slice(),etat:"brouillon"};
+    renderConvocation();
+    if(typeof renderTeams==="function")
+     renderTeams(document.getElementById("teamSearch").value);
+    if(typeof refreshPool==="function")refreshPool();
+    if(typeof renderBracket==="function")renderBracket();
+    if(typeof renderPlanning==="function")renderPlanning();
+    saveState();
+    toast("Mail ouvert, "+mails.length+" joueur"+
+     (mails.length>1?"s":"")+" en copie cachée"+
+     (id==="libre"
+      ?" : rien ne part sans votre clic sur Envoyer dans Mail."
+      :" : touchez le message vide, Coller, puis Envoyer "+
+       "dans Mail.")+" Rien n'est marqué envoyé : au retour, "+
+     "confirmez avec « Je confirme : c'est envoyé ».",9000);};
+   if(id==="libre"){ouvrirMail();marquerBrouillon();}
    else{
     var blocCopie=id==="relance"
      ?{id:"relance",titre:"Relance",cles:cles}
      :blocEnvoye;
     convCopierRiche(blocCopie,id==="relance",function(ok){
-     ouvrirMail();
-     if(!ok)toast("Copie mise en forme refusée par "+
-      "l'appareil : revenez dans Padel+ et touchez "+
-      "« Copier la convocation mise en forme ».",8000);});}
-   var maintenant=new Date();
-   CONV_STATE.prepares[id]={at:maintenant.getTime(),
-    cles:cles.slice(),etat:"brouillon"};
-   renderConvocation();
-   if(typeof renderTeams==="function")
-    renderTeams(document.getElementById("teamSearch").value);
-   if(typeof refreshPool==="function")refreshPool();
-   if(typeof renderBracket==="function")renderBracket();
-   if(typeof renderPlanning==="function")renderPlanning();
-   saveState();
-   toast("Mail ouvert en copie cachée pour "+mails.length+
-    " joueur"+(mails.length>1?"s":"")+
-    (id==="resultats"||id==="libre"
-     ?" : rien ne part sans votre clic sur Envoyer dans Mail."
-     :" : touchez le message vide, Coller, puis Envoyer "+
-      "dans Mail.")+" Brouillon ouvert, rien n'est marqué "+
-    "envoyé : au retour, confirmez avec « Je confirme : "+
-    "c'est envoyé ».",9000);
+     if(!ok){
+      CONV_SECOURS[id]=true;renderConvocation();
+      toast("Copie automatique refusée par l'appareil : "+
+       "le secours est affiché dans le bloc. Mail n'a pas "+
+       "été ouvert, rien n'est marqué envoyé.",8000);
+      return;}
+     delete CONV_SECOURS[id];
+     ouvrirMail();marquerBrouillon();});}
    return;}});
 document.getElementById("screen-convocations")
  .addEventListener("change",function(e){

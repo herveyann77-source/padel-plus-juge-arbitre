@@ -5578,12 +5578,14 @@ border-radius:8px}
  font-size:13.5px;padding:0 2px 10px}
 .convdot{flex:none;width:10px;height:10px;border-radius:50%}
 
+/* Secours copie seulement, discret : visible uniquement si
+   l'appareil a refusé la copie automatique d'Envoyer. */
 .convconsigne{display:flex;flex-wrap:wrap;align-items:center;
- gap:8px 14px;background:#f2fbf8;border-top:1px solid #eef3f7;
- padding:9px 12px;color:#33566f;font-size:14px;line-height:1.45}
+ gap:6px 12px;background:#fffaf0;border-top:1px solid #f0e2bd;
+ padding:7px 12px;color:#6b4e00;font-size:13.5px;line-height:1.4}
 .convconsigne span{flex:1 1 320px}
-.convconsigne .convcopierbtn{flex:none;min-height:38px;
- padding:7px 15px;font-size:14px;border-radius:999px;
+.convconsigne .convcopierbtn{flex:none;min-height:34px;
+ padding:5px 13px;font-size:13.5px;border-radius:999px;
  font-weight:800}
 .convconsigne .convcopierbtn:hover{background:#f2fdf9}
 .convbody{padding:12px;border-top:1px solid #eef3f7}
@@ -8838,6 +8840,9 @@ body #screens #screen-creation details.fold:hover{
  padding:12px 16px;margin:0 0 14px;
  box-shadow:0 2px 10px rgba(10,37,64,.05)}
 .convtestbar span{color:#5b6b7c;font-size:14px}
+.convtestetat{display:inline-flex;align-items:center;gap:8px}
+.convtestetat .convicon{flex:none;display:inline-flex;
+ align-items:center;justify-content:center;cursor:pointer}
 .convtestbtn{white-space:nowrap}
 .convtestbtn:hover{background:#f2fdf9}
 
@@ -9312,25 +9317,11 @@ details.indmonth>summary .mois-chev{margin-left:0}
 @media(prefers-reduced-motion:reduce){
  .indmonth-pop,.indmonth-info-ico{transition:none}}
 
-/* Cartes image des envois : bouton Carte dans les en-têtes de
-   convocation, même hauteur que Destinataires et Envoyer. */
-#screen-convocations .convhead-cols .convcartebtn{
- grid-column:6;width:100%;box-sizing:border-box;min-height:38px;
- padding:7px 8px;font-size:15px;text-align:center;
- background:transparent;border:1.5px solid rgba(255,255,255,.55);
- color:#ffffff;font-weight:700}
-#screen-convocations .convhead-cols .convcartebtn:hover{
- border-color:#14d8b4;color:#7df0d6;
- background:rgba(20,216,180,.10)}
-#screen-convocations .convhead-cols .convouvrir{grid-column:7}
-#screen-convocations .convhead-cols .convenvoyerbtn{grid-column:8}
-#screen-convocations .convbloc-head:not(.convhead-cols)
- .convcartebtn{width:96px;box-sizing:border-box;min-height:38px;
- padding:7px 8px;font-size:15px;text-align:center;
- background:transparent;border:1.5px solid rgba(255,255,255,.55);
- color:#ffffff;font-weight:700}
-@media(max-width:860px){
-}
+/* Convocation, un seul geste (Yann, 25/12/2026) : aucun
+   bouton PDF ni bouton de copie dans l'en-tête, il reste
+   Destinataires et Envoyer, alignés d'un groupe à l'autre. */
+#screen-convocations .convhead-cols .convouvrir{grid-column:6}
+#screen-convocations .convhead-cols .convenvoyerbtn{grid-column:7}
 
 /* Mes indemnités, les 5 cases du haut (v38) : À calculer /
    À envoyer / En attente / Partiel / Reçu, plus petites, une
@@ -9390,10 +9381,8 @@ body .indtot .indsub{font-size:12.5px;line-height:1.35;
  #screen-convocations .convhead-cols h3{grid-column:2;grid-row:1}
  #screen-convocations .convhead-cols .convcount{grid-column:3;grid-row:1}
  #screen-convocations .convhead-cols .convheure{grid-column:4;grid-row:1}
- #screen-convocations .convhead-cols .convcartebtn{
-  grid-column:2;grid-row:2;width:100%}
  #screen-convocations .convhead-cols .convouvrir{
-  grid-column:3;grid-row:2}
+  grid-column:2/4;grid-row:2}
  #screen-convocations .convhead-cols .convenvoyerbtn{
   grid-column:4;grid-row:2;width:100%}}
 
@@ -9666,7 +9655,7 @@ body .indmoment-top{align-items:center}
    autres colonnes et l'alignement entre groupes inchangés. */
 #screen-convocations .convhead-cols{
  grid-template-columns:10px minmax(132px,168px)
-  minmax(92px,128px) 132px minmax(6px,1fr) 96px 150px 116px}
+  minmax(92px,128px) 132px minmax(6px,1fr) 150px 116px}
 @media(max-width:860px){
  #screen-convocations .convhead-cols{
   grid-template-columns:10px minmax(0,1fr) auto 132px}}
