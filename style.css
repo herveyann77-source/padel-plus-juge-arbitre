@@ -8664,7 +8664,9 @@ body .calpill .genre.genre-cal.mixte svg{width:20px;height:11px}
 .moja-choix{display:flex;gap:8px;margin:10px 0}
 .moja-liste{display:flex;flex-direction:column;gap:8px;
  max-height:52vh;overflow:auto;padding-right:2px}
-.moja-eq{display:flex;gap:12px;align-items:flex-start;
+/* flex:none : la liste plafonnée défile, elle n'écrase jamais
+   les cartes (texte superposé vu sur iPad le 25/12). */
+.moja-eq{display:flex;flex:none;gap:12px;align-items:flex-start;
  background:#fff;border:1px solid #dbe5ee;border-radius:12px;
  padding:12px 14px;cursor:pointer}
 .moja-eq:hover{background:#f2fdf9;
@@ -8674,8 +8676,10 @@ body .calpill .genre.genre-cal.mixte svg{width:20px;height:11px}
  cursor:default}
 .moja-eq input[type=checkbox]{width:22px;height:22px;
  margin-top:2px;accent-color:#0aa887;flex:none}
-.moja-eqmain{display:flex;flex-direction:column;gap:2px;min-width:0}
-.moja-eqnoms{color:#0a2540;font-weight:600}
+.moja-eqmain{display:flex;flex:1 1 auto;flex-direction:column;
+ gap:3px;min-width:0}
+.moja-eqnoms{color:#0a2540;font-weight:600;line-height:1.4;
+ overflow-wrap:anywhere}
 .moja-rank{display:inline-block;background:#e8eef6;color:#0a2540;
  border-radius:999px;padding:1px 8px;font-size:12px}
 .moja-poids{display:inline-block;background:#0a2540;color:#fff;
@@ -8684,8 +8688,9 @@ body .calpill .genre.genre-cal.mixte svg{width:20px;height:11px}
  border-radius:999px;padding:1px 9px;font-size:12px}
 .moja-paye{display:inline-block;background:#dff5e6;color:#146c2e;
  border-radius:999px;padding:1px 9px;font-size:12px}
-.moja-eqdetail{color:#5a6b7a;font-size:13px;overflow-wrap:anywhere}
-.moja-alerte{color:#9a6206;font-size:13px}
+.moja-eqdetail{color:#5a6b7a;font-size:13px;line-height:1.5;
+ overflow-wrap:anywhere}
+.moja-alerte{color:#9a6206;font-size:13px;line-height:1.45}
 .moja-alerte.forte{color:#a11;font-weight:600}
 .moja-deja{border:1px solid #b9e4d7;border-radius:12px;
  padding:12px 14px;margin:10px 0;background:#f2fdf9}
@@ -13777,3 +13782,40 @@ body .ptitlebar .genre.inconnu{min-height:32px;
    quel que soit le genre. Titre blanc, comme prévu à
    l'origine pour cet en-tête. */
 #screen-joueur .phone .phero .ptitlebar h3{color:#ffffff}
+
+/* ===== v135 (Yann, 25/12/2026) =====
+   Équipes : cinq colonnes côte à côte (Têtes de série +
+   Poules A à D), plus jamais trois puis deux. Noms entiers :
+   ils passent à la ligne au lieu d'être coupés ou réduits
+   jusqu'à l'illisible. Organisation intacte. */
+body #screen-equipes .orgcols.orgcols-5{
+ grid-template-columns:repeat(5,minmax(0,1fr))}
+body #screen-equipes .orgcols-5 .orghead{padding:9px 8px}
+body #screen-equipes .orgcols-5 .orghead h3{font-size:15px;
+ white-space:normal;line-height:1.2}
+body #screen-equipes .orgcols-5 .orgheadsub{font-size:11.5px;
+ flex-wrap:wrap;white-space:normal;gap:2px 6px}
+body #screen-equipes .orgcols-5 .teamrow{padding:8px 7px}
+body #screen-equipes .orgcols-5 .teamplayers .tp{
+ height:auto;min-height:40px;padding-right:2px}
+body #screen-equipes .orgcols-5 .teamplayers .tpname{
+ white-space:normal;overflow:visible;text-overflow:clip;
+ overflow-wrap:break-word;line-height:1.25;
+ font-size:clamp(12px,.98vw,13.5px)}
+body #screen-equipes .orgcols-5 .tprank{font-size:11.5px}
+@media(max-width:680px){
+ body #screen-equipes .orgcols.orgcols-5{
+  grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){
+ body #screen-equipes .orgcols.orgcols-5{
+  grid-template-columns:minmax(0,1fr)}}
+/* Poules : cellule Match comme définie ensemble, M1 et
+   Piste centrée en gras, noms serrés, rien ne décale.
+   Pas de bouton Changer, aucun choix de piste avant le
+   lancement : la piste s'affiche, elle se choisit au
+   moment de lancer, dans le panneau de lancement. */
+#screen-poules .pmatch .pm-idcol .pm-num,
+#screen-poules .pmatch .pm-idcol .pm-piste{
+ text-align:center;font-weight:800}
+#screen-poules .pmatch .pm-idcol .pm-piste{
+ display:flex;align-items:center;justify-content:center}

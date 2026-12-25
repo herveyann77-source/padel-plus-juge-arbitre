@@ -7,8 +7,10 @@
    jeton secret séparé pour la télé. Les joueurs ne reçoivent donc
    pas l'état télé. Cet état est nettoyé avant publication : noms,
    classements, âges, poules, scores et planning seulement. Jamais
-   téléphone, e-mail, naissance, licence réelle, paiement, note ou
-   convocation. Arrêter le direct supprime aussi le jeton télé.
+   téléphone, e-mail, naissance, licence réelle, paiement ni note ;
+   de la convocation, seules les heures par groupe voyagent, pour
+   que les premiers matchs commencent à convocation + 15 minutes
+   comme sur l'iPad. Arrêter le direct supprime aussi le jeton télé.
    La fenêtre télé est en lecture seule stricte : elle n'enregistre
    jamais l'état, ni sur l'appareil, ni sur Supabase. */
 (function(){
@@ -172,7 +174,24 @@ function bucketPropre(b){
    state:etatPoulesPropre(b.pool2&&b.pool2.state),
    faite:!!(b.pool2&&b.pool2.faite)},
   bracket:bracketPropre(b.bracket),
-  conv:{},plan:{places:(function(){
+  /* De la convocation, seules les heures par groupe
+     voyagent : le Planning de la télé commence comme
+     celui de l'iPad (premiers matchs à convocation
+     + 15 minutes). Ni envois, ni confirmations, ni
+     adresses. */
+  conv:{heures:(function(){
+    var out={},h=b.conv&&b.conv.heures;
+    if(h&&typeof h==="object")
+     Object.keys(h).forEach(function(k){
+      if(/^(TOUS|TS|TS1|TS2|AUTRES|[A-H]|T[0-9]+|V[0-9]+)$/
+          .test(k)&&/^\d{1,2}:\d{2}$/.test(String(h[k])))
+       out[k]=String(h[k]);});
+    if(h&&typeof h.directEchelonne==="boolean")
+     out.directEchelonne=h.directEchelonne;
+    if(h&&typeof h.tsDeuxGroupes==="boolean")
+     out.tsDeuxGroupes=h.tsDeuxGroupes;
+    return out;})()},
+  plan:{places:(function(){
     var out={},places=b.plan&&b.plan.places;
     if(places&&typeof places==="object")
      Object.keys(places).forEach(function(k){

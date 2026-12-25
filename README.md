@@ -39,6 +39,7 @@ Construit à côté du Padel+ actuel, sans y toucher. Aucune donnée réelle.
 
 ## Fait depuis (décembre 2026)
 - Import Moja par export Excel déposé tel quel, planning par piste, convocation, Vue TV séparée sur la télé, copie Supabase, tirage au sort, matchs de classement, indemnités, calendrier, tous les documents sortants en vrai PDF.
+- Planning : le premier match de chaque équipe commence au plus tôt un quart d'heure après l'heure de convocation de son groupe (convocation 9 h 45, début des matchs 10 h), sur l'iPad comme sur la Vue TV.
 - Reste à prouver sur l'iPad Safari de Yann et un vrai téléphone de joueur avant de dire 10/10.
 
 ## Menu et écrans de la maquette (16 décembre 2026, soir)

@@ -4608,6 +4608,31 @@ function planDebutMin(){
  if(h&&/^\d{1,2}:\d{2}$/.test(h)){
   var p=h.split(":");return (+p[0])*60+(+p[1]);}
  return 570;}
+function planHeureEnMin(h){
+ if(!/^\d{1,2}:\d{2}$/.test(String(h||"")))return null;
+ var p=String(h).split(":");return (+p[0])*60+(+p[1]);}
+/* Règle de Yann (25/12/2026) : convocation à 9 h 45,
+   début des premiers matchs un quart d'heure après, à
+   10 h. Heure de convocation par groupe réel (poule,
+   têtes de série, tour d'entrée, toutes les équipes) :
+   le premier match de chaque équipe ne commence jamais
+   avant son heure de convocation + 15 minutes. Sans
+   heure réglée par Yann, c'est l'heure affichée en
+   Convocation qui compte (par défaut l'heure de début
+   du tournoi, 13 h pour les têtes de série). */
+function planConvocationMinParEquipe(){
+ var out={};
+ try{
+  if(typeof convGroupesReels!=="function"||
+     typeof convHeure!=="function")return out;
+  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+  convGroupesReels().groupes.forEach(function(g){
+   var min=planHeureEnMin(convHeure(t,g.id));
+   if(min==null)return;
+   g.ids.forEach(function(id){
+    if(out[id]==null)out[id]=min;});});
+ }catch(e){}
+ return out;}
 function planHeure(min){
  var jours=Math.floor(Math.round(min)/1440);
  min=((Math.round(min)%1440)+1440)%1440;
@@ -4724,8 +4749,13 @@ function planBuild(){
    .map(function(d){return "tab-"+d.id;});
   var poolKeys=matchs.filter(function(m){
    return m.source==="poule";}).map(function(m){return m.key;});
+  var tirageFaitPlan=typeof tableauTirageFait!=="function"||
+   tableauTirageFait(B);
   data.defs.tous.forEach(function(def){
    var r=data.resolu[def.id],st=r.st||{};
+   if(!tirageFaitPlan&&def.vue!=="barrage"&&
+      def.id.indexOf("cp")!==0&&r.etat!=="encours"&&
+      r.etat!=="termine")return;
    var deps=[def.a,def.b].filter(function(src){
     return src&&(src.type==="winner"||src.type==="loser");})
     .map(function(src){return "tab-"+src.match;});
@@ -4843,13 +4873,23 @@ function planBuild(){
   m.rot=199;m.piste=(i%nb)+1;});
  var maxRot=matchs.reduce(function(mx,m){
   return Math.max(mx,m.rot);},0);
- /* Horaires : première rotation à 9 h 30, chaque rotation
-    suivante après la fin la plus tardive de la précédente,
-    plus 5 minutes. Match terminé avec heure de fin réelle :
-    fin exacte, début déduit de la durée. Match en cours :
-    début réel du lancement, fin estimée. À venir : début
-    et fin estimés, écrits comme tels. */
+ /* Horaires : première rotation à l'heure de début du
+    tournoi, chaque rotation suivante après la fin la plus
+    tardive de la précédente, plus 5 minutes. Premier match
+    d'une équipe : jamais avant son heure de convocation
+    + 15 minutes (règle de Yann, par groupe). Match terminé
+    avec heure de fin réelle : fin exacte, début déduit de
+    la durée. Match en cours : début réel du lancement, fin
+    estimée. À venir : début et fin estimés, écrits comme
+    tels. Les heures réelles déjà jouées ne bougent jamais. */
  var rotDebut=[],rotFin=[];
+ var convMinEq=planConvocationMinParEquipe();
+ var premierMatchEq={};
+ matchs.slice().sort(function(x,y){
+  return x.rot-y.rot||x.piste-y.piste;}).forEach(function(m){
+  [m.a,m.b].filter(Boolean).forEach(function(e){
+   if(e.teamId&&premierMatchEq[e.teamId]==null)
+    premierMatchEq[e.teamId]=m.key;});});
  /* Repos FFT décembre 2026 intégré aux horaires estimés :
     1 h 30 après A, 1 h après B, 30 min après C/D,
     15 min après F ou 3 E de suite. Une rotation à venir
@@ -4890,7 +4930,17 @@ function planBuild(){
      m.debutMin=planMinutesTs(m.lanceA);
      m.finMin=m.debutMin+5+moy;m.finExacte=false;}
     else{
-     m.debutMin=debutRot;m.finMin=debutRot+moy;
+     /* Premier match d'une équipe : convocation de son
+        groupe + 15 minutes au plus tôt, match par match
+        (un groupe convoqué plus tard ne retarde pas les
+        autres pistes de la rotation). */
+     var debutMatch=debutRot;
+     [m.a,m.b].filter(Boolean).forEach(function(e){
+      if(e.teamId&&premierMatchEq[e.teamId]===m.key&&
+         convMinEq[e.teamId]!=null)
+       debutMatch=Math.max(debutMatch,
+        convMinEq[e.teamId]+15);});
+     m.debutMin=debutMatch;m.finMin=debutMatch+moy;
      m.finExacte=false;}
     finMax=Math.max(finMax,m.finMin);
     [m.a,m.b].filter(Boolean).forEach(function(e){
@@ -4900,6 +4950,13 @@ function planBuild(){
      if(avant)m.reposAvant[e.ident]=
       {gap:m.debutMin-avant.fin,requis:requis,
        plain:e.plain,formatAvant:avant.format};});});
+  /* Début de rotation affiché : le premier match à venir
+     de la rotation, convocation + 15 comprise. */
+  var debutsAVenir=matchsRot.filter(function(m){
+   return m.etat!=="termine"&&m.etat!=="encours";})
+   .map(function(m){return m.debutMin;});
+  if(debutsAVenir.length)
+   rotDebut[rot]=Math.min.apply(null,debutsAVenir);
   rotFin[rot]=finMax;
   matchsRot.forEach(function(m){
    [m.a,m.b].filter(Boolean).forEach(function(e){
@@ -14636,6 +14693,9 @@ function renderEqActions(vue){
 function eqApresChangement(){
  renderTeams(document.getElementById("teamSearch").value);
  if(typeof renderConvocation==="function")renderConvocation();
+ /* Heures de convocation : le Planning suit à l'instant
+    (premiers matchs à convocation + 15 minutes). */
+ if(typeof renderPlanning==="function")renderPlanning();
  if(typeof refreshPool==="function")refreshPool();
  if(typeof renderTousJoueurs==="function")renderTousJoueurs();
  saveState();}
@@ -14931,9 +14991,10 @@ document.addEventListener("change",function(e){
    }else input.value=convHeure(t,b);});
  renderTeams(document.getElementById("teamSearch").value);
  if(typeof renderConvocation==="function")renderConvocation();
+ if(typeof renderPlanning==="function")renderPlanning();
  saveState();
  toast(titre+" : convocation à "+convHeureFr(champ.value)+
-  ". En-tête de la colonne et Convocation à jour, "+
+  ". En-tête de la colonne, Convocation et Planning à jour, "+
   "sauvegardé à l'instant. Annuler, en haut, peut défaire.",
   5200);});
 /* Fiche joueur en fenêtre au milieu de l'écran : un clic sur un
@@ -15840,9 +15901,9 @@ function matchFormatDefaut(def){
   bracketFormatNormalise(BRACKET_STATE.format));
  if(tournoiCategorie()==="P500"&&def&&def.vue==="principal"&&
     (def.round==="d"||def.round==="f"))return "B2";
- var el=document.getElementById("defFormat");
- var code=el?matchFormatCode(el.value):"D2";
- return matchFormatValide(code)?code:"D2";}
+ /* Yann 25/12 : au lancement, format déjà mis en 9 jeux
+    (D2), modifiable dans le panneau de lancement. */
+ return "D2";}
 function matchFormatEffectif(code,def){
  if(code==="S6")return "S6";
  if(def&&def.vue==="barrage"&&!matchFormatValide(code))
@@ -16227,13 +16288,7 @@ function poolMatchHTML(letter,s,slots){
     attente s'appellent « Vainqueur M1 », « Perdant M2 », etc.
     Petit bouton Changer sous M1 : choisir le premier match
     avant lancement, ensuite tout s'ajuste tout seul. */
- var aucunLance=!slots.some(function(x){
-  return x.etat==="encours"||x.etat==="termine";});
- var changer=(s.num===1&&s.kind==="ouverture"&&aucunLance)
-  ?"<button type='button' class='pm-changer'"+
-   " data-pm-action='changer' aria-expanded='"+
-   (poolChangerOpen===letter)+"' title='Choisir le premier match'>"+
-   "Changer</button>":"";
+ var changer=""; /* Yann 25/12 : pas de bouton Changer, rien avant lancement. */
  /* Colonne score / chrono. Score rentré : plus de bouton Score,
     le score affiché est lui-même le bouton — un clic dessus
     rouvre la modification (sauf verrouillé si la suite de la
@@ -16601,25 +16656,6 @@ function poolMatchHTML(letter,s,slots){
      " data-pm-action='choix-piste' data-match='"+s.id+
      "' data-piste='0'>Revenir à la piste automatique</button></p>"
     :"")+"</div>";}
- if(s.num===1&&s.kind==="ouverture"&&aucunLance&&
-    poolChangerOpen===letter){
-  var commence=false;
-  var etatCtx=poolCtx().state[letter]||{};
-  var pairesActuelles=poolPairesOk(etatCtx.paires)
-   ?etatCtx.paires:POOL_PAIRES[0];
-  deplie+="<div class='pm-changezone'><p class='pm-hint'>"+
-   (commence
-    ?"Des matchs sont déjà lancés. Recommencer la poule avec :"
-    :"<b>Premier match :</b> touchez votre choix, M2 et la suite "+
-     "s'ajustent tout seuls.")+"</p><div class='pm-choix'>"+
-   POOL_PAIRES.map(function(p,i){
-    var on=JSON.stringify(p)===JSON.stringify(pairesActuelles);
-    return "<button type='button' class='"+(on?"on":"")+
-     "' data-pm-action='choix-paires' data-choix='"+i+
-     "' aria-pressed='"+on+"'>"+(p[0][0]+1)+" – "+(p[0][1]+1)+
-     " &nbsp;·&nbsp; "+(p[1][0]+1)+" – "+(p[1][1]+1)+
-     (on?" ✓":"")+"</button>";}).join("")+
-   "</div></div>";}
  var teams=[s.a,s.b].filter(Boolean).join(" ");
  var multi=saisieMultiSets(fmt);
  function pmRow(side,scoreHTML){
@@ -16658,13 +16694,16 @@ function poolMatchHTML(letter,s,slots){
   "' aria-label='Match M"+s.num+"'>"+
   "<div class='pm-line'>"+
   "<span class='pm-idcol'><span class='pm-num'>M"+s.num+"</span>"+
-  "<button type='button' class='pm-piste"+
-  (s.pisteManuelle?" manuelle":"")+
-  "' data-pm-action='piste' data-match='"+s.id+
-  "' aria-expanded='"+(poolPisteOpen===letter+"-"+s.id)+
-  "' aria-label='M"+s.num+" : piste "+s.piste+
-  ", touchez pour changer de piste' title='Changer de piste'>"+
-  "Piste "+s.piste+"</button>"+changer+"</span>"+corpsMulti+
+  (s.etat==="encours"
+   ?"<button type='button' class='pm-piste"+
+    (s.pisteManuelle?" manuelle":"")+
+    "' data-pm-action='piste' data-match='"+s.id+
+    "' aria-expanded='"+(poolPisteOpen===letter+"-"+s.id)+
+    "' aria-label='M"+s.num+" : piste "+s.piste+
+    ", touchez pour changer de piste' title='Changer de piste'>"+
+    "Piste "+s.piste+"</button>"
+   :"<span class='pm-piste'>Piste "+s.piste+"</span>")+
+  "</span>"+corpsMulti+
   "<span class='pm-ballescol'>"+balles+"</span></div>"+
   deplie+"</article>";}
 /* Sous-onglet TS, à côté de Poule A à D : TS1, TS2, TS3,
@@ -19006,12 +19045,13 @@ function bracketCardHTML(r){
  var meta="";
  if(r.etat==="pret"||r.etat==="encours"){
   var piste=r.st.piste;
-  var pisteBtn="<button type='button' class='bm-piste"+
-   (r.etat==="pret"?" bm-push":"")+"'"+
-   " data-bm-action='piste' data-match='"+r.def.id+"'"+
-   " aria-label='"+r.def.label+" : "+
-   (piste?"piste "+piste+", touchez pour changer":"choisir la piste")+
-   "'>"+(piste?"Piste "+piste:"Piste ?")+"</button>";
+  var pisteBtn=r.etat==="encours"
+   ?"<button type='button' class='bm-piste'"+
+    " data-bm-action='piste' data-match='"+r.def.id+"'"+
+    " aria-label='"+r.def.label+" : piste "+piste+
+    ", touchez pour changer'>Piste "+piste+"</button>"
+   :"<span class='bm-piste bm-push'>"+
+    (piste?"Piste "+piste:"Piste ?")+"</span>";
   if(r.etat==="encours"){
    /* Demande Yann 18/12 : le chronomètre à côté de la
       piste, sur la première ligne ; La balle passe à droite de la deuxième ligne pour
@@ -19173,11 +19213,13 @@ function renderBracket(){
    :"Tirage au sort du tableau final — "+B+" équipes";
   var sousTirage=tirageValide
    ?"Tirage validé et sauvegardé. Revoir le film, ou refaire un tirage complet."
-   :(matchsCommences
+   :(!tableauTirageFait(B)
+    ?"Tableau vierge : il apparaîtra après le tirage au sort, avec les places « 1er poule » puis les noms automatiquement."
+    :(matchsCommences
     ?"Pas encore validé : le tableau ci-dessous est le placement en cours. Valider un nouveau tirage remettra les matchs à zéro."
     :(fT.direct&&B===24
      ?"TS2 en haut, TS1 en bas, entrées par vagues sur 5 tours, puis chapeaux successifs sans changer le tour d'entrée."
-     :"TS2 en haut, TS1 en bas, puis chapeaux successifs 3-4, 5 à 8, 9 à 16… selon le guide FFT 2027."));
+     :"TS2 en haut, TS1 en bas, puis chapeaux successifs 3-4, 5 à 8, 9 à 16… selon le guide FFT 2027.")));
   html+="<div class='bm-drawbar bm-drawbar-slim'>"+
    "<div class='bm-drawbar-txt'>"+
    "<b>"+titreTirage+"</b>"+
@@ -19213,6 +19255,18 @@ function renderBracket(){
      "</div>"
     :"")+
    "</div>";}
+ if(!tableauTirageFait(B)){
+  if(vue==="principal")html+=barrageHTML();
+  html+="<p class='eq-vide bm-vierge'>Tableau final vierge.<br>"+
+   "Lancez le tirage au sort : le tableau apparaîtra "+
+   "ensuite, places « 1er poule » écrites en attendant "+
+   "les noms, remplacées automatiquement dès les poules "+
+   "terminées. Le tirage peut se faire en avance, poules "+
+   "pas encore finies.</p>";
+  zone.innerHTML=html;
+  if(typeof renderClassementFinal==="function")renderClassementFinal();
+  if(typeof renderPlanning==="function")renderPlanning();
+  return;}
  if(vue==="principal")html+=barrageHTML();
  html+="<div class='bm-toolbar'>"+
   "<div class='bm-tabs' role='group' aria-label='Tableau principal ou classement du tableau final'>"+
@@ -20190,6 +20244,22 @@ function tirageTableauValide(B){
    steps:[paires[1][0],paires[2][0]].concat(
     paires.map(function(p){return p[1];}))};}
  return null;}
+/* Yann 25/12 : tableau final vierge avant le tirage au
+   sort. Il apparaît après le tirage validé, jamais avant
+   avec TS et « 1er poule » déjà placés. Exceptions : matchs
+   déjà lancés ou placement manuel déjà fait, on ne cache
+   jamais un tableau en cours. Tirage en avance possible :
+   après le tirage, les places s'écrivent « 1er poule D »
+   puis les noms les remplacent automatiquement. */
+function tableauTirageFait(B){
+ if(typeof tirageTableauValide==="function"&&
+    tirageTableauValide(B))return true;
+ var parT=(BRACKET_STATE.parTaille||{})[B]||{};
+ if(Object.keys(parT).some(function(id){
+   return parT[id]&&(parT[id].etat==="encours"||
+    parT[id].etat==="termine");}))return true;
+ return typeof bracketPlacementManuel==="function"&&
+  bracketPlacementManuel(B);}
 /* Les poules se constituent en serpentin, par poids, sans
    tirage au sort (Yann, 19/12/2026) : pour 3 poules, les
    équipes n°1, 2, 3 vont en A, B, C, puis 6, 5, 4, puis
@@ -23696,6 +23766,7 @@ document.getElementById("screen-convocations")
    renderConvocation();
    if(typeof renderTeams==="function")
     renderTeams(document.getElementById("teamSearch").value);
+   if(typeof renderPlanning==="function")renderPlanning();
    saveState();
    toast("Heure de convocation modifiée et sauvegardée "+
     "à l'instant.");return;}
