@@ -49,6 +49,17 @@ function fmtNom(nom){
  if(!d.prenom&&!d.famille)return "";
  return fmtPrenomCompose(d.prenom)+(d.famille
   ?" "+d.famille.toLocaleUpperCase("fr"):"");}
+/* Équipes, formule unique (Yann, 25/12/2026) : prénom et
+   nom sont deux morceaux séparés. Si les noms sont trop
+   longs pour tenir sur une ligne, TOUTES les équipes passent
+   en prénom en haut, nom en bas, cellules identiques,
+   jamais mélangé (voir ajusterFormuleNomsEquipes). */
+function fmtNomEquipe(nom){
+ var d=splitNomComplet(nom);
+ if(!d.prenom&&!d.famille)return "";
+ return "<span class='tp-prenom'>"+fmtPrenomCompose(d.prenom)+
+  "</span>"+(d.famille?" <span class='tp-famille'>"+
+  d.famille.toLocaleUpperCase("fr")+"</span>":"");}
 function fmtNomPoule(nom){
  var d=splitNomComplet(nom);
  if(!d.famille)return fmtPrenomCompose(d.prenom);
@@ -11284,7 +11295,7 @@ function show(id){
  /* L'écran vient d'apparaître : ajuster les noms à la largeur
     réelle des cartes, nom et prénom côte à côte, jamais coupés. */
  requestAnimationFrame(function(){
-  if(typeof fitTeamNames==="function")fitTeamNames();});
+  if(typeof fitTeamNames==="function")ajusterFormuleNomsEquipes();});
  /* Tableau final vient d'apparaître : redessiner les traits
     de l'arbre à la taille réelle des cartes. */
  if(SCREENS[idx].id==="classement"&&
@@ -11364,14 +11375,14 @@ document.getElementById("hideMenu").addEventListener("click",function(){
  document.querySelector(".app").classList.add("menu-hidden");
  document.getElementById("side").classList.remove("open");
  document.getElementById("overlay").classList.remove("show");
- requestAnimationFrame(function(){fitTeamNames();});
+ requestAnimationFrame(function(){ajusterFormuleNomsEquipes();});
  /* Menu masqué : le menu flottant du bas reste caché. Il ne se
     montrera que si la souris descend vers le bas de l'écran,
     ou au toucher près du bas. */
  hideFloatMenu();});
 document.getElementById("showMenu").addEventListener("click",function(){
  document.querySelector(".app").classList.remove("menu-hidden");
- requestAnimationFrame(function(){fitTeamNames();});
+ requestAnimationFrame(function(){ajusterFormuleNomsEquipes();});
  if(window.innerWidth<=1080){
   document.getElementById("side").classList.add("open");
   document.getElementById("overlay").classList.add("show");}});
@@ -12865,7 +12876,7 @@ function teamRowHTML(id,badge,f){
    "' aria-label='Ouvrir la fiche de "+fmtNom(nom)+", classement "+rank+
    ", convocation : "+etatConv.toLowerCase()+
    ", paiement : "+euroMot+"'>"+
-   "<span class='tpname'>"+fmtNom(nom)+
+   "<span class='tpname'>"+fmtNomEquipe(nom)+
    "<span class='tpeuro "+euroCls+"' aria-hidden='true'>€</span></span>"+
    "<span class='tprankline'>"+
    "<span class='tprank'>"+rank+"</span></span>"+
@@ -12897,19 +12908,35 @@ var NOMS_CARTES_SELECTEUR=[
  ".bar-noms .nom-clic",".eq-paynom",".comm-nom",
  ".bm-row.attente .bm-names span",".tvmatch-team",
  ".tvstand-team"].join(",");
+/* Largeur réelle du texte, ligne par ligne : seuls les
+   morceaux de texte comptent, jamais la boîte pleine
+   largeur d'un prénom en bloc (formule empilée Équipes),
+   sinon la mesure croit le nom trop large et le réduit
+   jusqu'à l'illisible. Le € accolé et sa marge comptent,
+   pour qu'il ne soit jamais coupé au bord. */
+function largeurTexteNom(el){
+ var walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+ var lignes=[],noeud;
+ while((noeud=walker.nextNode())){
+  if(!noeud.nodeValue.trim())continue;
+  var mesure=document.createRange();
+  mesure.selectNodeContents(noeud);
+  var rects=mesure.getClientRects();
+  for(var j=0;j<rects.length;j++){
+   var ligne=null;
+   for(var k=0;k<lignes.length;k++)
+    if(Math.abs(lignes[k].top-rects[j].top)<5){ligne=lignes[k];break;}
+   if(!ligne){ligne={top:rects[j].top,gauche:Infinity,droite:0};
+    lignes.push(ligne);}
+   ligne.gauche=Math.min(ligne.gauche,rects[j].left);
+   ligne.droite=Math.max(ligne.droite,rects[j].right);}}
+ var maxi=0;
+ for(var i=0;i<lignes.length;i++)
+  maxi=Math.max(maxi,lignes[i].droite-lignes[i].gauche);
+ return maxi;}
 function fitTeamNames(){
  var noms=document.querySelectorAll(NOMS_CARTES_SELECTEUR);
- var mesure=document.createRange();
- function largeurTexte(el){
-  mesure.selectNodeContents(el);
-  /* Union des rectangles du texte : elle compte aussi le €
-     accolé au nom et sa marge, pour qu'il ne soit jamais
-     coupé au bord sur les noms longs. */
-  var rects=mesure.getClientRects(),gauche=Infinity,droite=0;
-  for(var j=0;j<rects.length;j++){
-   gauche=Math.min(gauche,rects[j].left);
-   droite=Math.max(droite,rects[j].right);}
-  return droite>gauche?droite-gauche:0;}
+ function largeurTexte(el){return largeurTexteNom(el);}
  for(var i=0;i<noms.length;i++){
   var el=noms[i];
   if(!el.getClientRects().length)continue;
@@ -12926,10 +12953,34 @@ function fitTeamNames(){
   while(largeurTexte(el)>dispo&&reduite>mini){
    reduite=Math.round((reduite-0.25)*100)/100;
    el.style.fontSize=reduite+"px";}}}
+/* Équipes, formule unique (Yann, 25/12/2026) : si un seul
+   nom est trop long pour tenir sur une ligne en restant
+   lisible (12 px minimum), TOUTES les équipes passent en
+   prénom en haut, nom en bas. Toutes les cellules sont
+   identiques, jamais mélangé : soit tout le monde sur une
+   ligne, soit tout le monde empilé. Vaut pour les têtes de
+   série, les poules, le tableau direct et l'attente. */
+function ajusterFormuleNomsEquipes(){
+ var zone=document.getElementById("teamOrg");
+ if(!zone){fitTeamNames();return;}
+ var noms=zone.querySelectorAll(".tpname"),visibles=[];
+ for(var i=0;i<noms.length;i++)
+  if(noms[i].getClientRects().length)visibles.push(noms[i]);
+ if(!visibles.length){fitTeamNames();return;}
+ zone.classList.remove("noms-empiles");
+ var tropLong=false;
+ for(var j=0;j<visibles.length&&!tropLong;j++){
+  var el=visibles[j];el.style.fontSize="";
+  var dispo=el.clientWidth-1;if(dispo<=0)continue;
+  var besoin=largeurTexteNom(el);
+  var taille=parseFloat(window.getComputedStyle(el).fontSize)||13.5;
+  if(besoin>dispo&&taille*dispo/besoin<12)tropLong=true;}
+ if(tropLong)zone.classList.add("noms-empiles");
+ fitTeamNames();}
 var fitNomsTimer=null;
 function fitNomsCartesBientot(){
  clearTimeout(fitNomsTimer);
- fitNomsTimer=setTimeout(fitTeamNames,60);}
+ fitNomsTimer=setTimeout(ajusterFormuleNomsEquipes,60);}
 /* Après chaque nouvel affichage de cartes (score rentré, groupe
    de convocation déplié, recherche…), les noms sont réajustés.
    Les chronomètres, qui ne changent que du texte, sont ignorés. */
@@ -13279,17 +13330,17 @@ function renderTeams(filter){
       "<span class='tp'><span class='tpname nom-clic'"+
       " data-fiche-extra='"+i+"-0' role='button' tabindex='0'"+
       " aria-label='Ouvrir la fiche de "+fmtNom(x.p1)+"'>"+
-      fmtNom(x.p1)+
+      fmtNomEquipe(x.p1)+
       "</span><span class='tprankline'><span class='tprank'>"+
       x.r1+"</span></span></span>"+
       "<span class='tp'><span class='tpname nom-clic'"+
       " data-fiche-extra='"+i+"-1' role='button' tabindex='0'"+
       " aria-label='Ouvrir la fiche de "+fmtNom(x.p2)+"'>"+
-      fmtNom(x.p2)+
+      fmtNomEquipe(x.p2)+
       "</span><span class='tprankline'><span class='tprank'>"+
       x.r2+"</span></span></span></span></article>";}).join("")+
     "</section></div>":"");
-  return;}
+  ajusterFormuleNomsEquipes();return;}
  zone.innerHTML=
   (classementCorrigeAvantMatch&&aucunMatchCommence()
    ?"<div class='fft-alerte info'><span>Classement corrigé "+
@@ -13343,28 +13394,28 @@ function renderTeams(filter){
      "<span class='tp'><span class='tpname nom-clic'"+
      " data-fiche-extra='"+i+"-0' role='button' tabindex='0'"+
      " aria-label='Ouvrir la fiche de "+fmtNom(x.p1)+"'>"+
-     fmtNom(x.p1)+
+     fmtNomEquipe(x.p1)+
      "</span><span class='tprankline'><span class='tprank'>"+
      x.r1+"</span></span></span>"+
      "<span class='tp'><span class='tpname nom-clic'"+
      " data-fiche-extra='"+i+"-1' role='button' tabindex='0'"+
      " aria-label='Ouvrir la fiche de "+fmtNom(x.p2)+"'>"+
-     fmtNom(x.p2)+
+     fmtNomEquipe(x.p2)+
      "</span><span class='tprankline'><span class='tprank'>"+
      x.r2+"</span></span></span></span>"+
      "<span class='teampay paytodo'><span class='paytodo'>0/2</span>"+
      "<span class='paymode'>· à payer</span></span>"+
      "</article>";}).join("")+
    "</section>":"");
- fitTeamNames();}
+ ajusterFormuleNomsEquipes();}
 renderTeams("");
 /* Rotation de l'iPad, menu masqué ou affiché, police arrivée :
    on réajuste les noms pour qu'aucun ne soit jamais coupé. */
 var fitTimer=null;
 window.addEventListener("resize",function(){
- clearTimeout(fitTimer);fitTimer=setTimeout(fitTeamNames,120);});
+ clearTimeout(fitTimer);fitTimer=setTimeout(ajusterFormuleNomsEquipes,120);});
 if(document.fonts&&document.fonts.ready)
- document.fonts.ready.then(function(){fitTeamNames();});
+ document.fonts.ready.then(function(){ajusterFormuleNomsEquipes();});
 document.getElementById("teamSearch").addEventListener("input",function(){renderTeams(this.value);});
 /* Actions, en haut d'Équipes : menu caché, panneau plié par
    défaut. Heures de convocation par groupe, paiement rapide de

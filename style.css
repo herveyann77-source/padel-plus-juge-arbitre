@@ -13819,3 +13819,56 @@ body #screen-equipes .orgcols-5 .tprank{font-size:11.5px}
  text-align:center;font-weight:800}
 #screen-poules .pmatch .pm-idcol .pm-piste{
  display:flex;align-items:center;justify-content:center}
+
+/* ===== v136 (Yann, 25/12/2026) : Équipes, formule unique.
+   Cinq colonnes, noms trop longs : prénom en haut, nom en
+   bas, pour l'ensemble des équipes. Toutes les cellules
+   identiques, jamais mélangé, jamais un mot cassé au
+   milieu (SAVANXAYADETH entier). La détection est dans
+   ajusterFormuleNomsEquipes() : un seul nom qui devrait
+   passer sous 12 px sur une ligne fait basculer tout le
+   monde en empilé ; sinon tout le monde reste sur une
+   ligne. Vaut têtes de série, poules, tableau direct et
+   attente. Organisation définie ensemble intacte. */
+body #screen-equipes .orgcols-5 .teamrow{padding:8px 6px}
+body #screen-equipes .orgcols-5 .teamplayers .tp{
+ padding:2px 4px 2px 3px;column-gap:4px}
+body #screen-equipes .orgcols-5 .teamplayers .tpnamebtn{
+ grid-template-columns:minmax(0,1fr) 36px;column-gap:4px}
+body #screen-equipes .orgcols-5 .teamplayers .tprankline{
+ width:36px}
+body #screen-equipes .orgcols-5 .teamplayers .tpname{
+ white-space:nowrap;overflow:hidden;text-overflow:clip;
+ overflow-wrap:normal;word-break:normal;
+ font-size:13.5px;letter-spacing:-.015em;line-height:1.2}
+body #screen-equipes #teamOrg.noms-empiles .teamplayers .tp{
+ height:48px;min-height:48px;align-items:center}
+body #screen-equipes #teamOrg.noms-empiles .teamplayers .tpnamebtn{
+ height:44px;min-height:44px;grid-template-rows:44px;
+ align-items:center}
+body #screen-equipes #teamOrg.noms-empiles .teamplayers .tpname{
+ display:block;min-width:0;line-height:1.18}
+body #screen-equipes #teamOrg.noms-empiles .tp-prenom{
+ display:block;white-space:nowrap;overflow:hidden;
+ text-overflow:clip;overflow-wrap:normal;word-break:normal}
+body #screen-equipes #teamOrg.noms-empiles .tp-famille{
+ display:inline;white-space:nowrap;overflow-wrap:normal;
+ word-break:normal}
+body #screen-equipes #teamOrg.noms-empiles .teamplayers .tprankline{
+ align-self:center;line-height:20px}
+body #screen-equipes #teamOrg.noms-empiles .teamplayers .tp:has(>.tpname){
+ height:48px;min-height:48px;align-items:center;
+ grid-template-rows:44px}
+@media(max-width:1280px){
+ /* Largeur iPad plus étroite : marges resserrées pour
+    rendre la place aux noms, organisation inchangée. */
+ body #screen-equipes{padding-left:6px;padding-right:6px}
+ body #screen-equipes .orgcols-5{gap:5px}
+ body #screen-equipes .orgcols-5 .orgcol{padding:3px}
+ body #screen-equipes .orgcols-5 .teamrow{padding:8px 4px}
+ body #screen-equipes .orgcols-5 .teamplayers .tp{
+  padding:2px 2px;column-gap:3px}
+ body #screen-equipes .orgcols-5 .teamplayers .tpnamebtn{
+  grid-template-columns:minmax(0,1fr) 32px;column-gap:3px}
+ body #screen-equipes .orgcols-5 .teamplayers .tprankline{
+  width:32px}}
