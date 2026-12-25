@@ -146,6 +146,12 @@ function effacerTournoiDefinitivement(e){
  if(!e||e.type!=="tournoi")return;
  if(!(tournoiDetails.supprimes&&
       tournoiDetails.supprimes[e.cle]))return;
+ /* v133 : suppression définitive = liens télé et joueurs
+    coupés aussi, comme à l'archivage. */
+ if(window.PadelV87&&PadelV87.arreterDirect)
+  PadelV87.arreterDirect(e.cle);
+ if(window.PadelV99&&PadelV99.arreterTele)
+  PadelV99.arreterTele(e.cle);
  delete TOURNOIS_DATA[e.cle];
  if(tournoiDetails.byId)delete tournoiDetails.byId[e.cle];
  if(indemnitesState.byKey)

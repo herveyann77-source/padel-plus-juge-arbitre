@@ -465,9 +465,34 @@ function activerDirect(cle){
  majZoneDirect();
  return publierDirect(cle).then(function(ok){
   return{ok:!!ok,jeton:JETONS[cle]||"",lien:lienDirect(cle)};});}
+function arreterDirect(cle){
+ /* v133 : coupure pour l'archivage. Le jeton local part tout
+    de suite, aucune publication en attente ne ressuscite la
+    page, la suppression distante est tentée dans la file.
+    Retourne false si la page distante n'a pas pu être
+    supprimée (réseau) : le lien local, lui, est coupé. */
+ var jeton=JETONS[cle];
+ generationDirect[cle]=(generationDirect[cle]||0)+1;
+ if(publicationEnAttente&&publicationEnAttente.cle===cle)
+  publicationEnAttente=null;
+ if(minuteurPublication){
+  clearTimeout(minuteurPublication);
+  minuteurPublication=null;}
+ delete JETONS[cle];
+ delete etatDirect[cle];
+ if(!jeton)return Promise.resolve(true);
+ if(!window.PadelPlusSupabase||
+    !PadelPlusSupabase.arreterPageJoueurs)
+  return Promise.resolve(false);
+ var suppression=publicationFile.then(function(){
+  return PadelPlusSupabase.arreterPageJoueurs(jeton);});
+ publicationFile=suppression.catch(function(){});
+ return suppression.then(function(){return true;})
+  .catch(function(){return false;});}
 window.PadelV87={
  jetons:function(){return JETONS;},
  activerDirect:activerDirect,
+ arreterDirect:arreterDirect,
  lienDirect:lienDirect,
  publierDirect:publierDirect,
  modeTournoi:modeTournoi,

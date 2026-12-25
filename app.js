@@ -2808,13 +2808,20 @@ async function partagerPdfPages(pages,nomFichier,titre,texte,options){
   var fichier=new File([blob],nom,{type:"application/pdf"});
   if(navigator.canShare&&navigator.share&&
      navigator.canShare({files:[fichier]})){
-   await navigator.share({files:[fichier],title:titre,
-    text:texte||titre});
-   if(options.statut)options.statut(options.messagePartage||
-    "PDF prêt : choisissez Mail, le PDF est joint.",true);
-   else toast(options.messagePartage||
-    "PDF prêt : choisissez Mail, le PDF est joint.",7000);
-   return true;}
+   try{
+    await navigator.share({files:[fichier],title:titre,
+     text:texte||titre});
+    if(options.statut)options.statut(options.messagePartage||
+     "PDF prêt : choisissez Mail, le PDF est joint.",true);
+    else toast(options.messagePartage||
+     "PDF prêt : choisissez Mail, le PDF est joint.",7000);
+    return true;}
+   catch(ePartage){
+    /* v133 : Safari peut refuser le partage après le temps
+       de fabrication du PDF. Repli automatique : le même
+       PDF se télécharge, Yann le joint à son mail.
+       Annulation par Yann : rien, comme avant. */
+    if(ePartage&&ePartage.name==="AbortError")throw ePartage;}}
   var a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download=nom;
   document.body.appendChild(a);a.click();a.remove();
@@ -4445,6 +4452,20 @@ function renderOpenTournoi(){
 }
 function openTournoi(key,allerA){
  var t=calTournoiByKey(key);if(!t)return null;
+ /* v133 : aucun panneau d'un autre tournoi ne survit au
+    changement (clés de match identiques d'un tournoi à
+    l'autre, vainqueur pré-coché compris). */
+ if(openTournoiKey!==key){
+  planScoreKey=null;planScoreWinner=null;
+  planScoreAbandon=false;planScoreAutre=false;
+  planScoreSaisie=null;planScoreSpecial=null;
+  planLaunchKey=null;planLaunchFormat=null;
+  planDragKey=null;planMoveKey=null;
+  if(typeof poolScoreOpen!=="undefined"){
+   poolScoreOpen=null;poolSelWinner=null;poolSaisie=null;
+   poolLancerOpen=null;poolPisteOpen=null;
+   poolChangerOpen=null;poolAbandonOpen=null;
+   poolAutreOpen=null;}}
  openTournoiKey=key;
  if(!TV_TELE&&!JOUEUR_VERROUILLE)try{localStorage.setItem("padelplus-tv-dernier-tournoi",key);}catch(e){}
  var pistesOuvert=pistesTournoi(t);
@@ -4588,9 +4609,10 @@ function planDebutMin(){
   var p=h.split(":");return (+p[0])*60+(+p[1]);}
  return 570;}
 function planHeure(min){
+ var jours=Math.floor(Math.round(min)/1440);
  min=((Math.round(min)%1440)+1440)%1440;
  var h=Math.floor(min/60),m=min%60;
- return h+" h "+(m<10?"0":"")+m;}
+ return h+" h "+(m<10?"0":"")+m+(jours>0?" (+1 jour)":"");}
 function planMinutesTs(ts){
  var d=new Date(ts);return d.getHours()*60+d.getMinutes();}
 function planDureeMoy(m){
@@ -4838,6 +4860,10 @@ function planBuild(){
  for(var rot=0;rot<=maxRot;rot++){
   var debutRot=rot===0?planDebutMin()
    :(rotFin[rot-1]!=null?rotFin[rot-1]+5:planDebutMin());
+  /* v133 : un match lancé en avance ne fait jamais reculer
+     l'horaire estimé sous le début de la rotation d'avant. */
+  if(rot>0&&rotDebut[rot-1]!=null)
+   debutRot=Math.max(debutRot,rotDebut[rot-1]);
   var matchsRot=matchs.filter(function(m){return m.rot===rot;});
   matchsRot.forEach(function(m){
    if(m.etat==="termine"||m.etat==="encours")return;
@@ -4855,9 +4881,11 @@ function planBuild(){
      m.debutMin=m.finMin-Math.round((m.duree||moy*60)/60);
      m.finExacte=true;}
     else if(m.etat==="termine"){
+     /* v133 : sans heure de fin réelle, ce n'est pas une
+        fin exacte, c'est une estimation. */
      m.debutMin=debutRot;
      m.finMin=debutRot+Math.round((m.duree||moy*60)/60);
-     m.finExacte=true;}
+     m.finExacte=false;}
     else if(m.etat==="encours"&&m.lanceA){
      m.debutMin=planMinutesTs(m.lanceA);
      m.finMin=m.debutMin+5+moy;m.finExacte=false;}
@@ -5060,7 +5088,7 @@ function planMatchHTML(m,suivant){
  var etat=m.etat;
  var deplacable=etat==="pret"||etat==="attente";
  var horaire=planHeure(m.debutMin)+" → "+planHeure(m.finMin)+
-  (etat==="termine"?" · fin exacte"
+  (etat==="termine"&&m.finExacte?" · fin exacte"
    :etat==="encours"?" · fin estimée":" · estimé");
  var actions="";
  if(planScoreKey===m.key)
@@ -6697,7 +6725,11 @@ function tvPagePoints(t){
  if(typeof cfPoints!=="function"||!TEAMS.length)return "";
  var genre=t.genre==="Dames"?"Dames":
   t.genre==="Mixte"?"Mixte":"Messieurs";
- var N=TEAMS.length,places=[];
+ /* v133 : même nombre d'équipes que le Classement final
+    (la formule), pas seulement les équipes déjà rentrées. */
+ var N=(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
+   BRACKET_STATE.format&&BRACKET_STATE.format.equipes)||
+  t.equipes||TEAMS.length,places=[];
  for(var p=1;p<=N;p++){
   var pts=cfPoints(t.cat||"P250",genre,N,p);
   if(pts==null)return "";
@@ -7515,6 +7547,9 @@ function regBaremeTable(cat){
    "<th>"+cat+" Messieurs</th><th>"+cat+" Dames</th></tr></thead><tbody>"+rows+"</tbody></table></div>"+
    "<p class='mut small'>À partir du P500, le barème est le même quel que soit le nombre de paires. "+
    "Points à chaque joueur de la paire.</p>";}
+ if(!REG_BAREMES[cat])return "<p class='mut small'>"+
+  "Catégorie hors du guide suivi par Padel+ (jusqu'au P1000) : "+
+  "aucun barème affiché plutôt qu'un barème inventé.</p>";
  var rows=REG_BAREMES[cat].map(function(r,i){
   return "<tr><td>"+(i===31?"32 et plus":(i+1)+"<sup>e</sup>")+"</td>"+
    r.map(function(v){return "<td>"+(v===null?"—":v)+"</td>";}).join("")+"</tr>";}).join("");
@@ -21697,11 +21732,17 @@ function renderClassementFinal(){
 function cfPoints(cat,genre,N,place){
  if(typeof REG_BAREMES==="undefined")return null;
  if(cat==="P500"||cat==="P1000"){
+  /* v133 : pas d'épreuve mixte en P500/P1000, aucun point
+     du barème Messieurs affiché pour un mixte. */
+  if(genre==="Mixte")return null;
   var baremeCf=cat==="P1000"?REG_BAREME_P1000:REG_BAREME_P500;
   var t=baremeCf[genre==="Dames"?"Dames":"Messieurs"];
   if(genre==="Dames"&&place>=25)return cat==="P1000"?40:20;
   return t[Math.min(place,32)-1];}
- var bareme=REG_BAREMES[cat]||REG_BAREMES.P250;
+ /* v133 : catégorie inconnue = aucun point inventé,
+    jamais le barème P250 en silence. */
+ var bareme=REG_BAREMES[cat];
+ if(!bareme)return null;
  var tranche=N<=8?0:N<=12?1:N<=16?2:N<=20?3:N<=24?4:N<=28?5:6;
  var v=bareme[Math.min(place,32)-1][tranche];
  return v==null?0:v;}
@@ -26004,7 +26045,7 @@ function hideFloatMenu(){
 function panneauOuvertFloat(){
  var ids=["eqActionsPanel","tdOverlay","caOverlay","teamOverlay",
   "confirmOverlay","lpOverlay","noteOverlay","presenceOverlay",
-  "resetOverlay","tpOverlay","bmOverlay","planOverlay"];
+  "resetOverlay","tpOverlay","bmOverlay","planOverlay","tvTeleAide"];
  for(var i=0;i<ids.length;i++){
   var el=document.getElementById(ids[i]);
   if(el&&!el.hidden&&el.checkVisibility&&el.checkVisibility())

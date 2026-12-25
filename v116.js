@@ -96,6 +96,21 @@ function archiverTournoi(cle){
  if(tournoisArchivables().indexOf(t)<0)return false;
  var avant=tailleSauvegarde();
  var essentiel=essentielTournoi(t);
+ /* v133 : archiver coupe les anciens liens télé et joueurs
+    de ce tournoi. Jetons locaux supprimés tout de suite,
+    pages distantes supprimées si le réseau répond ; sinon
+    Yann est prévenu, l'archive reste faite. */
+ var coupures=[];
+ if(window.PadelV87&&PadelV87.arreterDirect)
+  coupures.push(PadelV87.arreterDirect(cle));
+ if(window.PadelV99&&PadelV99.arreterTele)
+  coupures.push(PadelV99.arreterTele(cle));
+ if(coupures.length)Promise.all(coupures).then(function(res){
+  if(res.indexOf(false)>=0&&typeof toast==="function")
+   toast("Archive faite et liens coupés sur cet iPad, mais "+
+    "une ancienne page télé ou joueurs n'a pas pu être "+
+    "supprimée à distance (réseau) : elle restera figée "+
+    "sur sa dernière version.",9000);});
  ARCHIVES.push(essentiel);
  /* Indemnité préservée dans Mes indemnités, signatures
     gardées une seule fois, dans l'archive. */
@@ -199,7 +214,11 @@ document.addEventListener("click",function(e){
    tdDateComplete(t)+". Il est clôturé et payé. "+
    "L'essentiel sera gardé dans les archives de Réglages ; "+
    "le détail lourd (matchs, convocations, notes) partira "+
-   "pour libérer de la place. Annuler en haut pourra défaire.",
+   "pour libérer de la place, et les anciens liens télé et "+
+   "joueurs de ce tournoi seront coupés, et ses joueurs "+
+   "sortiront de « Tous les joueurs » s'ils ne jouent pas "+
+   "un autre tournoi gardé. Annuler en haut pourra défaire "+
+   "l'archive, pas les liens coupés.",
   oui:"Oui, archiver en léger",non:"Non, garder le détail",
   danger:false,
   onOui:function(){archiverTournoi(cle);}});});

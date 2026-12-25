@@ -1,6 +1,6 @@
 # Padel+ JA — logiciel juge-arbitre de Yann
 
-Version en ligne : 132 (25 décembre 2026, 0 h 38), à l'adresse unique
+Version en ligne : 133 (25 décembre 2026, 12 h 37), à l'adresse unique
 https://herveyann77-source.github.io/padel-plus-juge-arbitre/
 Premier tournoi réel couru dessus le dimanche 20 décembre 2026 (Ozoir).
 Rien ne part en ligne sans le clic de Yann ; à chaque mise en ligne,
@@ -12,7 +12,7 @@ numero +1 dans `version.js` avec date/heure, et même numéro dans
 `node tests-tout.mjs` lance les suites dans Chromium
 (profil jetable, Supabase simulé, aucune donnée de Yann) :
 `test.mjs` (parcours complet), `tests-v86.mjs`, `tests-v116.mjs`,
-`tests-v118.mjs`, `tests-v129.mjs`, `tests-v130.mjs` (harnais commun `tests-harnais.mjs`). Le 21 décembre 2026, après le ménage du code
+`tests-v118.mjs`, `tests-v129.mjs`, `tests-v130.mjs`, `tests-v132.mjs`, `tests-v133.mjs` (harnais commun `tests-harnais.mjs`). Le 21 décembre 2026, après le ménage du code
 (25 fonctions mortes retirées d'`app.js`, 3 653 déclarations CSS
 jamais gagnantes retirées de `style.css`, écrans vérifiés identiques
 avant/après), les suites passent.
@@ -25,9 +25,9 @@ Ce ménage est en ligne depuis la version 123 (21 décembre 2026, 11 h 20), au c
 Construit à côté du Padel+ actuel, sans y toucher. Aucune donnée réelle.
 
 ## Ce qui marche
-- Création d'un tournoi : catégorie P25 à P500, genre en pastille, club parmi les 5 (logos d'origine), date, période, pistes — tout en un clic, aucun menu déroulant.
+- Création d'un tournoi : catégorie P25 à P1000 (rien au-dessus, guide FFT décembre 2026), genre en pastille, club parmi les 5 (logos d'origine), date, période, pistes — tout en un clic, aucun menu déroulant.
 - Équipes : ajout Prénom NOM + classement, TS automatiques, point vert de présence, € rouge/vert accolé au nom.
-- Poules automatiques (serpentin), classement pts 3/0 puis sets, jeux, confrontation directe, « ✓ Qualifié ».
+- Poules automatiques (serpentin jamais affiché), points officiels FFT : victoire 2, défaite jouée 1, disqualification −1, WO −2, puis sets et jeux ; « ✓ Qualifié » seulement quand c'est certain.
 - Scores : format au choix (D2 9 jeux par défaut, B2 en demi/finale P500, C, A, E, WO), vainqueur puis score, set par set, correction possible.
 - Tableau final automatique (2 qualifiés par poule), vainqueur qui avance tout seul.
 - Classement final.
@@ -37,10 +37,9 @@ Construit à côté du Padel+ actuel, sans y toucher. Aucune donnée réelle.
 ## Vérifié le 16 décembre 2026
 `node test.mjs` dans Chromium : création P250 mixte, 8 équipes, présence, paiement, poules, scores D2 et B2, tableau, classement, rechargement retrouvé, coupure réseau retrouvée. Tous les tests passent.
 
-## Pas encore fait (étapes suivantes, après accord de Yann)
-- Import Moja, planning par piste, convocation, Vue TV (étape 3).
-- Copie automatique Supabase.
-- Tirage au sort filmé, matchs de classement, indemnités, calendrier.
+## Fait depuis (décembre 2026)
+- Import Moja par export Excel déposé tel quel, planning par piste, convocation, Vue TV séparée sur la télé, copie Supabase, tirage au sort, matchs de classement, indemnités, calendrier, tous les documents sortants en vrai PDF.
+- Reste à prouver sur l'iPad Safari de Yann et un vrai téléphone de joueur avant de dire 10/10.
 
 ## Menu et écrans de la maquette (16 décembre 2026, soir)
 Menu gauche complet : Mes clubs, Tournois (Calendrier, Mes tournois À venir/Terminés, Nouveau tournoi),

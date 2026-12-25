@@ -35,13 +35,16 @@ function hashTexte(s){
  h2=Math.imul(h2^(h2>>>16),2246822507)^
   Math.imul(h1^(h1>>>13),3266489909);
  return (h2>>>0).toString(16)+(h1>>>0).toString(16);}
+var selPublication="";
 function cleJoueurOpaque(nom,licence){
  var lic=String(licence||"").replace(/^Licence\s+/i,"")
   .replace(/[^0-9A-Za-z]/g,"");
  var source=lic?"licence:"+lic:
   "nom:"+String(nom||"").toLowerCase().normalize("NFD")
    .replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim();
- return "TV"+hashTexte(source);}
+ /* v133 : sel propre à chaque publication, jamais envoyé :
+    l'empreinte ne permet plus d'essayer les licences. */
+ return "TV"+hashTexte(selPublication+":"+source);}
 function agePropre(age,naissance){
  if(age!=null&&age!==""&&isFinite(+age))return +age;
  if(typeof ageDepuisNaissance==="function"){
@@ -95,10 +98,10 @@ function editsPropres(edits,teams){
 function matchPropre(m){
  if(!m||typeof m!=="object")return {};
  var out={};
- ["etat","score","winner","format"].forEach(function(k){
+ ["etat","score","winner","format","scoreArret"].forEach(function(k){
   if(typeof m[k]==="string"||typeof m[k]==="number")
    out[k]=m[k];});
- ["wo","abandon","balles","pisteManuelle","projete"]
+ ["wo","abandon","disqualifie","balles","pisteManuelle","projete"]
   .forEach(function(k){if(m[k])out[k]=true;});
  ["lanceA","duree","piste","a","b","finiA",
   "echauffementMinutes"].forEach(function(k){
@@ -112,7 +115,8 @@ function etatPoulesPropre(etat){
   if(p.m&&typeof p.m==="object")
    Object.keys(p.m).forEach(function(id){
     m[id]=matchPropre(p.m[id]);});
-  out[lettre]={ordre:Array.isArray(p.ordre)
+  out[lettre]={tirageEgalite:p.tirageEgalite?clone(p.tirageEgalite):null,
+   ordre:Array.isArray(p.ordre)
     ?p.ordre.map(function(x){return texte(x,30);}):[],
    paires:Array.isArray(p.paires)?clone(p.paires):[],
    m:m};});
@@ -259,6 +263,7 @@ function statsGlobalesPropres(cle){
     total:nombre(hist.quarts&&hist.quarts.total)||0}};
  }catch(e){return null;}}
 function etatVueTV(cle){
+ selPublication=nouveauJeton();
  if(typeof synchroniserBucket==="function")synchroniserBucket();
  /* v118 : la télé ne reçoit que le tournoi du jour,
     jamais les anciens tournois gardés sur l'iPad. */
@@ -574,8 +579,29 @@ if(!window.PADEL_TV_TELE){
    if(etat.pageTeleV99&&typeof etat.pageTeleV99==="object")
     JETONS_TELE=etat.pageTeleV99;}
  }catch(e){}
+ function arreterTele(cle){
+  /* v133 : coupure télé pour l'archivage, même règle que
+     la page joueurs : jeton local supprimé tout de suite,
+     suppression distante tentée, false si elle échoue. */
+  var jeton=JETONS_TELE[cle];
+  generations[cle]=(generations[cle]||0)+1;
+  if(teleEnAttente&&teleEnAttente.cle===cle){
+   teleEnAttente=null;majPastilleTele();}
+  if(minuteurPublication){
+   clearTimeout(minuteurPublication);
+   minuteurPublication=null;}
+  delete JETONS_TELE[cle];
+  if(!jeton)return Promise.resolve(true);
+  if(!window.PadelPlusSupabase||
+     !PadelPlusSupabase.arreterPageJoueurs)
+   return Promise.resolve(false);
+  var suppression=publicationFile.then(function(){
+   return PadelPlusSupabase.arreterPageJoueurs(jeton);});
+  publicationFile=suppression.catch(function(){});
+  return suppression.then(function(){return true;})
+   .catch(function(){return false;});}
  window.PadelV102=window.PadelV100=window.PadelV99={tele:false,lienTele:lienTele,lienSafari:lienSafari,
-  publierTele:publierTele,etatVueTV:etatVueTV,aideOuverture:aideOuverture,
+  publierTele:publierTele,arreterTele:arreterTele,etatVueTV:etatVueTV,aideOuverture:aideOuverture,
   jetons:function(){return JETONS_TELE;},
   teleEnAttente:function(){return teleEnAttente;}};
  return;

@@ -13641,3 +13641,21 @@ body .fft-alerte.fft-info b{color:#078b84}
 .bm-scroll{position:relative}
 .bm-scroll::after{content:"›";position:sticky;right:4px;float:right;
  font-size:34px;font-weight:900;color:#078b84;pointer-events:none}
+
+/* ===== v133 suite (Yann, 25/12/2026) : cellules du
+   tableau final revenues à la forme définie ensemble
+   (référence v69, noms serrés comme Planning v119).
+   Les zones tactiles 44 px des v116/v118 grossissaient
+   chaque nom à 44 px (lignes mesurées 99 px, carte
+   228 px) : le visuel redevient fin, la zone touchable
+   passe en pseudo-élément invisible. Vaut pour le
+   tableau principal, le classement du tableau et le
+   barrage, même cellule .bm-card. Rien d'autre ne change. */
+.bm-card .bm-names .nom-clic{min-height:0!important;
+ line-height:1.25}
+.bm-card button.bm-team{min-height:0!important}
+.bm-card .bm-names .convicon.compact{flex:0 0 20px;
+ width:20px;height:20px;min-width:20px;min-height:20px!important;
+ margin:0 6px 0 0;position:relative}
+.bm-card .bm-names .convicon.compact::after{content:"";
+ position:absolute;inset:-12px -8px}
