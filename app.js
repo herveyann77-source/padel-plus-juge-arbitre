@@ -4651,12 +4651,11 @@ function planHeure(min){
  return h+" h "+(m<10?"0":"")+m+(jours>0?" (+1 jour)":"");}
 function planMinutesTs(ts){
  var d=new Date(ts);return d.getHours()*60+d.getMinutes();}
-function planDureeMoy(m){
- if(m.source==="poule")return 40;
- if(m.finale)return 65;
- if(m.round==="d")return 60;
- if(m.vue==="classement"||m.vue==="grille")return 45;
- return 50;}
+/* Règle de Yann (25/12/2026) : un match estimé dure
+   45 minutes partout, puis 5 minutes d'échauffement,
+   puis la rotation suivante. Exemple : M1 10 h, fin
+   10 h 45, échauffement, M2 10 h 50. */
+function planDureeMoy(m){return 45;}
 function planEquipePool(id){
  if(!id)return null;
  var t=T(id);
@@ -4884,15 +4883,18 @@ function planBuild(){
   m.rot=199;m.piste=(i%nb)+1;});
  var maxRot=matchs.reduce(function(mx,m){
   return Math.max(mx,m.rot);},0);
- /* Horaires : première rotation à l'heure de début du
-    tournoi, chaque rotation suivante après la fin la plus
-    tardive de la précédente, plus 5 minutes. Premier match
-    d'une équipe : jamais avant son heure de convocation
-    + 15 minutes (règle de Yann, par groupe). Match terminé
-    avec heure de fin réelle : fin exacte, début déduit de
-    la durée. Match en cours : début réel du lancement, fin
-    estimée. À venir : début et fin estimés, écrits comme
-    tels. Les heures réelles déjà jouées ne bougent jamais. */
+ /* Horaires (règle de Yann, 25/12/2026) : match estimé
+    45 minutes, puis 5 minutes d'échauffement, puis la
+    rotation suivante — rotations régulières toutes les
+    50 minutes. Exemple : M1 10 h → 10 h 45, M2 10 h 50
+    → 11 h 35, M3 11 h 40. Premier match d'une équipe :
+    jamais avant son heure de convocation + 15 minutes
+    (par groupe). Match terminé avec heure de fin réelle :
+    fin exacte, début déduit de la durée. Match en cours :
+    lancement + échauffement = début, fin estimée
+    45 minutes après. À venir : début et fin estimés,
+    écrits comme tels. Les heures réelles déjà jouées ne
+    bougent jamais. */
  var rotDebut=[],rotFin=[];
  var convMinEq=planConvocationMinParEquipe();
  var premierMatchEq={};
@@ -4901,12 +4903,14 @@ function planBuild(){
   [m.a,m.b].filter(Boolean).forEach(function(e){
    if(e.teamId&&premierMatchEq[e.teamId]==null)
     premierMatchEq[e.teamId]=m.key;});});
- /* Repos FFT décembre 2026 intégré aux horaires estimés :
-    1 h 30 après A, 1 h après B, 30 min après C/D,
-    15 min après F ou 3 E de suite. Une rotation à venir
-    ne démarre pas avant la fin du repos des équipes
-    concernées. Les heures réelles déjà jouées ne bougent
-    jamais ; un repos trop court y est signalé. */
+ /* Le repos FFT décembre 2026 (1 h 30 après A, 1 h après
+    B, 30 min après C/D, 15 min après F ou 3 E de suite)
+    ne repousse plus les rotations estimées : Yann impose
+    des rotations régulières, 45 minutes de match puis
+    5 minutes d'échauffement. Le repos réel reste mesuré
+    (dernierRepos) et un repos trop court sur un match
+    réellement lancé ou terminé reste signalé, sans
+    bloquer le lancement. */
  var dernierRepos={};
  for(var rot=0;rot<=maxRot;rot++){
   var debutRot=rot===0?planDebutMin()
@@ -4916,12 +4920,6 @@ function planBuild(){
   if(rot>0&&rotDebut[rot-1]!=null)
    debutRot=Math.max(debutRot,rotDebut[rot-1]);
   var matchsRot=matchs.filter(function(m){return m.rot===rot;});
-  matchsRot.forEach(function(m){
-   if(m.etat==="termine"||m.etat==="encours")return;
-   [m.a,m.b].filter(Boolean).forEach(function(e){
-    var d=dernierRepos[e.ident];
-    if(d)debutRot=Math.max(debutRot,
-     d.fin+fftReposRequis(d.format,d.serieE));});});
   rotDebut[rot]=debutRot;
   var finMax=debutRot;
   matchsRot
@@ -4938,8 +4936,14 @@ function planBuild(){
      m.finMin=debutRot+Math.round((m.duree||moy*60)/60);
      m.finExacte=false;}
     else if(m.etat==="encours"&&m.lanceA){
-     m.debutMin=planMinutesTs(m.lanceA);
-     m.finMin=m.debutMin+5+moy;m.finExacte=false;}
+     /* Lancement, puis échauffement, puis match de
+        45 minutes : même calcul que les rotations
+        estimées (M2 lancé à 10 h 45, échauffement
+        5 minutes, match 10 h 50 → 11 h 35). */
+     var ech=typeof m.echauffementMinutes==="number"
+      ?m.echauffementMinutes:5;
+     m.debutMin=planMinutesTs(m.lanceA)+ech;
+     m.finMin=m.debutMin+moy;m.finExacte=false;}
     else{
      /* Premier match d'une équipe : convocation de son
         groupe + 15 minutes au plus tôt, match par match
@@ -4997,7 +5001,12 @@ function fftControlesPlanning(matchs){
    out.push("« "+m.label+" » commencerait avant 7 h.");
   if(m.debutMin!=null&&m.debutMin>=1440)
    out.push("« "+m.label+" » commencerait après minuit.");
-  if(m.reposAvant)Object.keys(m.reposAvant).forEach(function(id){
+  /* Repos signalé seulement sur un match réellement
+     lancé ou terminé : les rotations estimées suivent la
+     règle de Yann (45 minutes + 5 minutes d'échauffement)
+     sans bandeau sur chaque rotation à venir. */
+  if(m.reposAvant&&(m.etat==="encours"||m.etat==="termine"))
+   Object.keys(m.reposAvant).forEach(function(id){
    var r=m.reposAvant[id];
    if(r.requis&&r.gap<r.requis)
     out.push(r.plain+" : repos "+Math.max(r.gap,0)+
@@ -8047,7 +8056,8 @@ document.addEventListener("click",function(e){
    Les formules simples proposées pour le nombre d'équipes,
    triées avec le moins de matchs d'abord. Calculs exacts :
    matchs de poules + tableau final avec classement complet,
-   fin estimée avec 8 % de marge. Un clic applique la formule
+   fin estimée en rotations régulières (45 minutes de match
+   + 5 minutes d'échauffement). Un clic applique la formule
    dans Nouveau tournoi. */
 /* Matchs réellement générés par le tableau : principal +
    classement en arbre des perdants du premier tour +
@@ -8157,7 +8167,7 @@ function renderAideFormule(zoneId,prefix){
    "<input type='number' min='4' max='32' step='1' id='"+prefix+"Tableau' placeholder='ex. 8, 12, 16…'></div>"+
    "</div><div id='"+prefix+"Resultat' style='margin-top:16px'></div>"+
    "<p class='mut small' style='margin-top:12px'>Matchs comptés exactement : poules + tableau final avec classement complet. "+
-   "Fin estimée : rotations sur les pistes et repos obligatoires entre les matchs d'une même équipe compris. Barrage et matchs de classement des poules sont indiqués en plus quand ils peuvent s'ajouter. Touchez une formule pour l'appliquer dans Nouveau tournoi.</p>";
+   "Fin estimée : rotations régulières sur les pistes, durée d'un match puis 5 minutes d'échauffement avant la rotation suivante (45 minutes + 5 minutes par défaut). Barrage et matchs de classement des poules sont indiqués en plus quand ils peuvent s'ajouter. Touchez une formule pour l'appliquer dans Nouveau tournoi.</p>";
   ["Equipes","Pistes","Duree","Debut","FinMax","Min","Type","Tableau"].forEach(function(k){
    var el=document.getElementById(prefix+k);
    if(el){el.addEventListener("input",function(){aideMaj(prefix);});
@@ -8177,13 +8187,13 @@ function aideMaj(prefix){
   if(type==="poules-poules"&&!f.poulesPoules)return false;
   if(type==="direct"&&!f.direct)return false;
   if(tabVoulu&&f.tableau!==tabVoulu)return false;
-  /* Fin estimée avec rotations et repos : le plus long du
-     travail des pistes et du chemin d'une équipe (matchs
-     minimum + repos entre ses matchs). */
-  var repos=duree<=30?15:duree<=45?30:duree<=60?60:90;
+  /* Fin estimée, règle de Yann : rotations régulières,
+     durée d'un match (45 minutes par défaut) puis
+     5 minutes d'échauffement avant la rotation suivante.
+     Pas d'échauffement après la dernière rotation. */
   var rotations=Math.ceil(f.total/Math.max(1,pistes));
-  f.finMin=debutMin+Math.max(rotations*duree*1.08,
-   f.minEquipe*duree+Math.max(0,f.minEquipe-1)*repos);
+  f.finMin=debutMin+rotations*duree+
+   Math.max(0,rotations-1)*5;
   if(finMaxMin!==null&&f.finMin>finMaxMin)return false;
   return true;});
  if(!list.length){
@@ -22836,7 +22846,7 @@ function afficherPageConfirmation(){
    return ligne("Tournoi",q.get("titre")||"")+
     ligne("Lieu",club,q.get("lieu")||
     (clubPublic(club)?clubPublic(club).adresse:""))+
-    ligne("Formule",q.get("formule")||"")+
+    ligne("Formule",formuleTexteLeger(q.get("formule")||""))+
     ligne("Matchs",q.get("matchs")||"")+
     (compo.length
      ?"<div style='background:#eef0fa;border-radius:12px;"+
@@ -22970,16 +22980,43 @@ function afficherPageConfirmation(){
         "enregistré."):"");})
     .catch(repli);}
  return true;}
+/* Formule légère (Yann, 25/12/2026) : « 4 poules de
+   4 équipes », jamais « 4 poules (4 équipes, 4 équipes,
+   4 équipes, 4 équipes) ». Poules inégales regroupées :
+   « 1 poule de 5 équipes et 2 poules de 4 équipes ». */
+function formulePoulesLegere(tailles){
+ var compte={};
+ (tailles||[]).forEach(function(x){
+  x=+x||0;if(x)compte[x]=(compte[x]||0)+1;});
+ var morceaux=Object.keys(compte).map(Number)
+  .sort(function(a,b){return b-a;})
+  .map(function(taille){
+   var n=compte[taille];
+   return n+(n>1?" poules de ":" poule de ")+taille+
+    " équipe"+(taille>1?"s":"");});
+ if(!morceaux.length)return "";
+ if(morceaux.length===1)return morceaux[0];
+ return morceaux.slice(0,-1).join(", ")+" et "+
+  morceaux[morceaux.length-1];}
+/* Anciens liens de confirmation déjà envoyés : la formule
+   lourde écrite dans l'adresse s'affiche allégée, sans
+   changer le lien ni la confirmation. */
+function formuleTexteLeger(texte){
+ return String(texte||"").replace(
+  /(\d+) poules? \(([^)]*)\)/g,function(m,nb,detail){
+   var tailles=detail.split(",").map(function(s){
+    return parseInt(s,10)||0;}).filter(Boolean);
+   return tailles.length?formulePoulesLegere(tailles):m;});}
 function convFormuleLabel(){
  var f=convFormatReel(),t=convTournoi();
  var nbEq=f.equipes||TEAMS.length;
  if(f.direct)
-  return "Tableau final — "+nbEq+" équipes";
+  return "Tableau final — "+nbEq+" équipe"+(nbEq>1?"s":"");
  var tailles=taillesPoules(f.poules);
- var detail=tailles.length+" poule"+(tailles.length>1?"s":"")+
-  " ("+tailles.map(function(x){return x+" équipes";}).join(", ")+
-  "), "+nbEq+" équipes"+
-  (f.tetes?", "+f.tetes+" têtes de série exemptées":"");
+ var detail=(tailles.length?formulePoulesLegere(tailles)+", ":"")+
+  nbEq+" équipe"+(nbEq>1?"s":"")+
+  (f.tetes?", "+f.tetes+" tête"+(f.tetes>1?"s":"")+
+   " de série exemptée"+(f.tetes>1?"s":""):"");
  if(f.grandeFormule==="poules-poules"||
     (t&&t.grandeFormule==="poules-poules"))
   return "Poules puis poules — "+detail;
