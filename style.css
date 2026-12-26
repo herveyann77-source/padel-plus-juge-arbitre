@@ -14535,28 +14535,29 @@ body #screens #screen-planning .plan-pname .plan-prank{
    colonne la coupait au lieu de le faire rétrécir. */
 .tvfull .tvpiste,.tvfull .tvmatch,.tvfull .tvmatch-row{
  min-width:0}
-/* ===== v174 (Yann, 26/12/2026) : équipe forfait.
-   Bouton fin dans la ligne du haut de la carte Équipes,
-   même hauteur de carte ; forfait écrit en rouge plein,
-   noms atténués, badge rouge au classement de poule. */
-.teamforfaitbtn{flex:none;border:1px solid #c9d6e2;
- background:#fff;color:#7a8fa3;border-radius:999px;
- font-size:11.5px;font-weight:700;line-height:1;
- padding:5px 9px;cursor:pointer;min-height:24px}
-.teamforfaitbtn:hover{border-color:#c62828;color:#c62828}
-.teamforfaitbtn.on{background:#c62828;border-color:#c62828;
- color:#fff}
+/* ===== v174/v176 (Yann, 26/12/2026) : équipe forfait.
+   Retour arrière v176 : aucun bouton Forfait sur la
+   carte. Appui long sur la carte, cocher « Forfait » ;
+   quand c'est coché, le mot FORFAIT en rouge, au
+   milieu de la carte, noms atténués dessous, badge
+   rouge au classement de poule. Le tampon ne bloque
+   aucun toucher (appui long pour décocher). */
+.teamrow{position:relative}
+.teamforfaitstamp{position:absolute;left:50%;top:50%;
+ transform:translate(-50%,-50%) rotate(-4deg);
+ z-index:3;pointer-events:none;background:#c62828;
+ color:#fff;border:2px solid #fff;border-radius:999px;
+ font-size:15px;font-weight:800;letter-spacing:.14em;
+ line-height:1;padding:7px 14px 7px 16px;
+ box-shadow:0 3px 10px rgba(198,40,40,.45)}
 .teamrow.forfait .teamplayers{opacity:.55}
 #screen-poules .poolbadge-forfait{background:#c62828;
  color:#fff;border:1px solid #c62828}
-
-.teamtop{gap:4px}
-.teampoids{white-space:nowrap}
-@media(max-width:1280px){
- .teamforfaitbtn{font-size:10.5px;padding:4px 6px}
- .teamrow .teampoids-mot{display:none}
- .teamrow .teampoids b{font-size:15px}
-}
+.lp-option.lp-forfait{border-color:#e5a3a3;color:#b3261e}
+.lp-option.lp-forfait.coche{background:#fdecec;
+ border-color:#c62828}
+@media(hover:hover){.lp-option.lp-forfait:hover{
+ background:#fdecec;border-color:#c62828}}
 
 /* ===== v175 (Yann, 26/12/2026) : QR à côté des poules.
    L'ouverture de la Vue TV active la page joueurs tout

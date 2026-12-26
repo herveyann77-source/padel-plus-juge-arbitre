@@ -2107,7 +2107,8 @@ function ouvrirMenuLP(titre,sous,options){
  document.getElementById("lpOptions").innerHTML=
   options.map(function(o,i){
    return "<button type='button' class='lp-option"+
-    (o.danger?" danger":"")+"' data-lp-option='"+i+"'>"+
+    (o.danger?" danger":"")+(o.cls?" "+o.cls:"")+
+    "' data-lp-option='"+i+"'>"+
     o.label+"</button>";}).join("");
  ov.hidden=false;
  var premier=ov.querySelector(".lp-option");
@@ -2150,6 +2151,18 @@ function lpOptionsTournoi(key){
       onOui:function(){basculerAnnule(key);}});}},
    {label:"Supprimer définitivement",danger:true,
     fn:function(){demanderSuppressionTournoi(key);}}]};}
+/* Case à cocher Forfait, seulement dans le menu
+   d'appui long sur la carte de l'équipe (Yann,
+   26/12/2026 : pas de bouton Forfait sur la carte,
+   « appui long sur l'affiche équipe, cocher
+   forfait »). Décocher remet les scores comme avant. */
+function lpOptionForfait(id){
+ var t=T(id);
+ return {label:t&&t.forfait
+   ?"☑ Forfait — décocher remet les scores comme avant"
+   :"☐ Forfait (tous les scores en 9-0)",
+  cls:"lp-forfait"+(t&&t.forfait?" coche":""),
+  fn:function(){basculerForfaitEquipe(id);}};}
 function lpOptionsEquipe(id){
  var t=T(id);if(!t||!t.p1)return null;
  return{titre:teamPlain(id),
@@ -2162,10 +2175,7 @@ function lpOptionsEquipe(id){
    {label:"Copier l'équipe",fn:function(){
      copierTexteLP(teamPlain(id)+" — classement "+t.poids,
       "Équipe");}},
-   {label:t.forfait
-     ?"Ce n'est pas forfait"
-     :"Écrire l'équipe forfait (scores 9-0)",
-    fn:function(){basculerForfaitEquipe(id);}},
+   lpOptionForfait(id),
    {label:"Supprimer l'équipe",danger:true,
     fn:function(){supprimerEquipeLP(id);}}]};}
 function ouvrirFicheJoueurLP(id,idx){
@@ -2190,6 +2200,7 @@ function lpContexte(el){
        ouvrirFicheJoueurLP(idJ,idxJ);}},
      {label:"Copier son nom",fn:function(){
        copierTexteLP(fmtNom(nomJ),"Nom");}},
+     lpOptionForfait(idJ),
      {label:"Supprimer l'équipe",danger:true,
       fn:function(){supprimerEquipeLP(idJ);}}]};}}
  if(carteEquipe)
@@ -13177,17 +13188,10 @@ function teamRowHTML(id,badge,f){
   ". Classement de l'équipe : "+t.poids+
   ". Paiement : "+pay.libelle+(pay.mode?", "+pay.mode:"")+".'>"+
   "<span class='teamtop'><span class='teambadge'>"+badge+"</span>"+
-  "<button type='button' class='teamforfaitbtn"+
-  (t.forfait?" on":"")+"' data-team-forfait='"+t.id+
-  "' aria-pressed='"+!!t.forfait+"' aria-label='"+
-  (t.forfait
-   ?"Ce n'est pas forfait : retirer le forfait de "+
-    teamPlain(t.id)+", ses scores reviennent comme avant"
-   :"Écrire "+teamPlain(t.id)+
-    " forfait : tous ses scores passent en WO, 9-0 en 9 jeux")+
-  "'>"+(t.forfait?"Forfait ✓":"Forfait")+"</button>"+
   "<span class='teampoids'><span class='teampoids-mot'>Équipe</span><b>"+t.poids+"</b></span></span>"+
   "<span class='teamplayers'>"+joueur(0)+joueur(1)+"</span>"+
+  (t.forfait?"<span class='teamforfaitstamp' "+
+   "aria-hidden='true'>FORFAIT</span>":"")+
   "<span class='teampay "+pay.cls+"'>"+
   "<span class='"+pay.cls+"'>"+pay.libelle+"</span>"+
   "<span class='paymode'>· "+pay.mode+"</span></span>"+
@@ -13195,8 +13199,11 @@ function teamRowHTML(id,badge,f){
 /* Équipe forfait (Yann, 26/12/2026 : « la possibilité
    d'écrire qu'une équipe est forfait et donc forcément
    l'ensemble des scores doivent apparaître à 9-0
-   automatiquement »). Un toucher sur « Forfait » dans
-   Équipes (ou appui long sur l'équipe) : l'équipe est
+   automatiquement »). Appui long sur la carte de
+   l'équipe, cocher « Forfait » (Yann, 26/12/2026,
+   retour arrière : aucun bouton Forfait sur la
+   carte, le mot FORFAIT en rouge au milieu de la
+   carte quand c'est coché) : l'équipe est
    écrite forfait et TOUS ses matchs connus passent en
    WO pour l'adversaire, score forfaitaire du format —
    9-0 en 9 jeux (D2, le format de Yann), 6-0 6-0 en
@@ -13211,8 +13218,8 @@ function teamRowHTML(id,badge,f){
    chaque score et chaque tirage. Deux équipes forfait
    l'une contre l'autre : le premier WO écrit reste,
    on n'écrase pas un forfait par l'autre.
-   Réversible en un toucher nommé par le résultat :
-   « Ce n'est pas forfait » remet chaque score comme
+   Réversible en décochant, même appui long :
+   décocher « Forfait » remet chaque score comme
    il était avant le forfait (sauvegardé dans
    forfaitAvant), sauf un score que Yann a corrigé
    entre-temps, qui reste le sien. Annuler, en haut,
@@ -13372,15 +13379,10 @@ function basculerForfaitEquipe(id){
  toast(teamPlain(id)+" forfait : "+n+" match"+
   (n>1?"s":"")+" en WO, 9-0 en 9 jeux, pour "+
   "l'adversaire. Les matchs connus plus tard "+
-  "passeront en WO tout seuls. « Ce n'est pas "+
-  "forfait » remet les scores comme avant. "+
+  "passeront en WO tout seuls. Appui long sur "+
+  "l'équipe, décocher Forfait, remet les scores "+
+  "comme avant. "+
   "Sauvegardé à l'instant.",6400);}
-document.addEventListener("click",function(e){
- var btn=e.target.closest("[data-team-forfait]");
- if(!btn)return;
- e.preventDefault();e.stopPropagation();
- basculerForfaitEquipe(+btn.getAttribute(
-  "data-team-forfait"));});
 /* Nom et prénom côte à côte, en entier, jamais coupés, sur
    toutes les cartes : Équipes, Poules, Tableau final, Planning,
    Classement final, Convocation, Tous les joueurs, Vue TV.
