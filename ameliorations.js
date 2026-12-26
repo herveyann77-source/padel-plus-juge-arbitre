@@ -650,8 +650,8 @@ function controleDepart(){
  var envois=Object.keys(conv.envois||{}).filter(
   function(c){return conv.envois[c];}).length;
  var conf=Object.keys(conv.confirmations||{}).filter(
-  function(c){return typeof convConfirmationProuvee===
-   "function"&&convConfirmationProuvee(c,conv);}).length;
+  function(c){return typeof convConfirmationAffichee===
+   "function"&&convConfirmationAffichee(c,conv);}).length;
  var points=[
   {ok:equipes>0,texte:equipes>0
    ?equipes+" équipes constituées"

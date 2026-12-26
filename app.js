@@ -14162,7 +14162,7 @@ function eqComptes(){
   [0,1].forEach(function(idx){
    var cle=t.id+"-"+idx;
    if(CONV_STATE.envois[cle])c.convoques++;
-   if(convConfirmationProuvee(cle))c.confirmes++;
+   if(convConfirmationAffichee(cle))c.confirmes++;
    if(CONV_STATE.presences[cle])c.presents++;});});
  return c;}
 function eqToutLeMondeHTML(){
@@ -23062,6 +23062,20 @@ function convConfirmationProuvee(cle,etat){
   x.confirmationsSource[cle]:"";
  return !!ts&&!isNaN(new Date(ts))&&
   (source==="bouton"||source==="main");}
+/* Bleu affiché seulement si l'envoi est aussi marqué
+   (Yann, 26/12/2026, capture Équipes : têtes de série
+   en gris, autres rouge ou bleu, « l'enveloppe rouge
+   se maintient pas, elle passe directement en bleu »).
+   Une confirmation prouvée dont l'envoi a été retiré
+   (« Pas envoyé », Annuler, ancienne sauvegarde) ne
+   peint plus en bleu : point gris et ligne dans
+   « Confirmations à vérifier », jamais bleu et
+   incohérent en même temps. L'envoi marqué, le bleu
+   prouvé revient tout seul. */
+function convConfirmationAffichee(cle,etat){
+ var x=etat||(typeof CONV_STATE!=="undefined"?CONV_STATE:null);
+ return !!(x&&x.envois&&x.envois[cle]&&
+  convConfirmationProuvee(cle,x));}
 function convCleAVerifier(x){
  if(!x)return "";
  if(x.joueur_cle)return x.joueur_cle;
@@ -23081,7 +23095,7 @@ function convPurgerAVerifierProuvees(etat){
      était rangée à vérifier, puis l'envoi marqué, la même
      ligne relue a posé l'enveloppe bleue — les deux ne
      doivent jamais s'afficher ensemble. */
-  if(cle&&convConfirmationProuvee(cle,x)&&
+  if(cle&&convConfirmationAffichee(cle,x)&&
      x.confirmationsSource[cle]==="bouton"&&
      (e.raison==="convocation pas envoyée"||
       !e.confirme_le||
@@ -23105,7 +23119,7 @@ function convEtat(cle){
  if(typeof CONV_STATE==="undefined"||!CONV_STATE)return "gris";
  if(CONV_STATE.presences&&CONV_STATE.presences[cle])
   return "vert";
- if(convConfirmationProuvee(cle))
+ if(convConfirmationAffichee(cle))
   return "bleu";
  if(CONV_STATE.envois&&CONV_STATE.envois[cle])
   return "rouge";
@@ -23245,7 +23259,7 @@ function convSansReponse(){
   [0,1].forEach(function(idx){
    var cle=eq.id+"-"+idx;
    if(CONV_STATE.envois[cle]&&
-    !convConfirmationProuvee(cle)&&
+    !convConfirmationAffichee(cle)&&
     !CONV_STATE.presences[cle])out.push(cle);});});
  return out;}
 /* Bloc convocation de la fiche joueur : heure, envoi à la
@@ -23275,17 +23289,18 @@ function pfConvHTML(t,idx){
     convDateHeure(envoi,true)+"</b></span>"
    :"<span>Convocation pas encore envoyée</span>")+"</div>"+
   "<div class='pf-row'><span class='pf-rlab'>Confirmation</span>"+
-  (convConfirmationProuvee(cle)
+  (convConfirmationAffichee(cle)
    ?"<span>Confirmé le <b>"+
     convDateHeure(confirmation,true)+"</b>"+
     (CONV_STATE.confirmationsSource[cle]==="bouton"
      ?" · par le bouton":" · posé à la main")+"</span>"
    :confirmation
-   ?"<span>À vérifier : aucune confirmation prouvée, "+
+   ?"<span>À vérifier : confirmation reçue mais "+
+    "convocation pas marquée envoyée, "+
     "pas d'enveloppe bleue</span>"
    :etat!=="gris"?"<span>En attente de confirmation</span>"
    :"<span>En attente de l'envoi</span>")+
-  (convConfirmationProuvee(cle)
+  (convConfirmationAffichee(cle)
     ?"<button type='button' class='pf-simuler' "+
      "data-pf-remettre-attente>Remettre en attente</button>"
     :"<button type='button' class='pf-simuler' "+
@@ -23388,7 +23403,7 @@ function convDestHTML(blocId,cle){
   "<span class='convnom'><span"+
   nomClicAttrs(cle.split("-")[0],cle.split("-")[1],p.nom)+
   ">"+fmtNom(p.nom)+"</span>"+
-  (convConfirmationProuvee(cle)&&
+  (convConfirmationAffichee(cle)&&
    convDateHeure(CONV_STATE.confirmations[cle],true)
    ?"<span class='convconfirmele'>Confirmé le "+
     convDateHeure(CONV_STATE.confirmations[cle],true)+
@@ -23710,6 +23725,26 @@ function verifierConfirmations(manuel){
     toast("Confirmations pas récupérées ("+msg+") : "+
      "le contrôle automatique réessaiera tout seul "+
      "toutes les 5 secondes.",9000);});}
+/* Gros avertissement avant les boutons noms du mail
+   groupé (Yann, 26/12/2026 : « rajouter en gros
+   attention de ne pas toucher le nom d'un autre
+   joueur ni de votre partenaire »). Même bloc dans
+   le mail groupé, la relance groupée et la page de
+   l'ancien lien groupé, juste avant les noms, pour
+   être lu avant de toucher. Pas dans le mail
+   personnel ni le test : un seul nom, le sien. */
+function convAvertissementNomHTML(){
+ return "<div role='alert' style='margin:12px 0 14px;"+
+  "padding:18px 16px;background:#fff1f2;"+
+  "border:4px solid #c81e1e;border-radius:14px;"+
+  "color:#8f1111;text-align:center'>"+
+  "<div style='font-size:26px;line-height:1.2;"+
+  "font-weight:900;letter-spacing:1px'>"+
+  "⚠ ATTENTION</div>"+
+  "<div style='font-size:23px;line-height:1.35;"+
+  "font-weight:900;margin-top:6px'>"+
+  "Ne touchez pas le nom d'un autre joueur, "+
+  "ni celui de votre partenaire.</div></div>";}
 function afficherPageConfirmation(){
  var q=new URLSearchParams(location.search);
  if(!q.get("confirmer"))return false;
@@ -23842,8 +23877,8 @@ function afficherPageConfirmation(){
       "Pour confirmer, touchez votre nom</div>"+
       "<p style='text-align:center;color:#33506b;"+
       "font-size:16px;margin:10px 0 0'>Un seul toucher sur "+
-      "votre nom, c'est confirmé. Ne touchez pas le nom "+
-      "d'un autre joueur.</p>"+
+      "votre nom, c'est confirmé.</p>"+
+      convAvertissementNomHTML()+
       accordHTML+
       "<div id='confNoms' role='radiogroup' "+
       "aria-label='Touchez votre nom pour valider votre "+
@@ -24299,8 +24334,8 @@ function convBoutonsNomsHTML(bloc,relance,apercu){
    "text-align:center'>✓ "+pfEsc(fmtNom(j.nom))+
    "</a></td></tr>";});
  return convPhraseTouchezNomHTML(
-  "Un seul toucher, c'est confirmé. Ne touchez pas le "+
-  "nom d'un autre joueur.")+
+  "Un seul toucher, c'est confirmé.")+
+  convAvertissementNomHTML()+
   "<table role='presentation' cellpadding='0' "+
   "cellspacing='0' width='100%'>"+lignes.join("")+
   "</table>";}
@@ -24342,8 +24377,9 @@ function convCorpsTexte(cle,bloc,relance,lienForce){
   if(destTexte.length){
    lignes.push("",
     "✅ Pour confirmer, touchez le lien à votre nom "+
-    "(un seul toucher, c'est confirmé). "+
-    "Ne touchez pas le lien d'un autre joueur :");
+    "(un seul toucher, c'est confirmé).",
+    "⚠ ATTENTION : ne touchez pas le lien d'un autre "+
+    "joueur, ni celui de votre partenaire :");
    destTexte.forEach(function(cleDest){
     lignes.push(fmtNom(convJoueur(cleDest).nom)+" : "+
      convLienConfirmation(cleDest,bloc));});}
@@ -24828,11 +24864,12 @@ function convConfirmationsHTML(){
   [0,1].forEach(function(idx){
    var cle=eq.id+"-"+idx;
    var ts=CONV_STATE.confirmations[cle];
-   if(!convConfirmationProuvee(cle)||
+   if(!convConfirmationAffichee(cle)||
       !convDateHeure(ts,true))return;
    var p=convJoueur(cle);if(!p)return;
    liste.push({cle:cle,nom:fmtNom(p.nom),
     place:orgPlace(eq.id),ts:+new Date(ts),
+    envoi:+new Date(CONV_STATE.envois[cle]),
     source:(CONV_STATE.confirmationsSource||{})[cle]||""});});});
  if(!liste.length)return "";
  liste.sort(function(a,b){return a.ts-b.ts;});
@@ -24863,9 +24900,42 @@ function convConfirmationsHTML(){
     "</span></span>"+
     "<span class='convconfquand'>Confirmé le "+
     convDateHeure(x.ts,true)+
+    (x.envoi&&x.ts<x.envoi
+     ?" <b class='convconfbadge'>avant l'envoi marqué</b>"
+     :"")+
     (suspect?" <b class='convconfbadge'>même minute</b>"
      :"")+"</span></div>";}).join("")+
   "</div></details>";}
+/* Confirmation prouvée mais envoi pas marqué : jamais
+   bleue, toujours visible « à vérifier » avec le nom et
+   l'heure du toucher. L'envoi marqué ensuite, la ligne
+   disparaît et le bleu prouvé revient tout seul. */
+function convSignalerSansEnvoi(){
+ if(!Array.isArray(CONV_STATE.aVerifier))
+  CONV_STATE.aVerifier=[];
+ var avant=CONV_STATE.aVerifier.length;
+ CONV_STATE.aVerifier=CONV_STATE.aVerifier.filter(
+  function(x){
+   return String(x.signature||"").indexOf("sans-envoi|")!==0||
+    !convConfirmationAffichee(convCleAVerifier(x));});
+ TEAMS.forEach(function(eq){
+  [0,1].forEach(function(idx){
+   var cle=eq.id+"-"+idx;
+   if(!convConfirmationProuvee(cle)||
+      convConfirmationAffichee(cle)||
+      (CONV_STATE.presences&&CONV_STATE.presences[cle]))
+    return;
+   var ts=+new Date(CONV_STATE.confirmations[cle]);
+   var signature="sans-envoi|"+cle+"|"+ts;
+   if(CONV_STATE.aVerifier.some(function(x){
+     return x.signature===signature;}))return;
+   var p=convJoueur(cle);
+   CONV_STATE.aVerifier.push({signature:signature,
+    joueur_cle:cle,jeton:"",
+    nom:p?fmtNom(p.nom):"",email:"",
+    raison:"convocation pas envoyée",
+    confirme_le:new Date(ts).toISOString()});});});
+ return CONV_STATE.aVerifier.length!==avant;}
 function renderConvocation(){
  var zone=document.getElementById("convZone");
  if(!zone)return;
@@ -24892,6 +24962,7 @@ function renderConvocation(){
     ancienne ligne y traîne encore : elle est purgée au
     chargement et à chaque contrôle automatique. */
  convPurgerAVerifierProuvees();
+ convSignalerSansEnvoi();
  var listeAVerif=(CONV_STATE.aVerifier||[]).filter(
   function(x){return !convLigneTest(x);});
  var aVerif=listeAVerif.length
@@ -26234,7 +26305,9 @@ function convCyclePresence(cle){
    pfCurrent.idx);}
  saveState();
  toast(fmtNom(joueur.nom)+" : "+
-  (etat==="gris"?"convocation envoyée, enveloppe rouge. Touchez encore : confirmé, enveloppe bleue."
+  (etat==="gris"&&convEtat(cle)==="bleu"
+   ?"convocation envoyée, confirmation déjà prouvée, enveloppe bleue. Touchez encore : présent, point vert."
+   :etat==="gris"?"convocation envoyée, enveloppe rouge. Touchez encore : confirmé, enveloppe bleue."
    :etat==="rouge"?"confirmé, enveloppe bleue. Touchez encore : présent, point vert."
    :etat==="bleu"?"présent, point vert partout. Touchez encore : retour au point gris."
    :"rien fait, point gris de nouveau.")+
