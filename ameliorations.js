@@ -633,8 +633,8 @@ function confirmationsEnAttente(){
   if(!conv)return;
   Object.keys(conv.envois||{}).forEach(function(cle){
    if(conv.envois[cle]&&
-      !(typeof convConfirmationProuvee==="function"&&
-        convConfirmationProuvee(cle,conv))&&
+      !(typeof convConfirmationAffichee==="function"&&
+        convConfirmationAffichee(cle,conv))&&
       !(conv.presences||{})[cle])total++;});});
  return total;}
 function controleDepart(){

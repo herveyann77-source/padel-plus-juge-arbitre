@@ -1991,7 +1991,7 @@ function supprimerEquipeLP(id){
     rebuildTournois();}
    var edits={},notes={},pres={},conf={};
    var convRemap={envois:{},decoches:{},ajoutes:{},jetons:{},
-    confirmationsSource:{}};
+    confirmationsSource:{},envoisPremier:{}};
    var cleMap={};
    restantes.forEach(function(x,i){
     var nouvelId=i+1;
@@ -13337,7 +13337,7 @@ function reorganiserEquipes(f,integrerAttente){
     a.nouvelle?1:-1);});
  var edits={},notes={},cleMap={};
  var convRemap={envois:{},confirmations:{},presences:{},
-  decoches:{},jetons:{},confirmationsSource:{}};
+  decoches:{},jetons:{},confirmationsSource:{},envoisPremier:{}};
  TEAMS=liste.map(function(entree,i){
   var nouvelId=i+1,t=entree.equipe;
   if(entree.ancienId!=null){
@@ -15306,6 +15306,11 @@ document.getElementById("eqActionsPanel")
      var cle=eq.id+"-"+i;
      if(!CONV_STATE.envois[cle])
       CONV_STATE.envois[cle]=maintenant;
+     if(!CONV_STATE.envoisPremier)
+      CONV_STATE.envoisPremier={};
+     if(!CONV_STATE.envoisPremier[cle])
+      CONV_STATE.envoisPremier[cle]=
+       CONV_STATE.envois[cle];
      if(action!=="convoques"){
       if(!CONV_STATE.confirmations[cle])
        CONV_STATE.confirmations[cle]=maintenant;
@@ -16273,7 +16278,18 @@ document.getElementById("teamModalBody").addEventListener("click",
    pfResetPayment(t,idx);return;}
   if(e.target.closest("[data-pf-simuler-confirmation]")){
    var cleSim=t.id+"-"+idx;
-   CONV_STATE.confirmations[cleSim]=Date.now();
+   var quandSim=Date.now();
+   /* Yann pose la confirmation a la main (texto, appel) :
+      sans envoi marque, son geste vaut envoi prouve au
+      meme instant, jamais une confirmation avant l'envoi. */
+   if(!CONV_STATE.envois[cleSim])
+    CONV_STATE.envois[cleSim]=quandSim;
+   if(!CONV_STATE.envoisPremier)
+    CONV_STATE.envoisPremier={};
+   if(!CONV_STATE.envoisPremier[cleSim])
+    CONV_STATE.envoisPremier[cleSim]=
+     CONV_STATE.envois[cleSim];
+   CONV_STATE.confirmations[cleSim]=quandSim;
    if(!CONV_STATE.confirmationsSource)
     CONV_STATE.confirmationsSource={};
    CONV_STATE.confirmationsSource[cleSim]="main";
@@ -22836,7 +22852,7 @@ var CONV_STATE=convNormalise(null);
 function convNormalise(x){
  var d={mode:"convoquer",heures:{},decoches:{},ajoutes:{},jetons:{},
   prepares:{},envois:convSeedEnvois(),confirmations:null,
-  confirmationsSource:{},
+  confirmationsSource:{},envoisPremier:{},
  aVerifier:[],test:{},
   presences:{},
   libreObjet:"",libreTexte:"",libreCible:"tous",
@@ -22846,7 +22862,7 @@ function convNormalise(x){
  if(["convoquer","relancer","resultats","libre"]
   .indexOf(x.mode)>=0)d.mode=x.mode;
  ["heures","decoches","ajoutes","jetons","prepares","envois",
-  "confirmations","confirmationsSource","presences",
+  "envoisPremier","confirmations","confirmationsSource","presences",
   "aVerifier","test"].forEach(function(k){
   if(x[k]&&typeof x[k]==="object")
    d[k]=JSON.parse(JSON.stringify(x[k]));});
@@ -22883,7 +22899,9 @@ function convNormalise(x){
    pr.avant={};
    (pr.cles||[]).forEach(function(cle){
     pr.avant[cle]=d.envois[cle]!=null?d.envois[cle]:null;
-    d.envois[cle]=pr.at||Date.now();});});
+    d.envois[cle]=pr.at||Date.now();
+    if(!d.envoisPremier[cle])
+     d.envoisPremier[cle]=d.envois[cle];});});
  return d;}
 function convTournoi(){
  return openTournoiKey?calTournoiByKey(openTournoiKey):null;}
@@ -23054,6 +23072,35 @@ function convCoche(blocId,cle){
    « Heure de confirmation et par qui » : si la ligne
    du bouton existe, le contrôle automatique la relit
    et pose la source ; sinon Yann la pose à la main. */
+function convPremierEnvoi(cle,etat){
+ var x=etat||(typeof CONV_STATE!=="undefined"?CONV_STATE:null);
+ if(!x)return NaN;
+ var premier=x.envoisPremier?x.envoisPremier[cle]:null;
+ var envoi=premier!=null?premier:
+  (x.envois?x.envois[cle]:null);
+ var ts=+new Date(envoi);
+ return isNaN(ts)?NaN:ts;}
+/* Confirmation groupee a la meme seconde (capture du
+   26/12/2026 : 8 noms confirmes a 0 h 30 min 48 s) :
+   aucun groupe de joueurs ne touche 8 noms dans la
+   meme seconde. Trois confirmations "par le bouton"
+   ou plus en 2 secondes = lecture automatique du mail
+   ou un joueur qui touche les noms des autres : rien
+   ne passe en bleu tout seul, lignes "a verifier".
+   Yann peut ensuite poser le bleu a la main, joueur
+   par joueur, apres verification reelle. */
+function convConfirmationGroupee(cle,etat){
+ var x=etat||(typeof CONV_STATE!=="undefined"?CONV_STATE:null);
+ if(!x||!x.confirmations||!x.confirmationsSource||
+    x.confirmationsSource[cle]!=="bouton")return false;
+ var ts=+new Date(x.confirmations[cle]);
+ if(isNaN(ts))return false;
+ var n=0;
+ Object.keys(x.confirmations).forEach(function(c){
+  if(x.confirmationsSource[c]!=="bouton")return;
+  var t2=+new Date(x.confirmations[c]);
+  if(!isNaN(t2)&&Math.abs(t2-ts)<=2000)n++;});
+ return n>=3;}
 function convConfirmationProuvee(cle,etat){
  var x=etat||(typeof CONV_STATE!=="undefined"?CONV_STATE:null);
  if(!x||!x.confirmations)return false;
@@ -23062,20 +23109,36 @@ function convConfirmationProuvee(cle,etat){
   x.confirmationsSource[cle]:"";
  return !!ts&&!isNaN(new Date(ts))&&
   (source==="bouton"||source==="main");}
-/* Bleu affiché seulement si l'envoi est aussi marqué
-   (Yann, 26/12/2026, capture Équipes : têtes de série
-   en gris, autres rouge ou bleu, « l'enveloppe rouge
-   se maintient pas, elle passe directement en bleu »).
-   Une confirmation prouvée dont l'envoi a été retiré
-   (« Pas envoyé », Annuler, ancienne sauvegarde) ne
-   peint plus en bleu : point gris et ligne dans
-   « Confirmations à vérifier », jamais bleu et
-   incohérent en même temps. L'envoi marqué, le bleu
-   prouvé revient tout seul. */
+/* Bleu seulement apres un envoi prouve et une heure
+   coherente (Yann, 26/12/2026 : "j'ai envoye le
+   message a minuit trente-quatre, il a confirme a
+   minuit trente-deux, donc c'est pas possible").
+   Une confirmation avant le premier envoi marque ne
+   peint jamais en bleu, meme si l'envoi est marque
+   ensuite : enveloppe rouge si l'envoi existe, point
+   gris sinon, ligne "Confirmations a verifier" avec
+   les deux heures. Un renvoi ne casse rien : c'est le
+   premier envoi qui compte, pas le dernier. */
 function convConfirmationAffichee(cle,etat){
  var x=etat||(typeof CONV_STATE!=="undefined"?CONV_STATE:null);
- return !!(x&&x.envois&&x.envois[cle]&&
-  convConfirmationProuvee(cle,x));}
+ if(!x||!convConfirmationProuvee(cle,x))return false;
+ var envoi=convPremierEnvoi(cle,x);
+ var conf=+new Date(x.confirmations[cle]);
+ if(isNaN(envoi)||isNaN(conf)||conf<envoi)return false;
+ if(convConfirmationGroupee(cle,x))return false;
+ return true;}
+function convRaisonIncoherente(cle,etat){
+ var x=etat||(typeof CONV_STATE!=="undefined"?CONV_STATE:null);
+ if(!x||!convConfirmationProuvee(cle,x)||
+    convConfirmationAffichee(cle,x))return "";
+ var envoi=convPremierEnvoi(cle,x);
+ var conf=+new Date(x.confirmations[cle]);
+ if(isNaN(envoi))return "convocation pas envoyée";
+ if(conf<envoi)
+  return "confirmation avant l'envoi — impossible, à vérifier";
+ if(convConfirmationGroupee(cle,x))
+  return "confirmations groupées à la même seconde — à vérifier";
+ return "confirmation incohérente — à vérifier";}
 function convCleAVerifier(x){
  if(!x)return "";
  if(x.joueur_cle)return x.joueur_cle;
@@ -23096,8 +23159,11 @@ function convPurgerAVerifierProuvees(etat){
      ligne relue a posé l'enveloppe bleue — les deux ne
      doivent jamais s'afficher ensemble. */
   if(cle&&convConfirmationAffichee(cle,x)&&
-     x.confirmationsSource[cle]==="bouton"&&
      (e.raison==="convocation pas envoyée"||
+      /^confirmation avant l'envoi/.test(e.raison||"")||
+      /^confirmations groupées/.test(e.raison||"")||
+      String(e.signature||"").indexOf("sans-envoi|")===0||
+      String(e.signature||"").indexOf("incoherente|")===0||
       !e.confirme_le||
       Date.parse(e.confirme_le)===
        +new Date(x.confirmations[cle])))
@@ -23147,7 +23213,9 @@ function convTestEtat(){
  var x=(typeof CONV_STATE!=="undefined"&&CONV_STATE&&
   CONV_STATE.test)||{};
  if(x.presence)return "vert";
- if(x.confirmation)return "bleu";
+ if(x.envoi&&x.confirmation&&
+    +new Date(x.confirmation)>=+new Date(x.envoi))
+  return "bleu";
  if(x.envoi)return "rouge";
  return "gris";}
 /* Une ligne de confirmation du test se reconnaît à sa
@@ -23295,9 +23363,10 @@ function pfConvHTML(t,idx){
     (CONV_STATE.confirmationsSource[cle]==="bouton"
      ?" · par le bouton":" · posé à la main")+"</span>"
    :confirmation
-   ?"<span>À vérifier : confirmation reçue mais "+
-    "convocation pas marquée envoyée, "+
-    "pas d'enveloppe bleue</span>"
+   ?"<span>À vérifier : "+
+    (convRaisonIncoherente(cle)||
+     "confirmation sans source prouvée")+
+    ", pas d'enveloppe bleue</span>"
    :etat!=="gris"?"<span>En attente de confirmation</span>"
    :"<span>En attente de l'envoi</span>")+
   (convConfirmationAffichee(cle)
@@ -23353,7 +23422,13 @@ function convMarquerEnvoye(id,cles){
   (cles||[]).forEach(function(cle){
    avant[cle]=CONV_STATE.envois[cle]!=null
     ?CONV_STATE.envois[cle]:null;
-   CONV_STATE.envois[cle]=quand;});
+   CONV_STATE.envois[cle]=quand;
+   /* Premier envoi garde : un renvoi ne rend jamais
+      incoherente une confirmation deja recue. */
+   if(!CONV_STATE.envoisPremier)
+    CONV_STATE.envoisPremier={};
+   if(!CONV_STATE.envoisPremier[cle])
+    CONV_STATE.envoisPremier[cle]=quand;});
  CONV_STATE.prepares[id]={at:quand,
   cles:(cles||[]).slice(),avant:avant,etat:"envoye"};
  return quand;}
@@ -23567,6 +23642,21 @@ function verifierConfirmations(manuel){
    var testPurges=convPurgerTestAVerifier()+
     convPurgerAVerifierProuvees();
    var tournoiVerif=convTournoi();
+   /* Rafale a la meme seconde dans les lignes lues :
+      3 joueurs distincts ou plus en 2 secondes, rien
+      ne passe en bleu tout seul. */
+   var rafale={};
+   (lignes||[]).forEach(function(l0){
+    var t0=Date.parse(l0.confirme_le);
+    if(isNaN(t0)||convLigneTest(l0))return;
+    var distinct={};
+    (lignes||[]).forEach(function(l1){
+     var t1=Date.parse(l1.confirme_le);
+     if(!isNaN(t1)&&Math.abs(t1-t0)<=2000&&
+        l1.joueur_cle)distinct[l1.joueur_cle]=true;});
+    if(Object.keys(distinct).length>=3)
+     rafale[(l0.jeton||"")+"|"+(l0.joueur_cle||"")+
+      "|"+(l0.confirme_le||"")]=true;});
    (lignes||[]).forEach(function(l){
     /* Test de Yann, reconnu à sa clé « test » ou à son
        nom exact, jamais « joueur non reconnu », jamais
@@ -23580,7 +23670,10 @@ function verifierConfirmations(manuel){
      if(l.jeton&&CONV_STATE.test&&
         l.jeton===CONV_STATE.test.jeton&&
         !CONV_STATE.test.confirmation){
-      if(!Date.parse(l.confirme_le))return;
+      if(!Date.parse(l.confirme_le)||
+         !CONV_STATE.test.envoi||
+         Date.parse(l.confirme_le)<
+          +new Date(CONV_STATE.test.envoi))return;
       CONV_STATE.test.confirmation=Date.parse(l.confirme_le);
       testNouvelles++;}
      return;}
@@ -23599,16 +23692,23 @@ function verifierConfirmations(manuel){
        tournoiVerif.date<CAL_TODAY))
      raison=tournoiAnnule(tournoiVerif)
       ?"tournoi annulé":"tournoi passé";
-    else if(!CONV_STATE.envois[cle])
-     raison="convocation pas envoyée";
     else if(!Date.parse(l.confirme_le))
      raison="heure de confirmation manquante";
+    else if(isNaN(convPremierEnvoi(cle)))
+     raison="convocation pas envoyée";
+    else if(Date.parse(l.confirme_le)<
+       convPremierEnvoi(cle))
+     raison="confirmation avant l'envoi — impossible, à vérifier";
+    else if(rafale[(l.jeton||"")+"|"+
+       (l.joueur_cle||"")+"|"+(l.confirme_le||"")])
+     raison="confirmations groupées à la même seconde — à vérifier";
     if(raison){
      var signature=(l.jeton||"")+"|"+(l.joueur_cle||"")+
       "|"+(l.nom||"")+"|"+(l.confirme_le||"");
      var deja=false;
      CONV_STATE.aVerifier.forEach(function(x){
-      if(x.signature===signature)deja=true;
+      if(x.signature===signature){deja=true;
+       x.raison=raison;}
       else if(l.joueur_cle&&
        convCleAVerifier(x)===l.joueur_cle&&
        x.raison===raison){
@@ -24869,7 +24969,7 @@ function convConfirmationsHTML(){
    var p=convJoueur(cle);if(!p)return;
    liste.push({cle:cle,nom:fmtNom(p.nom),
     place:orgPlace(eq.id),ts:+new Date(ts),
-    envoi:+new Date(CONV_STATE.envois[cle]),
+    envoi:convPremierEnvoi(cle),
     source:(CONV_STATE.confirmationsSource||{})[cle]||""});});});
  if(!liste.length)return "";
  liste.sort(function(a,b){return a.ts-b.ts;});
@@ -24900,9 +25000,6 @@ function convConfirmationsHTML(){
     "</span></span>"+
     "<span class='convconfquand'>Confirmé le "+
     convDateHeure(x.ts,true)+
-    (x.envoi&&x.ts<x.envoi
-     ?" <b class='convconfbadge'>avant l'envoi marqué</b>"
-     :"")+
     (suspect?" <b class='convconfbadge'>même minute</b>"
      :"")+"</span></div>";}).join("")+
   "</div></details>";}
@@ -24916,24 +25013,34 @@ function convSignalerSansEnvoi(){
  var avant=CONV_STATE.aVerifier.length;
  CONV_STATE.aVerifier=CONV_STATE.aVerifier.filter(
   function(x){
-   return String(x.signature||"").indexOf("sans-envoi|")!==0||
+   return (String(x.signature||"").indexOf("sans-envoi|")!==0&&
+    String(x.signature||"").indexOf("incoherente|")!==0)||
     !convConfirmationAffichee(convCleAVerifier(x));});
  TEAMS.forEach(function(eq){
   [0,1].forEach(function(idx){
    var cle=eq.id+"-"+idx;
-   if(!convConfirmationProuvee(cle)||
-      convConfirmationAffichee(cle)||
+   var raison=convRaisonIncoherente(cle);
+   if(!raison||
       (CONV_STATE.presences&&CONV_STATE.presences[cle]))
     return;
    var ts=+new Date(CONV_STATE.confirmations[cle]);
-   var signature="sans-envoi|"+cle+"|"+ts;
+   var signature="incoherente|"+cle+"|"+ts+"|"+raison;
+   /* Ligne serveur deja presente pour ce joueur :
+      son libelle est remis a la vraie raison, avec
+      les deux heures, jamais "pas envoyee" quand
+      l'envoi existe mais apres la confirmation. */
+   var existante=null;
+   CONV_STATE.aVerifier.forEach(function(x){
+    if(convCleAVerifier(x)===cle&&
+       Date.parse(x.confirme_le)===ts)existante=x;});
+   if(existante){existante.raison=raison;return;}
    if(CONV_STATE.aVerifier.some(function(x){
      return x.signature===signature;}))return;
    var p=convJoueur(cle);
    CONV_STATE.aVerifier.push({signature:signature,
     joueur_cle:cle,jeton:"",
     nom:p?fmtNom(p.nom):"",email:"",
-    raison:"convocation pas envoyée",
+    raison:raison,
     confirme_le:new Date(ts).toISOString()});});});
  return CONV_STATE.aVerifier.length!==avant;}
 function renderConvocation(){
@@ -24969,9 +25076,14 @@ function renderConvocation(){
   ?"<div class='card' role='status'><b>Confirmations à "+
    "vérifier ("+listeAVerif.length+")</b>"+
    listeAVerif.map(function(x){
+    var cleV=convCleAVerifier(x);
+    var envoiV=cleV?convPremierEnvoi(cleV):NaN;
     return "<p class='mut small'>"+pfEsc(x.nom||"Sans nom")+
      (x.confirme_le&&convDateHeure(x.confirme_le,true)
       ?" — confirmé le "+convDateHeure(x.confirme_le,true)
+      :"")+
+     (!isNaN(envoiV)&&/^confirmation avant/.test(x.raison||"")
+      ?" — envoi marqué le "+convDateHeure(envoiV,true)
       :"")+
      " — "+pfEsc(x.raison)+". Rien n'a été confirmé tout "+
      "seul : posez l'enveloppe bleue à la main si c'est juste.</p>";
@@ -25216,7 +25328,12 @@ document.getElementById("screen-convocations")
       if(CONV_STATE.envois[cle]!==prepPas.at)return;
       var avantPas=prepPas.avant?prepPas.avant[cle]:null;
       if(avantPas!=null)CONV_STATE.envois[cle]=avantPas;
-      else delete CONV_STATE.envois[cle];});
+      else delete CONV_STATE.envois[cle];
+      if(CONV_STATE.envoisPremier&&
+         CONV_STATE.envoisPremier[cle]===prepPas.at){
+       if(avantPas!=null)
+        CONV_STATE.envoisPremier[cle]=avantPas;
+       else delete CONV_STATE.envoisPremier[cle];}});
     delete CONV_STATE.prepares[pid];
     renderConvocation();
     if(typeof renderTeams==="function")
@@ -26274,7 +26391,12 @@ function convCyclePresence(cle){
  var etat=convEtat(cle);
  var parts=cle.split("-");
  if(etat==="gris"){
-  CONV_STATE.envois[cle]=Date.now();}
+  CONV_STATE.envois[cle]=Date.now();
+  if(!CONV_STATE.envoisPremier)
+   CONV_STATE.envoisPremier={};
+  if(!CONV_STATE.envoisPremier[cle])
+   CONV_STATE.envoisPremier[cle]=
+    CONV_STATE.envois[cle];}
  else if(etat==="rouge"){
   CONV_STATE.confirmations[cle]=Date.now();
   if(!CONV_STATE.confirmationsSource)
@@ -26292,6 +26414,8 @@ function convCyclePresence(cle){
   if(CONV_STATE.confirmationsSource)
    delete CONV_STATE.confirmationsSource[cle];
   delete CONV_STATE.envois[cle];
+  if(CONV_STATE.envoisPremier)
+   delete CONV_STATE.envoisPremier[cle];
   setPlayerEdit(T(+parts[0]),+parts[1],"statut","En attente");}
  renderTeams(document.getElementById("teamSearch").value);
  if(typeof refreshPool==="function")refreshPool();
@@ -26305,8 +26429,9 @@ function convCyclePresence(cle){
    pfCurrent.idx);}
  saveState();
  toast(fmtNom(joueur.nom)+" : "+
-  (etat==="gris"&&convEtat(cle)==="bleu"
-   ?"convocation envoyée, confirmation déjà prouvée, enveloppe bleue. Touchez encore : présent, point vert."
+  (etat==="gris"&&convEtat(cle)==="rouge"&&
+   CONV_STATE.confirmations[cle]
+   ?"convocation envoyée, enveloppe rouge. Confirmation reçue avant l'envoi : à vérifier, touchez encore seulement si le joueur a vraiment confirmé."
    :etat==="gris"?"convocation envoyée, enveloppe rouge. Touchez encore : confirmé, enveloppe bleue."
    :etat==="rouge"?"confirmé, enveloppe bleue. Touchez encore : présent, point vert."
    :etat==="bleu"?"présent, point vert partout. Touchez encore : retour au point gris."

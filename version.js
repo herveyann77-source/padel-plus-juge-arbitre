@@ -3,7 +3,7 @@
    date et l'heure de la mise en ligne, et mettre le même numéro
    dans sw.js (CACHE = 'padel-plus-juge-arbitre-v<numero>').
    Yann voit ainsi d'un coup d'œil que la mise à jour est arrivée. */
-window.PADEL_VERSION = { numero: 172, date: "26 décembre 2026", heure: "10 h 59" };
+window.PADEL_VERSION = { numero: 173, date: "26 décembre 2026", heure: "11 h 14" };
 (function () {
   var el = document.getElementById("appVersion");
   if (!el) return;
