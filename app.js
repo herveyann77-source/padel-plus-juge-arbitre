@@ -1595,11 +1595,14 @@ function nettoyerEmail(m){
  var trouve=s.match(/[^,;<>]+@[^,;<>]+/);
  s=trouve?trouve[0]:"";
  return s.replace(/[.,;]+$/,"");}
+function emailValide(m){
+ var s=nettoyerEmail(m);
+ return /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(s);}
 function adressesPropres(mails){
  var vus={},out=[];
  (mails||[]).forEach(function(m){
   m=nettoyerEmail(m);
-  if(m&&m!=="yann.padel@icloud.com"&&!vus[m]){
+  if(emailValide(m)&&m!=="yann.padel@icloud.com"&&!vus[m]){
    vus[m]=true;out.push(m);}});
  return out;}
 function mailtoGroupe(mails,objet,corps){
@@ -4781,6 +4784,8 @@ function planBuild(){
    ajoute({key:pre+letter+"-"+s.id,source:"poule",
     letter:letter,slotId:s.id,num:s.num,phase:phase,
     label:(phase===2?"Phase finale · Poule ":"Qualification · Poule ")+letter+" · M"+s.num,
+    labelCourt:"Poule "+letter+" · M"+s.num,
+    labelPlein:(phase===2?"Phase finale · Poule ":"Qualification · Poule ")+letter+" · M"+s.num,
     cls:"p"+letter.toLowerCase(),
     etat:s.etat,stage:(phase===2?20:0)+(s.kind==="poule"?s.num*0.8:s.num),
     groupe:0,deps:deps,
@@ -5369,7 +5374,11 @@ function planMatchHTML(m,suivant){
   " aria-label='"+m.label+", "+planEtatTxt(m,suivant)+
   ", piste "+m.piste+"'>"+
   "<div class='plan-top'><span class='plan-phase "+m.cls+"'>"+
-  (m.labelCourt||m.label)+"</span>"+
+  "<span class='plan-phase-plein'>"+
+  (m.labelPlein||m.labelCourt||m.label)+"</span>"+
+  (m.labelCourt&&m.labelCourt!==(m.labelPlein||m.label)
+   ?"<span class='plan-phase-court'>"+m.labelCourt+"</span>"
+   :"")+"</span>"+
   "<span class='mf-badge' title='Format du match : "+
   matchFormatLabel(m.format)+"'>"+m.format+"</span>"+
   "<span class='plan-etat "+etat+(suivant?" suivant":"")+"'>"+
@@ -15549,11 +15558,18 @@ document.getElementById("eqActionsPanel")
       CONV_STATE.envoisPremier[cle]=
        CONV_STATE.envois[cle];
      if(action!=="convoques"){
-      if(!CONV_STATE.confirmations[cle])
-       CONV_STATE.confirmations[cle]=maintenant;
       if(!CONV_STATE.confirmationsSource)
        CONV_STATE.confirmationsSource={};
-      if(CONV_STATE.confirmationsSource[cle]!=="bouton")
+      /* v177 : une confirmation « bouton » d'avant l'envoi
+         ne doit pas laisser l'enveloppe rouge alors que
+         Yann pose « Tous confirmés » : elle devient une
+         confirmation posée à la main, à l'instant. */
+      if(!CONV_STATE.confirmations[cle]||
+         CONV_STATE.confirmations[cle]<
+          CONV_STATE.envoisPremier[cle]){
+       CONV_STATE.confirmations[cle]=maintenant;
+       CONV_STATE.confirmationsSource[cle]="main";}
+      else if(CONV_STATE.confirmationsSource[cle]!=="bouton")
        CONV_STATE.confirmationsSource[cle]="main";
       setPlayerEdit(eq,i,"statut","Confirmé");}
      if(action==="presents"&&!CONV_STATE.presences[cle])
@@ -16555,7 +16571,9 @@ document.getElementById("teamModalBody").addEventListener("click",
    saveState();pfSavedNote();
    renderTeams(document.getElementById("teamSearch").value);
    toast(fmtNom(getPlayer(t,idx).nom)+" : remis en attente "+
-    "de confirmation, point gris. Sauvegardé.",5200);
+    "de confirmation, enveloppe "+
+    (CONV_STATE.envois[cleAtt]?"rouge (convocation envoyée)"
+     :"grise (rien envoyé)")+". Sauvegardé.",5200);
    return;}
   if(e.target.closest("[data-partner]")){
    openPlayerModal(t,1-idx,null);return;}
@@ -16708,8 +16726,9 @@ function contexteFormatMatch(def){
 function matchFormatDefaut(def){
  if(def&&def.vue==="barrage")return barrageFormatCode(
   bracketFormatNormalise(BRACKET_STATE.format));
- if(tournoiCategorie()==="P500"&&def&&def.vue==="principal"&&
-    (def.round==="d"||def.round==="f"))return "B2";
+ /* v177 : le format de création passe d'abord, même en
+    demi-finale et finale P500, s'il est dans le guide
+    (A2 choisi à la création reste A2 au lancement). */
  /* Yann 25/12 : au lancement, format déjà mis en 9 jeux
     (D2), modifiable dans le panneau de lancement. Tour
     complet v170 : si Yann a choisi un autre format à la
@@ -18785,9 +18804,36 @@ function meilleursSecondsCandidats(f){
   .filter(Boolean)
   .sort(function(a,b){
    var ja=Math.max(1,a.j),jb=Math.max(1,b.j);
-   return b.pts/jb-a.pts/ja||b.sets/jb-a.sets/ja||
+   var d=b.pts/jb-a.pts/ja||b.sets/jb-a.sets/ja||
     b.jeux/jb-a.jeux/ja||b.pts-a.pts||b.sets-a.sets||
-    b.jeux-a.jeux;});}
+    b.jeux-a.jeux;
+   if(d)return d;
+   /* Égalité exacte déjà tirée au sort (v177) : l'ordre
+      tiré départage, jamais la lettre de poule. */
+   var ordre=(typeof BRACKET_STATE!=="undefined"&&
+    BRACKET_STATE.meilleursOrdreEgalites)||[];
+   var ia=ordre.indexOf(a.id),ib=ordre.indexOf(b.id);
+   if(ia>=0&&ib>=0)return ia-ib;
+   return 0;});}
+function meilleurScoreEgal(a,b){
+ var ja=Math.max(1,a.j),jb=Math.max(1,b.j);
+ return a.pts/ja===b.pts/jb&&a.sets/ja===b.sets/jb&&
+  a.jeux/ja===b.jeux/jb;}
+function meilleursGroupesEgalite(cand){
+ var groupes=[],vus={};
+ cand.forEach(function(c){
+  if(vus[c.id])return;
+  var g=cand.filter(function(x){
+   return meilleurScoreEgal(c,x);});
+  if(g.length>1){groupes.push(g);
+   g.forEach(function(x){vus[x.id]=true;});}});
+ return groupes;}
+function meilleursEgalitesTirees(cand){
+ var ordre=(typeof BRACKET_STATE!=="undefined"&&
+  BRACKET_STATE.meilleursOrdreEgalites)||[];
+ return meilleursGroupesEgalite(cand).every(function(g){
+  return g.every(function(c){
+   return ordre.indexOf(c.id)>=0;});});}
 function barrageRounds(candidats,places){
  /* Appariements semés au goal-average : 1er contre dernier.
     On joue jusqu'à ce qu'il reste le nombre de places ;
@@ -18838,6 +18884,30 @@ function meilleursSecondsQualifies(f){
  if(f.meilleursMode==="match"){
   var res=barrageRounds(candidats,places);
   return res.restants.length===places?res.restants:[];}
+ /* v177, goal-average : égalité exacte à la coupure,
+    poules terminées, aucun qualifié arbitraire par ordre
+    de poule. Seuls les strictement devant sont qualifiés,
+    plus les tirés au sort du groupe à égalité. */
+ if(places>0&&candidats.length>places&&
+    typeof toutesPoulesTermineesV118==="function"&&
+    toutesPoulesTermineesV118()&&
+    meilleurScoreEgal(candidats[places-1],candidats[places])){
+  var coupure=candidats[places-1];
+  var stricts=candidats.filter(function(c){
+   var j=Math.max(1,c.j),jc=Math.max(1,coupure.j);
+   return c.pts/j>coupure.pts/jc||
+    (c.pts/j===coupure.pts/jc&&
+     (c.sets/j>coupure.sets/jc||
+      (c.sets/j===coupure.sets/jc&&
+       c.jeux/j>coupure.jeux/jc)));});
+  var ordreMS=BRACKET_STATE.meilleursOrdreEgalites||[];
+  var tiresMS=candidats.filter(function(c){
+   return meilleurScoreEgal(c,coupure)&&
+    ordreMS.indexOf(c.id)>=0;})
+   .sort(function(a,b){
+    return ordreMS.indexOf(a.id)-ordreMS.indexOf(b.id);})
+   .slice(0,places-stricts.length);
+  return stricts.concat(tiresMS);}
  return candidats.slice(0,places);}
 function barrageFormatCode(f){
  return{stb:"E",set4:"F",set6:"S6",set9:"D2"}
@@ -18871,12 +18941,18 @@ function barrageHTML(){
     return a.pts/Math.max(1,a.j)===b.pts/Math.max(1,b.j)&&
      a.sets/Math.max(1,a.j)===b.sets/Math.max(1,b.j)&&
      a.jeux/Math.max(1,a.j)===b.jeux/Math.max(1,b.j);})();
+  var egaliteTireeMS=meilleursEgalitesTirees(candidats);
   var certainMS=toutesPoulesTermineesV118()&&
-   aucuneEgaliteParfaiteV118()&&!egaliteCoupure;
-  corps=(egaliteCoupure&&toutesPoulesTermineesV118()
+   aucuneEgaliteParfaiteV118()&&
+   (!egaliteCoupure||egaliteTireeMS);
+  corps=(egaliteCoupure&&toutesPoulesTermineesV118()&&
+    !egaliteTireeMS
    ?"<p class='bar-format'>Égalité exacte à la coupure des "+
     "meilleurs seconds — tirage au sort à faire, aucun "+
-    "qualifié certain pour la dernière place.</p>"
+    "qualifié certain pour la dernière place.</p>"+
+    "<button type='button' class='bar-btn' "+
+    "data-meilleurs-egalite-tirage>Tirer au sort les "+
+    "égalités exactes</button>"
    :certainMS?"":"<p class='bar-format'>Classement provisoire : "+
    "les qualifiés seront certains quand toutes les poules "+
    "seront terminées.</p>")+
@@ -18900,7 +18976,18 @@ function barrageHTML(){
    function(l){var sl=resolvePool(l);
     return sl.length>0&&sl.every(function(x){
      return x.etat==="termine";});});
-  corps="<p class='bar-format'>Format : "+
+  var egaliteBarrage=poolFinies&&
+   meilleursGroupesEgalite(candidats).length>0&&
+   !meilleursEgalitesTirees(candidats);
+  corps=(egaliteBarrage
+   ?"<p class='bar-format'>Égalité exacte entre meilleurs "+
+    "seconds : tirez au sort leur ordre avant de lancer "+
+    "le barrage, sinon l'exempt serait choisi par la "+
+    "lettre de poule.</p>"+
+    "<button type='button' class='bar-btn' "+
+    "data-meilleurs-egalite-tirage>Tirer au sort les "+
+    "égalités exactes</button>":"")+
+   "<p class='bar-format'>Format : "+
    ({stb:"super tie-break",set4:"set de 4 jeux",
      set6:"set de 6 jeux",set9:"set de 9 jeux"}
     [f.meilleursFormat]||"super tie-break")+
@@ -18914,6 +19001,24 @@ function barrageHTML(){
  return "<section class='bar-bloc'><h3>"+titre+"</h3>"+corps+
   "</section>";}
 document.addEventListener("click",function(e){
+ var btEgal=e.target.closest(
+  "[data-meilleurs-egalite-tirage]");
+ if(btEgal){
+  var fEgal=bracketFormatNormalise(BRACKET_STATE.format);
+  var candEgal=meilleursSecondsCandidats(fEgal);
+  var ordreEgal=[];
+  meilleursGroupesEgalite(candEgal).forEach(function(g){
+   var mel=g.map(function(c){return c.id;});
+   for(var iM=mel.length-1;iM>0;iM--){
+    var jM=Math.floor(Math.random()*(iM+1));
+    var tM=mel[iM];mel[iM]=mel[jM];mel[jM]=tM;}
+   ordreEgal=ordreEgal.concat(mel);});
+  BRACKET_STATE.meilleursOrdreEgalites=ordreEgal;
+  renderBracket();saveState();
+  toast("Égalités exactes des meilleurs seconds tirées "+
+   "au sort et sauvegardées. Annuler, en haut, peut défaire.",
+   7000);
+  return;}
  var bt=e.target.closest("[data-barrage-tirage]");
  if(bt){
   var f=bracketFormatNormalise(BRACKET_STATE.format);
@@ -19081,8 +19186,10 @@ function meilleursQualifiesPossibles(f){
   var res=barrageRounds(cand,places);
   if(res.restants.length===places)return[res.restants];
   res.rounds.forEach(function(rd){
+   var egalNonTiree=meilleursGroupesEgalite(cand).length>0&&
+    !meilleursEgalitesTirees(cand);
    rd.exempts.forEach(function(c){
-    if(obligatoires.indexOf(c.id)<0)
+    if(!egalNonTiree&&obligatoires.indexOf(c.id)<0)
      obligatoires.push(c.id);});
    rd.matchs.forEach(function(m){
     var par=(BRACKET_STATE.parTaille||{})
@@ -19745,6 +19852,15 @@ function bracketResolve(B){
      toutes les poules sont terminées et l'ordre figé. */
   if(def.vue==="barrage"&&!toutesPoulesTermineesV118())
    r.certain=false;
+  /* v177 : égalité exacte entre meilleurs seconds pas
+     encore tirée, l'appariement et l'exempt ne sont pas
+     figés : barrage pas lançable avant le tirage. */
+  if(def.vue==="barrage"&&toutesPoulesTermineesV118()){
+   var fBarEgal=bracketFormatNormalise(BRACKET_STATE.format);
+   var candBarEgal=meilleursSecondsCandidats(fBarEgal);
+   if(meilleursGroupesEgalite(candBarEgal).length&&
+      !meilleursEgalitesTirees(candBarEgal))
+    r.certain=false;}
   if(r.etat!=="termine"){
    if(st.etat==="encours"&&r.a&&r.b)r.etat="encours";
    else r.etat=r.a&&r.b?"pret":"attente";
@@ -21072,6 +21188,39 @@ function tirageScoreMemePoule(B,slots,placements){
     score+=10;
    else if((a.section<0.5)===(b.section<0.5))score+=1;}});
  return score;}
+/* v177 : dans chaque chapeau, les paires de têtes de
+   série (5-6, 7-8, 9-10…) tombent toujours dans des
+   moitiés opposées, comme TS3/TS4. Avant, le chapeau
+   5 à 8 était mélangé librement : TS5 et TS6 dans la
+   même moitié une fois sur trois, contraire à la règle
+   écrite et à l'alerte de l'échange manuel. */
+function tiragePlacerGroupe(g,slots,rng){
+ var seeds=g.seeds.slice().sort(function(a,b){return a-b;});
+ for(var essai=0;essai<300;essai++){
+  var libres=tirageMelange(g.slotIndexes,rng);
+  var poses={},ok=true;
+  for(var i=0;i<seeds.length;i+=2){
+   var paire=seeds.slice(i,i+2);
+   if(paire.length===1){
+    poses[libres.shift()]=paire[0];continue;}
+   var premier=libres.shift();
+   var moitie=slots[premier].section<0.5;
+   var idxOpp=-1;
+   for(var j=0;j<libres.length;j++)
+    if((slots[libres[j]].section<0.5)!==moitie){
+     idxOpp=j;break;}
+   if(idxOpp<0){ok=false;break;}
+   var second=libres.splice(idxOpp,1)[0];
+   /* Lequel des deux en haut, lequel en bas : hasard. */
+   if(rng()<0.5){poses[premier]=paire[0];
+    poses[second]=paire[1];}
+   else{poses[premier]=paire[1];
+    poses[second]=paire[0];}}
+  if(ok)return poses;}
+ var tires=tirageMelange(g.seeds,rng),repli={};
+ g.slotIndexes.forEach(function(slotIndex,i){
+  repli[slotIndex]=tires[i];});
+ return repli;}
 function tirageCalculerTableau(B,rng){
  rng=rng||Math.random;
  var slots=tirageSlotsTableau(B);
@@ -21082,9 +21231,9 @@ function tirageCalculerTableau(B,rng){
   slots.forEach(function(sl){
    if(sl.seedOrig<=2)placements[sl.index]=sl.seedOrig;});
   groupes.forEach(function(g){
-   var tires=tirageMelange(g.seeds,rng);
-   g.slotIndexes.forEach(function(slotIndex,i){
-    placements[slotIndex]=tires[i];});});
+   var poses=tiragePlacerGroupe(g,slots,rng);
+   Object.keys(poses).forEach(function(slotIndex){
+    placements[slotIndex]=poses[slotIndex];});});
   var score=tirageScoreMemePoule(B,slots,placements);
   if(score<meilleurScore){
    meilleurScore=score;meilleur=placements.slice();
@@ -22269,6 +22418,8 @@ function cascadeApresPoule(phase){
   if(BRACKET_STATE.barrage)BRACKET_STATE.barrage={};
   if(BRACKET_STATE.meilleursTirage)
    BRACKET_STATE.meilleursTirage=[];
+  if(BRACKET_STATE.meilleursOrdreEgalites)
+   BRACKET_STATE.meilleursOrdreEgalites=[];
   var departs=[];
   bracketDefs(BRACKET_STATE.taille).tous.forEach(function(d){
    var dependPoule=[d.a,d.b].some(function(src){
@@ -23024,19 +23175,20 @@ function classementFinalData(){
     ordreEgaliteIndex(a.id)-ordreEgaliteIndex(b.id)||
     a.poule.localeCompare(b.poule)||a.id-b.id;});
   var placesFixes=toutesPoulesFinies&&!candidatsCf.length;
-  eliminees.forEach(function(e,i){
-   var voisin=eliminees[i-1]||eliminees[i+1];
-   e.egaliteExacte=!!(!egaliteResolue(e,voisin)&&
-    voisin&&voisin.rang===e.rang&&
-    voisin.v===e.v&&voisin.sets===e.sets&&
-    voisin.jeux===e.jeux&&
-    ((eliminees[i-1]&&eliminees[i-1].rang===e.rang&&
-      eliminees[i-1].v===e.v&&eliminees[i-1].sets===e.sets&&
-      eliminees[i-1].jeux===e.jeux)||
-     (eliminees[i+1]&&eliminees[i+1].rang===e.rang&&
-      eliminees[i+1].barrageTour===e.barrageTour&&
-      eliminees[i+1].v===e.v&&eliminees[i+1].sets===e.sets&&
-      eliminees[i+1].jeux===e.jeux)));});
+  /* v177 : le groupe entier à égalité exacte est signalé,
+     première équipe comprise, parcours de barrage compris
+     dans la comparaison. Avant, la première du groupe
+     échappait au tirage et prenait une place définitive,
+     puis tombait dernière et restait bloquée après tirage.
+     Groupe entièrement tiré : plus aucune égalité signalée.
+     Groupe tiré en partie (ancienne sauvegarde) : tout le
+     groupe est retiré au sort, jamais un reste arbitraire. */
+  eliminees.forEach(function(e){
+   var groupe=eliminees.filter(function(x){
+    return x.rang===e.rang&&x.barrageTour===e.barrageTour&&
+     x.v===e.v&&x.sets===e.sets&&x.jeux===e.jeux;});
+   e.egaliteExacte=groupe.length>1&&!groupe.every(
+    function(x){return ordreEgaliteIndex(x.id)<9999;});});
   eliminees.slice(0,N-B).forEach(function(e,i){
    var team=T(e.id);
    var stats=e.v+" victoire"+(e.v>1?"s":"")+", sets "+
@@ -23501,10 +23653,10 @@ function convTestJeton(nouveau){
   CONV_STATE.test.jeton=Array.from(a).map(function(x){
    return ("0"+x.toString(16)).slice(-2);}).join("");}
  return CONV_STATE.test.jeton;}
-function convLienTest(bloc){
+function convLienTest(bloc,jetonForce){
  var t=convTournoi();
  var q=new URLSearchParams();
- q.set("confirmer",convTestJeton(false));
+ q.set("confirmer",jetonForce||convTestJeton(false));
  q.set("tournoi",openTournoiKey||"");
  q.set("cle","test");
  q.set("nom","Yann HERVÉ (test)");
@@ -25188,9 +25340,9 @@ function convTestHTML(){
   "</summary>"+
   "<div class='convtestbar'>"+
   "<button type='button' class='btn ghost convtestbtn' "+
-  "data-conv-test aria-label='M&#39;envoyer un test de convocation, à moi seul, en copie cachée'>"+
+  "data-conv-test aria-label='M&#39;envoyer un test de convocation, à moi seul'>"+
   "M'envoyer un test</button>"+
-  "<span>À vous seul ("+convDe()+"), en copie cachée. "+
+  "<span>À vous seul ("+convDe()+"). "+
   "Le lien du test est à votre nom : aucun joueur du "+
   "tournoi n'est marqué. Mail s'ouvre, collez dans le "+
   "message vide, puis Envoyer.</span>"+
@@ -25437,6 +25589,10 @@ document.getElementById("screen-convocations")
     :convBlocs().filter(function(b){return b.id===pbid;})[0]
      ||{id:pbid,titre:pbid};
    var pj=convJoueur(pcle);
+   if(!pj||!emailValide(pj.email)){
+    toast("Envoi refusé : e-mail pas valable en fiche pour "+
+     (pj?fmtNom(pj.nom):"ce joueur")+
+     ". Corrigez-le, rien n'est marqué envoyé.",7000);return;}
    renderConvocation();
    if(typeof renderTeams==="function")
     renderTeams(document.getElementById("teamSearch").value);
@@ -25512,19 +25668,29 @@ document.getElementById("screen-convocations")
     convGroupesReels().groupes[0]||
     {id:"TOUS",titre:"Toutes les équipes"};
    var objetTest="[TEST] "+convObjet("Convocation",tTest);
-   /* Nouveau jeton à chaque test : l'ancienne confirmation
-      de test ne peut pas repeindre celui-ci en bleu. */
-   convTestJeton(true);
-   var lienTest=convLienTest(blocTest);
+   /* Nouveau jeton à chaque test envoyé : l'ancienne
+      confirmation ne peut pas repeindre celui-ci en bleu.
+      v177 : le jeton candidat n'est posé qu'après copie
+      réussie ; copie refusée, l'ancien test et sa
+      confirmation possible restent intacts. */
+   var jetonTest="";
+   (function(){var a=new Uint8Array(16);
+    if(window.crypto&&crypto.getRandomValues)
+     crypto.getRandomValues(a);
+    else for(var i=0;i<16;i++)a[i]=Math.floor(Math.random()*256);
+    jetonTest=Array.from(a).map(function(x){
+     return ("0"+x.toString(16)).slice(-2);}).join("");})();
+   var lienTest=convLienTest(blocTest,jetonTest);
    convCopierRiche(blocTest,false,function(ok){
     if(!ok){toast("Copie automatique refusée par "+
      "l'appareil : Mail n'a pas été ouvert. Réessayez.",
      8000);return;}
-    CONV_STATE.test={jeton:CONV_STATE.test.jeton,
-     envoi:Date.now()};
+    CONV_STATE.test={jeton:jetonTest,envoi:Date.now()};
     saveState();renderConvocation();
-    window.location.href=mailtoGroupe([convDe()],objetTest);
-    toast("Mail ouvert en copie cachée à vous seul ("+
+    window.location.href="mailto:"+
+     encodeURIComponent(convDe())+"?subject="+
+     encodeURIComponent(objetTest);
+    toast("Mail ouvert à vous seul ("+
      convDe()+"), message copié : touchez le message vide, "+
      "Coller, puis Envoyer. Votre enveloppe de test est "+
      "rouge. Aucun joueur du tournoi n'est marqué.",
@@ -25648,16 +25814,20 @@ document.getElementById("screen-convocations")
    if(!cles.length){
     toast("Aucun destinataire coché : rien à envoyer.");
     return;}
+   /* v177 : un e-mail mal formé n'est pas un destinataire.
+      Avant, il était retiré en silence de la copie cachée
+      et l'enveloppe passait quand même au rouge : rouge
+      doit dire envoyé, donc envoi refusé et joueur nommé. */
    var sansMail=cles.filter(function(cle){
-    var j=convJoueur(cle);return !j||!j.email;});
+    var j=convJoueur(cle);return !j||!emailValide(j.email);});
    if(sansMail.length){
     var noms=sansMail.slice(0,3).map(function(cle){
      var j=convJoueur(cle);
      return j?fmtNom(j.nom):cle;}).join(", ");
     toast("Envoi refusé : "+sansMail.length+" joueur"+
-     (sansMail.length>1?"s":"")+" sans e-mail en fiche ("+
+     (sansMail.length>1?"s":"")+" sans e-mail valable en fiche ("+
      noms+(sansMail.length>3?", …":"")+
-     "). Renseignez l'e-mail ou décochez, puis réessayez. "+
+     "). Corrigez l'e-mail en fiche ou décochez, puis réessayez. "+
      "Rien n'a été marqué envoyé.",7000);
     return;}
    var mails=cles.map(function(cle){
@@ -25899,10 +26069,10 @@ function commPreparer(canal){
  var ap=document.getElementById("commApercu");
  var lien="",libelle="";
  if(canal==="E-mail"){
-  var mails=sel.filter(function(j){return j.email;})
-   .map(function(j){return j.email;});
+  var mails=adressesPropres(sel.map(function(j){
+   return j.email;}));
   if(!mails.length){
-   toast("Aucun destinataire coché n'a d'e-mail en fiche.");
+   toast("Aucun destinataire coché n'a d'e-mail valable en fiche.");
    return;}
   var corps=texte+"\n\nVous recevez ce message en copie "+
    "cachée (Cci) : aucun destinataire ne voit les autres."+
@@ -26457,12 +26627,10 @@ function tjPreparer(canal){
   (sansAccord>1?"sont retirés":"est retiré")+" de cet envoi. "+
   "Seuls les joueurs avec Accord coché reçoivent.</p>":"";
  if(canal==="E-mail"){
-  var mails=[],vus={};
-  sel.forEach(function(j){
-   if(j.email&&!vus[j.email.toLowerCase()]){
-    vus[j.email.toLowerCase()]=true;mails.push(j.email);}});
+  var mails=adressesPropres(sel.map(function(j){
+   return j.email;}));
   if(!mails.length){
-   toast("Aucun joueur coché n'a d'e-mail en fiche.");return;}
+   toast("Aucun joueur coché n'a d'e-mail valable en fiche.");return;}
   var corps=texte+"\n\nVous recevez ce message en copie "+
    "cachée (Cci) : aucun destinataire ne voit les autres."+
    rgpdTexte();
@@ -27895,6 +28063,11 @@ function applyState(st){
      ?JSON.parse(JSON.stringify(b.barrage)):undefined,
     meilleursTirage:Array.isArray(b.meilleursTirage)
      ?b.meilleursTirage.slice():undefined,
+    ordreEgalites:Array.isArray(b.ordreEgalites)
+     ?b.ordreEgalites.slice():undefined,
+    meilleursOrdreEgalites:
+     Array.isArray(b.meilleursOrdreEgalites)
+     ?b.meilleursOrdreEgalites.slice():undefined,
     tirage:tiragePairesValides(b.tirage)
      ?{paires:b.tirage.paires,
        valideA:typeof b.tirage.valideA==="number"

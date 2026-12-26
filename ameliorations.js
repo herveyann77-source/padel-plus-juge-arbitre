@@ -470,9 +470,9 @@ function donneesPubliques(){
   .filter(function(m){return m.etat!=="termine";})
   .sort(function(x,y){return (x.rot-y.rot)||(x.piste-y.piste);})
   .map(function(m){
-   return[m.label,m.a?m.a.plain:(m.aLab||"À venir"),
-    m.b?m.b.plain:(m.bLab||"À venir"),
-    m.etat==="encours"?"En cours":"À venir"];});
+   return[m.label,m.a?m.a.plain:(m.aLab||"Équipe pas encore connue"),
+    m.b?m.b.plain:(m.bLab||"Équipe pas encore connue"),
+    m.etat==="encours"?"En cours":"Pas encore lancé"];});
  var resultats=data.matchs
   .filter(function(m){return m.etat==="termine";})
   .map(function(m){
@@ -810,7 +810,8 @@ function installerRecherche(){
  bloc.className="v86-recherche";
  bloc.innerHTML=
   "<input type='search' id='v86Recherche' "+
-  "placeholder='Rechercher : joueur, tournoi, club…' "+
+  "placeholder='Rechercher…' "+
+  "aria-label='Rechercher : joueur, tournoi, club' "+
   "aria-label='Rechercher un joueur, un tournoi, un club, "+
   "une règle, une indemnité' autocomplete='off'>"+
   "<div id='v86RechercheResultats' hidden></div>";

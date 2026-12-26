@@ -229,9 +229,11 @@ function installerPropositionJoueur(){
      comme l'ordre, le classement et les résultats. Sans
      poule dans l'adresse, tout le tournoi comme avant. */
   var pouleDemandee=(q.get("poule")||"").toUpperCase();
+  var prefixePhase=q.get("phase")==="2"
+   ?"Phase finale · Poule ":"Qualification · Poule ";
   var proposables=(d.proposables||[]).filter(function(m){
    return !pouleDemandee||String(m.label||"")
-    .indexOf("Poule "+pouleDemandee+" ·")>=0;});
+    .indexOf(prefixePhase+pouleDemandee+" ·")>=0;});
   if(!proposables.length){
    var vieux=document.getElementById("v88Proposer");
    if(vieux)vieux.remove();

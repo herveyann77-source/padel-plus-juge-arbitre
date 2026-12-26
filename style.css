@@ -14568,3 +14568,58 @@ body #screens #screen-planning .plan-pname .plan-prank{
 .tvfull .tvpoule.sans-qr .tvpoule-corps,
 .tvfull .tvpoules-duo .tvpoule.sans-qr .tvpoule-corps{
  grid-template-columns:minmax(0,1fr)}
+
+/* ===== v177 (tour global, 26/12/2026) : écrans mesurés
+   à 1366 et 1180. Planning : l'état du match sortait de
+   sa carte (« TERM » au lieu de « TERMINÉ »). Encart
+   court « Poule A · M1 » à 1366 menu ouvert et à 1180,
+   phase complète dans la légende au-dessus. Vue TV Planning : titre court,
+   « EN COURS » ne chevauche plus. Poules et Planning à
+   1180 : place rendue aux noms, jamais coupés. ===== */
+body #screens #screen-planning .plan-phase-court{display:none}
+body #screens #screen-planning .plan-top{gap:4px}
+body #screens #screen-planning .plan-phase{
+ font-size:9.5px;padding:2px 5px;white-space:nowrap}
+body #screens #screen-planning .plan-etat{
+ font-size:9.5px;padding:2px 5px;white-space:nowrap}
+body #screens #screen-planning .plan-top .mf-badge{
+ font-size:9.5px;padding:2px 4px}
+.tvfull .tvmatch-lab span{
+ min-width:0;white-space:nowrap;overflow:hidden;
+ text-overflow:clip}
+.tvfull .tvmatch-lab b{flex:none;white-space:nowrap}
+@media(max-width:1400px){
+ body #screens #screen-planning .plan-phase-plein{
+  display:none}
+ body #screens #screen-planning .plan-phase-court{
+  display:inline}}
+@media(max-width:1280px){
+ body #screens #screen-poules .pm-rightcol{width:112px}
+ body #screens #screen-poules .pm-scorecol{width:112px}
+ body #screens #screen-poules .pm-rightcol .pm-lancer,
+ body #screens #screen-poules .pm-rightcol .pm-scorebtn{
+  width:104px;min-width:104px;font-size:14px}
+ body #screens #screen-poules .pm-idcol{width:46px}
+ body #screens #screen-poules .pm-seed{
+  width:28px;height:28px;font-size:12px}
+ body #screens #screen-poules .pm-line{gap:5px}
+ body #screens #screen-poules .pm-line .pm-row{
+  padding:5px;gap:6px}
+ body #screens #screen-planning .plan-digit{
+  width:24px;min-width:24px;max-width:24px}
+ body #screens #screen-planning .plan-team{
+  grid-template-columns:18px minmax(0,1fr) auto;
+  column-gap:4px}
+ body #screens #screen-planning .plan-coupe{
+  width:18px;height:18px;font-size:12px}
+ body #screens #screen-poules .pooltable th,
+ body #screens #screen-poules .pooltable td{
+  padding-left:3px;padding-right:3px;font-size:12px}}
+@media(max-width:1280px){
+ body #screens #screen-poules .poolplayer{font-size:13px}
+ body #screens #screen-poules .poolplayer .pclt{
+  font-size:11px;margin-left:3px}
+ body #screens #screen-poules .poolpts{
+  min-width:32px;padding:0 6px;font-size:14px}
+ body #screens #screen-poules table.pooltable th{
+  padding-left:3px;padding-right:3px}}

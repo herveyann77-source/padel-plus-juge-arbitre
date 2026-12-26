@@ -219,14 +219,25 @@ function afficherPageDirecte(){
      demandée n'existe plus (phase finale), tout s'affiche
      plutôt qu'une page vide. */
   var pouleDemandee=(q.get("poule")||"").toUpperCase();
+  /* v177 : le QR porte la phase. Phase finale scannée,
+     seuls ses matchs et résultats ; qualification scannée,
+     seuls les siens. Avant, les deux phases se mélangeaient
+     sur la page téléphone. */
+  var phaseDemandee=q.get("phase")==="2"?2:1;
+  var prefixePhase=phaseDemandee===2
+   ?"Phase finale · Poule ":"Qualification · Poule ";
   function deLaPoule(m){
    return !pouleDemandee||String(m[0]||"")
-    .indexOf("Poule "+pouleDemandee+" ·")>=0;}
+    .indexOf(prefixePhase+pouleDemandee+" ·")>=0;}
   var ordreAffiche=(d.ordre||[]).filter(deLaPoule);
   var resultatsAffiches=(d.resultats||[]).filter(deLaPoule);
   var poulesAffichees=(d.poules||[]).filter(function(p){
-   return !pouleDemandee||
-    String(p[0]).slice(-1)===pouleDemandee;});
+   if(!pouleDemandee)return true;
+   var lab=String(p[0]);
+   return lab.slice(-1)===pouleDemandee&&
+    (phaseDemandee===2
+     ?lab.indexOf("Phase finale")===0
+     :lab.indexOf("Phase finale")!==0);});
   if(pouleDemandee&&!poulesAffichees.length){
    ordreAffiche=d.ordre||[];resultatsAffiches=d.resultats||[];
    poulesAffichees=d.poules||[];pouleDemandee="";}
@@ -237,8 +248,10 @@ function afficherPageDirecte(){
    "font-size:12px;color:#7ef0d4;margin:0'>● PAGE JOUEURS — "+
    (arrete?"DIRECT ARRÊTÉ":"EN DIRECT")+"</p><h1 style='margin:8px 0 4px;font-size:30px;"+
    "color:#fff'>"+esc(d.titre)+"</h1><p style='margin:0'>"+
-   esc(d.date)+(pouleDemandee?" · Poule "+
-    esc(pouleDemandee):"")+" · mis à jour à "+esc(majTxt)+
+   esc(d.date)+(pouleDemandee?" · "+
+    (phaseDemandee===2?"Phase finale":"Qualification")+
+    " · Poule "+esc(pouleDemandee):"")+
+    " · mis à jour à "+esc(majTxt)+
    ", la page se rafraîchit toute seule</p>"+
    (arrete?"<p style='margin:8px 0 0;color:#ffd9a8'>Le direct "+
     "a été arrêté par le juge-arbitre : dernière version "+
@@ -258,7 +271,9 @@ function afficherPageDirecte(){
    (poulesAffichees.length?
     "<div class='v86-public-card'><h2>Poules</h2>"+
     poulesAffichees.map(function(p){
-     return "<h3>Poule "+esc(p[0])+"</h3>"+
+     return "<h3>"+esc(String(p[0]).indexOf("Phase finale")===0
+      ?"Phase finale · Poule "+String(p[0]).slice(-1)
+      :"Poule "+p[0])+"</h3>"+
       p[1].map(function(s){
        return "<div class='v86-public-ligne'><span>"+esc(s[0])+
         ". "+esc(s[1])+(s[3]?"<small style='display:block;"+
