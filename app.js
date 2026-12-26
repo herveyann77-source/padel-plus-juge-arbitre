@@ -3576,11 +3576,14 @@ function carteSpecTournoi(type,bloc){
    partageTexte:CONV_STATE.libreObjet.trim()||titre};}
  var heure=convHeureFr(convHeure(t,bloc?bloc.id:"TOUS"));
  var relance=type==="relance";
+ var sansPoules=convSansPoules(t);
  var sousConv=t?tdDateComplete(t)+" · "+t.club:"";
  return{photo:clubPhotoNom(t?t.club:""),
   kicker:relance?"Relance":"Convocation",titre:titre,
   sous:sousConv,club:t?t.club:"",
-  grandes:[{label:"Votre convocation",valeur:heure},
+  grandes:sansPoules
+   ?[{label:"Votre convocation",valeur:heure}]
+   :[{label:"Votre convocation",valeur:heure},
    {label:convBlocInfo(bloc).label,valeur:convBlocInfo(bloc).valeur}],
   texte:relance
    ?"Bonjour,\n\nNous n'avons pas encore reçu votre "+
@@ -3589,12 +3592,12 @@ function carteSpecTournoi(type,bloc){
     "toucher, c'est confirmé."
    :"Bonjour,\n\nVous êtes convoqué à "+heure+
     (t?" à "+t.club:"")+
-    (bloc?" ("+convBlocInfo(bloc).label.toLowerCase()+
+    (!sansPoules&&bloc?" ("+convBlocInfo(bloc).label.toLowerCase()+
      " : "+convBlocInfo(bloc).valeur+")":"")+
     ". Merci de confirmer en touchant votre nom dans "+
-    "le message : un seul toucher, c'est confirmé. "+
-    (typeof convNoteFormule==="function"
-     ?convNoteFormule():""),
+    "le message : un seul toucher, c'est confirmé."+
+    (!sansPoules&&typeof convNoteFormule==="function"
+     ?" "+convNoteFormule():""),
   bouton:"Touchez votre nom dans le message",
   bouton2:"Une question ? Répondre à Yann",
   partageTexte:(relance?"Relance":"Convocation")+" — "+
@@ -23309,6 +23312,21 @@ function convNormalise(x){
  return d;}
 function convTournoi(){
  return openTournoiKey?calTournoiByKey(openTournoiKey):null;}
+/* P500, convocation simple (Yann, 26/12/2026 : « je ne
+   veux pas qu'apparaissent les poules, merci d'enlever
+   les poules, les équipes à jouer pour les P500.
+   T'envoies que l'heure de la convocation et c'est
+   tout, avec la confirmation bien sûr ») : côté joueur,
+   ni poule, ni formule, ni matchs, ni composition des
+   équipes, ni case Padel+ Joueur qui parle de « ta
+   poule ». Seulement l'heure en gros et la confirmation
+   (les noms à toucher restent : c'est la confirmation).
+   L'organisation interne de Yann (groupes, heures par
+   groupe) ne change pas. Les autres catégories gardent
+   le message complet validé. */
+function convSansPoules(t){
+ t=t||convTournoi();
+ return !!(t&&t.cat==="P500");}
 function convGenre(t){
  return t?(t.genre==="Hommes"?"Messieurs":t.genre||""):"";}
 function convTitreTournoi(t){
@@ -23665,9 +23683,10 @@ function convLienTest(bloc,jetonForce){
  var heureLien=convHeureEffective(bloc,null);
  q.set("heure",heureLien?convHeureFr(heureLien)
   :"Selon votre groupe");
- q.set("groupe",convBlocInfo(bloc).valeur);
- q.set("formule",convFormuleLabel());
- q.set("matchs",convMatchsLabel());
+ if(!convSansPoules(t)){
+  q.set("groupe",convBlocInfo(bloc).valeur);
+  q.set("formule",convFormuleLabel());
+  q.set("matchs",convMatchsLabel());}
  return location.origin+location.pathname+"?"+q.toString();}
 function convEnveloppeSVG(){
  return "<svg viewBox='0 0 24 24' fill='none' "+
@@ -23991,9 +24010,10 @@ function convLienConfirmation(cle,bloc){
  var blocReel=cle?convBlocs().filter(function(b){
    return b.id===convBlocIdPourEquipe(
     +String(cle).split("-")[0]);})[0]:bloc;
- q.set("groupe",convBlocInfo(blocReel||bloc).valeur);
- q.set("formule",convFormuleLabel());
- q.set("matchs",convMatchsLabel());
+ if(!convSansPoules(t)){
+  q.set("groupe",convBlocInfo(blocReel||bloc).valeur);
+  q.set("formule",convFormuleLabel());
+  q.set("matchs",convMatchsLabel());}
  if(!cle){var clesLien=bloc?convClesBloc(bloc).filter(
    function(c){return convCoche(bloc.id,c);}):
    convClesEquipes(TEAMS.map(function(eq){return eq.id;}));
@@ -24294,6 +24314,9 @@ function afficherPageConfirmation(){
    groupeNote=groupeNote||"La composition peut être "+
     "modifiée à tout moment par le juge-arbitre.";}}
  var nom=q.get("nom")||"";
+ /* P500 : heure et confirmation seulement, même pour un
+    ancien lien qui porterait encore poule et formule. */
+ var sansPoules=/^P500\b/.test(q.get("titre")||"");
  /* Case accord : avant les noms sur le lien groupé, pour
     qu'elle puisse être cochée avant le toucher qui confirme
     en un seul geste. Jamais pré-cochée, disparaît seulement
@@ -24357,13 +24380,14 @@ function afficherPageConfirmation(){
   "font-weight:900;letter-spacing:2px;color:#5b7a93'>VOTRE "+
   "CONVOCATION</div><div style='font-size:34px;font-weight:900;"+
   "color:#0a2540'>"+pfEsc(q.get("heure")||"")+"</div></div>"+
-  "<div style='flex:1;background:#eef6fb;border-radius:14px;"+
+  (sansPoules?""
+  :"<div style='flex:1;background:#eef6fb;border-radius:14px;"+
   "padding:16px;text-align:center'><div style='font-size:12px;"+
   "font-weight:900;letter-spacing:2px;color:#5b7a93'>"+
   pfEsc(groupeLabel.toUpperCase())+
   "</div><div style='font-size:24px;font-weight:900;"+
   "color:#0a2540;padding-top:6px'>"+pfEsc(groupeValeur)+
-  "</div></div></div>"+
+  "</div></div>")+"</div>"+
   (q.get("confirmer")==="groupe"
    ?(function(){
      var liste=(q.get("joueurs")||"").split("\n").filter(Boolean)
@@ -24417,6 +24441,7 @@ function afficherPageConfirmation(){
     "Un seul toucher dans le mail suffit, ne touchez "+
     "rien d'autre.</p>")+
   (function(){
+   if(sansPoules)return "";
    function ligne(lab,val,sous){
     if(!val)return "";
     return "<div style='display:flex;justify-content:space-between;"+
@@ -24460,7 +24485,7 @@ function afficherPageConfirmation(){
   (q.get("confirmer")==="groupe"?"":accordHTML)+
   "<p style='color:#5a7186'>En cas d'empêchement, réponds à "+
   "ce mail.</p>"+
-  padelJoueurDiscretHTML()+
+  (sansPoules?"":padelJoueurDiscretHTML())+
   "<p style='color:#5a7186;font-size:13px'>"+
   rgpdTexte().replace(/^\n\n—\n/,"")+"</p>"+
   "<p style='color:#0a2540'>Sportivement,<br>"+
@@ -24850,7 +24875,8 @@ function convCorpsTexte(cle,bloc,relance,lienForce){
  var heureBrute=convHeureEffective(bloc,cle);
  var heure=heureBrute?convHeureFr(heureBrute):"selon votre groupe";
  var cp=t?clubPublic(t.club):null;
- var compo=convComposition(bloc);
+ var sansPoules=convSansPoules(t);
+ var compo=sansPoules?[]:convComposition(bloc);
  var lignes=[
   "CONVOCATION",
   convTitreTournoi(t),
@@ -24858,12 +24884,12 @@ function convCorpsTexte(cle,bloc,relance,lienForce){
   "Bonjour"+(nomPerso?" "+nomPerso.split(" ")[0]:"")+",",
   "",
   "TON HEURE DE CONVOCATION : "+heure,
-  t?tdDateComplete(t):"",
-  "",
+  t?tdDateComplete(t):""];
+ if(!sansPoules)lignes.push("",
   "Tournoi : "+convTitreTournoi(t),
   "Lieu : "+(t?t.club:"")+(cp?" — "+cp.adresse:""),
   "Formule : "+convFormuleLabel(),
-  "Matchs : "+convMatchsLabel()];
+  "Matchs : "+convMatchsLabel());
  if(compo.length){
   lignes.push("",convBlocInfo(bloc).compoTitre);
   compo.forEach(function(l){lignes.push(l);});
@@ -24896,14 +24922,16 @@ function convCorpsTexte(cle,bloc,relance,lienForce){
   "En cas d'empêchement, réponds à ce mail.",
   "",
   "Ajoutez cette adresse à vos contacts pour recevoir les "+
-  "futures convocations.",
+  "futures convocations.");
+ if(!sansPoules)lignes.push(
   "",
   "PADEL+ JOUEUR",
   PADEL_JOUEUR_TEXTE,
   "",
   "Le jour du tournoi, pour envoyer ton score depuis ta piste "+
   "(vidéo de 28 s) :",
-  PADEL_JOUEUR_VIDEO,
+  PADEL_JOUEUR_VIDEO);
+ lignes.push(
   "",
   "Sportivement,",
   "Yann HERVÉ",
@@ -24925,7 +24953,8 @@ function convEmailHTML(bloc,relance,cle,lienForce,apercu){
  var heureBrute=convHeureEffective(bloc,cle);
  var heure=heureBrute?convHeureFr(heureBrute):"Selon votre groupe";
  var cp=t?clubPublic(t.club):null;
- var compo=convComposition(bloc);
+ var sansPoules=convSansPoules(t);
+ var compo=sansPoules?[]:convComposition(bloc);
  var titreCompo=convBlocInfo(bloc).compoTitre;
  var lienBrut=lienForce||
   convLienConfirmation(cle||null,bloc);
@@ -24974,12 +25003,13 @@ function convEmailHTML(bloc,relance,cle,lienForce,apercu){
   "line-height:1.1'>"+pfEsc(heure)+"</div>"+
   "<div style='color:#cfe3f2;font-weight:700;font-size:16px'>"+
   pfEsc(t?tdDateComplete(t):"")+"</div></td></tr></table>"+
-  "<table role='presentation' cellpadding='0' cellspacing='0' "+
+  (sansPoules?""
+  :"<table role='presentation' cellpadding='0' cellspacing='0' "+
   "width='100%' style='margin-top:8px'>"+
   ligne("Tournoi",convTitreTournoi(t))+
   ligne("Lieu",t?t.club:"",cp?cp.adresse:"")+
   ligne("Formule",convFormuleLabel())+
-  ligne("Matchs",convMatchsLabel())+"</table>"+
+  ligne("Matchs",convMatchsLabel())+"</table>")+
   (compo.length
    ?"<table role='presentation' cellpadding='0' "+
     "cellspacing='0' width='100%' style='margin-top:18px'>"+
@@ -25007,7 +25037,7 @@ function convEmailHTML(bloc,relance,cle,lienForce,apercu){
   "<p style='color:#5a7186;font-size:14px;margin:8px 0 0'>"+
   "Ajoutez cette adresse à vos contacts pour recevoir les "+
   "futures convocations.</p>"+
-  padelJoueurDiscretHTML()+
+  (sansPoules?"":padelJoueurDiscretHTML())+
   "<p style='margin:20px 0 0;font-size:16px;line-height:1.55'>"+
   "Sportivement,<br><b>Yann HERVÉ</b><br>06 10 21 11 15</p>"+
   "<p style='color:#5a7186;font-size:12.5px;line-height:1.55;"+
