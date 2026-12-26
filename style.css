@@ -6032,8 +6032,10 @@ details.fold.mesclubs>summary .cf-sub{color:var(--mut);font-size:14.5px;
 .qa b{display:block;color:var(--ink);margin-bottom:3px}
 .qa p{margin:0;color:var(--mut);font-size:14.5px;line-height:1.5}
 .pyr{display:grid;gap:7px;margin-top:8px}
-.pyr div{border-radius:10px;color:#ffffff;font-weight:800;padding:10px 14px;
- display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14.5px}
+.pyr div{border-radius:10px;color:#ffffff;font-weight:800;padding:8px 14px;
+ display:flex;justify-content:space-between;align-items:center;gap:12px;
+ height:56px;font-size:14.5px;line-height:1.2}
+.pyr div span:last-child{text-align:right;min-width:0}
 .accueil2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .accueil2 button{border:0;border-radius:20px;padding:34px 22px;font:inherit;cursor:pointer;
  text-align:left;color:#ffffff;background:linear-gradient(140deg,#0a2540,#0e4d64)}
@@ -8840,10 +8842,26 @@ body #screens #screen-creation details.fold:hover{
 .bar-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
  gap:12px}
 .bar-cartes .bm-card{margin:0}
-.convtestbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
- background:#fff;border:1.5px solid #14d8b4;border-radius:14px;
- padding:12px 16px;margin:0 0 14px;
+/* Test de Yann pliable, fermé par défaut (Yann,
+   26/12/2026) : une ligne fine, enveloppe et état
+   visibles ; le gros bloc seulement déplié. */
+.convtestpli{background:#fff;border:1.5px solid #14d8b4;
+ border-radius:14px;margin:0 0 14px;
  box-shadow:0 2px 10px rgba(10,37,64,.05)}
+.convtestpli>summary{display:flex;align-items:center;
+ gap:14px;flex-wrap:wrap;cursor:pointer;
+ padding:8px 16px;min-height:44px;list-style:none}
+.convtestpli>summary::-webkit-details-marker{display:none}
+.convtesttitre{font-weight:800;font-size:15px;color:#0a2540;
+ white-space:nowrap}
+.convtestpli .convtestetat{color:#5b6b7c;font-size:14px}
+.convtestchev{margin-left:auto;font-size:22px;line-height:1;
+ color:#0aa887;font-weight:800;transition:transform .15s}
+.convtestpli[open] .convtestchev{transform:rotate(90deg)}
+.convtestpli:not([open]) .convtestbar{display:none}
+.convtestbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+ border-top:1px solid #e3f5ef;
+ padding:12px 16px}
 .convtestbar span{color:#5b6b7c;font-size:14px}
 .convtestetat{display:inline-flex;align-items:center;gap:8px}
 .convtestetat .convicon{flex:none;display:inline-flex;
@@ -10509,11 +10527,51 @@ border-radius:16px}
  background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
 .tvfull .tvprogressline i{display:block;height:100%;
  background:var(--turq);border-radius:99px;
- transition:width .6s ease}
+ transition:width .22s cubic-bezier(.22,.61,.21,1)}
 .tvfull .tvstage{flex:1;min-height:0;display:flex;
- padding:clamp(14px,2vh,26px) 0 8px}
-.tvfull .tvpage{flex:1;min-height:0;display:flex;
- animation:tvfade .7s ease}
+ padding:clamp(14px,2vh,26px) 0 8px;overflow:hidden;
+ overflow:clip;overflow-clip-margin:16px}
+.tvfull .tvpage{position:relative;flex:1;min-height:0;
+ display:flex}
+/* v158 (Yann, 26/12/2026, démo) : changement de page
+   Vue TV classe, moderne, hyper rapide. La nouvelle page
+   entre en 0,22 seconde du côté du sens de lecture, avec
+   un fin balayage de lumière turquoise. L'en-tête et la
+   barre du bas ne bougent pas. Aucun effet quand la même
+   page se met simplement à jour. */
+.tvfull .tvpage-entre-avant,
+.tvfull .tvpage-entre-arriere{will-change:transform,opacity}
+.tvfull .tvpage-entre-avant{
+ animation:tvpage-avant .22s cubic-bezier(.22,.61,.21,1) both}
+.tvfull .tvpage-entre-arriere{
+ animation:tvpage-arriere .22s cubic-bezier(.22,.61,.21,1) both}
+.tvfull .tvpage-entre-avant::after,
+.tvfull .tvpage-entre-arriere::after{content:"";
+ position:absolute;top:0;bottom:0;width:18%;z-index:6;
+ pointer-events:none;opacity:0;
+ background:linear-gradient(90deg,transparent,
+  rgba(45,212,191,.20),rgba(255,255,255,.10),transparent);
+ transform:skewX(-12deg)}
+.tvfull .tvpage-entre-avant::after{left:-24%;
+ animation:tvbalayage-avant .22s cubic-bezier(.22,.61,.21,1) both}
+.tvfull .tvpage-entre-arriere::after{right:-24%;
+ animation:tvbalayage-arriere .22s cubic-bezier(.22,.61,.21,1) both}
+@keyframes tvpage-avant{
+ from{opacity:.16;transform:translate3d(34px,0,0) scale(.994)}
+ 55%{opacity:.82}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes tvpage-arriere{
+ from{opacity:.16;transform:translate3d(-34px,0,0) scale(.994)}
+ 55%{opacity:.82}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes tvbalayage-avant{
+ 0%{opacity:0;transform:translateX(0) skewX(-12deg)}
+ 35%{opacity:1}
+ 100%{opacity:0;transform:translateX(760%) skewX(-12deg)}}
+@keyframes tvbalayage-arriere{
+ 0%{opacity:0;transform:translateX(0) skewX(-12deg)}
+ 35%{opacity:1}
+ 100%{opacity:0;transform:translateX(-760%) skewX(-12deg)}}
 .tvfull .tvpage>*{flex:1;min-height:0;width:100%}
 .tvfull h4{color:#fff;font-size:clamp(30px,3.4vw,54px);
  margin:0 0 18px;line-height:1.05}
@@ -10706,7 +10764,8 @@ margin:auto 0}
  .tvfull .tvclassement-list{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){
- .tvfull .tvpage{animation:none}
+ .tvfull .tvpage,.tvfull .tvpage::after{animation:none}
+ .tvfull .tvprogressline i{transition:none}
  .tvfull .tvticker-track{animation:none}
 }
 
@@ -10751,6 +10810,39 @@ margin:auto 0}
  min-height:34px;background:transparent}
 .convdestwrap .convdest:hover{background:#f2fdf9}
 .convdestwrap .convnom{font-size:16px}
+/* Heure exacte de confirmation sous le nom, en bleu,
+   à la seconde, sans bouger l'organisation. */
+.convdestwrap .convconfirmele{display:block;margin-top:2px;
+ font-size:12.5px;line-height:1.3;font-weight:700;
+ color:#1d6fd1}
+/* Liste qui a cliqué, à quelle heure : compacte,
+   deux colonnes, même minute signalée en orange. */
+.convconfliste{background:#ffffff;border:1.5px solid #c3d4e2;
+ border-radius:12px;padding:10px 14px 12px;margin:0 0 14px}
+.convconfliste>summary{cursor:pointer;font-weight:800;
+ font-size:16px;color:#0a2540;padding:4px 0}
+.convconfalerte{background:#fff7e8;border:1.5px solid #e3a008;
+ border-radius:9px;padding:8px 12px;margin:8px 0;
+ font-size:14.5px;font-weight:700;color:#6b4e00}
+.convconfgrid{display:grid;grid-template-columns:1fr 1fr;
+ gap:6px 14px;margin-top:8px}
+.convconfrow{display:flex;align-items:center;gap:4px 8px;
+ flex-wrap:wrap;
+ background:#f2f7fb;border-radius:9px;padding:6px 10px;
+ min-width:0}
+.convconfrow.suspect{background:#fff7e8;
+ outline:1.5px solid #e3a008}
+.convconfqui{display:flex;flex-direction:column;min-width:0;
+ flex:1 1 180px}
+.convconfqui b{font-size:14.5px;color:#0a2540}
+.convconfqui span{font-size:12px;color:#5a7186}
+.convconfquand{font-size:12.5px;font-weight:700;
+ color:#1d6fd1;flex:1 1 100%;padding-left:28px}
+.convconfbadge{background:#e3a008;color:#ffffff;
+ border-radius:999px;padding:1px 8px;font-size:11px;
+ white-space:nowrap}
+@media (max-width:900px){
+ .convconfgrid{grid-template-columns:1fr}}
 .convbtns{display:flex;gap:6px}
 .convmini{flex:1 1 0;display:inline-flex;align-items:center;
  justify-content:center;min-height:32px;padding:5px 8px;
@@ -11064,25 +11156,54 @@ border-radius:99px}
  background:#ffd94d;overflow:hidden;margin-top:20px}
 .tvfull .tvhist-duel-barre i{display:block;height:100%;
  background:#8b7cf6}
-.tvfull .tvpoints-grid{flex:1; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
-.tvfull .tvpoints-case{background:rgba(255,255,255,.07);
+/* v155 : grille qui tient dans la hauteur disponible,
+   cases fines de même hauteur, toutes les places
+   visibles, rien sous la barre du bas. Le nombre de
+   colonnes et de lignes vient de tvPagePoints. */
+.tvfull .tvpoints-page .tvhist-note{margin-bottom:12px}
+.tvfull .tvpoints-grid{flex:1;min-height:0;display:grid;
+ grid-template-columns:repeat(var(--tvpoints-cols,5),minmax(0,1fr));
+ grid-template-rows:repeat(var(--tvpoints-lignes,4),minmax(0,112px));
+ gap:10px;align-content:center}
+.tvfull .tvpoints-case{display:flex;flex-direction:column;
+ align-items:center;justify-content:center;min-width:0;min-height:0;
+ background:rgba(255,255,255,.07);
  border:2px solid #2a5a86;border-radius:16px;
- padding:20px 12px;text-align:center}
+ padding:6px 8px;text-align:center}
 .tvfull .tvpoints-case.premier{border-color:#ffd94d;
  background:rgba(113,86,0,.42)}
+/* v164 : mini séparation très fine entre la place
+   (1er, 2e…) et les points (250, 213…), trait très
+   léger centré sous la place, hauteur inchangée. */
 .tvfull .tvpoints-case span{display:block;color:#a9c6da;
- font-size:clamp(18px,1.6vw,25px);font-weight:800}
+ font-size:clamp(14px,1.25vw,19px);font-weight:800;line-height:1.1;
+ position:relative}
+.tvfull .tvpoints-case span::after{content:"";position:absolute;
+ left:50%;transform:translateX(-50%);bottom:-4px;
+ width:52px;height:1px;
+ background:rgba(169,198,218,.32)}
+.tvfull .tvpoints-case.premier span::after{
+ background:rgba(255,217,77,.38)}
 .tvfull .tvpoints-case b{display:block;color:#ffd94d;
- font-size:clamp(40px,4vw,68px);line-height:1.1}
-.tvfull .tvpoints-case small{color:#cfe2ef;font-weight:700}
+ font-size:clamp(30px,3.1vw,50px);line-height:1.05}
+.tvfull .tvpoints-case small{display:block;color:#cfe2ef;
+ font-size:clamp(12px,1vw,15px);font-weight:700;line-height:1.1}
+.tvfull .tvpoints-grid.dense .tvpoints-case b{
+ font-size:clamp(24px,2.4vw,38px)}
 .tvfull .tvpyr-cols{display:grid;grid-template-columns:1fr 1fr;
  gap:34px;flex:1;align-content:center}
 .tvfull .tvpyr-col h5{color:#fff;text-align:center;margin:0 0 14px;
  font-size:clamp(26px,2.6vw,42px)}
+/* Toutes les couches de la pyramide à la même hauteur,
+   couronne P1000 comprise : son texte long tient en
+   deux lignes, aucune couche ne gonfle (Yann 26/12). */
 .tvfull .tvpyr-col .tvpyr-row{padding:clamp(9px,1.4vh,16px) 20px;
- margin-bottom:9px}
-.tvfull .tvpyr-col .tvpyr-row b{font-size:clamp(24px,2.4vw,40px)}
-.tvfull .tvpyr-col .tvpyr-row span{font-size:clamp(16px,1.5vw,24px)}
+ margin-bottom:9px;height:clamp(60px,9vh,88px);gap:16px}
+.tvfull .tvpyr-col .tvpyr-row b{font-size:clamp(24px,2.4vw,40px);
+ flex:none}
+.tvfull .tvpyr-col .tvpyr-row span{font-size:clamp(16px,1.5vw,24px);
+ line-height:1.15;min-width:0}
+.tvfull .tvpyr-col .tvpyr-row em{flex:none}
 .tvfull .tvlogo-ecran{display:flex;flex-direction:column;
  align-items:center;justify-content:center;height:100%;gap:26px}
 .tvfull .tvlogo-ecran img{width:min(72%,980px)}
@@ -11114,7 +11235,7 @@ border-radius:99px}
  .tvfull .tvstats-details{display:none}
  .tvfull .tvpyr-note{font-size:16px;margin-bottom:8px}
  .tvfull .tvpyr-col h5{font-size:26px;margin-bottom:8px}
- .tvfull .tvpyr-col .tvpyr-row{padding:5px 14px}
+ .tvfull .tvpyr-col .tvpyr-row{padding:5px 14px;height:56px}
  .tvfull .tvpyr-col .tvpyr-row b{font-size:23px}
  .tvfull .tvpyr-col .tvpyr-row span{font-size:15px}
  .tvfull .tvpoule-corps .tvstand>*:nth-child(4),
@@ -11716,10 +11837,9 @@ body #screen-tv .tvfull .tvchoix-actions button:hover{
  justify-content:center;align-content:center}
 .tvfull .tvhist-cartes .tvhist-carte{
  flex:0 1 calc(33.333% - 14px);min-width:0}
-.tvfull .tvpoints-grid{display:flex;flex-wrap:wrap;
- justify-content:center;align-content:center}
-.tvfull .tvpoints-grid .tvpoints-case{
- flex:0 1 calc(25% - 11px);min-width:0}
+/* v155 : la grille Points à gagner est définie plus
+   haut (colonnes selon le nombre d'équipes), pas en
+   4 par ligne qui coupait le bas. */
 .tvfull .tvstats-page .tvstats-details{display:flex;
  flex-wrap:wrap;justify-content:center}
 .tvfull .tvstats-page .tvstats-details p{
@@ -11732,8 +11852,7 @@ body #screen-tv .tvfull .tvchoix-actions button:hover{
  .tvfull .tvresultats-grid .tvmatch{flex-basis:100%}
  .tvfull .tvhist-cartes .tvhist-carte{
   flex-basis:calc(50% - 10px)}
- .tvfull .tvpoints-grid .tvpoints-case{
-  flex-basis:calc(50% - 7px)}
+ .tvfull .tvpoints-grid{gap:8px}
  .tvfull .tvstats-page .tvstats-details p{flex-basis:100%}}
 /* logiciel : Équipes (8 = 4 + 4, reste centré),
    indemnités (3 sommes), tableau classement, barrage */
@@ -13917,3 +14036,304 @@ body .convlegende .convicon.bleu{width:20px;height:20px;
 body .convlegende>span>.convpoint{width:10px;height:10px;
  margin:0 12px 0 5px}
 body .pf-conv-etat .convicon{margin-right:6px}
+
+/* v150 (Yann, 26/12/2026) : Envoyer marque envoyé tout
+   de suite, enveloppes rouges, plus de confirmation au
+   retour de Mail. « Pas envoyé » reste discret, à droite
+   du bandeau vert, pour corriger si Yann a annulé dans
+   Mail. Même bouton discret près du joueur après un
+   envoi personnel. */
+#screen-convocations .convenvoye{align-items:center;gap:12px}
+#screen-convocations .convenvoye>span{min-width:0;overflow:hidden;
+ text-overflow:ellipsis}
+.convpasenvoye{flex:none;margin-left:auto;min-height:30px;
+ padding:3px 12px;font-size:12.5px;font-weight:700;
+ color:#5d7d95;background:transparent;
+ border:1px solid #b9d6c2;border-radius:999px;cursor:pointer}
+.convpasenvoye:hover{color:#0b6b34;border-color:#0aa887;
+ background:#ffffff}
+.convpasenvoye:focus-visible{outline:3px solid #0aa887;
+ outline-offset:2px}
+.convbtns .convpasenvoye{margin-left:0}
+@media(max-width:680px){
+ #screen-convocations .convenvoye{white-space:normal}
+ .convpasenvoye{min-height:34px}}
+
+/* v152 (Yann, 26/12/2026, capture Vue TV Planning
+   version 149) : le match Piste 4 n'était pas aligné
+   avec les cellules de gauche parce qu'un nom long
+   (« Alexandre COUENNAUX ») passe sur deux lignes et
+   grandit sa cellule, ce qui poussait « ENSUITE » et
+   le match suivant plus bas que sur les autres pistes.
+   Les quatre pistes partagent maintenant les mêmes
+   lignes (sous-grille) : en-tête, premier match,
+   « SUIVI DE », match suivant ont la même hauteur et
+   le même haut sur toutes les pistes, noms entiers,
+   jamais coupés. « ENSUITE » devient « SUIVI DE ». */
+@supports (grid-template-rows:subgrid){
+ .tvfull .tvplanning{grid-template-rows:auto auto auto auto 1fr}
+ .tvfull .tvplanning .tvpiste{display:grid;
+  grid-row:1/-1;grid-template-rows:subgrid}
+}
+.tvfull .tvplanning .tvmatch.planning{display:flex;
+ flex-direction:column}
+.tvfull .tvplanning .tvmatch.planning .tvmatch-row{
+ flex:1;align-items:center}
+.tvfull .tvplanning .tvmatch-lab{gap:6px;
+ font-size:clamp(12.5px,0.98vw,16px);letter-spacing:.04em}
+.tvfull .tvplanning .tvmatch-lab>span{min-width:0}
+.tvfull .tvplanning .tvmatch-lab b{flex:none;
+ text-align:right}
+.tvfull .tvplanning .tvlibre{display:flex;
+ align-items:center;justify-content:center;margin:0}
+
+/* v153 (Yann, 26/12/2026, capture Vue TV Poules
+   version 149) : QR mal fait, pas lisible, décalé.
+   Cause : tout le classement voyageait dans l'adresse,
+   93 cases de côté dans une carte trop petite, et le
+   dessin débordait de sa colonne. Maintenant le QR
+   pointe sur la page joueurs en direct (45 cases),
+   carte blanche carrée bien placée dans sa colonne,
+   QR en pleine largeur de la carte, noir sur blanc,
+   marge blanche de 4 cases, bords nets. Même dessin
+   net pour le QR direct, le QR télé et le QR photo. */
+.tvfull .tvqr-svg,.v86-qr svg,.tvtele-qr svg{
+ shape-rendering:crispEdges}
+.tvfull .tvpoules-duo .tvpoule-corps{
+ grid-template-columns:minmax(0,1fr) clamp(148px,10.5vw,176px);
+ gap:clamp(16px,1.6vw,28px);align-items:center}
+.tvfull .tvpoules-duo .tvqr-carte{
+ width:100%;max-width:176px;justify-self:center;
+ align-self:center;box-sizing:border-box;
+ background:#ffffff;border-radius:16px;
+ padding:12px 12px 10px;text-align:center;opacity:1}
+.tvfull .tvpoules-duo .tvqr-titre{
+ color:#0a2540;font-weight:800;margin:0 0 8px;
+ font-size:15px;line-height:1.25}
+.tvfull .tvpoules-duo .tvqr-carte .tvqr-svg{
+ display:block;width:100%;height:auto;aspect-ratio:1;
+ margin:0;padding:0;border-radius:4px;background:#ffffff}
+.tvfull .tvpoule:not(.dense) .tvqr-carte{
+ max-width:220px;justify-self:center;align-self:center;
+ box-sizing:border-box;text-align:center}
+.tvfull .tvpoule .tvqr-carte .tvqr-svg{
+ display:block;width:100%;height:auto;aspect-ratio:1;
+ margin:0 auto;padding:0;border-radius:4px;
+ background:#ffffff}
+.v86-qr svg{display:block;margin:0 auto;aspect-ratio:1;
+ background:#ffffff;border-radius:8px}
+.tvtele-qr svg{aspect-ratio:1;background:#ffffff;
+ border-radius:8px}
+@media(max-width:1400px){
+ .tvfull .tvpoules-duo .tvpoule-corps{
+  grid-template-columns:minmax(0,1fr) 156px;gap:16px}
+ .tvfull .tvpoules-duo .tvqr-carte{max-width:156px;
+  padding:10px 10px 8px}
+ .tvfull .tvpoules-duo .tvqr-titre{font-size:13.5px;
+  margin-bottom:6px}}
+@media(max-width:900px){
+ .tvfull .tvpoules-duo .tvpoule-corps{
+  grid-template-columns:minmax(0,1fr) 124px;gap:12px}
+ .tvfull .tvpoules-duo .tvqr-carte{max-width:124px;
+  padding:8px}
+ .tvfull .tvpoules-duo .tvqr-titre{font-size:12px}}
+@media(max-width:1280px){
+ .tvfull .tvpoules-duo .tvpoule-corps{
+  grid-template-columns:minmax(0,1fr) 140px;gap:14px}
+ .tvfull .tvpoules-duo .tvqr-carte{max-width:140px;
+  padding:8px 8px 7px}
+ .tvfull .tvpoules-duo .tvqr-titre{font-size:12.5px;
+  margin-bottom:5px}}
+
+/* ===== v159 (Yann, 26/12/2026) : Vue TV Poules,
+   mention courte à droite des noms. La phrase longue
+   sous les noms (« Les quarts de finale si le
+   classement ne change pas ») devient un badge court
+   (« → Quarts si 1er ») dans sa propre colonne, entre
+   les noms et les chiffres J V D Jeux Pts. Même
+   colonne pour toutes les lignes, badge aligné,
+   noms entiers, organisation définie ensemble
+   intacte. ===== */
+.tvfull .tvpoule-corps .tvstand-head,
+.tvfull .tvpoule-corps .tvstand,
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+ grid-template-columns:46px minmax(0,1fr) 204px 42px 42px 42px 60px 72px;
+ gap:10px}
+.tvfull .tvpoule-corps .tvstand-head>*+*,
+.tvfull .tvpoule-corps .tvstand>*+*{padding-left:10px}
+.tvfull .tvpoule-corps .tvstand-suite-head,
+.tvfull .tvpoule-corps .tvstand-suite,
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-suite-head,
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-suite{
+ display:flex;align-items:center;justify-content:flex-start;
+ min-width:0;text-align:left}
+.tvfull .tvpoule-corps .tvstand-suite .tvqual-badge{
+ display:inline-flex;align-items:center;margin:0;
+ white-space:nowrap;line-height:1.15;
+ padding:6px 13px;border-radius:99px;
+ background:rgba(var(--poolc-rgb,45,212,191),.18);
+ border:1.5px solid rgba(var(--poolc-rgb,45,212,191),.85);
+ color:#ffffff;font-style:normal;
+ font-size:17px;font-weight:850;letter-spacing:.01em}
+@media(max-width:1400px){
+ .tvfull .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoule-corps .tvstand,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+  grid-template-columns:36px minmax(0,1fr) 190px 36px 36px 36px 54px 64px;
+  gap:8px}
+ .tvfull .tvpoule-corps .tvstand-suite .tvqual-badge{
+  font-size:16px;padding:5px 12px}}
+@media(max-width:1280px){
+ .tvfull .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoule-corps .tvstand,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+  grid-template-columns:34px minmax(0,1fr) 180px 34px 34px 34px 50px 60px;
+  gap:7px}
+ .tvfull .tvpoule-corps .tvstand-suite .tvqual-badge{
+  font-size:15px;padding:4px 11px}}
+@media(max-width:900px){
+ .tvfull .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoule-corps .tvstand,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+  grid-template-columns:30px minmax(0,1fr) 156px 30px 30px 30px 44px 52px;
+  gap:6px}
+ .tvfull .tvpoule-corps .tvstand-suite .tvqual-badge{
+  font-size:13.5px;padding:3px 9px}}
+
+/* ===== v160 (Yann, 26/12/2026) : Vue TV Poules,
+   classement direct à l'instant T. Badge sur chaque
+   ligne, à droite des noms : « Qualifié pour les
+   quarts » pour les qualifiés actuels, place
+   actuelle (« 9e actuellement ») pour les autres.
+   Colonne élargie pour le libellé entier, noms
+   entiers, chiffres alignés, rien coupé. ===== */
+.tvfull .tvpoule-corps .tvstand-head,
+.tvfull .tvpoule-corps .tvstand,
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+.tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+ grid-template-columns:46px minmax(0,1fr) 238px 42px 42px 42px 60px 72px}
+.tvfull .tvpoule-corps .tvstand-suite-head{
+ color:#8fb0c7;font-size:13px;font-weight:800;
+ letter-spacing:.08em;text-transform:uppercase}
+.tvfull .tvpoule-corps .tvstand-suite .tvplace-badge{
+ background:rgba(255,255,255,.08);
+ border-color:rgba(255,255,255,.35);color:#dbeafe}
+@media(max-width:1400px){
+ .tvfull .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoule-corps .tvstand,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+  grid-template-columns:36px minmax(0,1fr) 224px 36px 36px 36px 54px 64px}
+ .tvfull .tvpoule-corps .tvstand-suite .tvqual-badge{
+  font-size:15px;padding:5px 11px}}
+@media(max-width:1280px){
+ .tvfull .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoule-corps .tvstand,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+  grid-template-columns:34px minmax(0,1fr) 208px 34px 34px 34px 50px 60px}
+ .tvfull .tvpoule-corps .tvstand-suite .tvqual-badge{
+  font-size:14px;padding:4px 10px}}
+@media(max-width:900px){
+ .tvfull .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoule-corps .tvstand,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-head,
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+  grid-template-columns:30px minmax(0,1fr) 182px 30px 30px 30px 44px 52px}
+ .tvfull .tvpoule-corps .tvstand-suite .tvqual-badge{
+  font-size:12.5px;padding:3px 8px}}
+
+/* ===== v161 (Yann, 26/12/2026) : Vue TV Planning,
+   « SUIVI DE » avec l'heure approximative du match
+   suivant, présentation classe et légère, pour
+   l'ensemble des matchs. « SUIVI DE » à gauche comme
+   avant, « heure approximative » en petit dessous,
+   pastille fine à droite avec l'heure en blanc gras.
+   Même ligne, même hauteur sur toutes les pistes,
+   rien qui alourdit, rien coupé à 1180 px. ===== */
+.tvfull .tvplanning .tvsuivants-lab{
+ display:flex;align-items:center;
+ justify-content:space-between;gap:10px;margin:2px 0 0}
+.tvfull .tvplanning .tvsuivants-lab>span{
+ flex:none;display:flex;flex-direction:column;gap:1px}
+.tvfull .tvplanning .tvsuivants-lab>span small{
+ font-size:11px;font-weight:700;color:#8fb0c7;
+ text-transform:none;letter-spacing:0}
+.tvfull .tvplanning .tvsuivants-lab em{
+ display:inline-flex;align-items:baseline;
+ font-style:normal;text-transform:none;letter-spacing:0;
+ color:#a7f3e2;background:rgba(20,184,166,.13);
+ border:1px solid rgba(45,212,191,.45);
+ border-radius:999px;padding:5px 12px;white-space:nowrap}
+.tvfull .tvplanning .tvsuivants-lab em b{
+ font-size:16px;font-weight:850;color:#ffffff;
+ font-variant-numeric:tabular-nums}
+@media(max-width:1280px){
+ .tvfull .tvplanning .tvsuivants-lab{
+  font-size:13px;gap:8px}
+ .tvfull .tvplanning .tvsuivants-lab>span small{
+  font-size:10px}
+ .tvfull .tvplanning .tvsuivants-lab em{
+  padding:4px 10px}
+ .tvfull .tvplanning .tvsuivants-lab em b{
+  font-size:14.5px}}
+
+/* ===== v165 (Yann, 26/12/2026) : précision Planning
+   iPad, remplace la v163. Seul le petit encart
+   « Qualification · Poule A · M1 » prend la couleur
+   de sa poule, écrit blanc. Tout le reste tel quel :
+   barre du haut bleu nuit comme sur sa capture,
+   cellule blanche, format D2, état « À VENIR »,
+   noms, horaires, boutons et organisation inchangés.
+   Même code couleur que partout : A bleu, B violet,
+   C vert, D rose, E orange, F sarcelle, G ambre,
+   H olive. Match terminé : gris validé inchangé.
+   Tableau final et classement, sans poule : barre
+   bleu nuit et cellule blanche inchangés. En cours :
+   cellule blanche, contour turquoise inchangé pour
+   rester flagrant. ===== */
+body #screens #screen-planning
+ .plan-match:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph):not(.termine):not(.libre){
+ background-color:#ffffff}
+body #screens #screen-planning
+ .plan-match:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph):not(.termine)
+ .plan-top{background:#0a2540}
+body #screens #screen-planning
+ .plan-match:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph):not(.termine)
+ .plan-phase{color:#ffffff;border-color:transparent}
+body #screens #screen-planning .plan-match.pa:not(.termine) .plan-phase{
+ background:#1d5fa8}
+body #screens #screen-planning .plan-match.pb:not(.termine) .plan-phase{
+ background:#6a3fb5}
+body #screens #screen-planning .plan-match.pc:not(.termine) .plan-phase{
+ background:#1e7d46}
+body #screens #screen-planning .plan-match.pd:not(.termine) .plan-phase{
+ background:#b02a5e}
+body #screens #screen-planning .plan-match.pe:not(.termine) .plan-phase{
+ background:#c75b00}
+body #screens #screen-planning .plan-match.pf:not(.termine) .plan-phase{
+ background:#0e7490}
+body #screens #screen-planning .plan-match.pg:not(.termine) .plan-phase{
+ background:#b45309}
+body #screens #screen-planning .plan-match.ph:not(.termine) .plan-phase{
+ background:#4d7c0f}
+body #screens #screen-planning
+ .plan-match:is(.pret,.attente):is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph)
+ .plan-top .mf-badge{background:transparent;color:#a9c2d6}
+body #screens #screen-planning
+ .plan-match.pret:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph)
+ .plan-etat{background:#ffffff;color:#0a2540}
+@media(max-width:1280px){
+ body #screens #screen-planning
+  .plan-match:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph):not(.termine)
+  .plan-top{padding:5px 6px;gap:3px}
+ body #screens #screen-planning
+  .plan-match:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph):not(.termine)
+  .plan-phase{font-size:10px;padding:2px 5px}
+ body #screens #screen-planning
+  .plan-match:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph):not(.termine)
+  .plan-etat{font-size:10px;padding:2px 5px}}

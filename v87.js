@@ -213,6 +213,23 @@ function afficherPageDirecte(){
     (avecScore?" · <b>"+esc(m[3])+"</b>":" · "+esc(m[3]))+
     "<p>"+esc(m[1])+" contre "+esc(m[2])+"</p></div></div>";}
   var majTxt=majIso?heureSec(new Date(majIso).getTime()):"";
+  /* v153 : QR de poule scanné sur la télé, la page
+     s'ouvre sur cette poule seulement. Sans poule dans
+     l'adresse, tout le tournoi comme avant. Si la poule
+     demandée n'existe plus (phase finale), tout s'affiche
+     plutôt qu'une page vide. */
+  var pouleDemandee=(q.get("poule")||"").toUpperCase();
+  function deLaPoule(m){
+   return !pouleDemandee||String(m[0]||"")
+    .indexOf("Poule "+pouleDemandee+" ·")>=0;}
+  var ordreAffiche=(d.ordre||[]).filter(deLaPoule);
+  var resultatsAffiches=(d.resultats||[]).filter(deLaPoule);
+  var poulesAffichees=(d.poules||[]).filter(function(p){
+   return !pouleDemandee||
+    String(p[0]).slice(-1)===pouleDemandee;});
+  if(pouleDemandee&&!poulesAffichees.length){
+   ordreAffiche=d.ordre||[];resultatsAffiches=d.resultats||[];
+   poulesAffichees=d.poules||[];pouleDemandee="";}
   zone.innerHTML=
    "<div style='max-width:640px;margin:20px auto;padding:0 14px 40px'>"+
    "<div style='background:#0a2540;color:#fff;border-radius:18px;"+
@@ -220,7 +237,8 @@ function afficherPageDirecte(){
    "font-size:12px;color:#7ef0d4;margin:0'>● PAGE JOUEURS — "+
    (arrete?"DIRECT ARRÊTÉ":"EN DIRECT")+"</p><h1 style='margin:8px 0 4px;font-size:30px;"+
    "color:#fff'>"+esc(d.titre)+"</h1><p style='margin:0'>"+
-   esc(d.date)+" · mis à jour à "+esc(majTxt)+
+   esc(d.date)+(pouleDemandee?" · Poule "+
+    esc(pouleDemandee):"")+" · mis à jour à "+esc(majTxt)+
    ", la page se rafraîchit toute seule</p>"+
    (arrete?"<p style='margin:8px 0 0;color:#ffd9a8'>Le direct "+
     "a été arrêté par le juge-arbitre : dernière version "+
@@ -234,12 +252,12 @@ function afficherPageDirecte(){
    "qualifie passe avant les autres (par exemple le match 5 "+
    "avant le match 6). Aucune heure ni piste n'est promise : "+
    "restez à proximité et écoutez les appels du juge-arbitre.</p>"+
-   (d.ordre.length?d.ordre.map(function(m,i){
+   (ordreAffiche.length?ordreAffiche.map(function(m,i){
      return ligneMatch(m,i,false);}).join("")
     :"<p>Tous les matchs sont terminés.</p>")+"</div>"+
-   (d.poules&&d.poules.length?
+   (poulesAffichees.length?
     "<div class='v86-public-card'><h2>Poules</h2>"+
-    d.poules.map(function(p){
+    poulesAffichees.map(function(p){
      return "<h3>Poule "+esc(p[0])+"</h3>"+
       p[1].map(function(s){
        return "<div class='v86-public-ligne'><span>"+esc(s[0])+
@@ -249,7 +267,7 @@ function afficherPageDirecte(){
         " pts</b></div>";
       }).join("");}).join("")+"</div>":"")+
    "<div class='v86-public-card'><h2>Résultats</h2>"+
-   (d.resultats.length?d.resultats.map(function(m){
+   (resultatsAffiches.length?resultatsAffiches.map(function(m){
      return ligneMatch(m,null,true);}).join("")
     :"<p>Aucun match terminé pour le moment.</p>")+"</div>"+
    "<p style='color:#44637c;font-size:14px'>Page en lecture "+

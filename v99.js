@@ -326,6 +326,14 @@ function etatVueTV(cle){
   teamNotes:{},
   bracket:bucketActuel?bucketActuel.bracket:null,
   convocation:{},messagesGeneraux:{},tousJoueurs:{},
+  /* v153 : seul le lien public de la page joueurs du
+     tournoi du jour voyage vers la télé, pour le QR de
+     poule lisible. Aucune coordonnée, aucune licence. */
+  pageJoueursV87:(function(){
+   var jetons=window.PadelV87&&PadelV87.jetons
+    ?PadelV87.jetons():{};
+   var out={};if(jetons[cle])out[cle]=jetons[cle];
+   return out;})(),
   navOpen:{},nav:[],undone:false};}
 
 /* ---------- Jetons télé, sauvegardés avec le reste ---------- */

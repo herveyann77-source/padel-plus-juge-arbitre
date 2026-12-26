@@ -766,6 +766,70 @@ function libelleDestination(letter,phase,i,standings){
  return certain?"✓ Qualifié → "+dest
   :"→ "+dest.charAt(0).toUpperCase()+dest.slice(1)+
    " si le classement ne change pas";}
+/* v160 (Yann, 26/12/2026) : Vue TV Poules,
+   classement direct à l'instant T. Les équipes en
+   position de qualification portent seulement
+   « Qualifié pour les quarts » (ou la destination
+   réelle du tableau). Les autres portent leur place
+   actuelle dans le tournoi, par exemple 9e à 20e
+   pour 4 têtes de série + 4 qualifiés de poule.
+   Calcul, recalculé à chaque résultat : d'abord le
+   rang dans la poule (tous les 2es avant tous les
+   3es, puis tous les 4es), puis les victoires,
+   puis la différence de sets, puis la différence
+   de jeux — le goal-average du logiciel, comme la
+   règle de classement final fixée par Yann. Les
+   meilleurs seconds au goal-average comptent comme
+   qualifiés à l'instant T. Généralisé : 1 ou 2
+   qualifiés par poule, la première place actuelle
+   commence juste après la taille du tableau final. */
+function placesActuellesPoulesTV(){
+ var f=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
+  ?bracketFormatNormalise(BRACKET_STATE.format):null;
+ if(!f||f.direct||f.grandeFormule==="poules-poules")
+  return{qualifies:{},places:{}};
+ var taille=typeof BRACKET_STATE.taille==="number"&&
+   BRACKET_STATE.taille>0?BRACKET_STATE.taille
+  :typeof bracketTailleDepuisFormat==="function"
+   ?bracketTailleDepuisFormat(f):8;
+ var qualifies={},autres=[];
+ poolLettres(POOLS).forEach(function(lettre){
+  poolStandings(lettre,POOLS,POOL_STATE).forEach(
+   function(st,i){
+    if(i<f.qualifies)qualifies[st.id]=true;
+    else autres.push({id:st.id,lettre:lettre,rang:i+1,
+     v:st.v,sets:st.sets,jeux:st.jeux});});});
+ if(f.meilleurs&&typeof meilleursSecondsQualifies==="function")
+  meilleursSecondsQualifies(f).forEach(function(c){
+   qualifies[c.id]=true;});
+ autres=autres.filter(function(e){return !qualifies[e.id];});
+ autres.sort(function(a,b){
+  return a.rang-b.rang||b.v-a.v||b.sets-a.sets||
+   b.jeux-a.jeux||a.lettre.localeCompare(b.lettre)||
+   a.id-b.id;});
+ var places={};
+ autres.forEach(function(e,i){places[e.id]=taille+1+i;});
+ return{qualifies:qualifies,places:places};}
+function libelleDestinationCourtTV(letter,phase,i,standings,direct){
+ if(standings[i]&&standings[i].egaliteParfaite)
+  return "Égalité parfaite";
+ var destRang=phase!==2?destinationRangPoulesPoules(i+1):null;
+ if(destRang){
+  var m=destRang.match(/places (\d+) à (\d+)/);
+  return m?"Qualifié pour les places "+m[1]+"–"+m[2]
+   :"Qualifié pour la phase finale";}
+ if(phase===2)return "";
+ direct=direct||placesActuellesPoulesTV();
+ var st=standings[i];
+ if(direct.qualifies[st.id]){
+  var dest=destinationQualifies();
+  return dest==="la finale"?"Qualifié pour la finale"
+   :dest==="les demi-finales"?"Qualifié pour les demi-finales"
+   :dest==="les quarts de finale"?"Qualifié pour les quarts"
+   :dest==="les huitièmes de finale"?"Qualifié pour les huitièmes"
+   :"Qualifié pour le tableau final";}
+ var place=direct.places[st.id];
+ return place?place+"e actuellement":"";}
 function standingsTable(letter,compact){
  var lignes=poolStandings(letter);
  if(!lignes.length)return "<p class='mut'>Aucune poule constituée pour le moment.</p>";
@@ -4772,7 +4836,16 @@ function planBuild(){
    tableauTirageFait(B);
   data.defs.tous.forEach(function(def){
    var r=data.resolu[def.id],st=r.st||{};
-   if(!tirageFaitPlan&&def.vue!=="barrage"&&
+   /* Yann 26/12 : avant le tirage au sort, seules les
+      têtes de série apparaissent, au Planning comme au
+      Tableau final et à la Vue TV. Leurs matchs d'entrée
+      sont au Planning, adversaire « à venir », jamais
+      lançables avant le tirage ; le tableau complet
+      apparaît après le tirage validé. */
+   var tsAvant=!tirageFaitPlan&&def.vue==="principal"&&
+    typeof tableauDefTSAvantTirage==="function"&&
+    tableauDefTSAvantTirage(B,def);
+   if(!tirageFaitPlan&&!tsAvant&&def.vue!=="barrage"&&
       def.id.indexOf("cp")!==0&&r.etat!=="encours"&&
       r.etat!=="termine")return;
    var deps=[def.a,def.b].filter(function(src){
@@ -4784,7 +4857,13 @@ function planBuild(){
       à 100 % : Yann peut l'avancer, le Planning ne le
       repousse pas après des matchs qui ne le concernent
       plus. */
-   if(r.certain){}
+   if(tsAvant)
+    /* Match d'une tête de série avant tirage : après les
+       poules et le barrage, sans dépendre des matchs
+       cachés du tableau (vainqueurs des tours précédents). */
+    deps=poolKeys.filter(function(k){
+     return k.indexOf("poule2-")!==0;}).concat(avantTableauKeys);
+   else if(r.certain){}
    else if(def.vue==="barrage"||def.id.indexOf("cp")===0)
     deps=deps.concat(poolKeys.filter(function(k){
      return k.indexOf("poule2-")!==0;}));
@@ -4795,16 +4874,23 @@ function planBuild(){
        quarts remplissent le Planning dès la 1re rotation. */
     deps=deps.concat(poolKeys.filter(function(k){
      return k.indexOf("poule2-")!==0;}),avantTableauKeys);
+   var coteTS=function(src,eq){
+    return !tsAvant||(src&&src.type==="entrant"&&
+     tableauTSAvantTirage(B,src.seed))?eq:null;};
+   var aPlan=coteTS(def.a,r.a),bPlan=coteTS(def.b,r.b);
+   var etatPlan=tsAvant?"attente":r.etat;
    ajoute({key:"tab-"+def.id,source:"tableau",defId:def.id,
     vue:def.vue,round:def.round||null,finale:!!def.finale,
     label:def.label,labelCourt:def.shortLabel||def.label,
     cls:def.vue==="principal"?"ptab":"pcla",
-    etat:r.etat,stage:stageDef(def),
+    etat:etatPlan,stage:stageDef(def),
+    rotMin:tsAvant?(def.col||0):null,
     groupe:def.vue==="principal"
-     ?((r.etat==="termine"||r.etat==="encours")?1:3):2,
+     ?((etatPlan==="termine"||etatPlan==="encours")?1:3):2,
     deps:deps,
-    a:planEquipeBracket(r.a),b:planEquipeBracket(r.b),
-    aLab:r.a?null:def.a.label,bLab:r.b?null:def.b.label,
+    a:planEquipeBracket(aPlan),b:planEquipeBracket(bPlan),
+    aLab:aPlan?null:(tsAvant?"Adversaire à venir":def.a.label),
+    bLab:bPlan?null:(tsAvant?"Adversaire à venir":def.b.label),
     score:r.etat==="termine"?st.score:null,
     wo:!!st.wo,abandon:!!st.abandon,disqualifie:!!st.disqualifie,
     winnerSide:r.etat==="termine"&&r.winner
@@ -4850,6 +4936,7 @@ function planBuild(){
   return max;}
  for(var rot=0;restants.length&&rot<200;rot++){
   var jouables=restants.filter(function(m){
+   if(m.rotMin!=null&&rot<m.rotMin)return false;
    var manuel=PLAN_STATE.places[m.key];
    if(Array.isArray(manuel)&&typeof manuel[0]==="number"&&
       manuel[0]>rot)return false;
@@ -6032,6 +6119,10 @@ function renderVueJoueur(){
    Aucun écran imaginaire, jamais « En direct ». Données réelles
    du tournoi sélectionné, mises à jour à chaque score. */
 var TV_PAGES=[],TV_IDX=0,TV_PAUSED=false,TV_ELAPSED=0,TV_HOVER=false;
+/* Page réellement affichée : l'effet d'entrée ne joue que
+   quand la page change, jamais quand les données de la
+   même page se mettent à jour (score, heure, publication). */
+var TV_PAGE_AFFICHEE=null;
 var TV_CHOIX_FORCE=false,TV_RESTAURING=false;
 /* Page d’où Yann est entré dans la Vue TV : « Quitter la
    Vue TV » y revient exactement (v101). Null si inconnue
@@ -6050,11 +6141,14 @@ function tvScoreEq(m,side){
  var sets=parseScore(m.score);
  return sets.map(function(x){return x[side];}).join(" ");}
 function tvMatchCard(m,cls){
+ /* Yann, 26/12/2026 : « À VENIR » enlevé partout dans
+    la Vue TV, répétition sur chaque cellule. Seuls
+    « En cours » et « Terminé » restent écrits. */
  var etat=m.etat==="encours"?"En cours"
-  :m.etat==="termine"?"Terminé":"À venir";
+  :m.etat==="termine"?"Terminé":"";
  return "<div class='tvmatch "+(cls||"")+" etat-"+m.etat+"'>"+
   "<p class='tvmatch-lab'><span>"+tvEsc(m.labelCourt||m.label)+
-  "</span><b>"+etat+"</b></p>"+
+  "</span>"+(etat?"<b>"+etat+"</b>":"")+"</p>"+
   [0,1].map(function(side){
    var eq=side?m.b:m.a,lab=side?m.bLab:m.aLab;
    var gagne=m.etat==="termine"&&m.winnerSide===side;
@@ -6091,7 +6185,33 @@ function tvPageAccueil(t,plan,annule){
   pct+" pour cent'><i style='width:"+pct+"%'></i></div>"+
   "<p class='tvwelcome-note'>Progression du tournoi : "+pct+" %</p>")+
   "</div>";}
-function tvPagePlanning(plan){
+/* Yann, 26/12/2026 : « suivi de » avec l'heure
+   approximative du match suivant, pour l'ensemble des
+   matchs. Même calcul que le Planning : début estimé
+   du match suivant (45 minutes de match, 5 minutes
+   d'échauffement, convocation + 15 minutes pour un
+   premier match). Jamais avant la fin estimée du match
+   affiché au-dessus + 5 minutes d'échauffement, et le
+   jour du tournoi, jamais une heure déjà passée :
+   l'heure approximative avance alors par tranches de
+   5 minutes au lieu d'annoncer une heure fausse. */
+function tvHeureApproximativeSuivi(m,precedent,t){
+ if(!m||typeof m.debutMin!=="number")return "";
+ var min=m.debutMin;
+ if(precedent&&typeof precedent.finMin==="number")
+  min=Math.max(min,precedent.finMin+5);
+ try{
+  var auj=new Date();
+  var mois=auj.getMonth()+1,jour=auj.getDate();
+  var dateAuj=auj.getFullYear()+"-"+
+   (mois<10?"0":"")+mois+"-"+(jour<10?"0":"")+jour;
+  if(t&&String(t.date||"")===dateAuj){
+   var maintenant=auj.getHours()*60+auj.getMinutes();
+   if(min<maintenant)
+    min=Math.ceil((maintenant+5)/5)*5;}
+ }catch(e){}
+ return planHeure(min);}
+function tvPagePlanning(plan,t){
  var cols=[];
  for(var p=1;p<=plan.nbPistes;p++){
   var sur=plan.matchs.filter(function(m){return m.piste===p;})
@@ -6101,14 +6221,20 @@ function tvPagePlanning(plan){
   var suivants=sur.filter(function(m){
    return m.etat!=="termine"&&m!==courant;})
    .slice(0,courant?1:2);
+  var precedent=courant||
+   (suivants.length?suivants.shift():null);
   cols.push("<div class='tvpiste'>"+
    "<h5>PISTE "+p+"</h5>"+
    (courant?tvMatchCard(courant,"planning courant")
-    :suivants.length?tvMatchCard(suivants.shift(),"planning prochain")
+    :precedent?tvMatchCard(precedent,"planning prochain")
     :"<p class='tvlibre'>LIBRE</p>")+
-   (suivants.length?"<p class='tvsuivants-lab'>Ensuite</p>"+
-    suivants.map(function(m){
-     return tvMatchCard(m,"planning suivant");}).join(""):"")+
+   suivants.map(function(m){
+    var heure=tvHeureApproximativeSuivi(m,precedent,t);
+    return "<p class='tvsuivants-lab'><span>Suivi de"+
+     (heure?"<small>heure approximative</small>":"")+
+     "</span>"+
+     (heure?"<em><b>"+tvEsc(heure)+"</b></em>":"")+"</p>"+
+     tvMatchCard(m,"planning suivant");}).join("")+
    "</div>");}
  return "<div class='tvplanning' style='--tvpistes:"+
   plan.nbPistes+"'>"+cols.join("")+"</div>";}
@@ -6120,6 +6246,7 @@ function tvPagePoule(lettre,phase,f,t){
  var dest=typeof destinationQualifies==="function"
   ?destinationQualifies():"le tableau final";
  var qr=t?tvQrSvg(tvLienPoule(t,lettre,phase)):"";
+ var directTV=phase===2?null:placesActuellesPoulesTV();
  return "<div class='tvpoule tvpoule-"+lettre.toLowerCase()+
   (lignes.length>4?" dense":"")+"'><h4 class='tvpoule-titre'>"+
   "<span class='tvpoule-lettre'>"+lettre+"</span><span>"+
@@ -6129,18 +6256,23 @@ function tvPagePoule(lettre,phase,f,t){
   "</h4>"+
   "<div class='tvpoule-corps'><div class='tvpoule-classement'>"+
   "<div class='tvstand-head'><span></span><span>Équipe</span>"+
+  "<span class='tvstand-suite-head'>"+(phase===2?"":"En direct")+"</span>"+
   "<span>Joués</span><span>Gagnés</span><span>Perdus</span><span>Jeux</span>"+
   "<span>Points</span></div>"+
   lignes.map(function(s,i){
    var destRang=phase!==2
     ?destinationRangPoulesPoules(i+1):null;
-   var qual=phase!==2&&(destRang||i<nbQual);
+   var qual=phase!==2&&(destRang||
+    !!(directTV&&directTV.qualifies[s.id]));
+   var suite=phase===2?""
+    :libelleDestinationCourtTV(lettre,phase,i,lignes,directTV);
    return "<div class='tvstand"+(qual?" qual":"")+
     (i===0?" premier":"")+"'>"+
     "<span class='tvrank'>"+(i+1)+"</span>"+
-    "<span class='tvstand-team'>"+tvEsc(teamPlain(s.id))+
-    (qual?" <em class='tvqual-badge'>"+
-      tvEsc(libelleDestination(lettre,phase,i,lignes))+"</em>":"")+"</span>"+
+    "<span class='tvstand-team'>"+tvEsc(teamPlain(s.id))+"</span>"+
+    "<span class='tvstand-suite'>"+(suite?
+      "<em class='tvqual-badge"+(qual?"":" tvplace-badge")+"'>"+
+      tvEsc(suite)+"</em>":"")+"</span>"+
     "<span>"+s.j+"</span><span>"+s.v+"</span>"+
     "<span>"+s.d+"</span>"+
     "<span>"+(s.jeux>0?"+":"")+s.jeux+"</span>"+
@@ -6180,10 +6312,13 @@ function tvBadgeEquipe(eq){
  return "";}
 function tvArbreCarte(def,data,uneLigne){
  var r=data.resolu[def.id]||{};
+ /* Avant le tirage, r.def est la copie masquée :
+    adversaire « à venir », jamais « 1er poule ». */
+ var d=r.def||def;
  return tvMatchCard({label:def.label,labelCourt:def.shortLabel||def.label,
   etat:r.etat||"attente",a:r.a,b:r.b,
   aBadge:tvBadgeEquipe(r.a),bBadge:tvBadgeEquipe(r.b),
-  aLab:def.a&&def.a.label,bLab:def.b&&def.b.label,
+  aLab:d.a&&d.a.label,bLab:d.b&&d.b.label,
   score:r.st&&r.st.score,wo:r.st&&r.st.wo,
   winnerSide:r.etat==="termine"&&r.winner
    ?(r.winner.key===(r.a&&r.a.key)?0:1):null},
@@ -6268,8 +6403,24 @@ function tvClassementHtml(defs,data){
     "<div class='tvclass-noeud seul'>"+tvArbreCarte(d,data,true)+
     "</div></div>";}).join("")+"</div>";}
 function tvPagesArbre(){
- var data=bracketResolve(BRACKET_STATE.taille);
+ var B=BRACKET_STATE.taille;
+ var data=bracketResolve(B);
  var pages=[];
+ /* Yann 26/12 : avant le tirage au sort, la Vue TV ne
+    montre que les têtes de série, jamais les « 1er poule »
+    déjà placés ni les matchs de classement. Après le
+    tirage validé, l'arbre complet. */
+ if(typeof tableauTirageFait==="function"&&
+    !tableauTirageFait(B)){
+  var defsTS=data.defs.principal.filter(function(d){
+   return tableauDefTSAvantTirage(B,d);});
+  if(defsTS.length)
+   pages.push({id:"arbre-tableau",
+    nom:"Tableau final · têtes de série",
+    html:tvArbreHtml("Tableau final · têtes de série",defsTS,
+     {defs:data.defs,
+      resolu:tableauMasqueAvantTirage(B,data,defsTS)})});
+  return pages;}
  if(data.defs.principal.length)
   pages.push({id:"arbre-tableau",nom:"Tableau final · arbre",
    html:tvArbreHtml("Tableau final",data.defs.principal,data)});
@@ -6821,53 +6972,64 @@ function tvPagePoints(t){
   var pts=cfPoints(t.cat||"P250",genre,N,p);
   if(pts==null)return "";
   places.push([p,pts]);}
- return "<div class='tvhist'><h4>Points à gagner</h4>"+
+ /* v155 : toutes les places tiennent dans la hauteur de
+    la Vue TV. Avant, 4 cases par ligne : 20 équipes
+    faisaient 5 lignes énormes et le bas (50, 45, 38, 30)
+    passait sous la barre. Colonnes selon le nombre
+    d'équipes : 20 équipes = 5 colonnes, 4 lignes fines. */
+ var cols=N<=16?Math.min(N,4):N<=20?5:N<=24?6:N<=48?8:10;
+ var lignes=Math.ceil(N/cols);
+ return "<div class='tvhist tvpoints-page'><h4>Points à gagner</h4>"+
   "<p class='tvhist-note'>"+tvEsc(t.cat||"")+" "+
   tvEsc(genreLabel(t))+" · "+N+" équipes · points par "+
   "joueur selon la place finale (barème FFT)</p>"+
-  "<div class='tvpoints-grid'>"+places.map(function(pl){
+  "<div class='tvpoints-grid"+(lignes>=5||cols>=8?" dense":"")+
+  "' style='--tvpoints-cols:"+cols+
+  ";--tvpoints-lignes:"+lignes+"'>"+places.map(function(pl){
    return "<div class='tvpoints-case"+
     (pl[0]===1?" premier":"")+"'><span>"+
     (pl[0]===1?"1er":pl[0]+"e")+"</span><b>"+pl[1]+
     "</b><small>pts</small></div>";}).join("")+
   "</div></div>";}
 function tvQrSvg(texte){
- if(!window.PadelQR)return "";
+ if(!texte||!window.PadelQR)return "";
  try{
   var qr=PadelQR.create(texte),m=qr.modules,size=m.size;
+  /* v153 : un QR trop dense est illisible au téléphone.
+     Au-delà de 61 cases de côté, on n'affiche pas un faux
+     QR : l'écran dit quoi faire à la place. Les liens
+     directs joueurs et télé font 45 cases. */
+  if(size>61)return "";
   var d="";
   for(var y=0;y<size;y++)for(var x=0;x<size;x++)
    if(m.get(x,y))d+="M"+x+" "+y+"h1v1h-1z";
-  return "<svg class='tvqr-svg' viewBox='-2 -2 "+(size+4)+
-   " "+(size+4)+"' role='img' aria-label='QR code'>"+
-   "<rect x='-2' y='-2' width='"+(size+4)+"' height='"+
-   (size+4)+"' fill='#fff'/><path d='"+d+
-   "' fill='#0a2540'/></svg>";
+  /* Marge blanche de 4 cases tout autour, noir sur blanc,
+     bords nets : c'est ce qu'un téléphone sait lire. */
+  return "<svg class='tvqr-svg' viewBox='-4 -4 "+(size+8)+
+   " "+(size+8)+"' role='img' aria-label='QR code' "+
+   "data-modules='"+size+"' shape-rendering='crispEdges' "+
+   "preserveAspectRatio='xMidYMid meet'>"+
+   "<rect x='-4' y='-4' width='"+(size+8)+"' height='"+
+   (size+8)+"' fill='#ffffff'/><path d='"+d+
+   "' fill='#000000'/></svg>";
  }catch(e){return "";}}
 function tvLienPoule(t,lettre,phase){
- var pools=phase===2?POOLS2:POOLS;
- var state=phase===2?POOL2_STATE:POOL_STATE;
- var lignes=poolStandings(lettre,pools,state);
- var slots=resolvePool(lettre,pools,state);
- var q=new URLSearchParams();
- q.set("poule",lettre);
- if(phase===2)q.set("phase","2");
- q.set("titre",(t.cat||"Tournoi")+" — "+t.club);
- q.set("club",t.club);
- q.set("date",tdDateComplete(t));
- var d=new Date();
- q.set("maj",String(d.getHours()).padStart(2,"0")+" h "+
-  String(d.getMinutes()).padStart(2,"0"));
- q.set("classement",lignes.map(function(s,i){
-  var dest=phase!==2?destinationRangPoulesPoules(i+1):null;
-  return (i+1)+"|"+teamPlain(s.id)+"|"+s.v+"-"+s.d+
-   "|"+s.pts+"|"+(dest?libelleDestination(lettre,phase||1,i,lignes):"");}).join("\n"));
- q.set("matchs",slots.map(function(s){
-  return (s.a?teamPlain(s.a):"À venir")+"|"+
-   (s.b?teamPlain(s.b):"À venir")+"|"+
-   (s.etat==="termine"?(s.wo?"WO":s.score||""):
-    s.etat==="encours"?"En cours":"À venir");}).join("\n"));
- return location.origin+location.pathname+"?"+q.toString();}
+ /* v153 : le QR de poule ne contient plus tout le
+    classement dans l'adresse (93 cases de côté, illisible
+    sur la capture de Yann). Il pointe sur la page joueurs
+    en direct, lien court de 45 cases, qui se met à jour
+    toute seule. La page s'ouvre sur la poule scannée.
+    Sans page en direct activée, pas de QR du tout plutôt
+    qu'un QR illisible : « Vue TV sur la télé » active la
+    page en direct, et le QR apparaît à la publication
+    suivante. */
+ var cle=typeof openTournoiKey!=="undefined"
+  ?openTournoiKey:null;
+ var lien=cle&&window.PadelV87&&PadelV87.lienDirect
+  ?PadelV87.lienDirect(cle):"";
+ if(!lien)return "";
+ return lien+"&poule="+encodeURIComponent(lettre)+
+  (phase===2?"&phase=2":"");}
 function afficherPagePouleJoueur(){
  var q=new URLSearchParams(location.search);
  /* Le lien de confirmation portait aussi un paramètre
@@ -6875,7 +7037,11 @@ function afficherPagePouleJoueur(){
     page de confirmation, le joueur ne voyait ni les noms
     ni le bouton, et aucune confirmation ne partait. La
     confirmation passe toujours avant la page poule. */
- if(q.get("confirmer")||!q.get("poule"))return false;
+ /* v153 : le QR de poule pointe sur la page en direct
+    avec « poule » en plus : cette ancienne page photo ne
+    doit jamais recouvrir la page en direct. */
+ if(q.get("confirmer")||q.get("direct")||q.get("public")||
+    !q.get("poule"))return false;
  var club=q.get("club")||"";
  var accent=typeof carteClub==="function"
   ?carteClub(club).accent:"#00c2a8";
@@ -6956,7 +7122,7 @@ function tvPagePyramide(t){
    cats.map(function(c,i){
     var actuel=t&&t.cat===c.cat;
     return "<div class='tvpyr-row"+(actuel?" actuel":"")+
-     "' style='--pyr:"+c.coul+";margin:0 "+((cats.length-1-i)*7)+"%'>"+
+     "' style='--pyr:"+c.coul+";margin:0 "+((cats.length-1-i)*2.5)+"%'>"+
      "<b>"+c.cat+"</b><span>"+limites[i]+"</span>"+
      (actuel?"<em>Ce tournoi</em>":"")+"</div>";}).join("")+
    "</div>";}
@@ -6980,7 +7146,7 @@ function tvBuildPages(t,plan){
  if(annule)return pages;
  if(plan&&plan.matchs.length)
   pages.push({id:"planning",nom:"Planning",
-   html:tvPagePlanning(plan)});
+   html:tvPagePlanning(plan,t)});
  var f=BRACKET_STATE&&BRACKET_STATE.format
   ?bracketFormatNormalise(BRACKET_STATE.format):null;
  var direct=f&&f.direct;
@@ -7152,12 +7318,28 @@ function tvHeureMaj(){
   String(d.getMinutes()).padStart(2,"0");}
 function tvShowPage(idx,garderTemps){
  if(!TV_PAGES.length)return;
+ var ancienIdx=TV_IDX,ancienId=TV_PAGE_AFFICHEE;
  TV_IDX=((idx%TV_PAGES.length)+TV_PAGES.length)%TV_PAGES.length;
  if(!garderTemps)TV_ELAPSED=0;
  var page=TV_PAGES[TV_IDX];
+ /* Effet classe et hyper rapide (v158, démo demandée par
+    Yann le 26/12/2026) : la nouvelle page entre du côté
+    du sens de lecture, en 0,22 seconde. Retour à la
+    première page après la dernière = toujours en avant ;
+    page précédente depuis la première = en arrière.
+    Même page réaffichée avec des données fraîches :
+    aucun effet, l'écran reste parfaitement stable. */
+ var sens=0;
+ if(ancienId&&ancienId!==page.id){
+  if(ancienIdx===TV_PAGES.length-1&&TV_IDX===0)sens=1;
+  else if(ancienIdx===0&&TV_IDX===TV_PAGES.length-1)sens=-1;
+  else sens=TV_IDX>ancienIdx?1:-1;}
+ var classeEffet=sens>0?" tvpage-entre-avant"
+  :sens<0?" tvpage-entre-arriere":"";
  var stage=document.getElementById("tvStage");
- if(stage)stage.innerHTML="<section class='tvpage' data-tvpage='"+
-  page.id+"'>"+page.html+"</section>";
+ if(stage)stage.innerHTML="<section class='tvpage"+classeEffet+
+  "' data-tvpage='"+page.id+"'>"+page.html+"</section>";
+ TV_PAGE_AFFICHEE=page.id;
  var nom=document.getElementById("tvPageNom");
  if(nom)nom.textContent=page.nom+" · "+(TV_IDX+1)+" / "+
   TV_PAGES.length;
@@ -13246,10 +13428,9 @@ function bandeauEssaiHTML(ou){
   "tournoi touché. Les faux joueurs sont décochés : vous "+
   "seul recevrez la convocation. "+
   (ou==="convocation"
-   ?"Envoyez la Poule A, collez dans Mail, envoyez, "+
-    "revenez confirmer « Je confirme : c’est envoyé » : "+
-    "enveloppe rouge. Confirmez depuis votre mail : "+
-    "enveloppe bleue."
+   ?"Envoyez la Poule A, collez dans Mail, envoyez : "+
+    "enveloppe rouge tout de suite, rien à confirmer. "+
+    "Confirmez depuis votre mail : enveloppe bleue."
    :"Touchez <b>Yann HERVÉ</b> dans la Poule A, "+
     "renseignez votre licence et votre e-mail, puis "+
     "ouvrez Convocation.")+"</p>";}
@@ -16005,6 +16186,9 @@ document.getElementById("teamModalBody").addEventListener("click",
   if(e.target.closest("[data-pf-simuler-confirmation]")){
    var cleSim=t.id+"-"+idx;
    CONV_STATE.confirmations[cleSim]=Date.now();
+   if(!CONV_STATE.confirmationsSource)
+    CONV_STATE.confirmationsSource={};
+   CONV_STATE.confirmationsSource[cleSim]="main";
    setPlayerEdit(t,idx,"statut","Confirmé");
    var zoneSim=document.getElementById("pfConvZone");
    if(zoneSim)zoneSim.innerHTML=pfConvHTML(t,idx);
@@ -16019,6 +16203,8 @@ document.getElementById("teamModalBody").addEventListener("click",
   if(e.target.closest("[data-pf-remettre-attente]")){
    var cleAtt=t.id+"-"+idx;
    delete CONV_STATE.confirmations[cleAtt];
+   if(CONV_STATE.confirmationsSource)
+    delete CONV_STATE.confirmationsSource[cleAtt];
    delete CONV_STATE.presences[cleAtt];
    setPlayerEdit(t,idx,"statut","En attente");
    var zoneAtt=document.getElementById("pfConvZone");
@@ -19485,7 +19671,7 @@ function renderBracket(){
   var sousTirage=tirageValide
    ?"Tirage validé et sauvegardé. Revoir le film, ou refaire un tirage complet."
    :(!tableauTirageFait(B)
-    ?"Tableau vierge : il apparaîtra après le tirage au sort, avec les places « 1er poule » puis les noms automatiquement."
+    ?"Avant le tirage au sort, seules les têtes de série apparaissent ; le tableau complet apparaîtra après le tirage, places « 1er poule » puis noms automatiquement."
     :(matchsCommences
     ?"Pas encore validé : le tableau ci-dessous est le placement en cours. Valider un nouveau tirage remettra les matchs à zéro."
     :(fT.direct&&B===24
@@ -19528,14 +19714,31 @@ function renderBracket(){
    "</div>";}
  if(!tableauTirageFait(B)){
   if(vue==="principal")html+=barrageHTML();
-  html+="<p class='eq-vide bm-vierge'>Tableau final vierge.<br>"+
-   "Lancez le tirage au sort : le tableau apparaîtra "+
-   "ensuite, places « 1er poule » écrites en attendant "+
-   "les noms, remplacées automatiquement dès les poules "+
-   "terminées. Le tirage peut se faire en avance, poules "+
-   "pas encore finies.</p>";
+  /* Yann 26/12 : avant le tirage, seules les têtes de
+     série apparaissent dans le tableau, adversaire
+     « à venir » ; après le tirage validé, tableau complet. */
+  var defsTS=vue==="principal"
+   ?data.defs.principal.filter(function(d){
+     return tableauDefTSAvantTirage(B,d);}):[];
+  if(defsTS.length)
+   html+=bracketTreeHTML(defsTS,
+    tableauMasqueAvantTirage(B,data,defsTS));
+  html+="<p class='eq-vide bm-vierge'>"+
+   (vue!=="principal"
+    ?"Matchs de classement : ils apparaîtront après le "+
+     "tirage au sort du tableau final.<br>"
+    :defsTS.length
+     ?"Avant le tirage au sort, seules les têtes de série "+
+      "apparaissent.<br>"
+     :"Tableau final vierge.<br>")+
+   "Lancez le tirage au sort : le tableau complet "+
+   "apparaîtra ensuite, places « 1er poule » écrites en "+
+   "attendant les noms, remplacées automatiquement dès "+
+   "les poules terminées. Le tirage peut se faire en "+
+   "avance, poules pas encore finies.</p>";
   zone.innerHTML=html;
   if(typeof renderClassementFinal==="function")renderClassementFinal();
+  requestAnimationFrame(drawBracketConnectors);
   if(typeof renderPlanning==="function")renderPlanning();
   return;}
  if(vue==="principal")html+=barrageHTML();
@@ -20515,13 +20718,47 @@ function tirageTableauValide(B){
    steps:[paires[1][0],paires[2][0]].concat(
     paires.map(function(p){return p[1];}))};}
  return null;}
-/* Yann 25/12 : tableau final vierge avant le tirage au
-   sort. Il apparaît après le tirage validé, jamais avant
-   avec TS et « 1er poule » déjà placés. Exceptions : matchs
-   déjà lancés ou placement manuel déjà fait, on ne cache
-   jamais un tableau en cours. Tirage en avance possible :
-   après le tirage, les places s'écrivent « 1er poule D »
-   puis les noms les remplacent automatiquement. */
+/* Yann 25/12, précisé le 26/12 : avant le tirage au sort,
+   seules les têtes de série apparaissent dans le tableau
+   final, au Planning et à la Vue TV, adversaire « à
+   venir », jamais les « 1er poule » déjà placés. Le
+   tableau complet apparaît après le tirage validé.
+   Exceptions : matchs déjà lancés ou placement manuel
+   déjà fait, on ne cache jamais un tableau en cours.
+   Tirage en avance possible : après le tirage, les
+   places s'écrivent « 1er poule D » puis les noms les
+   remplacent automatiquement. */
+/* Tête de série visible avant le tirage : en tableau
+   direct, les têtes de série du tableau ; après les
+   poules, les équipes exemptées des poules. Une place
+   de qualifié, même tête de série du tableau, ne
+   s'affiche pas avant le tirage. */
+function tableauTSAvantTirage(B,seed){
+ var f=bracketFormatNormalise(BRACKET_STATE.format||{});
+ if(f.direct)return seed<=bracketNbTS(B,true);
+ return seed<=(f.tetes||0);}
+function tableauDefTSAvantTirage(B,def){
+ return [def.a,def.b].some(function(src){
+  return src&&src.type==="entrant"&&
+   tableauTSAvantTirage(B,src.seed);});}
+/* Copie d'affichage avant tirage : la tête de série en
+   noms, l'autre côté « Adversaire à venir », état en
+   attente, aucun lancement possible avant le tirage.
+   La logique du tableau n'est pas touchée. */
+function tableauMasqueAvantTirage(B,data,defs){
+ var resolu={};
+ defs.forEach(function(def){
+  var r=data.resolu[def.id]||{};
+  function cote(src,eq){
+   return src&&src.type==="entrant"&&
+    tableauTSAvantTirage(B,src.seed)?eq:null;}
+  var def2=Object.assign({},def,{
+   a:Object.assign({},def.a,{label:"Adversaire à venir"}),
+   b:Object.assign({},def.b,{label:"Adversaire à venir"})});
+  resolu[def.id]=Object.assign({},r,{def:def2,
+   a:cote(def.a,r.a),b:cote(def.b,r.b),
+   etat:"attente",winner:null,loser:null,certain:false});});
+ return resolu;}
 function tableauTirageFait(B){
  if(typeof tirageTableauValide==="function"&&
     tirageTableauValide(B))return true;
@@ -22389,6 +22626,7 @@ var CONV_STATE=convNormalise(null);
 function convNormalise(x){
  var d={mode:"convoquer",heures:{},decoches:{},ajoutes:{},jetons:{},
   prepares:{},envois:convSeedEnvois(),confirmations:null,
+  confirmationsSource:{},
  aVerifier:[],test:{},
   presences:{},
   libreObjet:"",libreTexte:"",libreCible:"tous",
@@ -22398,7 +22636,8 @@ function convNormalise(x){
  if(["convoquer","relancer","resultats","libre"]
   .indexOf(x.mode)>=0)d.mode=x.mode;
  ["heures","decoches","ajoutes","jetons","prepares","envois",
-  "confirmations","presences","aVerifier","test"].forEach(function(k){
+  "confirmations","confirmationsSource","presences",
+  "aVerifier","test"].forEach(function(k){
   if(x[k]&&typeof x[k]==="object")
    d[k]=JSON.parse(JSON.stringify(x[k]));});
  ["libreObjet","libreTexte","libreCible","resultatJoueur"]
@@ -22412,6 +22651,25 @@ function convNormalise(x){
   d.aVerifier=d.aVerifier.filter(function(e){
    return !convLigneTest(e);});
  else d.aVerifier=[];
+ /* Règle de Yann (26/12/2026) : Envoyer marque envoyé
+    tout de suite, enveloppes rouges, plus de confirmation
+    « Je confirme : c'est envoyé » à toucher au retour de
+    Mail. Un ancien brouillon déjà ouvert devient donc
+    envoyé à son heure d'ouverture, enveloppes rouges ;
+    « Pas envoyé », discret dans le bandeau, corrige si
+    Yann a annulé dans Mail. */
+ if(d.prepares&&typeof d.prepares==="object")
+  Object.keys(d.prepares).forEach(function(pid){
+   var pr=d.prepares[pid];
+   if(!pr||typeof pr!=="object"||pr.etat!=="brouillon")
+    return;
+   pr.etat="envoye";
+   if(pid==="resultats"||pid==="libre")return;
+   if(!d.envois||typeof d.envois!=="object")d.envois={};
+   pr.avant={};
+   (pr.cles||[]).forEach(function(cle){
+    pr.avant[cle]=d.envois[cle]!=null?d.envois[cle]:null;
+    d.envois[cle]=pr.at||Date.now();});});
  return d;}
 function convTournoi(){
  return openTournoiKey?calTournoiByKey(openTournoiKey):null;}
@@ -22583,7 +22841,10 @@ function convEtat(cle){
 function convEtatLabel(cle){
  var e=convEtat(cle);
  if(e==="vert")return "Présent";
- if(e==="bleu")return "Confirmé";
+ if(e==="bleu"){
+  var quand=convDateHeure(
+   CONV_STATE.confirmations[cle],true);
+  return quand?"Confirmé le "+quand:"Confirmé";}
  if(e==="rouge")return "Convocation envoyée";
  return "Rien fait";}
 /* Test de confirmation de Yann (25/12/2026) : son nom
@@ -22686,6 +22947,16 @@ function convDateHeure(ts,secondes){
  var h=d.getHours()+" h "+("0"+d.getMinutes()).slice(-2);
  if(secondes)h+=" min "+("0"+d.getSeconds()).slice(-2)+" s";
  return jour+" à "+h;}
+/* Heure exacte de confirmation (Yann, 26/12/2026) :
+   le joueur touche son nom dans le mail, la confirmation
+   est enregistrée à la seconde (heure du serveur au
+   moment de l'enregistrement, confirme_le) et sauvegardée
+   à l'instant dans l'application. Elle s'affiche en
+   toutes lettres, à la seconde, dans Convocation sous
+   le nom du joueur, dans sa fiche joueur, et pour le
+   test de Yann. Les confirmations déjà reçues ont déjà
+   leur heure enregistrée : elle apparaît sans rien
+   refaire. */
 /* Dans les Poules, même point touchable que partout, en
    compact, juste devant le prénom : gris, rouge, bleu ou vert,
    toujours réservé au même endroit, noms alignés. */
@@ -22749,6 +23020,14 @@ function convNbCoches(bloc){
    État d'affichage seulement : cocher/décocher, lui, est
    sauvegardé comme avant. */
 var CONV_OUVERTS={};
+/* Test de Yann pliable (Yann, 26/12/2026 : « quand
+   j'en ai pas besoin, qu'il soit pas aussi gros, c'est
+   vraiment que pour moi ») : fermé par défaut, une
+   ligne fine avec son enveloppe et son état ; déplié
+   seulement quand il en a besoin. État d'affichage
+   seulement, jamais sauvegardé : fermé à chaque
+   ouverture de l'application. */
+var CONV_TEST_OUVERT=false;
 /* Secours copie (Yann, 25/12/2026) : aucun bouton de copie
    à l'écran. Envoyer copie tout seul et ouvre Mail en copie
    cachée. Les deux boutons de secours n'apparaissent, en
@@ -22758,44 +23037,57 @@ var CONV_SECOURS={};
 /* Jour et heure d'envoi du groupe, à la seconde : celui du
    dernier clic sur Envoyer, sinon celui déjà enregistré pour
    chaque joueur du groupe (poules déjà convoquées). */
-/* Badge honnête (Yann, 19/12/2026) : ouvrir Mail ne prouve
-   rien. prepares[id] = {at, cles, etat:"brouillon"} à
-   l'ouverture de Mail, les points restent gris. L'enveloppe
-   rouge et le badge Envoyé n'arrivent qu'après sa
-   confirmation « Je confirme : c'est envoyé ». Un ancien
-   prepares numérique vaut envoi déjà confirmé. */
+/* Envoi tout de suite (Yann, 26/12/2026) : toucher
+   Envoyer marque envoyé, enveloppes rouges, sans
+   confirmation au retour de Mail. prepares[id] =
+   {at, cles, avant, etat:"envoye"} ; avant garde l'état
+   d'envoi de chaque joueur avant ce geste, pour que
+   « Pas envoyé », discret dans le bandeau, corrige en un
+   toucher si Yann a annulé dans Mail, sans effacer un
+   envoi plus ancien ni une confirmation reçue. Un ancien
+   prepares numérique vaut envoi déjà fait, sans bouton.
+   Un ancien brouillon restauré par Annuler vaut aussi
+   envoyé : plus jamais de confirmation à toucher. */
 function convPrepare(id){return CONV_STATE.prepares[id]||null;}
-function convPrepareBrouillon(id){
+function convPrepareEnvoye(id){
  var p=convPrepare(id);
- return (p&&typeof p==="object"&&p.etat==="brouillon")?p:null;}
+ return (p&&typeof p==="object"&&
+  (p.etat==="envoye"||p.etat==="brouillon")&&
+  Array.isArray(p.cles))?p:null;}
+function convMarquerEnvoye(id,cles){
+ var quand=Date.now(),avant={};
+ if(id!=="resultats"&&id!=="libre")
+  (cles||[]).forEach(function(cle){
+   avant[cle]=CONV_STATE.envois[cle]!=null
+    ?CONV_STATE.envois[cle]:null;
+   CONV_STATE.envois[cle]=quand;});
+ CONV_STATE.prepares[id]={at:quand,
+  cles:(cles||[]).slice(),avant:avant,etat:"envoye"};
+ return quand;}
 function convEnvoiGroupe(bloc){
  var p=CONV_STATE.prepares[bloc.id];
  if(typeof p==="number")return p;
- if(p&&typeof p==="object"&&p.etat==="envoye")return p.at;
+ if(p&&typeof p==="object"&&
+    (p.etat==="envoye"||p.etat==="brouillon"))return p.at;
  var ts=bloc.cles.map(function(cle){
   return CONV_STATE.envois[cle];});
  if(ts.length&&ts.every(function(x){return !!x;}))
   return Math.max.apply(null,ts);
  return null;}
 function convBadgeHTML(envoi,libelle,reserve,id){
- var brouillon=id?convPrepareBrouillon(id):null;
- if(brouillon)
-  return "<div class='convenvoye convbrouillon' role='status'>"+
-   "<span>Brouillon ouvert le "+
-   convDateHeure(brouillon.at,true)+
-   " — pas encore envoyé, les points restent gris.</span>"+
-   "<button type='button' class='btn convconfirmebtn' "+
-   "data-conv-confirmer-envoi='"+id+"'>"+
-   "Je confirme : c'est envoyé</button>"+
-   "<button type='button' class='btn ghost convconfirmebtn' "+
-   "data-conv-pas-envoye='"+id+"'>Pas envoyé</button></div>";
+ var prep=id?convPrepareEnvoye(id):null;
+ if(prep)envoi=prep.at;
  if(!envoi)return reserve
   ?"<div class='convenvoye convenvoye-vide' role='status'>"+
    "Pas encore envoyé</div>":"";
  var quand=typeof envoi==="number"
   ?"le "+convDateHeure(envoi,true):"à "+envoi;
- return "<div class='convenvoye' role='status'>✓ "+
-  (libelle||"Envoyé")+" "+quand+"</div>";}
+ return "<div class='convenvoye' role='status'>"+
+  "<span>✓ "+(libelle||"Envoyé")+" "+quand+"</span>"+
+  (prep?"<button type='button' class='convpasenvoye' "+
+   "data-conv-pas-envoye='"+id+"' aria-label='Pas envoyé : "+
+   "corriger si vous avez annulé dans Mail'>"+
+   "Pas envoyé</button>":"")+"</div>";}
 function convOuvrirHTML(id,ouvert){
  return "<button type='button' class='convouvrir' "+
   "data-conv-ouvrir='"+id+"' aria-expanded='"+ouvert+"' "+
@@ -22817,7 +23109,13 @@ function convDestHTML(blocId,cle){
   convPointHTML(cle,true)+
   "<span class='convnom'><span"+
   nomClicAttrs(cle.split("-")[0],cle.split("-")[1],p.nom)+
-  ">"+fmtNom(p.nom)+"</span></span></button>"+
+  ">"+fmtNom(p.nom)+"</span>"+
+  (CONV_STATE.confirmations[cle]&&
+   convDateHeure(CONV_STATE.confirmations[cle],true)
+   ?"<span class='convconfirmele'>Confirmé le "+
+    convDateHeure(CONV_STATE.confirmations[cle],true)+
+    "</span>":"")+
+  "</span></button>"+
   "<span class='convbtns'>"+
   "<button type='button' class='convmini' data-conv-copier-lien='"+
   cle+"' data-conv-bloc-lien='"+blocId+
@@ -22834,6 +23132,12 @@ function convDestHTML(blocId,cle){
    "' data-conv-wa='"+cle+"' aria-label='WhatsApp personnel à "+fmtNom(p.nom)+"'>WhatsApp</a>"
    :"<button type='button' class='convmini' disabled "+
    "title='Pas de téléphone connu'>WhatsApp</button>")+
+  (function(){var pp=convPrepareEnvoye("perso-"+cle);
+   return pp&&CONV_STATE.envois[cle]===pp.at
+    ?"<button type='button' class='convmini convpasenvoye' "+
+     "data-conv-pas-envoye='perso-"+cle+"' aria-label='Pas envoyé à "+
+     fmtNom(p.nom)+" : corriger si vous avez annulé'>"+
+     "Pas envoyé</button>":"";})()+
   "</span></div>";}
 /* Libellé du groupe convoqué, toujours selon la formule
    réelle du tournoi — jamais « poule » quand c'est un
@@ -23013,11 +23317,21 @@ function verifierConfirmations(manuel){
        confirme_le:l.confirme_le||""});
       aVerifierNouvelles++;}
      cle="";}
-    if(cle&&convJoueur(cle)&&
-       !CONV_STATE.confirmations[cle]){
-     CONV_STATE.confirmations[cle]=
-      Date.parse(l.confirme_le)||Date.now();
-     nouvelles++;}
+    if(cle&&convJoueur(cle)){
+     var quandConf=Date.parse(l.confirme_le)||Date.now();
+     if(!CONV_STATE.confirmationsSource)
+      CONV_STATE.confirmationsSource={};
+     /* Heure exacte du clic : celle enregistrée quand
+        le joueur a touché son nom. Si l'enveloppe avait
+        été posée à la main avant, la vraie heure du
+        bouton la remplace, sauvegardée à l'instant. */
+     if(!CONV_STATE.confirmations[cle]||
+        CONV_STATE.confirmationsSource[cle]!=="bouton"){
+      if(CONV_STATE.confirmations[cle]!==quandConf||
+         CONV_STATE.confirmationsSource[cle]!=="bouton")
+       nouvelles++;
+      CONV_STATE.confirmations[cle]=quandConf;
+      CONV_STATE.confirmationsSource[cle]="bouton";}}
     if(l.accord_infos){
      var pj=cle&&convJoueur(cle)?convJoueur(cle):null;
      var jAcc=joueurAccordParIdentite(
@@ -24013,7 +24327,8 @@ function convRelancerHTML(t){
  var bloc={id:"relance",titre:"Relance",cles:sans};
  var nb=convNbCoches(bloc);
  var envoi=(function(){var p=CONV_STATE.prepares.relance;
-  return typeof p==="number"||(p&&p.etat==="envoye");})();
+  return typeof p==="number"||(p&&(p.etat==="envoye"||
+   p.etat==="brouillon"));})();
  var ouvert=!!CONV_OUVERTS.relance;
  return "<section class='convbloc'><div class='convbloc-head'>"+
   "<span class='convdot' style='background:#14d8b4' "+
@@ -24028,7 +24343,8 @@ function convRelancerHTML(t){
   (nb>1?"s":"")+"'>"+(envoi?"Renvoyer":"Envoyer")+
   "</button></div>"+
   convBadgeHTML((function(){var p=CONV_STATE.prepares.relance;
-   return typeof p==="number"?p:p&&p.etat==="envoye"?p.at:null;})(),
+   return typeof p==="number"?p:p&&(p.etat==="envoye"||
+    p.etat==="brouillon")?p.at:null;})(),
    "Relance envoyée",false,"relance")+convSecoursHTML("relance")+
   "<div class='convbody' id='convBody-relance'"+
   (ouvert?"":" hidden")+">"+
@@ -24057,7 +24373,7 @@ function convResultatsHTML(t){
   "<span class='convdot' style='background:#14d8b4' "+
   "aria-hidden='true'></span><h3>Envoyer le classement final aux joueurs</h3>"+
   "<span class='convcount'>"+nbJoueurs+" joueurs, en copie cachée</span>"+
-  "</div>"+convBadgeHTML(typeof envoi==="number"?envoi:(envoi&&envoi.etat==="envoye"?envoi.at:null),"Classement final envoyé",false,"resultats")+
+  "</div>"+convBadgeHTML(typeof envoi==="number"?envoi:(envoi&&(envoi.etat==="envoye"||envoi.etat==="brouillon")?envoi.at:null),"Classement final envoyé",false,"resultats")+
   "<div class='convbody'>"+
   "<p class='convnote' style='font-size:16px'>Tous les joueurs "+
   "reçoivent le classement final en PDF joint. "+
@@ -24100,7 +24416,7 @@ function convLibreHTML(t){
   "<span class='convdot' style='background:#14d8b4' "+
   "aria-hidden='true'></span><h3>Message libre</h3>"+
   "<span class='convcount'>En copie cachée</span>"+
-  "</div>"+convBadgeHTML(typeof envoi==="number"?envoi:(envoi&&envoi.etat==="envoye"?envoi.at:null),null,false,"libre")+
+  "</div>"+convBadgeHTML(typeof envoi==="number"?envoi:(envoi&&(envoi.etat==="envoye"||envoi.etat==="brouillon")?envoi.at:null),null,false,"libre")+
   "<div class='convbody convlibre'>"+
   "<label class='f' for='convLibreCible'>Destinataires</label>"+
   "<select id='convLibreCible' data-conv-libre='libreCible'>"+
@@ -24140,12 +24456,24 @@ function convTestHTML(){
   :etat==="rouge"
   ?"test envoyé, en attente : confirmez depuis votre mail"
   :etat==="bleu"
-  ?"confirmé, test réussi. Touchez l'enveloppe bleue : présent"
-  :"présent. Touchez le point vert : effacer le test";
+  ?"confirmé le "+
+   convDateHeure(CONV_STATE.test.confirmation,true)+
+   ", test réussi. Touchez l'enveloppe bleue : présent"
+  :"présent, confirmé le "+
+   convDateHeure(CONV_STATE.test.confirmation,true)+
+   ". Touchez le point vert : effacer le test";
  var suite=etat==="bleu"?"présent, point vert"
   :etat==="vert"?"rien fait, point gris"
   :etat==="rouge"?"confirmer depuis votre mail"
   :"envoyer le test";
+ /* État court sur la ligne fermée : Yann voit son
+    enveloppe et où en est le test sans déplier.
+    Le libellé complet, avec l'heure exacte, est
+    dans le pli. */
+ var court=etat==="gris"?"rien fait"
+  :etat==="rouge"?"test envoyé, en attente"
+  :etat==="bleu"?"confirmé, test réussi"
+  :"présent";
  return (connecte?""
   :"<p class='convnote' role='status' style='font-size:13.5px;"+
    "background:#fffaf0;border:1px solid #e3b341;"+
@@ -24154,6 +24482,20 @@ function convTestHTML(){
    "<b>Confirmations automatiques en pause :</b> "+
    "connectez-vous dans Réglages, Mes sauvegardes : "+
    "elles arriveront ensuite toutes seules.</p>")+
+  "<details class='convtestpli'"+
+  (CONV_TEST_OUVERT?" open":"")+">"+
+  "<summary data-conv-test-pli "+
+  "aria-label='M&#39;envoyer un test, pour moi seul, "+
+  "pliable'>"+
+  "<span class='convtesttitre'>M'envoyer un test</span>"+
+  "<span class='convtestetat' data-conv-test-etat>"+
+  "<span class='convicon "+etat+"' role='button' tabindex='0' "+
+  "data-conv-test-cycle aria-label='Yann HERVÉ (test) : "+
+  libelle+", touchez pour passer à "+suite+"' title='"+
+  libelle+"'>"+inner+"</span>"+
+  "<b>Yann HERVÉ (test)</b> — "+court+"</span>"+
+  "<span class='convtestchev' aria-hidden='true'>›</span>"+
+  "</summary>"+
   "<div class='convtestbar'>"+
   "<button type='button' class='btn ghost convtestbtn' "+
   "data-conv-test aria-label='M&#39;envoyer un test de convocation, à moi seul, en copie cachée'>"+
@@ -24162,19 +24504,66 @@ function convTestHTML(){
   "Le lien du test est à votre nom : aucun joueur du "+
   "tournoi n'est marqué. Mail s'ouvre, collez dans le "+
   "message vide, puis Envoyer.</span>"+
-  "<span class='convtestetat' data-conv-test-etat>"+
-  "<span class='convicon "+etat+"' role='button' tabindex='0' "+
-  "data-conv-test-cycle aria-label='Yann HERVÉ (test) : "+
-  libelle+", touchez pour passer à "+suite+"' title='"+
-  libelle+"'>"+inner+"</span>"+
-  "<b>Yann HERVÉ (test)</b> — "+libelle+"</span>"+
+  (libelle!==court
+   ?"<span class='convtestetat convtestcomplet'>"+
+    "<b>Yann HERVÉ (test)</b> — "+libelle+"</span>":"")+
   (etat!=="gris"
    ?"<button type='button' class='btn ghost convtestbtn' "+
     "data-conv-test-effacer>Effacer le test</button>":"")+
   "<span class='convtestauto' role='status'>"+
   "Confirmations récupérées automatiquement toutes les "+
   "5 secondes, tournoi ouvert. Aucun bouton à toucher."+
-  "</span></div>";}
+  "</span></div></details>";}
+/* Qui a cliqué, à quelle heure (Yann, 26/12/2026) :
+   liste des confirmations reçues, triée par heure
+   exacte, pour voir si un joueur a confirmé pour
+   tout le monde. Trois confirmations ou plus dans
+   la même minute : signalé « à vérifier », sans
+   accuser personne — ça peut être honnête juste
+   après l'envoi, mais Yann doit le voir. */
+function convConfirmationsHTML(){
+ var liste=[];
+ TEAMS.forEach(function(eq){
+  [0,1].forEach(function(idx){
+   var cle=eq.id+"-"+idx;
+   var ts=CONV_STATE.confirmations[cle];
+   if(!ts||!convDateHeure(ts,true))return;
+   var p=convJoueur(cle);if(!p)return;
+   liste.push({cle:cle,nom:fmtNom(p.nom),
+    place:orgPlace(eq.id),ts:+new Date(ts),
+    source:(CONV_STATE.confirmationsSource||{})[cle]||""});});});
+ if(!liste.length)return "";
+ liste.sort(function(a,b){return a.ts-b.ts;});
+ var parMinute={};
+ liste.forEach(function(x){
+  var m=Math.floor(x.ts/60000);
+  parMinute[m]=(parMinute[m]||0)+1;});
+ var suspectes=Object.keys(parMinute).filter(function(m){
+  return parMinute[m]>=3;});
+ var alerte=suspectes.map(function(m){
+  return "<p class='convconfalerte' role='status'>⚠ "+
+   parMinute[m]+" confirmations dans la même minute ("+
+   convDateHeure(+m*60000,false)+") : un joueur a "+
+   "peut-être touché les noms des autres. À vérifier "+
+   "avant le tournoi.</p>";}).join("");
+ return "<details class='convconfliste' open>"+
+  "<summary>Heure de confirmation et par qui ("+
+  liste.length+")</summary>"+alerte+
+  "<div class='convconfgrid'>"+liste.map(function(x){
+   var suspect=parMinute[Math.floor(x.ts/60000)]>=3;
+   return "<div class='convconfrow"+
+    (suspect?" suspect":"")+"'>"+
+    convPointHTML(x.cle,true)+
+    "<span class='convconfqui'><b>"+x.nom+"</b>"+
+    "<span>"+x.place+
+    (x.source==="bouton"?" · par le bouton"
+     :x.source==="main"?" · posé à la main":"")+
+    "</span></span>"+
+    "<span class='convconfquand'>Confirmé le "+
+    convDateHeure(x.ts,true)+
+    (suspect?" <b class='convconfbadge'>même minute</b>"
+     :"")+"</span></div>";}).join("")+
+  "</div></details>";}
 function renderConvocation(){
  var zone=document.getElementById("convZone");
  if(!zone)return;
@@ -24207,11 +24596,17 @@ function renderConvocation(){
    "vérifier ("+listeAVerif.length+")</b>"+
    listeAVerif.map(function(x){
     return "<p class='mut small'>"+pfEsc(x.nom||"Sans nom")+
+     (x.confirme_le&&convDateHeure(x.confirme_le,true)
+      ?" — confirmé le "+convDateHeure(x.confirme_le,true)
+      :"")+
      " — "+pfEsc(x.raison)+". Rien n'a été confirmé tout "+
      "seul : posez l'enveloppe bleue à la main si c'est juste.</p>";
    }).join("")+"</div>":"";
  zone.innerHTML=bandeauEssaiHTML("convocation")+
-  convTestHTML()+convModesHTML()+aVerif+corps;
+  convTestHTML()+convModesHTML()+
+  (CONV_STATE.mode==="convoquer"||
+   CONV_STATE.mode==="relancer"
+   ?convConfirmationsHTML():"")+aVerif+corps;
  verifierConfirmations(false);}
 setInterval(function(){
  if(openTournoiKey&&!document.hidden&&
@@ -24231,6 +24626,18 @@ document.addEventListener("visibilitychange",function(){
   convVerifAuRetour();});
 document.getElementById("screen-convocations")
  .addEventListener("click",function(e){
+  /* Pli du test de Yann : retenir ouvert/fermé pour
+     les réaffichages (enveloppe qui passe au bleu
+     toute seule), sans rien sauvegarder. Toucher
+     l'enveloppe dans la ligne fermée ne déplie pas :
+     elle garde son geste (présent, effacer). */
+  var pliTest=e.target.closest("[data-conv-test-pli]");
+  if(pliTest){
+   if(e.target.closest("[data-conv-test-cycle]"))
+    e.preventDefault();
+   else{
+    var detTest=pliTest.closest("details");
+    if(detTest)CONV_TEST_OUVERT=!detTest.open;}}
   var mode=e.target.closest("[data-conv-mode]");
   if(mode){
    CONV_STATE.mode=mode.getAttribute("data-conv-mode");
@@ -24268,11 +24675,20 @@ document.getElementById("screen-convocations")
     "coché. Sauvegardé à l'instant.");return;}
   var waConv=e.target.closest("[data-conv-wa]");
   if(waConv){
-   /* Ouvrir WhatsApp ne prouve pas l'envoi : point gris
-      tant que Yann ne le touche pas après envoi réel. */
-   toast("WhatsApp ouvert : après l'envoi réel, touchez "+
-    "le point du joueur pour passer l'enveloppe au rouge. "+
-    "Sinon il reste gris.",8000);}
+   /* Même règle partout (Yann, 26/12/2026) : envoyer
+      marque envoyé tout de suite, enveloppe rouge, sans
+      confirmation. « Pas envoyé », discret près du
+      joueur, corrige si Yann annule dans WhatsApp. */
+   var waCle=waConv.getAttribute("data-conv-wa");
+   convMarquerEnvoye("perso-"+waCle,[waCle]);
+   saveState();
+   setTimeout(function(){renderConvocation();
+    if(typeof renderTeams==="function")
+     renderTeams(document.getElementById("teamSearch").value);
+   },0);
+   toast("WhatsApp ouvert : enveloppe rouge tout de suite. "+
+    "Si vous annulez, touchez « Pas envoyé » près du joueur.",
+    8000);}
   var persoConv=e.target.closest("[data-conv-perso]");
   if(persoConv){
    var pcle=persoConv.getAttribute("data-conv-perso");
@@ -24290,14 +24706,19 @@ document.getElementById("screen-convocations")
     if(!ok){toast("Copie automatique refusée par "+
      "l'appareil : Mail n'a pas été ouvert, rien n'est "+
      "marqué. Réessayez.",8000);return;}
+    convMarquerEnvoye("perso-"+pcle,[pcle]);
+    renderConvocation();
+    if(typeof renderTeams==="function")
+     renderTeams(document.getElementById("teamSearch").value);
+    saveState();
     window.location.href="mailto:"+
      encodeURIComponent(pj.email)+"?subject="+
      encodeURIComponent(convObjet(
       pbid==="relance"?"Relance":"Convocation",convTournoi()));
     toast("Mail ouvert, message copié : touchez le message "+
-     "vide, Coller, puis Envoyer. Au retour, touchez le "+
-     "point du joueur pour passer l'enveloppe au rouge ; "+
-     "sinon il reste gris.",9000);},pcle);
+     "vide, Coller, puis Envoyer. Enveloppe rouge tout de "+
+     "suite, rien à confirmer. Si vous annulez dans Mail, "+
+     "touchez « Pas envoyé » près du joueur.",9000);},pcle);
    return;}
   var copierAdr=e.target.closest(
    "[data-conv-copier-adresses]");
@@ -24406,19 +24827,23 @@ document.getElementById("screen-convocations")
     "Le lien personnel Je confirme");
    saveState();
    return;}
-  var confEnvoi=e.target.closest(
-   "[data-conv-confirmer-envoi]");
-  if(confEnvoi){
-   var cid2=confEnvoi.getAttribute(
-    "data-conv-confirmer-envoi");
-   var prep=convPrepareBrouillon(cid2);
-   if(prep){
-    var quand2=Date.now();
-    if(cid2!=="resultats"&&cid2!=="libre")
-     (prep.cles||[]).forEach(function(cle){
-      CONV_STATE.envois[cle]=quand2;});
-    CONV_STATE.prepares[cid2]={at:quand2,
-     cles:(prep.cles||[]).slice(),etat:"envoye"};
+  var pasEnvoi=e.target.closest("[data-conv-pas-envoye]");
+  if(pasEnvoi){
+   /* Correction discrète (Yann, 26/12/2026) : Envoyer a
+      marqué rouge tout de suite ; si Yann a annulé dans
+      Mail, « Pas envoyé » remet chaque joueur comme avant
+      ce geste, sans toucher un envoi plus récent, une
+      confirmation reçue ni une présence. */
+   var pid=pasEnvoi.getAttribute("data-conv-pas-envoye");
+   var prepPas=convPrepareEnvoye(pid);
+   if(prepPas){
+    if(pid!=="resultats"&&pid!=="libre")
+     (prepPas.cles||[]).forEach(function(cle){
+      if(CONV_STATE.envois[cle]!==prepPas.at)return;
+      var avantPas=prepPas.avant?prepPas.avant[cle]:null;
+      if(avantPas!=null)CONV_STATE.envois[cle]=avantPas;
+      else delete CONV_STATE.envois[cle];});
+    delete CONV_STATE.prepares[pid];
     renderConvocation();
     if(typeof renderTeams==="function")
      renderTeams(document.getElementById("teamSearch").value);
@@ -24426,19 +24851,8 @@ document.getElementById("screen-convocations")
     if(typeof renderBracket==="function")renderBracket();
     if(typeof renderPlanning==="function")renderPlanning();
     saveState();
-    toast("Confirmé : marqué envoyé le "+
-     convDateHeure(quand2,true)+
-     (cid2!=="resultats"&&cid2!=="libre"
-      ?". Les enveloppes passent au rouge.":"."),7000);}
-   return;}
-  var pasEnvoi=e.target.closest("[data-conv-pas-envoye]");
-  if(pasEnvoi){
-   var pid=pasEnvoi.getAttribute("data-conv-pas-envoye");
-   if(convPrepareBrouillon(pid)){
-    delete CONV_STATE.prepares[pid];
-    renderConvocation();saveState();
-    toast("Brouillon annulé : rien n'est marqué envoyé, "+
-     "les points restent gris.",7000);}
+    toast("Pas envoyé : corrigé, comme avant ce geste. "+
+     "Rien à confirmer.",7000);}
    return;}
   var envoyer=e.target.closest("[data-conv-envoyer]");
   if(envoyer&&!envoyer.disabled){
@@ -24528,13 +24942,13 @@ document.getElementById("screen-convocations")
         "joignez-les à votre mail en copie cachée. "+
         "Rien n'a été envoyé."});
      if(!okPdf)return;
-     CONV_STATE.prepares[id]={at:Date.now(),
-      cles:cles.slice(),etat:"brouillon"};
+     convMarquerEnvoye(id,cles);
      renderConvocation();saveState();
-     toast("PDF du classement final prêt pour "+mails.length+
+     toast("Classement final en PDF prêt pour "+mails.length+
       " joueur"+(mails.length>1?"s":"")+
-      " : rien ne part sans votre clic sur Envoyer dans Mail. "+
-      "Au retour, confirmez avec « Je confirme : c'est envoyé ».",
+      " : choisissez Mail, collez les adresses dans Cci, "+
+      "puis Envoyer. Marqué envoyé tout de suite, rien à "+
+      "confirmer. Si vous annulez, touchez « Pas envoyé ».",
       9000);})();
     return;}
    /* Un seul geste (Yann, 25/12/2026) : Envoyer copie le
@@ -24546,9 +24960,8 @@ document.getElementById("screen-convocations")
    var ouvrirMail=function(){
     window.location.href=mailtoGroupe(mails,objet,
      id==="libre"?corps:"");};
-   var marquerBrouillon=function(){
-    CONV_STATE.prepares[id]={at:Date.now(),
-     cles:cles.slice(),etat:"brouillon"};
+   var marquerEnvoye=function(){
+    convMarquerEnvoye(id,cles);
     renderConvocation();
     if(typeof renderTeams==="function")
      renderTeams(document.getElementById("teamSearch").value);
@@ -24559,11 +24972,15 @@ document.getElementById("screen-convocations")
     toast("Mail ouvert, "+mails.length+" joueur"+
      (mails.length>1?"s":"")+" en copie cachée"+
      (id==="libre"
-      ?" : rien ne part sans votre clic sur Envoyer dans Mail."
+      ?" : touchez Envoyer dans Mail."
       :" : touchez le message vide, Coller, puis Envoyer "+
-       "dans Mail.")+" Rien n'est marqué envoyé : au retour, "+
-     "confirmez avec « Je confirme : c'est envoyé ».",9000);};
-   if(id==="libre"){ouvrirMail();marquerBrouillon();}
+       "dans Mail.")+
+     (id==="libre"
+      ?" Marqué envoyé tout de suite, rien à confirmer."
+      :" Enveloppes rouges tout de suite, rien à confirmer.")+
+     " Si vous annulez dans Mail, touchez « Pas envoyé ».",
+     9000);};
+   if(id==="libre"){ouvrirMail();marquerEnvoye();}
    else{
     var blocCopie=id==="relance"
      ?{id:"relance",titre:"Relance",cles:cles}
@@ -24576,7 +24993,7 @@ document.getElementById("screen-convocations")
        "été ouvert, rien n'est marqué envoyé.",8000);
       return;}
      delete CONV_SECOURS[id];
-     ouvrirMail();marquerBrouillon();});}
+     ouvrirMail();marquerEnvoye();});}
    return;}});
 document.getElementById("screen-convocations")
  .addEventListener("change",function(e){
@@ -25486,6 +25903,9 @@ function convCyclePresence(cle){
   CONV_STATE.envois[cle]=Date.now();}
  else if(etat==="rouge"){
   CONV_STATE.confirmations[cle]=Date.now();
+  if(!CONV_STATE.confirmationsSource)
+   CONV_STATE.confirmationsSource={};
+  CONV_STATE.confirmationsSource[cle]="main";
   setPlayerEdit(T(+parts[0]),+parts[1],"statut","Confirmé");}
  else if(etat==="bleu"){
   if(!CONV_STATE.envois[cle])CONV_STATE.envois[cle]=Date.now();
@@ -25495,6 +25915,8 @@ function convCyclePresence(cle){
  else{
   delete CONV_STATE.presences[cle];
   delete CONV_STATE.confirmations[cle];
+  if(CONV_STATE.confirmationsSource)
+   delete CONV_STATE.confirmationsSource[cle];
   delete CONV_STATE.envois[cle];
   setPlayerEdit(T(+parts[0]),+parts[1],"statut","En attente");}
  renderTeams(document.getElementById("teamSearch").value);
