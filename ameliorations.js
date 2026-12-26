@@ -632,7 +632,9 @@ function confirmationsEnAttente(){
   var conv=TOURNOIS_DATA[k]&&TOURNOIS_DATA[k].conv;
   if(!conv)return;
   Object.keys(conv.envois||{}).forEach(function(cle){
-   if(conv.envois[cle]&&!(conv.confirmations||{})[cle]&&
+   if(conv.envois[cle]&&
+      !(typeof convConfirmationProuvee==="function"&&
+        convConfirmationProuvee(cle,conv))&&
       !(conv.presences||{})[cle])total++;});});
  return total;}
 function controleDepart(){
@@ -648,7 +650,8 @@ function controleDepart(){
  var envois=Object.keys(conv.envois||{}).filter(
   function(c){return conv.envois[c];}).length;
  var conf=Object.keys(conv.confirmations||{}).filter(
-  function(c){return conv.confirmations[c];}).length;
+  function(c){return typeof convConfirmationProuvee===
+   "function"&&convConfirmationProuvee(c,conv);}).length;
  var points=[
   {ok:equipes>0,texte:equipes>0
    ?equipes+" équipes constituées"
