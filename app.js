@@ -2162,6 +2162,10 @@ function lpOptionsEquipe(id){
    {label:"Copier l'équipe",fn:function(){
      copierTexteLP(teamPlain(id)+" — classement "+t.poids,
       "Équipe");}},
+   {label:t.forfait
+     ?"Ce n'est pas forfait"
+     :"Écrire l'équipe forfait (scores 9-0)",
+    fn:function(){basculerForfaitEquipe(id);}},
    {label:"Supprimer l'équipe",danger:true,
     fn:function(){supprimerEquipeLP(id);}}]};}
 function ouvrirFicheJoueurLP(id,idx){
@@ -5825,6 +5829,8 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
  else if(m.source==="poule"&&
     typeof verifierIdentitesAvalV118==="function")
   avalPlan=verifierIdentitesAvalV118();
+ if(typeof appliquerForfaitsConnus==="function")
+  appliquerForfaitsConnus();
  /* Recalcul complet, à l'instant : classement de poule,
     tableau final, classement final et Planning. */
  if(typeof refreshPool==="function")refreshPool();
@@ -6283,7 +6289,8 @@ function tvPagePoule(lettre,phase,f,t){
  var qr=t?tvQrSvg(tvLienPoule(t,lettre,phase)):"";
  var directTV=phase===2?null:placesActuellesPoulesTV();
  return "<div class='tvpoule tvpoule-"+lettre.toLowerCase()+
-  (lignes.length>4?" dense":"")+"'><h4 class='tvpoule-titre'>"+
+  (lignes.length>4?" dense":"")+(qr?"":" sans-qr")+
+  "'><h4 class='tvpoule-titre'>"+
   "<span class='tvpoule-lettre'>"+lettre+"</span><span>"+
   (phase===2?"Phase finale · ":"Qualification · ")+"Poule "+lettre+
   (phase===2&&rangPhase2(lettre)?" · "+
@@ -7052,16 +7059,43 @@ function tvQrSvg(texte){
    (size+8)+"' fill='#ffffff'/><path d='"+d+
    "' fill='#000000'/></svg>";
  }catch(e){return "";}}
+/* v175 (Yann, 26/12/2026, capture Vue TV Poules sans
+   QR) : la v153 n'affichait le QR que si la page en
+   direct avait déjà été activée par « Vue TV sur la
+   télé » puis republiée. En regardant la Vue TV sur
+   l'iPad, Yann voyait un trou vide à droite des poules.
+   Maintenant, ouvrir la Vue TV d'un tournoi constitué
+   active la page joueurs tout seul, comme le bouton
+   télé : le jeton est créé tout de suite, le QR est là
+   dès le premier affichage, lisible, à côté de chaque
+   poule, sans geste en plus et sans republication à
+   faire à la main (la sauvegarde republie la télé).
+   Jamais dans la fenêtre télé, en lecture seule : là,
+   le jeton arrive dans l'état publié. Tournoi annulé :
+   pas d'activation. Si la publication échoue (réseau,
+   Supabase), le QR reste affiché et la page joueurs
+   repart au retour du réseau, comme avant. */
+function tvAssurerQrPoules(annule){
+ if(TV_TELE||annule||!openTournoiKey||!TEAMS.length)
+  return;
+ if(typeof fenetrePerimee!=="undefined"&&fenetrePerimee)
+  return;
+ if(!window.PadelV87||!PadelV87.activerDirect||
+    !PadelV87.lienDirect)return;
+ if(PadelV87.lienDirect(openTournoiKey))return;
+ try{
+  var p=PadelV87.activerDirect(openTournoiKey);
+  if(p&&p.catch)p.catch(function(){});
+ }catch(e){}}
 function tvLienPoule(t,lettre,phase){
  /* v153 : le QR de poule ne contient plus tout le
     classement dans l'adresse (93 cases de côté, illisible
     sur la capture de Yann). Il pointe sur la page joueurs
     en direct, lien court de 45 cases, qui se met à jour
     toute seule. La page s'ouvre sur la poule scannée.
-    Sans page en direct activée, pas de QR du tout plutôt
-    qu'un QR illisible : « Vue TV sur la télé » active la
-    page en direct, et le QR apparaît à la publication
-    suivante. */
+    v175 : l'ouverture de la Vue TV active cette page
+    tout seul (tvAssurerQrPoules), le QR est donc là
+    tout de suite, sans republication à la main. */
  var cle=typeof openTournoiKey!=="undefined"
   ?openTournoiKey:null;
  var lien=cle&&window.PadelV87&&PadelV87.lienDirect
@@ -7436,6 +7470,7 @@ function renderTV(){
   (annule?" · Tournoi annulé":"");
  document.getElementById("tvClubLogo").innerHTML=
   clubLogo(t.club);
+ tvAssurerQrPoules(annule);
  var plan=planBuild();
  var ancienId=TV_PAGES[TV_IDX]&&TV_PAGES[TV_IDX].id;
  TV_PAGES=tvBuildPages(t,plan);
@@ -13134,18 +13169,218 @@ function teamRowHTML(id,badge,f){
    "<span class='tprankline'>"+
    "<span class='tprank'>"+rank+"</span></span>"+
    "<span class='tpchev' aria-hidden='true'>›</span></button></span>";}
- return "<article class='teamrow"+(f?(trouve?" found":" dim"):"")+
+ return "<article class='teamrow"+(t.forfait?" forfait":"")+
+  (f?(trouve?" found":" dim"):"")+
   "' data-lp-team='"+t.id+
   "' aria-label='"+badge+" : "+fmtNom(t.p1)+" et "+fmtNom(t.p2)+
+  (t.forfait?". Équipe forfait, tous ses scores en WO":"")+
   ". Classement de l'équipe : "+t.poids+
   ". Paiement : "+pay.libelle+(pay.mode?", "+pay.mode:"")+".'>"+
   "<span class='teamtop'><span class='teambadge'>"+badge+"</span>"+
-  "<span class='teampoids'>Équipe<b>"+t.poids+"</b></span></span>"+
+  "<button type='button' class='teamforfaitbtn"+
+  (t.forfait?" on":"")+"' data-team-forfait='"+t.id+
+  "' aria-pressed='"+!!t.forfait+"' aria-label='"+
+  (t.forfait
+   ?"Ce n'est pas forfait : retirer le forfait de "+
+    teamPlain(t.id)+", ses scores reviennent comme avant"
+   :"Écrire "+teamPlain(t.id)+
+    " forfait : tous ses scores passent en WO, 9-0 en 9 jeux")+
+  "'>"+(t.forfait?"Forfait ✓":"Forfait")+"</button>"+
+  "<span class='teampoids'><span class='teampoids-mot'>Équipe</span><b>"+t.poids+"</b></span></span>"+
   "<span class='teamplayers'>"+joueur(0)+joueur(1)+"</span>"+
   "<span class='teampay "+pay.cls+"'>"+
   "<span class='"+pay.cls+"'>"+pay.libelle+"</span>"+
   "<span class='paymode'>· "+pay.mode+"</span></span>"+
   "</article>";}
+/* Équipe forfait (Yann, 26/12/2026 : « la possibilité
+   d'écrire qu'une équipe est forfait et donc forcément
+   l'ensemble des scores doivent apparaître à 9-0
+   automatiquement »). Un toucher sur « Forfait » dans
+   Équipes (ou appui long sur l'équipe) : l'équipe est
+   écrite forfait et TOUS ses matchs connus passent en
+   WO pour l'adversaire, score forfaitaire du format —
+   9-0 en 9 jeux (D2, le format de Yann), 6-0 6-0 en
+   B2, etc. Poules (qualification et phase finale),
+   barrage, tableau final et matchs de classement :
+   même règle partout, Planning, Vue TV et classement
+   final suivent tout seuls puisque ce sont les mêmes
+   matchs. Un match qui devient connu plus tard (tirage
+   validé, qualifié certain, phase finale constituée,
+   score entré ailleurs) passe en WO tout seul au même
+   moment : appliquerForfaitsConnus est appelé après
+   chaque score et chaque tirage. Deux équipes forfait
+   l'une contre l'autre : le premier WO écrit reste,
+   on n'écrase pas un forfait par l'autre.
+   Réversible en un toucher nommé par le résultat :
+   « Ce n'est pas forfait » remet chaque score comme
+   il était avant le forfait (sauvegardé dans
+   forfaitAvant), sauf un score que Yann a corrigé
+   entre-temps, qui reste le sien. Annuler, en haut,
+   peut aussi défaire. */
+function equipeForfait(id){
+ var t=T(id);return !!(t&&t.forfait);}
+function forfaitSauvegarderMatch(t,cle,etat){
+ if(!t.forfaitAvant||typeof t.forfaitAvant!=="object")
+  t.forfaitAvant={};
+ if(!(cle in t.forfaitAvant))
+  t.forfaitAvant[cle]=etat
+   ?JSON.parse(JSON.stringify(etat)):null;}
+function forfaitAppliquerPoules(t){
+ var n=0;
+ [{pools:POOLS,state:POOL_STATE,phase:1},
+  {pools:POOLS2,state:POOL2_STATE,phase:2}]
+ .forEach(function(ctx){
+  if(!ctx.pools||!ctx.state)return;
+  poolLettres(ctx.pools).forEach(function(letter){
+   if((ctx.pools[letter]||[]).indexOf(t.id)<0)return;
+   /* Les oppositions se figent au fur et à mesure :
+      on relit la poule jusqu'à ce que les trois
+      adversaires aient leur WO. */
+   for(var tour=0;tour<8;tour++){
+    var change=false;
+    resolvePool(letter,ctx.pools,ctx.state)
+    .forEach(function(s){
+     if(s.a!==t.id&&s.b!==t.id)return;
+     var adv=s.a===t.id?s.b:s.a;
+     if(!adv||equipeForfait(adv))return;
+     var m=ctx.state[letter].m[s.id];
+     if(m.etat==="termine"&&m.wo&&m.winner===adv)return;
+     forfaitSauvegarderMatch(t,
+      "poule"+ctx.phase+"-"+letter+"-"+s.id,m);
+     m.a=s.a;m.b=s.b;
+     m.etat="termine";m.winner=adv;m.wo=true;
+     m.abandon=false;m.disqualifie=false;
+     m.score="WO";m.scoreArret=null;
+     m.forfaitEquipe=t.id;
+     if(!m.finiA)m.finiA=Date.now();
+     if(typeof matchFormatValide==="function"&&
+        !matchFormatValide(m.format))
+      m.format=typeof matchFormatDefaut==="function"
+       ?matchFormatDefaut(null):"D2";
+     n++;change=true;});
+    if(!change)break;}});});
+ return n;}
+function forfaitAppliquerTableau(t){
+ var n=0;
+ if(typeof BRACKET_STATE==="undefined"||!BRACKET_STATE||
+    !BRACKET_STATE.taille)return 0;
+ /* Avant le tirage validé, l'arbre reste vierge :
+    TS1 et TS2 seulement, aucun résultat écrit. Le WO
+    s'écrira tout seul à la validation du tirage. En
+    tableau direct sans tirage, les entrants sont
+    connus dès le départ, le WO s'écrit tout de suite. */
+ if(!BRACKET_STATE.tirage){
+  var commence=false;
+  var parT=BRACKET_STATE.parTaille
+   ?BRACKET_STATE.parTaille[BRACKET_STATE.taille]||{}:{};
+  Object.keys(parT).forEach(function(k){
+   if(parT[k]&&(parT[k].etat==="encours"||
+      parT[k].etat==="termine"))commence=true;});
+  if(!commence)return 0;}
+ for(var tour=0;tour<24;tour++){
+  var data=bracketResolve(BRACKET_STATE.taille);
+  var cible=null;
+  data.defs.tous.forEach(function(d){
+   if(cible)return;
+   var r=data.resolu[d.id];
+   if(!r||!r.a||!r.b)return;
+   var cote=r.a.teamId===t.id?"a"
+    :r.b.teamId===t.id?"b":null;
+   if(!cote)return;
+   var adv=cote==="a"?r.b:r.a;
+   if(!adv.teamId||equipeForfait(adv.teamId))return;
+   if(r.etat==="termine"&&r.st.wo&&
+      r.winner&&r.winner.key===adv.key)return;
+   cible={r:r,adv:adv};});
+  if(!cible)break;
+  var r=cible.r;
+  forfaitSauvegarderMatch(t,"tableau-"+r.def.id,
+   bracketStateMatch(BRACKET_STATE.taille,r.def.id));
+  var fmtB=typeof matchFormatEffectif==="function"
+   ?matchFormatEffectif(r.st.format,r.def):"D2";
+  bracketSetMatch(r.def.id,{etat:"termine",
+   winner:cible.adv.key,wo:true,abandon:false,
+   disqualifie:false,score:"WO",scoreArret:null,
+   forfaitEquipe:t.id,format:fmtB,
+   equipesLancees:[r.a.teamId,r.b.teamId],
+   finiA:r.st.finiA||Date.now()});
+  n++;
+  /* L'aval déjà joué avec l'ancienne identité repart
+     à lancer, jamais un vainqueur remplacé en silence. */
+  if(typeof verifierIdentitesAvalV118==="function")
+   verifierIdentitesAvalV118();}
+ return n;}
+function appliquerForfaitsConnus(){
+ var n=0;
+ TEAMS.forEach(function(t){
+  if(!t.forfait)return;
+  n+=forfaitAppliquerPoules(t);
+  n+=forfaitAppliquerTableau(t);});
+ return n;}
+function forfaitRetirer(t){
+ var avant=t.forfaitAvant||{},n=0;
+ Object.keys(avant).forEach(function(cle){
+  var m=null,parts=cle.split("-");
+  if(parts[0]==="poule1"||parts[0]==="poule2"){
+   var ctx=parts[0]==="poule2"
+    ?{state:POOL2_STATE}:{state:POOL_STATE};
+   var letter=parts[1],mid=parts.slice(2).join("-");
+   if(ctx.state&&ctx.state[letter]&&ctx.state[letter].m)
+    m=ctx.state[letter].m[mid];
+   if(m&&m.forfaitEquipe===t.id){
+    if(avant[cle])ctx.state[letter].m[mid]=avant[cle];
+    else ctx.state[letter].m[mid]=poolSlotVide();
+    n++;}}
+  else if(parts[0]==="tableau"){
+   var midB=parts.slice(1).join("-");
+   var st=bracketStateMatch(BRACKET_STATE.taille,midB);
+   if(st&&st.forfaitEquipe===t.id){
+    if(avant[cle])
+     BRACKET_STATE.parTaille[BRACKET_STATE.taille][midB]=
+      avant[cle];
+    else delete BRACKET_STATE
+     .parTaille[BRACKET_STATE.taille][midB];
+    n++;}}});
+ t.forfait=false;t.forfaitA=null;t.forfaitAvant=null;
+ if(typeof verifierIdentitesAvalV118==="function")
+  verifierIdentitesAvalV118();
+ return n;}
+function forfaitRafraichir(){
+ if(typeof renderTeams==="function"){
+  var rech=document.getElementById("teamSearch");
+  renderTeams(rech?rech.value:"");}
+ if(typeof refreshPool==="function")refreshPool();
+ if(typeof renderBracket==="function")renderBracket();
+ if(typeof renderPlanning==="function")renderPlanning();
+ if(typeof renderConvocation==="function")
+  renderConvocation();}
+function basculerForfaitEquipe(id){
+ var t=T(id);
+ if(!t||!t.p1)return;
+ if(t.forfait){
+  var remis=forfaitRetirer(t);
+  forfaitRafraichir();saveState();
+  toast(teamPlain(id)+" n'est plus forfait : "+
+   remis+" score"+(remis>1?"s":"")+
+   " remis comme avant le forfait. Sauvegardé à "+
+   "l'instant, Annuler peut défaire.",5600);
+  return;}
+ t.forfait=true;t.forfaitA=Date.now();
+ if(!t.forfaitAvant)t.forfaitAvant={};
+ var n=appliquerForfaitsConnus();
+ forfaitRafraichir();saveState();
+ toast(teamPlain(id)+" forfait : "+n+" match"+
+  (n>1?"s":"")+" en WO, 9-0 en 9 jeux, pour "+
+  "l'adversaire. Les matchs connus plus tard "+
+  "passeront en WO tout seuls. « Ce n'est pas "+
+  "forfait » remet les scores comme avant. "+
+  "Sauvegardé à l'instant.",6400);}
+document.addEventListener("click",function(e){
+ var btn=e.target.closest("[data-team-forfait]");
+ if(!btn)return;
+ e.preventDefault();e.stopPropagation();
+ basculerForfaitEquipe(+btn.getAttribute(
+  "data-team-forfait"));});
 /* Nom et prénom côte à côte, en entier, jamais coupés, sur
    toutes les cartes : Équipes, Poules, Tableau final, Planning,
    Classement final, Convocation, Tous les joueurs, Vue TV.
@@ -17557,6 +17792,8 @@ function constituerPhase2(){
     POOLS2[lettres[idx++]]=ids;});});
   POOL2_STATE=poolDefaultState();
   POOL2_FAITE=true;poolPhaseVue=2;
+  if(typeof appliquerForfaitsConnus==="function")
+   appliquerForfaitsConnus();
   return true;}
  var ordre=ORG_TS.slice().concat(
   classementGeneralPhase1().map(function(x){return x.id;}));
@@ -17579,6 +17816,8 @@ function constituerPhase2(){
   tour++;}
  POOL2_STATE=poolDefaultState();
  POOL2_FAITE=true;poolPhaseVue=2;
+ if(typeof appliquerForfaitsConnus==="function")
+  appliquerForfaitsConnus();
  return true;}
 function poolCard(letter,phase){
  var ctx=poolCtx(phase);
@@ -17662,12 +17901,15 @@ function poolCard(letter,phase){
     x.pts+2*Math.max(0,taillePoule-1-x.j)>=st.pts;}).length;
   var qualifieCertain=joues>0&&!st.egaliteParfaite&&
    (terminee?i<nbQ:rivauxPeuventRattraper<nbQ);
-  var badge=st.egaliteParfaite
+  var badge=(t.forfait
+   ?"<span class='poolbadge poolbadge-forfait'>"+
+    "Forfait</span>":"")+
+   (st.egaliteParfaite
    ?"<span class='poolbadge poolbadge-egalite'>"+
     "Égalité parfaite</span>"
    :qualifieCertain&&!poulesPuisPoules()
    ?"<span class='poolbadge poolbadge-"+(i+1)+"'>"+
-    "✓ Qualifié</span>":"";
+    "✓ Qualifié</span>":"");
   return "<tr class='"+etat+"' data-pool-team='"+st.id+"' tabindex='0'"+
    " role='button' aria-pressed='false'"+
    " aria-label='Mettre en valeur les matchs de "+teamPlain(st.id)+
@@ -18099,6 +18341,8 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    ?cascadeApresPoule(poolCtx().phase)
    :(typeof verifierIdentitesAvalV118==="function"
      ?verifierIdentitesAvalV118():0);
+  if(typeof appliquerForfaitsConnus==="function")
+   appliquerForfaitsConnus();
   refreshPoolFlip();saveState();
   var slots=resolvePool(letter,poolCtx().pools,poolCtx().state);
   var prets=slots.filter(function(x){return x.etat==="pret";});
@@ -20429,6 +20673,8 @@ function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon,disqualifie){
   var echB=echauffementSecondes(r.st.echauffementMinutes);
   patch.duree=Math.round(ecoule>echB?ecoule-echB:ecoule);}
  bracketSetMatch(r.def.id,patch);
+ if(typeof appliquerForfaitsConnus==="function")
+  appliquerForfaitsConnus();
  bmClose();
  renderBracket();
  if(typeof refreshPool==="function")refreshPool();
@@ -21802,6 +22048,8 @@ function dfValider(){
   BRACKET_STATE.parTaille={};
   BRACKET_STATE.placements={};
   BRACKET_STATE.tirage=null;
+  if(typeof appliquerForfaitsConnus==="function")
+   appliquerForfaitsConnus();
   dfFermer();
   if(typeof renderTeams==="function")renderTeams("");
   if(typeof refreshPool==="function")refreshPool();
@@ -21816,6 +22064,8 @@ function dfValider(){
  BRACKET_STATE.placements[draw.taille]=draw.placements.slice();
  BRACKET_STATE.parTaille[draw.taille]={};
  BRACKET_STATE.vue="principal";
+ if(typeof appliquerForfaitsConnus==="function")
+  appliquerForfaitsConnus();
  dfFermer();
  if(typeof bmClose==="function")bmClose();
  renderBracket();
@@ -23324,6 +23574,7 @@ function convBlocIdPourEquipe(id){
 function convSansReponse(){
  var out=[];
  TEAMS.forEach(function(eq){
+  if(eq.forfait)return;
   [0,1].forEach(function(idx){
    var cle=eq.id+"-"+idx;
    if(CONV_STATE.envois[cle]&&
