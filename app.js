@@ -23814,6 +23814,17 @@ var CONV_OUVERTS={};
    seulement, jamais sauvegardé : fermé à chaque
    ouverture de l'application. */
 var CONV_TEST_OUVERT=false;
+/* Confirmés et à vérifier pliables (Yann,
+   26/12/2026, capture P500 : « tu peux me mettre
+   les confirmés et les à vérifier en dépliable ») :
+   fermés par défaut, une ligne fine avec le nombre ;
+   dépliés seulement quand Yann veut le détail.
+   État d'affichage seulement, jamais sauvegardé :
+   fermés à chaque ouverture de l'application,
+   retenus aux réaffichages (confirmation qui arrive
+   toute seule) pour ne pas se replier sous son doigt. */
+var CONV_CONF_OUVERT=false;
+var CONV_AVERIF_OUVERT=false;
 /* Secours copie (Yann, 25/12/2026) : aucun bouton de copie
    à l'écran. Envoyer copie tout seul et ouvre Mail en copie
    cachée. Les deux boutons de secours n'apparaissent, en
@@ -25420,9 +25431,18 @@ function convConfirmationsHTML(){
    convDateHeure(+m*60000,false)+") : un joueur a "+
    "peut-être touché les noms des autres. À vérifier "+
    "avant le tournoi.</p>";}).join("");
- return "<details class='convconfliste' open>"+
-  "<summary>Heure de confirmation et par qui ("+
-  liste.length+")</summary>"+alerte+
+ return "<details class='convconfliste"+
+  (suspectes.length?" suspect":"")+"'"+
+  (CONV_CONF_OUVERT?" open":"")+">"+
+  "<summary data-conv-pli='confirmations' "+
+  "aria-label='Heure de confirmation et par qui, "+
+  "pliable'><span class='convconftitre'>"+
+  "Heure de confirmation et par qui ("+
+  liste.length+")</span>"+
+  (suspectes.length
+   ?"<b class='convconfbadge'>même minute</b>":"")+
+  "<span class='convplichev' aria-hidden='true'>›</span>"+
+  "</summary><div class='convconfcorps'>"+alerte+
   "<div class='convconfgrid'>"+liste.map(function(x){
    var suspect=parMinute[Math.floor(x.ts/60000)]>=3;
    return "<div class='convconfrow"+
@@ -25437,7 +25457,7 @@ function convConfirmationsHTML(){
     convDateHeure(x.ts,true)+
     (suspect?" <b class='convconfbadge'>même minute</b>"
      :"")+"</span></div>";}).join("")+
-  "</div></details>";}
+  "</div></div></details>";}
 /* Confirmation prouvée mais envoi pas marqué : jamais
    bleue, toujours visible « à vérifier » avec le nom et
    l'heure du toucher. L'envoi marqué ensuite, la ligne
@@ -25508,8 +25528,14 @@ function renderConvocation(){
  var listeAVerif=(CONV_STATE.aVerifier||[]).filter(
   function(x){return !convLigneTest(x);});
  var aVerif=listeAVerif.length
-  ?"<div class='card' role='status'><b>Confirmations à "+
-   "vérifier ("+listeAVerif.length+")</b>"+
+  ?"<details class='card convaverifliste' role='status'"+
+   (CONV_AVERIF_OUVERT?" open":"")+">"+
+   "<summary data-conv-pli='a-verifier' "+
+   "aria-label='Confirmations à vérifier, pliable'>"+
+   "<span class='convaveriftitre'>Confirmations à "+
+   "vérifier ("+listeAVerif.length+")</span>"+
+   "<span class='convplichev' aria-hidden='true'>›</span>"+
+   "</summary><div class='convaverifcorps'>"+
    listeAVerif.map(function(x){
     var cleV=convCleAVerifier(x);
     var envoiV=cleV?convPremierEnvoi(cleV):NaN;
@@ -25522,7 +25548,7 @@ function renderConvocation(){
       :"")+
      " — "+pfEsc(x.raison)+". Rien n'a été confirmé tout "+
      "seul : posez l'enveloppe bleue à la main si c'est juste.</p>";
-   }).join("")+"</div>":"";
+   }).join("")+"</div></details>":"";
  zone.innerHTML=bandeauEssaiHTML("convocation")+
   convTestHTML()+convModesHTML()+
   (CONV_STATE.mode==="convoquer"||
@@ -25559,6 +25585,19 @@ document.getElementById("screen-convocations")
    else{
     var detTest=pliTest.closest("details");
     if(detTest)CONV_TEST_OUVERT=!detTest.open;}}
+  /* Plis confirmés / à vérifier : retenir ouvert ou
+     fermé pour les réaffichages, sans rien
+     sauvegarder. Le toucher natif du résumé déplie
+     ou replie ; ici on note seulement le nouvel état,
+     avant que le navigateur le bascule. */
+  var pliConv=e.target.closest("[data-conv-pli]");
+  if(pliConv){
+   var detConv=pliConv.closest("details");
+   if(detConv){
+    if(pliConv.getAttribute("data-conv-pli")===
+       "confirmations")
+     CONV_CONF_OUVERT=!detConv.open;
+    else CONV_AVERIF_OUVERT=!detConv.open;}}
   var mode=e.target.closest("[data-conv-mode]");
   if(mode){
    CONV_STATE.mode=mode.getAttribute("data-conv-mode");

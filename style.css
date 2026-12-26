@@ -10816,11 +10816,33 @@ margin:auto 0}
  font-size:12.5px;line-height:1.3;font-weight:700;
  color:#1d6fd1}
 /* Liste qui a cliqué, à quelle heure : compacte,
-   deux colonnes, même minute signalée en orange. */
+   deux colonnes, même minute signalée en orange.
+   Confirmés et à vérifier pliables, fermés par
+   défaut (Yann, 26/12/2026) : une ligne fine avec
+   le nombre et le chevron, le détail seulement
+   déplié, comme le test de Yann. */
 .convconfliste{background:#ffffff;border:1.5px solid #c3d4e2;
- border-radius:12px;padding:10px 14px 12px;margin:0 0 14px}
-.convconfliste>summary{cursor:pointer;font-weight:800;
- font-size:16px;color:#0a2540;padding:4px 0}
+ border-radius:12px;padding:0 14px;margin:0 0 14px}
+.convconfliste.suspect{border-color:#e3a008;
+ background:#fffaf0}
+.convconfliste>summary,.convaverifliste>summary{
+ display:flex;align-items:center;gap:10px;cursor:pointer;
+ font-weight:800;font-size:16px;color:#0a2540;
+ padding:8px 0;min-height:44px;list-style:none}
+.convconfliste>summary::-webkit-details-marker,
+.convaverifliste>summary::-webkit-details-marker{
+ display:none}
+.convplichev{margin-left:auto;font-size:22px;line-height:1;
+ color:#0aa887;font-weight:800;transition:transform .15s}
+.convconfliste[open] .convplichev,
+.convaverifliste[open] .convplichev{transform:rotate(90deg)}
+.convconfcorps{padding-bottom:12px}
+.convconfliste:not([open]) .convconfcorps,
+.convaverifliste:not([open]) .convaverifcorps{display:none}
+.convaverifliste{border-color:#e3a008;background:#fffaf0;
+ padding:0 14px;margin:0 0 14px}
+.convaverifcorps{padding-bottom:8px}
+.convaverifcorps p{margin:0 0 8px;line-height:1.45}
 .convconfalerte{background:#fff7e8;border:1.5px solid #e3a008;
  border-radius:9px;padding:8px 12px;margin:8px 0;
  font-size:14.5px;font-weight:700;color:#6b4e00}
