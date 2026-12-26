@@ -4839,12 +4839,13 @@ function planBuild(){
    tableauTirageFait(B);
   data.defs.tous.forEach(function(def){
    var r=data.resolu[def.id],st=r.st||{};
-   /* Yann 26/12 : avant le tirage au sort, seules les
-      têtes de série apparaissent, au Planning comme au
-      Tableau final et à la Vue TV. Leurs matchs d'entrée
-      sont au Planning, adversaire « à venir », jamais
-      lançables avant le tirage ; le tableau complet
-      apparaît après le tirage validé. */
+   /* Yann 26/12, précisé le même jour : avant le tirage
+      au sort, l'arbre entier est vierge, seules TS1 en
+      bas et TS2 en haut sont placées ; TS3 et TS4 sont
+      tirées au sort, jamais pré-remplies. Au Planning,
+      seuls les matchs d'entrée de TS1 et TS2 sont là,
+      adversaire « à venir », jamais lançables avant le
+      tirage. Après le tirage validé, tableau complet. */
    var tsAvant=!tirageFaitPlan&&def.vue==="principal"&&
     typeof tableauDefTSAvantTirage==="function"&&
     tableauDefTSAvantTirage(B,def);
@@ -4887,9 +4888,8 @@ function planBuild(){
    var etatPlan=tsAvant?"attente":r.etat;
    ajoute({key:"tab-"+def.id,source:"tableau",defId:def.id,
     vue:def.vue,round:def.round||null,finale:!!def.finale,
-    label:tsAvant?tableauLibelleTSAvantTirage(B,def):def.label,
-    labelCourt:tsAvant?tableauLibelleTSAvantTirage(B,def)
-     :(def.shortLabel||def.label),
+    label:def.label,
+    labelCourt:def.shortLabel||def.label,
     tsAvantSeed:tsAvantSeed,
     cls:def.vue==="principal"?"ptab":"pcla",
     etat:etatPlan,stage:stageDef(def),
@@ -6347,11 +6347,12 @@ function tvBadgeEquipe(eq){
  return "";}
 function tvArbreCarte(def,data,uneLigne){
  var r=data.resolu[def.id]||{};
- /* Avant le tirage, r.def est la copie masquée :
-    adversaire « à venir », jamais « 1er poule ». */
+ /* Avant le tirage, r.def est la copie masquée de
+    l'arbre vierge : TS1 et TS2 seules en noms, toutes
+    les autres cases « à venir », jamais « 1er poule ». */
  var d=r.def||def;
- return tvMatchCard({label:r.avantTirageTS?r.tsAvantLabel:def.label,
-  labelCourt:r.avantTirageTS?r.tsAvantLabel:(def.shortLabel||def.label),
+ return tvMatchCard({label:def.label,
+  labelCourt:def.shortLabel||def.label,
   avantTirageTS:!!r.avantTirageTS,tsAvantSeed:r.tsAvantSeed||null,
   etat:r.etat||"attente",a:r.a,b:r.b,
   aBadge:tvBadgeEquipe(r.a),bBadge:tvBadgeEquipe(r.b),
@@ -6360,7 +6361,7 @@ function tvArbreCarte(def,data,uneLigne){
   winnerSide:r.etat==="termine"&&r.winner
    ?(r.winner.key===(r.a&&r.a.key)?0:1):null},
   uneLigne?"classligne":"arbre");}
-function tvArbreHtml(titre,defs,data,avantTS){
+function tvArbreHtml(titre,defs,data){
  var cols={},ordre=[];
  defs.forEach(function(d){
   var cle=d.col==null?0:d.col;
@@ -6371,11 +6372,8 @@ function tvArbreHtml(titre,defs,data,avantTS){
   "<div class='tvarbre-cols' style='--tvcols:"+ordre.length+"'>"+
   ordre.map(function(cle,i){
    var ds=cols[cle].slice().sort(function(a,b){
-    return avantTS
-     ?tableauSeedTSAvantTirage(BRACKET_STATE.taille,a)-
-      tableauSeedTSAvantTirage(BRACKET_STATE.taille,b)
-     :(a.order||0)-(b.order||0);});
-   var titreCol=avantTS?"Têtes de série":ds[0].colTitle||
+    return (a.order||0)-(b.order||0);});
+   var titreCol=ds[0].colTitle||
     String(ds[0].label).replace(/ n°\d+$/,"");
    /* Traits entiers : chaque paire de matchs reliée par
       horizontaux + barre verticale au milieu du couloir,
@@ -6446,20 +6444,21 @@ function tvPagesArbre(){
  var B=BRACKET_STATE.taille;
  var data=bracketResolve(B);
  var pages=[];
- /* Yann 26/12 : avant le tirage au sort, la Vue TV ne
-    montre que les têtes de série, jamais les « 1er poule »
-    déjà placés ni les matchs de classement. Après le
-    tirage validé, l'arbre complet. */
+ /* Yann 26/12, précisé le même jour : avant le tirage
+    au sort, la Vue TV montre l'arbre entier vierge,
+    TS2 en haut et TS1 en bas seules placées, TS3 et
+    TS4 jamais pré-remplies, aucun autre nom, pas de
+    page matchs de classement. Après le tirage validé,
+    l'arbre complet avec les places puis les noms. */
  if(typeof tableauTirageFait==="function"&&
     !tableauTirageFait(B)){
-  var defsTS=data.defs.principal.filter(function(d){
-   return tableauDefTSAvantTirage(B,d);});
-  if(defsTS.length)
+  if(data.defs.principal.length)
    pages.push({id:"arbre-tableau",
-    nom:"Tableau final · têtes de série",
-    html:tvArbreHtml("Tableau final · têtes de série",defsTS,
+    nom:"Tableau final · arbre",
+    html:tvArbreHtml("Tableau final",data.defs.principal,
      {defs:data.defs,
-      resolu:tableauMasqueAvantTirage(B,data,defsTS)},true)});
+      resolu:tableauMasqueAvantTirage(B,data,
+       data.defs.principal)})});
   return pages;}
  if(data.defs.principal.length)
   pages.push({id:"arbre-tableau",nom:"Tableau final · arbre",
@@ -19622,11 +19621,10 @@ function bracketCardHTML(r){
  return "<article class='bm-card "+r.etat+(multiTab?" multi":"")+
   (r.avantTirageTS?" avant-ts":"")+
   (r.def.finale?" finale":"")+"' data-bm-id='"+r.def.id+
-  "' aria-label='"+(r.avantTirageTS?r.tsAvantLabel:r.def.label)+"'>"+
+  "' aria-label='"+r.def.label+"'>"+
   "<div class='bm-head'><span class='bm-label' title='"+
-  (r.avantTirageTS?r.tsAvantLabel:r.def.label)+"'>"+
-  (r.avantTirageTS?r.tsAvantLabel
-   :r.def.round==="q"
+  r.def.label+"'>"+
+  (r.def.round==="q"
    ?r.def.label.replace("Quart de finale","Quart")
    :(r.def.shortLabel||r.def.label))+
   "</span>"+(r.etat==="termine"?"":matchFormatBadgeHTML(r.st.format,r.def))+
@@ -19638,7 +19636,7 @@ function bracketColColor(i,total){
  var shades=["#f8fbfc","#f4f8fa","#f0f5f8","#ecf2f6","#e8eff4"];
  if(total<=1)return shades[1];
  return shades[Math.round(i*(shades.length-1)/(total-1))];}
-function bracketTreeHTML(defs,resolu,avantTS){
+function bracketTreeHTML(defs,resolu){
  var cols={};
  defs.forEach(function(d){
   if(!cols[d.col])cols[d.col]=[];
@@ -19646,7 +19644,7 @@ function bracketTreeHTML(defs,resolu,avantTS){
  var colNums=Object.keys(cols).map(Number).sort(function(a,b){
   return a-b;});
  var total=colNums.length;
- var largeurCol=avantTS?384:312;
+ var largeurCol=312;
  var html="<div class='bm-scroll'><div class='bm-tree'"+
   " style='grid-template-columns:repeat("+total+","+
   largeurCol+"px);"+
@@ -19654,11 +19652,8 @@ function bracketTreeHTML(defs,resolu,avantTS){
   "<svg class='bm-links' aria-hidden='true'></svg>";
  colNums.forEach(function(c,i){
   var liste=cols[c].slice().sort(function(a,b){
-   return avantTS
-    ?tableauSeedTSAvantTirage(BRACKET_STATE.taille,a)-
-     tableauSeedTSAvantTirage(BRACKET_STATE.taille,b)
-    :a.order-b.order;});
-  var titre=avantTS?"Têtes de série":liste[0].colTitle;
+   return a.order-b.order;});
+  var titre=liste[0].colTitle;
   if(!titre){
    var places=liste.map(function(d){
     if(d.placesRange)return d.placesRange;
@@ -19732,7 +19727,11 @@ function renderBracket(){
   var sousTirage=tirageValide
    ?"Tirage validé et sauvegardé. Revoir le film, ou refaire un tirage complet."
    :(!tableauTirageFait(B)
-    ?"Avant le tirage au sort, seules les têtes de série apparaissent ; le tableau complet apparaîtra après le tirage, places « 1er poule » puis noms automatiquement."
+    ?(tableauTSAvantTirage(B,2)
+     ?"Avant le tirage au sort, l'arbre est vierge : TS2 en haut et TS1 en bas sont seules placées, TS3 et TS4 seront tirées au sort."
+     :tableauTSAvantTirage(B,1)
+      ?"Avant le tirage au sort, l'arbre est vierge : TS1 en bas est seule placée."
+      :"Avant le tirage au sort, l'arbre est entièrement vierge, aucune équipe placée.")
     :(matchsCommences
     ?"Pas encore validé : le tableau ci-dessous est le placement en cours. Valider un nouveau tirage remettra les matchs à zéro."
     :(fT.direct&&B===24
@@ -19775,28 +19774,25 @@ function renderBracket(){
    "</div>";}
  if(!tableauTirageFait(B)){
   if(vue==="principal")html+=barrageHTML();
-  /* Yann 26/12 : avant le tirage, seules les têtes de
-     série apparaissent dans le tableau, adversaire
-     « à venir » ; après le tirage validé, tableau complet. */
-  var defsTS=vue==="principal"
-   ?data.defs.principal.filter(function(d){
-     return tableauDefTSAvantTirage(B,d);}):[];
-  if(defsTS.length)
-   html+=bracketTreeHTML(defsTS,
-    tableauMasqueAvantTirage(B,data,defsTS),true);
+  /* Yann 26/12, précisé le même jour : avant le tirage,
+     l'arbre entier est vierge, TS2 en haut et TS1 en bas
+     seules placées ; TS3 et TS4 sont tirées au sort pour
+     savoir dans quelle moitié elles sortent, jamais
+     pré-remplies, aucun autre nom. Après le tirage
+     validé, places « 1er poule » puis noms. */
+  if(vue==="principal"&&data.defs.principal.length)
+   html+=bracketTreeHTML(data.defs.principal,
+    tableauMasqueAvantTirage(B,data,data.defs.principal));
   html+="<p class='eq-vide bm-vierge'>"+
    (vue!=="principal"
     ?"Matchs de classement : ils apparaîtront après le "+
      "tirage au sort du tableau final.<br>"
-    :defsTS.length
-     ?"Avant le tirage au sort, seules les têtes de série "+
-      "apparaissent.<br>"
-     :"Tableau final vierge.<br>")+
-   "Lancez le tirage au sort : le tableau complet "+
-   "apparaîtra ensuite, places « 1er poule » écrites en "+
-   "attendant les noms, remplacées automatiquement dès "+
-   "les poules terminées. Le tirage peut se faire en "+
-   "avance, poules pas encore finies.</p>";
+    :"Arbre vierge avant le tirage : TS2 en haut, TS1 en "+
+     "bas, aucune autre équipe placée.<br>")+
+   "Lancez le tirage au sort : les places des qualifiés "+
+   "seront écrites en attendant les noms, remplacées "+
+   "automatiquement dès les poules terminées. Le tirage "+
+   "peut se faire en avance, poules pas encore finies.</p>";
   zone.innerHTML=html;
   if(typeof renderClassementFinal==="function")renderClassementFinal();
   requestAnimationFrame(drawBracketConnectors);
@@ -20779,22 +20775,25 @@ function tirageTableauValide(B){
    steps:[paires[1][0],paires[2][0]].concat(
     paires.map(function(p){return p[1];}))};}
  return null;}
-/* Yann 25/12, précisé le 26/12 : avant le tirage au sort,
-   seules les têtes de série apparaissent dans le tableau
-   final, au Planning et à la Vue TV, adversaire « à
-   venir », jamais les « 1er poule » déjà placés. Le
-   tableau complet apparaît après le tirage validé.
-   Exceptions : matchs déjà lancés ou placement manuel
-   déjà fait, on ne cache jamais un tableau en cours.
-   Tirage en avance possible : après le tirage, les
-   places s'écrivent « 1er poule D » puis les noms les
-   remplacent automatiquement. */
-/* Tête de série visible avant le tirage : en tableau
-   direct, les têtes de série du tableau ; après les
-   poules, les équipes exemptées des poules. Une place
-   de qualifié, même tête de série du tableau, ne
-   s'affiche pas avant le tirage. */
+/* Yann 25/12, précisé le 26/12 : avant le tirage au
+   sort, l'arbre entier est vierge. Seules TS1 en bas et
+   TS2 en haut sont placées d'office ; TS3 et TS4 sont
+   tirées au sort pour savoir dans quelle moitié du
+   tableau elles sortent, jamais pré-remplies, aucun
+   autre nom dans l'arbre, au Planning ni à la Vue TV.
+   Après le tirage validé, les places s'écrivent
+   « 1er poule D » puis les noms les remplacent
+   automatiquement. Exceptions : matchs déjà lancés ou
+   placement manuel déjà fait, on ne cache jamais un
+   tableau en cours. Tirage en avance possible, poules
+   pas encore finies. */
+/* Équipe placée avant le tirage : TS1 et TS2 seulement,
+   et seulement si ce sont de vraies têtes de série —
+   en tableau direct, les têtes de série du tableau ;
+   après les poules, les équipes exemptées. Sans tête
+   de série exemptée, l'arbre est entièrement vierge. */
 function tableauTSAvantTirage(B,seed){
+ if(seed>2)return false;
  var f=bracketFormatNormalise(BRACKET_STATE.format||{});
  if(f.direct)return seed<=bracketNbTS(B,true);
  return seed<=(f.tetes||0);}
@@ -20802,9 +20801,6 @@ function tableauDefTSAvantTirage(B,def){
  return [def.a,def.b].some(function(src){
   return src&&src.type==="entrant"&&
    tableauTSAvantTirage(B,src.seed);});}
-/* Yann 26/12 : avant le tirage, les têtes de série se
-   lisent dans l'ordre 1, 2, 3, 4, pas dans l'ordre des
-   quarts du tableau pas encore tiré. */
 function tableauSeedsTSAvantTirage(B,def){
  return [def.a,def.b].filter(function(src){
   return src&&src.type==="entrant"&&
@@ -20814,30 +20810,35 @@ function tableauSeedsTSAvantTirage(B,def){
 function tableauSeedTSAvantTirage(B,def){
  var seeds=tableauSeedsTSAvantTirage(B,def);
  return seeds.length?seeds[0]:999;}
-function tableauLibelleTSAvantTirage(B,def){
- var seeds=tableauSeedsTSAvantTirage(B,def);
- return seeds.length>1
-  ?"Têtes de série "+seeds.join(" et ")
-  :"Tête de série "+seeds[0];}
-/* Copie d'affichage avant tirage : la tête de série en
-   noms, l'autre côté « Adversaire à venir », état en
-   attente, aucun lancement possible avant le tirage.
-   La logique du tableau n'est pas touchée. */
+/* Copie d'affichage de l'arbre vierge avant tirage :
+   TS1 et TS2 en noms, avec leurs points ; toutes les
+   autres cases sans nom — « Adversaire à venir » en
+   face de TS1 ou TS2, « À venir » ailleurs, et les
+   vainqueurs des tours précédents en toutes lettres
+   pour lire l'arbre. État en attente, aucun lancement
+   possible avant le tirage. La logique du tableau
+   n'est pas touchée. */
 function tableauMasqueAvantTirage(B,data,defs){
  var resolu={};
  defs.forEach(function(def){
   var r=data.resolu[def.id]||{};
+  var placee=tableauDefTSAvantTirage(B,def);
   function cote(src,eq){
    return src&&src.type==="entrant"&&
     tableauTSAvantTirage(B,src.seed)?eq:null;}
+  function libelle(src){
+   if(!src)return "À venir";
+   if(src.type==="entrant")
+    return tableauTSAvantTirage(B,src.seed)
+     ?src.label:(placee?"Adversaire à venir":"À venir");
+   return src.label||"À venir";}
   var def2=Object.assign({},def,{
-   a:Object.assign({},def.a,{label:"Adversaire à venir"}),
-   b:Object.assign({},def.b,{label:"Adversaire à venir"})});
+   a:Object.assign({},def.a,{label:libelle(def.a)}),
+   b:Object.assign({},def.b,{label:libelle(def.b)})});
   resolu[def.id]=Object.assign({},r,{def:def2,
    a:cote(def.a,r.a),b:cote(def.b,r.b),
-   avantTirageTS:true,
-   tsAvantSeed:tableauSeedTSAvantTirage(B,def),
-   tsAvantLabel:tableauLibelleTSAvantTirage(B,def),
+   avantTirageTS:placee,
+   tsAvantSeed:placee?tableauSeedTSAvantTirage(B,def):null,
    etat:"attente",winner:null,loser:null,certain:false});});
  return resolu;}
 function tableauTirageFait(B){

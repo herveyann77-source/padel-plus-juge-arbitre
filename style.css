@@ -2741,7 +2741,7 @@ details.fold>summary:after{font-size:21px}
 .savepill{border-width:1px;border-radius:8px;padding:8px 14px;
  font-size:13.5px;font-weight:600}
 .toast{border-width:1px;border-radius:8px;padding:10px 16px;
- font-size:14.5px}
+ font-size:14px}
 .mtdate .d{font-size:27px;font-weight:700}
 .mtdate .j{font-size:15.5px;font-weight:700}
 .mtclubname{font-size:16px;font-weight:600}
@@ -14338,17 +14338,15 @@ body #screens #screen-planning
   .plan-match:is(.pa,.pb,.pc,.pd,.pe,.pf,.pg,.ph):not(.termine)
   .plan-etat{font-size:10px;padding:2px 5px}}
 
-/* ===== v166 (Yann, 26/12/2026) : avant le tirage, les
-   têtes de série se lisent dans l'ordre 1, 2, 3, 4,
-   avec le classement de chaque joueur aligné à droite
-   et le total de l'équipe. Même organisation qu'en
-   v154 ; seul l'ordre change et les points s'ajoutent.
-   Tableau final, Planning et Vue TV. Après le tirage,
-   le tableau complet reprend son ordre de tableau. ===== */
-/* Tableau final iPad : colonne un peu plus large pour
-   les classements, noms entiers jamais coupés. */
-body #screens #screen-tirage .bm-col:has(.bm-card.avant-ts){
- min-width:384px}
+/* ===== v166, précisé en v168 (Yann, 26/12/2026) :
+   avant le tirage, l'arbre entier est vierge, TS2 en
+   haut et TS1 en bas seules placées, avec le classement
+   de chaque joueur aligné à droite et le total de
+   l'équipe ; TS3 et TS4 jamais pré-remplies. Même
+   organisation d'arbre qu'après le tirage, mêmes
+   colonnes, noms entiers jamais coupés : un nom long
+   passe à la ligne dans sa carte. Tableau final,
+   Planning et Vue TV. ===== */
 body #screens #screen-tirage .bm-card.avant-ts .bm-row.avant-ts{
  display:grid;grid-template-columns:26px minmax(0,1fr);
  grid-template-areas:"coupe equipe" ". total";
@@ -14357,13 +14355,23 @@ body #screens #screen-tirage .bm-row.avant-ts .bm-coupe{
  grid-area:coupe}
 body #screens #screen-tirage .bm-row.avant-ts .bm-team{
  grid-area:equipe;min-width:0}
+body #screens #screen-tirage .bm-card.avant-ts .bm-row.avant-ts{
+ grid-template-columns:22px minmax(0,1fr);column-gap:4px}
+body #screens #screen-tirage .bm-card.avant-ts .bm-team{
+ grid-template-columns:32px minmax(0,1fr);column-gap:4px}
+body #screens #screen-tirage .bm-card.avant-ts .bm-badge{
+ width:32px;max-width:32px}
 body #screens #screen-tirage .bm-card.avant-ts .bm-names>span{
- display:flex;align-items:baseline;gap:6px;white-space:normal}
+ display:flex;align-items:baseline;gap:4px;white-space:normal;
+ font-size:14.5px}
+body #screens #screen-tirage .bm-card.avant-ts
+ .bm-names .convicon.compact{flex-basis:18px;width:18px;
+ min-width:18px;margin-right:2px}
 body #screens #screen-tirage .bm-card.avant-ts .bm-pnom{
  flex:1 1 auto;min-width:0;white-space:normal;
  overflow-wrap:normal;word-break:normal}
 body #screens #screen-tirage .bm-card.avant-ts .bm-prank{
- flex:0 0 46px;text-align:right;font-size:13px;
+ flex:0 0 34px;text-align:right;font-size:13px;
  font-weight:800;color:#5a6b7d;
  font-variant-numeric:tabular-nums;white-space:nowrap}
 body #screens #screen-tirage .bm-ts-total{
@@ -14408,28 +14416,40 @@ body #screens #screen-planning .plan-match.avant-ts .plan-phase{
 /* Vue TV : classements alignés en colonne à droite,
    total équipe bien visible, rien de coupé. */
 .tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts{gap:14px}
+.tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts{
+ display:grid;grid-template-columns:44px minmax(0,1fr);
+ grid-template-areas:"badge noms" ". total";
+ column-gap:10px;row-gap:4px}
+.tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts .tvmatch-badge{
+ grid-area:badge}
+.tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts .tvmatch-team{
+ grid-area:noms}
+.tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts .tvmatch-score{
+ display:none}
+.tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts .tvmatch-team{
+ display:block;min-width:0}
 .tvfull .tvmatch.avant-ts .tvmatch-pname{
- display:flex;align-items:baseline;gap:12px;min-width:0}
+ display:flex;align-items:baseline;gap:6px;min-width:0;
+ width:100%;font-size:15px;line-height:1.18}
 .tvfull .tvmatch.avant-ts .tvmatch-pname>span{
  flex:1 1 auto;min-width:0;white-space:normal;
  overflow-wrap:normal;word-break:normal}
+.tvfull .tvmatch.avant-ts .tvmatch-badge{width:44px;min-width:44px}
 .tvfull .tvmatch.avant-ts .tvmatch-pname em{
- flex:0 0 58px;text-align:right;font-style:normal;
+ flex:0 0 42px;text-align:right;font-style:normal;
  font-size:.82em;font-weight:800;color:#8fb0c7;
  font-variant-numeric:tabular-nums;white-space:nowrap}
 .tvfull .tvmatch-ts-total{
- flex:none;display:flex;flex-direction:column;align-items:center;
- justify-content:center;min-width:76px;padding:5px 10px;
+ grid-area:total;justify-self:end;display:flex;
+ align-items:baseline;gap:6px;padding:2px 9px;
  border-radius:11px;background:rgba(20,184,166,.16);
  border:1px solid rgba(45,212,191,.45);color:#ffffff;line-height:1.1}
 .tvfull .tvmatch-ts-total small{
  font-size:11px;font-weight:800;letter-spacing:.05em;
  text-transform:uppercase;color:#5eead4}
 .tvfull .tvmatch-ts-total b{
- font-size:21px;font-weight:900;font-variant-numeric:tabular-nums}
+ font-size:18px;font-weight:900;font-variant-numeric:tabular-nums}
 @media(max-width:1280px){
- body #screens #screen-tirage .bm-col:has(.bm-card.avant-ts){
-  min-width:360px}
  .tvfull .tvmatch.avant-ts .tvmatch-pname em{flex-basis:50px}
  .tvfull .tvmatch-ts-total{min-width:68px;padding:4px 8px}
  .tvfull .tvmatch-ts-total b{font-size:18px}}
