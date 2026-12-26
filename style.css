@@ -14623,3 +14623,17 @@ body #screens #screen-planning .plan-top .mf-badge{
   min-width:32px;padding:0 6px;font-size:14px}
  body #screens #screen-poules table.pooltable th{
   padding-left:3px;padding-right:3px}}
+
+/* ===== v178 (Yann, 26/12/2026, capture Équipes P500) :
+   deux têtes de série seulement, leurs cellules étaient
+   géantes parce que les cartes se partageaient toute la
+   hauteur des colonnes de poules de quatre équipes.
+   Cellules taille normale partout en Équipes : une
+   colonne plus courte finit après sa dernière carte,
+   aucune carte ne s'étire pour aligner le bas des
+   colonnes. Quand les colonnes ont le même nombre
+   d'équipes, les cartes gardent la même hauteur
+   naturelle et restent alignées. ===== */
+body #screen-equipes .orgcols{align-items:start}
+body #screen-equipes .orgcol{height:auto}
+body #screen-equipes .orgcol>.teamrow{flex:none}
