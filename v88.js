@@ -224,7 +224,15 @@ function installerPropositionJoueur(){
   d=dernieresDonnees;
   var zone=document.getElementById("pagePubliqueJoueurs");
   if(!zone||!d)return;
-  if(!d.proposables||!d.proposables.length){
+  /* Tour complet v170 : QR de poule scanné, « Match
+     terminé ? » ne montre que les matchs de cette poule,
+     comme l'ordre, le classement et les résultats. Sans
+     poule dans l'adresse, tout le tournoi comme avant. */
+  var pouleDemandee=(q.get("poule")||"").toUpperCase();
+  var proposables=(d.proposables||[]).filter(function(m){
+   return !pouleDemandee||String(m.label||"")
+    .indexOf("Poule "+pouleDemandee+" ·")>=0;});
+  if(!proposables.length){
    var vieux=document.getElementById("v88Proposer");
    if(vieux)vieux.remove();
    return;}
@@ -234,7 +242,7 @@ function installerPropositionJoueur(){
    "<p class='v86-public-note'>Touchez l'équipe qui a gagné, "+
    "puis le score. Le juge-arbitre validera : rien ne compte "+
    "avant son geste.</p>"+
-   d.proposables.map(function(m){
+   proposables.map(function(m){
     if(envoyes[m.key])
      return "<div class='v88-joueur-match' data-v88-match='"+
       esc(m.key)+"'><b>"+

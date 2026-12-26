@@ -12250,6 +12250,7 @@ details.calshare[open] .calshare-chevron{transform:rotate(90deg)}
 .v86-public-match p{margin:2px 0 0}
 .v86-public-num{flex:none;width:30px;height:30px;border-radius:50%;background:#0a2540;color:#fff;display:grid;place-items:center;font-weight:900}
 .v86-public-ligne{display:flex;justify-content:space-between;gap:14px;padding:7px 2px;border-bottom:1px solid #e6eef5}
+.v86-public-ligne>b{white-space:nowrap;flex:none}
 .v86-recherche{margin:14px 2px 6px;position:relative}
 .v86-recherche input{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:#fff;color:var(--txt)}
 #v86RechercheResultats{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);max-height:55vh;overflow:auto;padding:6px}
@@ -14344,9 +14345,9 @@ body #screens #screen-planning
    de chaque joueur aligné à droite et le total de
    l'équipe ; TS3 et TS4 jamais pré-remplies. Même
    organisation d'arbre qu'après le tirage, mêmes
-   colonnes, noms entiers jamais coupés : un nom long
-   passe à la ligne dans sa carte. Tableau final,
-   Planning et Vue TV. ===== */
+   colonnes, noms entiers jamais coupés, nom et prénom
+   toujours côte à côte : un nom long s'écrit plus
+   petit (v169). Tableau final, Planning et Vue TV. ===== */
 body #screens #screen-tirage .bm-card.avant-ts .bm-row.avant-ts{
  display:grid;grid-template-columns:26px minmax(0,1fr);
  grid-template-areas:"coupe equipe" ". total";
@@ -14365,8 +14366,8 @@ body #screens #screen-tirage .bm-card.avant-ts .bm-names>span{
  display:flex;align-items:baseline;gap:4px;white-space:normal;
  font-size:14.5px}
 body #screens #screen-tirage .bm-card.avant-ts
- .bm-names .convicon.compact{flex-basis:18px;width:18px;
- min-width:18px;margin-right:2px}
+ .bm-names .convicon.compact{flex-basis:20px;width:20px;
+ min-width:20px;margin-right:2px}
 body #screens #screen-tirage .bm-card.avant-ts .bm-pnom{
  flex:1 1 auto;min-width:0;white-space:normal;
  overflow-wrap:normal;word-break:normal}
@@ -14453,3 +14454,84 @@ body #screens #screen-planning .plan-match.avant-ts .plan-phase{
  .tvfull .tvmatch.avant-ts .tvmatch-pname em{flex-basis:50px}
  .tvfull .tvmatch-ts-total{min-width:68px;padding:4px 8px}
  .tvfull .tvmatch-ts-total b{font-size:18px}}
+
+/* ===== v169 (Yann, 26/12/2026, capture Tableau final
+   version 168) : nom et prénom toujours côte à côte
+   au Tableau final et dans les Poules, jamais le
+   prénom dessous ; si le nom est long, on écrit plus
+   petit (fitTeamNames réduit le nom lui-même).
+   La v166 avait remis white-space:normal sur les
+   noms TS1/TS2 avant tirage : le prénom passait
+   dessous dès que le classement à droite serrait la
+   carte. Même règle au Planning et à la Vue TV,
+   mêmes cellules. Organisation inchangée. ===== */
+body #screens #screen-tirage .bm-names,
+body #screens #screen-tirage .bm-names>span,
+body #screens #screen-tirage .bm-card .bm-names .bm-pnom,
+body #screens #screen-planning .plan-pname,
+body #screens #screen-planning .plan-team.avant-ts .plan-pnom,
+body #screens #screen-planning .plan-team .plan-pnom,
+body #screens #screen-poules .poolplayer,
+body #screens #screen-poules .poolplayer .nom-clic,
+body #screens #screen-poules .pm-player,
+body #screens #screen-poules .pm-player .pname,
+.tvfull .tvmatch.avant-ts .tvmatch-pname .tvmatch-pnom,
+.tvfull .tvmatch-pname .tvmatch-pnom,
+.tvfull .tvstand-team,.tvfull .pname{
+ white-space:nowrap;overflow-wrap:normal;word-break:normal}
+body #screens #screen-tirage .bm-names .bm-pnom{
+ flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:clip}
+/* Avant tirage : la taille prévue pour ces cartes,
+   pas les 16,5 px des noms du tableau après tirage. */
+body #screens #screen-tirage .bm-card.avant-ts .bm-pnom{
+ font-size:14.5px}
+body #screens #screen-planning .plan-team.avant-ts .plan-pnom{
+ flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:clip}
+.tvfull .tvmatch.avant-ts .tvmatch-pname .tvmatch-pnom{
+ flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:clip}
+body #screens #screen-poules .poolplayer .nom-clic{
+ min-width:0;overflow:hidden;text-overflow:clip}
+body #screens #screen-poules .poolplayer .pclt{
+ flex:none;white-space:nowrap}
+.tvfull .tvstand-team{min-width:0;overflow:hidden;
+ text-overflow:clip}
+@media(max-width:1280px){
+ /* Fenêtre plus étroite, menu ouvert : écarts resserrés
+    pour rendre la place aux noms des matchs de poule,
+    sinon même un nom ordinaire rétrécit très fort.
+    À 1366, proportions validées inchangées. */
+ body #screens #screen-poules .pm-line{gap:6px}
+ body #screens #screen-poules .pm-line .pm-row{padding:6px}
+ body #screens #screen-poules .pm-idcol{width:58px}
+ body #screens #screen-poules .pm-rightcol{width:140px}}
+
+/* ===== v170 suite (tour complet, 26/12/2026) : nom et
+   prénom côte à côte, jamais coupés, plus petits si longs,
+   Planning et Vue TV comme Poules et Tableau final.
+   Planning, cartes normales et terminées : le nom était en
+   ligne (inline), largeur mesurée 0, donc fitTeamNames ne
+   le réduisait jamais et il passait derrière le score
+   (Kevin LALLEMEN, Alexandre SAVAN sur la capture v170).
+   Même ligne souple que les cartes TS1/TS2 avant tirage :
+   point fixe, nom qui prend la place restante et rétrécit,
+   classement fixe. Organisation inchangée.
+   Vue TV : le nom d'équipe passait le prénom dessous
+   (Alexandre / SAVANXAYADETH au Planning TV et aux
+   Résultats) ; une ligne par joueur, écrite plus petite
+   par fitTeamNames si elle est longue. ===== */
+body #screens #screen-planning .plan-pname{
+ display:flex;align-items:center;min-width:0}
+body #screens #screen-planning .plan-pname .convicon.compact{
+ flex:none}
+body #screens #screen-planning .plan-team .plan-pnom{
+ flex:1 1 auto;min-width:0;white-space:nowrap;
+ overflow:hidden;text-overflow:clip}
+body #screens #screen-planning .plan-pname .plan-prank{
+ flex:none}
+.tvfull .tvmatch-team{white-space:nowrap;overflow:hidden;
+ text-overflow:clip}
+/* Même cause, un cran au-dessus : sans largeur mini à zéro,
+   la carte TV prenait la largeur du nom en une ligne et la
+   colonne la coupait au lieu de le faire rétrécir. */
+.tvfull .tvpiste,.tvfull .tvmatch,.tvfull .tvmatch-row{
+ min-width:0}

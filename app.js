@@ -5537,7 +5537,7 @@ function planRenderLancement(){
   matchFormatSelectHTML(
    (matchFormatValide(planLaunchFormat)||planLaunchFormat==="S6")
    ?planLaunchFormat:m.format,
-   "data-plan-format")+
+   "data-plan-format",contexteFormatMatch(m))+
   lxPisteSection(data.nbPistes,boutons)+
   (!deja&&!libres
    ?"<p class='lx-hint'>Aucune piste "+
@@ -6161,7 +6161,7 @@ function tvNomEqPoints(eq,lab,arbre,avantTS){
  if(!avantTS||!eq||!eq.r1||!eq.r2||!eq.lignes)
   return tvNomEq(eq,lab,arbre);
  return eq.lignes.map(function(l,i){
-  return "<span class='tvmatch-pname'><span>"+tvEsc(l)+
+  return "<span class='tvmatch-pname'><span class='tvmatch-pnom'>"+tvEsc(l)+
    "</span><em>"+(i?eq.r2:eq.r1)+"</em></span>";}).join("");}
 function tvScoreEq(m,side){
  if(m.wo)return m.winnerSide===side?"WO":"";
@@ -11006,6 +11006,11 @@ document.addEventListener("click",function(e){
      isFinite(ancienStatut.montant))
    entreeStatut.montant=ancienStatut.montant;
   indemnitesState.byKey[key]=entreeStatut;
+  if(suivant!=="recu"){
+   if(clubsIndemState.fiche.recuParTournoi)
+    delete clubsIndemState.fiche.recuParTournoi[key];
+   if(clubsIndemState.fiche.tournoiKey===key)
+    clubsIndemState.fiche.recuLe="";}
   renderIndemnites();saveState();
   toast(suivant==="attente"
    ?"Fiche marquée envoyée : en attente du paiement, sauvegardé."
@@ -11534,7 +11539,14 @@ function show(id){
  window.scrollTo(0,0);
  racine.style.scrollBehavior=defilDoux;
  /* L'écran vient d'apparaître : ajuster les noms à la largeur
-    réelle des cartes, nom et prénom côte à côte, jamais coupés. */
+    réelle des cartes, nom et prénom côte à côte, jamais coupés.
+    Tout de suite, sans attendre le prochain cadre : v170, cette
+    attente laissait les noms des Poules coupés à l'arrivée sur
+    l'écran. Le cadre suivant réajuste une fois la mise en page
+    posée (traits de l'arbre, polices). */
+ if(typeof NOMS_CARTES_SELECTEUR!=="undefined"&&
+    NOMS_CARTES_SELECTEUR)
+  ajusterFormuleNomsEquipes();
  requestAnimationFrame(function(){
   if(typeof fitTeamNames==="function")ajusterFormuleNomsEquipes();});
  /* Tableau final vient d'apparaître : redessiner les traits
@@ -13148,7 +13160,12 @@ var NOMS_CARTES_SELECTEUR=[
  ".tj-nom",".tvteam .nom-clic",".tvteam .pname",
  ".bar-noms .nom-clic",".eq-paynom",".comm-nom",
  ".bm-row.attente .bm-names span",".tvmatch-team",
- ".tvstand-team"].join(",");
+ ".tvstand-team",
+ /* v169 : le nom lui-même, pas seulement sa ligne —
+    avec le classement à droite (TS1 et TS2 avant le
+    tirage), c'est lui qui doit rétrécir, jamais
+    passer le prénom dessous. */
+ ".bm-pnom",".plan-pnom",".tvmatch-pnom"].join(",");
 /* Largeur réelle du texte, ligne par ligne : seuls les
    morceaux de texte comptent, jamais la boîte pleine
    largeur d'un prénom en bloc (formule empilée Équipes),
@@ -13181,17 +13198,35 @@ function fitTeamNames(){
  for(var i=0;i<noms.length;i++){
   var el=noms[i];
   if(!el.getClientRects().length)continue;
+  /* Tour complet v170 : jamais deux rétrécissements du
+     même nom. Si un enfant nom est aussi dans la liste,
+     c'est lui seul qui rétrécit, pas son parent. */
+  if(el.querySelector(".bm-pnom,.plan-pnom,.tvmatch-pnom"))
+   continue;
   el.style.fontSize="";
   /* Un pixel de sécurité : même un demi-pixel de trop compte. */
   var dispo=el.clientWidth-1,besoin=largeurTexte(el);
   if(dispo<=0||besoin<=dispo)continue;
   var taille=parseFloat(window.getComputedStyle(el).fontSize)||15;
-  var mini=el.classList.contains("plan-pname")?8
-   :(el.classList.contains("tpname")?7.8:9.5);
+  /* Tableau final et Poules : écrire plus petit plutôt
+     que passer le prénom dessous, jusqu'à 7 px. */
+  var mini=el.classList.contains("tpname")?7.8
+   :(el.classList.contains("plan-pname")||
+     el.classList.contains("bm-pnom")||
+     el.classList.contains("plan-pnom")||
+     el.classList.contains("tvmatch-pnom")||
+     el.classList.contains("tvmatch-team")||
+     el.classList.contains("tvstand-team")||
+     (el.closest&&el.closest("#screen-poules,#screen-tirage"))
+     ?7:9.5);
   var reduite=Math.max(mini,Math.floor(taille*dispo/besoin*99)/100);
   el.style.fontSize=reduite+"px";
-  /* Second passage, au cas où l'arrondi laisserait un pixel de trop. */
-  while(largeurTexte(el)>dispo&&reduite>mini){
+  /* Second passage, au cas où l'arrondi laisserait un pixel
+     de trop. Jamais coupé passe avant la taille mini : si le
+     nom déborde encore à la taille mini (mesuré v170 :
+     SAVANXAYADETH Alexandre, 101 px de texte dans 100 px
+     aux Poules), on descend encore, jusqu'à 6 px. */
+  while(largeurTexte(el)>dispo&&reduite>6){
    reduite=Math.round((reduite-0.25)*100)/100;
    el.style.fontSize=reduite+"px";}}}
 /* Équipes, formule unique (Yann, 25/12/2026) : si un seul
@@ -13218,10 +13253,21 @@ function ajusterFormuleNomsEquipes(){
   if(besoin>dispo&&taille*dispo/besoin<12)tropLong=true;}
  if(tropLong)zone.classList.add("noms-empiles");
  fitTeamNames();}
-var fitNomsTimer=null;
+/* Ajustement avant le prochain affichage à l'écran, jamais
+   après un délai : v170, le délai de 60 ms (et l'attente du
+   prochain cadre dans show) laissait les noms des Poules à
+   pleine taille, coupés par leur carte, le temps que
+   l'ajustement arrive. En micro-tâche, les noms sont réduits
+   avant d'être peints ; plusieurs réaffichages dans le même
+   geste ne donnent qu'un seul ajustement. */
+var fitNomsEnAttente=false;
 function fitNomsCartesBientot(){
- clearTimeout(fitNomsTimer);
- fitNomsTimer=setTimeout(ajusterFormuleNomsEquipes,60);}
+ if(fitNomsEnAttente)return;
+ fitNomsEnAttente=true;
+ var lancer=function(){
+  fitNomsEnAttente=false;ajusterFormuleNomsEquipes();};
+ if(window.queueMicrotask)queueMicrotask(lancer);
+ else setTimeout(lancer,0);}
 /* Après chaque nouvel affichage de cartes (score rentré, groupe
    de convocation déplié, recherche…), les noms sont réajustés.
    Les chronomètres, qui ne changent que du texte, sont ignorés. */
@@ -13792,9 +13838,8 @@ function renderTeams(filter){
 renderTeams("");
 /* Rotation de l'iPad, menu masqué ou affiché, police arrivée :
    on réajuste les noms pour qu'aucun ne soit jamais coupé. */
-var fitTimer=null;
 window.addEventListener("resize",function(){
- clearTimeout(fitTimer);fitTimer=setTimeout(ajusterFormuleNomsEquipes,120);});
+ fitNomsCartesBientot();});
 if(document.fonts&&document.fonts.ready)
  document.fonts.ready.then(function(){ajusterFormuleNomsEquipes();});
 document.getElementById("teamSearch").addEventListener("input",function(){renderTeams(this.value);});
@@ -16396,13 +16441,45 @@ function tournoiCategorie(){
  return b?b.getAttribute("data-v"):"P250";}
 function matchFormatValide(code){
  return OPT_MATCH.some(function(x){return x[0]===code;});}
+function contexteFormatMatch(def){
+ if(!def)return "poule";
+ if(def.source==="poule")return "poule";
+ if(def.vue==="classement"||def.vue==="grille")
+  return "classement";
+ if(def.vue==="barrage")return "barrage";
+ if(def.finale||def.round==="f")return "finale";
+ if(def.round==="d")return "demi";
+ if(def.round==="q")return "quart";
+ if(/huitième/i.test(def.label||""))return "huitieme";
+ return "principal";}
 function matchFormatDefaut(def){
  if(def&&def.vue==="barrage")return barrageFormatCode(
   bracketFormatNormalise(BRACKET_STATE.format));
  if(tournoiCategorie()==="P500"&&def&&def.vue==="principal"&&
     (def.round==="d"||def.round==="f"))return "B2";
  /* Yann 25/12 : au lancement, format déjà mis en 9 jeux
-    (D2), modifiable dans le panneau de lancement. */
+    (D2), modifiable dans le panneau de lancement. Tour
+    complet v170 : si Yann a choisi un autre format à la
+    création du tournoi, c'est ce format qui est déjà mis
+    au lancement, comme annoncé dans la convocation. */
+ var t=typeof openTournoiKey!=="undefined"&&openTournoiKey&&
+  typeof calTournoiByKey==="function"
+  ?calTournoiByKey(openTournoiKey):null;
+ var code=t&&t.formatMatch?matchFormatCode(t.formatMatch):"";
+ var contexte=contexteFormatMatch(def);
+ if(matchFormatValide(code)&&
+    !fftFormatInterdit(tournoiCategorie(),code,contexte))
+  return code;
+ /* Guide FFT : jamais un format hors guide pré-réglé.
+    Finale P250 et demi/finale P500 en B2, tableau P1000
+    dès les huitièmes en A2, sinon 9 jeux D2. */
+ if(tournoiCategorie()==="P1000"&&
+    ["huitieme","quart","demi","finale"].indexOf(contexte)>=0)
+  return "A2";
+ if((tournoiCategorie()==="P250"&&contexte==="finale")||
+    (tournoiCategorie()==="P500"&&
+     (contexte==="demi"||contexte==="finale")))
+  return "B2";
  return "D2";}
 function matchFormatEffectif(code,def){
  if(code==="S6")return "S6";
@@ -16436,14 +16513,14 @@ function lxPisteSection(nb,boutons,note){
   lxHead(2,"Sur quelle piste ?",note||"Touchez une piste libre pour lancer")+
   "<div class='lx-grid' style='--lx-cols:"+cols+"'>"+boutons+
   "</div></div>";}
-function matchFormatSelectHTML(code,attrs){
+function matchFormatSelectHTML(code,attrs,contexte){
  return "<div class='lx-sec'>"+
   lxHead(1,"Format du match","Pré-réglé, modifiable")+
   "<label class='lx-format'><select "+attrs+
   " aria-label='Format du match'>"+
   (code==="S6"?[["S6","S6 · 1 set à 6 jeux (barrage)"]].concat(OPT_MATCH):OPT_MATCH).map(function(o){
    var hors=o[0]!=="S6"&&fftFormatInterdit(
-    tournoiCategorie(),o[0],"general");
+    tournoiCategorie(),o[0],contexte||"general");
    return "<option value='"+o[0]+"'"+
     (o[0]===code?" selected":"")+">"+o[1]+
     (hors?" — hors guide "+tournoiCategorie():"")+
@@ -17114,7 +17191,7 @@ function poolMatchHTML(letter,s,slots){
    " aria-label='Fermer ce panneau sans lancer le match M"+s.num+"'>"+
    "× Fermer</button></div>"+
    matchFormatSelectHTML(poolLancerFormat||matchFormatDefaut(null),
-    "data-pm-format data-match='"+s.id+"'")+
+    "data-pm-format data-match='"+s.id+"'","poule")+
    lxPisteSection(nbPL,boutonsL)+
    (!dejaLancer&&!libres?"<p class='lx-hint'>"+
     "Aucune piste libre : impossible de lancer pour le moment, "+
@@ -19400,6 +19477,12 @@ function bracketResolve(B){
     r.loser=r.winner===r.a?r.b:r.a;}}
   r.certain=!!(r.a&&r.b&&sourceCertaine(def.a)&&
    sourceCertaine(def.b));
+  /* Tour complet v170 : l'appariement du barrage suit
+     l'ordre des meilleurs seconds, qui peut encore changer
+     tant qu'une poule joue. Lançable seulement quand
+     toutes les poules sont terminées et l'ordre figé. */
+  if(def.vue==="barrage"&&!toutesPoulesTermineesV118())
+   r.certain=false;
   if(r.etat!=="termine"){
    if(st.etat==="encours"&&r.a&&r.b)r.etat="encours";
    else r.etat=r.a&&r.b?"pret":"attente";
@@ -19787,8 +19870,7 @@ function renderBracket(){
    (vue!=="principal"
     ?"Matchs de classement : ils apparaîtront après le "+
      "tirage au sort du tableau final.<br>"
-    :"Arbre vierge avant le tirage : TS2 en haut, TS1 en "+
-     "bas, aucune autre équipe placée.<br>")+
+    :"")+
    "Lancez le tirage au sort : les places des qualifiés "+
    "seront écrites en attendant les noms, remplacées "+
    "automatiquement dès les poules terminées. Le tirage "+
@@ -20117,7 +20199,8 @@ function bmRender(){
    (r.etat==="pret"
     ?matchFormatSelectHTML(
       bmOpen.format||matchFormatDefaut(r.def),
-      "data-bm-format data-match='"+r.def.id+"'")
+      "data-bm-format data-match='"+r.def.id+"'",
+      contexteFormatMatch(r.def))
     :"<div class='lx-sec'>"+lxHead(1,"Format du match","")+
      "<p class='lx-format-val'><b>"+
      matchFormatEffectif(r.st.format,r.def)+"</b>"+
@@ -21762,6 +21845,26 @@ function revoirTirageFilm(type){
  if(!draw){lancerTirageFilm();return;}
  dfOuvrir(JSON.parse(JSON.stringify(draw)),"revoir");}
 document.addEventListener("click",function(e){
+ var btnCfEgal=e.target.closest("[data-cf-tirage-egalites]");
+ if(btnCfEgal){
+  var dataCf=classementFinalData();
+  var idsCf=(dataCf?dataCf.rows:[]).filter(function(r){
+   return r.team&&r.detail&&
+    r.detail.indexOf("Égalité exacte")===0;})
+   .map(function(r){return r.team.teamId;});
+  /* Mélange de Fisher-Yates, ordre sauvegardé aussitôt. */
+  for(var iCf=idsCf.length-1;iCf>0;iCf--){
+   var jCf=Math.floor(Math.random()*(iCf+1));
+   var tmpCf=idsCf[iCf];idsCf[iCf]=idsCf[jCf];
+   idsCf[jCf]=tmpCf;}
+  BRACKET_STATE.ordreEgalites=
+   ((BRACKET_STATE.ordreEgalites||[]).filter(function(id){
+     return idsCf.indexOf(id)<0;})).concat(idsCf);
+  saveState();renderClassementFinal();
+  toast("Égalités exactes tirées au sort et sauvegardées : "+
+   "chaque équipe a sa place fixe et ses points. "+
+   "Annuler, en haut, peut défaire.",7000);
+  return;}
  var btnEgal=e.target.closest("[data-egalite-tirage]");
  if(btnEgal){
   var lettreE=btnEgal.getAttribute("data-egalite-tirage");
@@ -22354,6 +22457,17 @@ document.addEventListener("keydown",function(e){
  var ov=document.getElementById("tpOverlay");
  if(e.key==="Escape"&&ov&&!ov.hidden)ov.hidden=true;});
 
+/* Tour complet v170 : égalité exacte entre poules au
+   classement final, tirage au sort réel et sauvegardé.
+   L'ordre tiré départage seulement les équipes à égalité
+   exacte ; tout le reste du classement ne bouge pas. */
+function ordreEgaliteIndex(id){
+ var o=(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE&&
+  BRACKET_STATE.ordreEgalites)||[];
+ var i=o.indexOf(id);return i<0?9999:i;}
+function egaliteResolue(a,b){
+ return a&&b&&ordreEgaliteIndex(a.id)<9999&&
+  ordreEgaliteIndex(b.id)<9999;}
 function renderClassementFinal(){
  /* La Vue TV suit l'état réel, jamais de faux matchs. */
  if(typeof renderTV==="function")renderTV();
@@ -22373,7 +22487,15 @@ function renderClassementFinal(){
  boutonsCf.forEach(function(b){b.disabled=data.connues===0;});
  /* Pas de bloc d'explication au-dessus du classement :
     chaque ligne porte déjà sa place, son détail et ses points. */
- zone.innerHTML="<div class='cf-list'>"+
+ var egalites=data.rows.filter(function(r){
+  return r.detail&&r.detail.indexOf("Égalité exacte")===0;});
+ zone.innerHTML=(egalites.length
+  ?"<p class='eq-vide'>Égalité exacte entre "+
+   egalites.length+" équipes : "+
+   "<button type='button' class='btn' "+
+   "data-cf-tirage-egalites>Tirer au sort les "+
+   "égalités exactes</button></p>":"")+
+  "<div class='cf-list'>"+
   data.rows.map(function(r){
    var podium=r.etat==="connu"&&r.place<=3;
    return "<div class='cf-row "+r.etat+(podium?" podium":"")+"'>"+
@@ -22462,7 +22584,9 @@ function classementFinalData(){
     return (parRang?a.bloc-b.bloc:0)||
      a.rang-b.rang||b.victoires-a.victoires||
      b.pts-a.pts||b.sets-a.sets||
-     b.jeux-a.jeux||a.lettre.localeCompare(b.lettre);});
+     b.jeux-a.jeux||
+     ordreEgaliteIndex(a.id)-ordreEgaliteIndex(b.id)||
+     a.lettre.localeCompare(b.lettre);});
    var toutesFinies=lignes2.length>0&&
     lignes2.every(function(x){return x.finie;});
    lignes2.forEach(function(e,i){
@@ -22470,7 +22594,8 @@ function classementFinalData(){
     function meme2(x){return x&&x.bloc===e.bloc&&
      x.rang===e.rang&&x.victoires===e.victoires&&
      x.pts===e.pts&&x.sets===e.sets&&x.jeux===e.jeux;}
-    e.egaliteExacte=meme2(v2)||meme2(v3);});
+    e.egaliteExacte=(meme2(v2)&&!egaliteResolue(e,v2))||
+     (meme2(v3)&&!egaliteResolue(e,v3));});
    lignes2.slice(0,N).forEach(function(e,i){
     var team2=T(e.id);
     poser(i+1,{teamId:e.id,lignes:[fmtNom(team2.p1),fmtNom(team2.p2)],
@@ -22627,11 +22752,14 @@ function classementFinalData(){
   eliminees.sort(function(a,b){
    return a.rang-b.rang||b.barrageTour-a.barrageTour||
     b.v-a.v||b.sets-a.sets||
-    b.jeux-a.jeux||a.poule.localeCompare(b.poule)||a.id-b.id;});
+    b.jeux-a.jeux||
+    ordreEgaliteIndex(a.id)-ordreEgaliteIndex(b.id)||
+    a.poule.localeCompare(b.poule)||a.id-b.id;});
   var placesFixes=toutesPoulesFinies&&!candidatsCf.length;
   eliminees.forEach(function(e,i){
    var voisin=eliminees[i-1]||eliminees[i+1];
-   e.egaliteExacte=!!(voisin&&voisin.rang===e.rang&&
+   e.egaliteExacte=!!(!egaliteResolue(e,voisin)&&
+    voisin&&voisin.rang===e.rang&&
     voisin.v===e.v&&voisin.sets===e.sets&&
     voisin.jeux===e.jeux&&
     ((eliminees[i-1]&&eliminees[i-1].rang===e.rang&&
@@ -23270,7 +23398,7 @@ function convDestHTML(blocId,cle){
   "<button type='button' class='convmini' data-conv-copier-lien='"+
   cle+"' data-conv-bloc-lien='"+blocId+
   "' aria-label='Copier le lien de confirmation de "+fmtNom(p.nom)+
-  "'>Lien confirmer</button>"+
+  "'>Copier le lien de confirmation</button>"+
   (p.email?"<button type='button' class='convmini' "+
    "data-conv-perso='"+cle+"' data-conv-bloc-perso='"+blocId+
    "' aria-label='E-mail personnel à "+fmtNom(p.nom)+"'>E-mail</button>"
@@ -23437,8 +23565,8 @@ function verifierConfirmations(manuel){
      if(l.jeton&&CONV_STATE.test&&
         l.jeton===CONV_STATE.test.jeton&&
         !CONV_STATE.test.confirmation){
-      CONV_STATE.test.confirmation=
-       Date.parse(l.confirme_le)||Date.now();
+      if(!Date.parse(l.confirme_le))return;
+      CONV_STATE.test.confirmation=Date.parse(l.confirme_le);
       testNouvelles++;}
      return;}
     /* Lien personnel : jeton exact seulement. Lien groupé :
@@ -23458,6 +23586,8 @@ function verifierConfirmations(manuel){
       ?"tournoi annulé":"tournoi passé";
     else if(!CONV_STATE.envois[cle])
      raison="convocation pas envoyée";
+    else if(!Date.parse(l.confirme_le))
+     raison="heure de confirmation manquante";
     if(raison){
      var signature=(l.jeton||"")+"|"+(l.joueur_cle||"")+
       "|"+(l.nom||"")+"|"+(l.confirme_le||"");
@@ -23484,7 +23614,7 @@ function verifierConfirmations(manuel){
       aVerifierNouvelles++;}
      cle="";}
     if(cle&&convJoueur(cle)){
-     var quandConf=Date.parse(l.confirme_le)||Date.now();
+     var quandConf=Date.parse(l.confirme_le);
      if(!CONV_STATE.confirmationsSource)
       CONV_STATE.confirmationsSource={};
      /* Heure exacte du clic : celle enregistrée quand
@@ -23706,10 +23836,10 @@ function afficherPageConfirmation(){
         if(n.trim())acc.push({cle:"",nom:n.trim()});});
        return acc;},[]);
      return "<div style='margin:22px 0 8px;padding:18px 16px;"+
-      "background:#fff3b0;border:3px solid #f2c200;"+
-      "border-radius:14px;color:#0a2540;text-align:center;"+
-      "font-size:30px;line-height:1.25;font-weight:900'>"+
-      "Touchez votre nom pour confirmer</div>"+
+      "background:#0a2540;border-radius:14px;color:#fff;"+
+      "text-align:center;font-size:30px;line-height:1.25;"+
+      "font-weight:900'>"+
+      "Pour confirmer, touchez votre nom</div>"+
       "<p style='text-align:center;color:#33506b;"+
       "font-size:16px;margin:10px 0 0'>Un seul toucher sur "+
       "votre nom, c'est confirmé. Ne touchez pas le nom "+
