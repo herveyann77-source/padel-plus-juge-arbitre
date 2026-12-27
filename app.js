@@ -4316,7 +4316,7 @@ function chargerBucket(key){
    du plus récent au plus ancien. */
 var mesTournoisOnglet="avenir";
 var TOURNOI_TABS=["equipes","poules","tirage","planning",
- "classement","convocations"];
+ "classement","convocations","indemnitetournoi"];
 function tournoiNom(t){var tete=[t.cat,t.genre].filter(Boolean)
  .join(" ");return tete?tete+" — "+t.club:t.club;}
 /* Genre en toutes lettres, comme dans Nouveau tournoi. */
@@ -4492,6 +4492,84 @@ function poulesReellesTournoi(t){
 function libelleTableauTournoi(t){
  var f=formatTournoiOuvert(t);
  return f&&f.direct?"Tableau final":"Tableau final";}
+/* Onglets de fin dans le menu du tournoi (Yann,
+   27/12/2026) : l'onglet des indemnités de ce tournoi
+   n'apparaît que quand 100 % des joueurs constitués ont
+   leur inscription validée, le petit € vert (Offert et
+   Avoir comptent comme réglés, leur € est turquoise).
+   Son nom dit « du tournoi », jamais « Mes indemnités »,
+   qui reste la vue de tous les tournois. Dès que le
+   score de la finale est rentré, trois onglets sont là
+   dans le menu : « Envoyer les indemnités », « Classement
+   final » et « Clôturer ». Après la finale, l'onglet
+   d'envoi reste présent même s'il reste un joueur à
+   payer : Yann doit pouvoir envoyer la fiche calculée
+   sur les joueurs payés. Clôturer se défait au même
+   endroit, « Retirer la clôture ». Tournoi annulé :
+   pas d'onglet Clôturer. */
+function tousJoueursPayes(){
+ return typeof TEAMS!=="undefined"&&TEAMS.length>0&&
+  TEAMS.every(function(eq){
+   return [0,1].every(function(idx){
+    return !!getPlayer(eq,idx).paye;});});}
+/* Convocation retirée du menu quand tout le monde a
+   confirmé (Yann, 27/12/2026 : « n'oublie pas de
+   m'enlever Convocation une fois que toutes les
+   enveloppes sont bleues »). Bleu = confirmé après
+   l'envoi, prouvé ; vert = présent le jour J, donc
+   confirmé aussi : les deux comptent, sinon
+   l'onglet reviendrait au premier joueur pointé
+   présent. Une équipe forfait ne bloque pas, comme
+   pour la relance : elle ne vient pas. Sans équipe
+   constituée, ou s'il ne reste que des forfaits,
+   l'onglet reste : rien n'est confirmé. Dès qu'un
+   joueur repasse en attente, l'onglet revient tout
+   seul, et les heures restent visibles dans chaque
+   fiche joueur. */
+function toutesEnveloppesBleues(){
+ if(typeof TEAMS==="undefined"||!TEAMS.length||
+    typeof CONV_STATE==="undefined"||!CONV_STATE||
+    typeof convEtat!=="function")return false;
+ var joueurs=0;
+ var tous=TEAMS.every(function(eq){
+  if(eq.forfait)return true;
+  return [0,1].every(function(idx){
+   joueurs++;
+   var etat=convEtat(eq.id+"-"+idx);
+   return etat==="bleu"||etat==="vert";});});
+ return tous&&joueurs>0;}
+function finaleTermineeMenu(t){
+ if(!t||tournoiAnnule(t))return false;
+ if(typeof TEAMS==="undefined"||!TEAMS.length)return false;
+ if(typeof classementFinalData!=="function")return false;
+ var data=classementFinalData();
+ var premier=data&&data.rows&&data.rows[0];
+ return !!(premier&&premier.etat==="connu"&&premier.team);}
+function majOngletsFinTournoi(){
+ var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+ var finale=finaleTermineeMenu(t);
+ var ind=document.querySelector(
+  ".subitem[data-nav='indemnitetournoi']");
+ if(ind){
+  ind.hidden=!t||(!finale&&!tousJoueursPayes());
+  var labInd=ind.querySelector("span");
+  if(labInd)labInd.textContent=finale
+   ?"Envoyer les indemnités":"Indemnités du tournoi";}
+ var cla=document.querySelector(
+  ".subitem[data-nav='classement']");
+ if(cla)cla.hidden=!t;
+ /* Toutes les enveloppes bleues : plus rien à faire
+    dans Convocation, l'onglet sort du menu. Un joueur
+    remis en attente le fait revenir. */
+ var conv=document.querySelector(
+  ".subitem[data-nav='convocations']");
+ if(conv)conv.hidden=!t||toutesEnveloppesBleues();
+ var clo=document.querySelector("[data-menu-cloture]");
+ if(clo){
+  clo.hidden=!finale;
+  var labClo=clo.querySelector("span");
+  if(labClo)labClo.textContent=t&&tournoiCloture(t)
+   ?"Retirer la clôture":"Clôturer";}}
 function renderOpenTournoi(){
  var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
  if(!t)openTournoiKey=null;
@@ -4510,6 +4588,9 @@ function renderOpenTournoi(){
    if(id==="tirage"){
     var lab=item.querySelector("span");
     if(lab)lab.textContent=libelleTableauTournoi(t);}}});
+ /* Indemnités seulement à 100 % payés, puis les trois
+    onglets de fin dès le score de la finale rentré. */
+ majOngletsFinTournoi();
  ["calendrier","creation"]
   .forEach(function(id){
   var item=document.querySelector(
@@ -4533,11 +4614,18 @@ function renderOpenTournoi(){
   var sous=[tdDateComplete(t),tournoiHeureTxt(t),
    t.convocation?"convocation à "+t.convocation.replace(":"," h ").replace(/^0/,""):""]
    .filter(Boolean).join(" · ");
+  /* Indemnités du tournoi : le menu dit déjà de quoi
+     il s'agit, le grand titre ne répète pas le mot. Il nomme
+     le club du tournoi ouvert, pour qu'on voie d'un coup
+     d'œil de quel tournoi il s'agit (Yann, 27/12/2026 :
+     pas « indemnité » deux fois). */
   var titreBar=bar.getAttribute("data-openbar-title")==="Tableau final"
    ?libelleTableauTournoi(t)
    :bar.getAttribute("data-openbar-title")==="Poules"&&ppMenu
    ?(typeof poolPhaseVue!=="undefined"&&poolPhaseVue===2
      ?"Poules · phase finale":"Poules · qualification")
+   :bar.getAttribute("data-openbar-title")==="Indemnités du tournoi"
+   ?indEsc(clubIndemNom(t.club||"Ce tournoi"))
    :bar.getAttribute("data-openbar-title");
   bar.innerHTML=
    "<div class='openbar-main'><h2 class='openbar-title'>"+
@@ -4647,6 +4735,21 @@ defScreen("tirage","Tournois","Tableau final",
 defScreen("convocations","Tournois","Convocation",
  "<div class='openbar' data-openbar data-openbar-title='Convocation' hidden></div>"+
  "<div id='convZone'></div>");
+
+/* 7 ter — Indemnités du tournoi, juste sous Convocation
+   dans le menu du tournoi sélectionné (Yann, 27/12/2026) :
+   la même fiche déjà calculée que dans Mes indemnités,
+   pour ce tournoi seulement, avec le même bouton d'envoi
+   en PDF. Aucun calcul refait à la main, aucun envoi sans
+   son toucher. Mes indemnités garde les totaux, les mois,
+   les bilans et les versements de tous les tournois.
+   Le libellé du menu dit « du tournoi » pour qu'on
+   comprenne que ce sont les indemnités du tournoi ouvert,
+   et le grand titre de l'écran nomme le club au lieu de
+   répéter le mot (Yann, 27/12/2026). */
+defScreen("indemnitetournoi","Tournois","Indemnités du tournoi",
+ "<div class='openbar' data-openbar data-openbar-title='Indemnités du tournoi' hidden></div>"+
+ "<div id='indemniteTournoiZone'></div>");
 
 
 /* Communication générale : les messages qui ne sont pas la
@@ -10108,6 +10211,37 @@ function ficheIndemHTML(){
   ceTournoiHTML()+
   "<div id='indemDocZone'>"+
   (onglet==="bilan"?bilanDocHTML():ficheDocHTML())+"</div></div>";}
+/* Indemnité du tournoi (Yann, 27/12/2026) : la fiche du
+   tournoi sélectionné, déjà calculée, exactement celle de
+   Mes indemnités — même document, même total, même bouton
+   « Envoyer la fiche en PDF ». La fiche pointe sur le
+   tournoi ouvert, jamais sur un autre. Tournoi annulé ou
+   dans le salaire : état dit clairement, aucun envoi. */
+function renderIndemniteTournoi(){
+ var zone=document.getElementById("indemniteTournoiZone");
+ if(!zone)return;
+ var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+ if(!t){zone.innerHTML="";return;}
+ if(tournoiAnnule(t)){
+  zone.innerHTML="<div class='card'><h3>Tournoi annulé</h3>"+
+   "<p class='mut' style='margin:0'>Aucune indemnité pour ce "+
+   "tournoi, donc aucune fiche à envoyer.</p></div>";
+  return;}
+ if(tournoiDansSalaire(t)){
+  zone.innerHTML="<div class='card'><h3>Dans le salaire</h3>"+
+   "<p class='mut' style='margin:0'>Ce tournoi de Lésigny est "+
+   "compris dans le salaire : aucune indemnité, donc aucune "+
+   "fiche à envoyer. Si ce tournoi est une exception, cochez "+
+   "« Indemnité pour ce tournoi » sur sa ligne dans "+
+   "Mes indemnités.</p></div>";
+  return;}
+ clubsIndemState.fiche.club=clubIndemNom(t.club);
+ clubsIndemState.fiche.cat=t.cat;
+ clubsIndemState.fiche.tournoiKey=calTournoiKey(t);
+ clubsIndemState.fiche.recuLe=
+  (clubsIndemState.fiche.recuParTournoi||{})[calTournoiKey(t)]||"";
+ zone.innerHTML=ficheIndemHTML();
+ initSignature();}
 function refreshIndemZones(){
  var cz=document.getElementById("indemCalcZone");
  if(cz)cz.innerHTML=ficheCalcHTML();
@@ -10711,6 +10845,16 @@ function renderIndemnites(){
   !tournoiDansSalaire(tournoiFiche())&&
   clubsIndemState.fiche.tournoiKey===indemTournoiOuvert
   ?ficheIndemHTML():"";
+ /* Écran Indemnité du tournoi affiché : sa fiche suit
+    chaque réaffichage (onglet fiche/bilan, argent reçu,
+    choix d'envoi), comme dans Mes indemnités. Une seule
+    fiche à la fois dans la page : l'autre zone est vidée
+    à l'entrée de chaque écran. */
+ var ecranIndemTournoi=document.getElementById(
+  "screen-indemnitetournoi");
+ if(ecranIndemTournoi&&
+    ecranIndemTournoi.classList.contains("on"))
+  renderIndemniteTournoi();
  if(!zone)return;
  var liste=CAL_TOURNOIS.slice().sort(function(a,b){
   return a.date<b.date?-1:a.date>b.date?1:0;});
@@ -11011,6 +11155,10 @@ document.addEventListener("click",function(e){
  var bcv=e.target.closest("[data-ind-corriger-versement]");
  if(bcv){
   var idCv=bcv.getAttribute("data-ind-corriger-versement");
+  /* Depuis Indemnité du tournoi, le versement se corrige
+     dans Mes indemnités : on y va d'abord. */
+  if(SCREENS[current].id==="indemnitetournoi")
+   show("indemnites");
   indemOuverts["reste-club"]=true;renderIndemnites();
   var champCv=document.querySelector(
    "[data-versement-field='montant'][data-versement-id='"+
@@ -11138,6 +11286,10 @@ document.addEventListener("click",function(e){
    document.getElementById("sigCanvas");
   if(cv2)cv2.scrollIntoView({behavior:"smooth",block:"center"});}
  else if(action==="modifier-club"){
+  /* Depuis Indemnité du tournoi, les informations du
+     club vivent dans Mes indemnités : on y va d'abord. */
+  if(SCREENS[current].id==="indemnitetournoi")
+   show("indemnites");
   indemOuverts.panel="clubs";indemOuverts.menu=false;
   clubsIndemOuverts[ff2.club]=true;
   renderIndemnites();
@@ -11361,7 +11513,7 @@ navEl.innerHTML=SECTIONS.map(function(sec,i){
   if(sec.group==="Tournois"){
    var ordreTournois=["calendrier","creation",
     "equipes","poules","tirage","planning","classement",
-    "convocations"];
+    "convocations","indemnitetournoi"];
    siblings.sort(function(a,b){
     return ordreTournois.indexOf(a.id)-
      ordreTournois.indexOf(b.id);});}
@@ -11378,6 +11530,15 @@ navEl.innerHTML=SECTIONS.map(function(sec,i){
     "<button class='subitem' type='button'"+
     " data-nav='poulesfinale' hidden>"+
     "<span>Poules · phase finale</span></button>";
+   /* Après le score de la finale, l'onglet Clôturer
+      apparaît dans le menu du tournoi, juste après
+      l'envoi des indemnités (Yann, 27/12/2026). Ce
+      n'est pas un écran : un toucher clôture, un
+      autre toucher retire la clôture. */
+   if(s.id==="indemnitetournoi")item+=
+    "<button class='subitem' type='button'"+
+    " data-menu-cloture hidden>"+
+    "<span>Clôturer</span></button>";
    return item;}).join("");
   if(sec.group==="Plus"){
    subs+="<a class='subitem moja-link' href='https://moja.fft.fr'"+
@@ -11623,7 +11784,16 @@ function show(id){
   renderTousJoueurs();
  if(SCREENS[idx].id==="indemnites"){
   indemTournoiOuvert="";indemOuverts.menu=false;
-  indemOuverts.panel="";renderIndemnites();}
+  indemOuverts.panel="";
+  var zoneIndemTournoi=document.getElementById(
+   "indemniteTournoiZone");
+  if(zoneIndemTournoi)zoneIndemTournoi.innerHTML="";
+  renderIndemnites();}
+ if(SCREENS[idx].id==="indemnitetournoi"){
+  /* Une seule fiche à la fois : celle de Mes indemnités
+     se ferme, celle de ce tournoi s'ouvre déjà calculée. */
+  indemTournoiOuvert="";renderIndemnites();
+  renderIndemniteTournoi();}
  if(SCREENS[idx].id==="afaire"&&
     typeof renderMesClubs==="function")renderMesClubs();
  if(SCREENS[idx].id==="tv"&&
@@ -11640,6 +11810,10 @@ function show(id){
   requestAnimationFrame(drawBracketConnectors);
  updateWorkTools();
  updateFloatMenu();
+ /* Le menu du tournoi suit les paiements et la finale,
+    même quand l'état a changé sur un autre écran. */
+ if(typeof majOngletsFinTournoi==="function")
+  majOngletsFinTournoi();
 }
 document.addEventListener("click",function(e){
  var tog=e.target.closest("[data-navtoggle]");
@@ -14083,6 +14257,10 @@ function renderTeams(filter){
      "<span class='paymode'>· à payer</span></span>"+
      "</article>";}).join("")+
    "</section>":"");
+ /* Équipe ajoutée, retirée ou forfait : le menu suit,
+    Convocation comprise. */
+ if(typeof majOngletsFinTournoi==="function")
+  majOngletsFinTournoi();
  ajusterFormuleNomsEquipes();}
 renderTeams("");
 /* Rotation de l'iPad, menu masqué ou affiché, police arrivée :
@@ -15424,6 +15602,10 @@ function renderEqActions(vue){
   if(s2&&EQ_BASE.length>1)s2.selectedIndex=1;}}
 function eqApresChangement(){
  renderTeams(document.getElementById("teamSearch").value);
+ /* Dernier joueur payé, ou paiement retiré : l'onglet
+    des indemnités du tournoi suit dans le menu. */
+ if(typeof majOngletsFinTournoi==="function")
+  majOngletsFinTournoi();
  if(typeof renderConvocation==="function")renderConvocation();
  /* Heures de convocation : le Planning suit à l'instant
     (premiers matchs à convocation + 15 minutes). */
@@ -15952,7 +16134,10 @@ function openPlayerModal(t,idx,fromBtn){
   "Voir sa fiche ›</button>"+
   "<span class='pf-total' id='pfTotal'>Équipe : <b>"+total+" €</b></span>"+
   "</div></div></details>"+
-  "<details class='pf-fold'><summary>Pour ce tournoi"+
+  /* Ouvert d'emblée : les heures de convocation et de
+     réponse de ce joueur se voient sans déplier, même
+     quand l'onglet Convocation a quitté le menu. */
+  "<details class='pf-fold' open><summary>Pour ce tournoi"+
   "<span class='pf-badge info'>"+pfEsc(place)+"</span>"+
   "<span class='pf-foldchev' aria-hidden='true'>›</span></summary>"+
   "<div class='pf-foldbody'>"+
@@ -16340,6 +16525,8 @@ function pfApplyPayment(t,idx,mode){
   setPlayerEdit(t,i,"payScope",scope);
   setPlayerEdit(t,i,"payPar",scope==="equipe"?p.nom:"");});
  pfUpdatePaymentUI();pfRefreshCard();saveState();pfSavedNote();
+ if(typeof majOngletsFinTournoi==="function")
+  majOngletsFinTournoi();
  /* C'est payé : le bloc se plie tout seul, il ne reste que la
     ligne fine. Un clic dessus le déplie pour corriger. */
  var pli=document.getElementById("pfPayFold");
@@ -16366,6 +16553,8 @@ function pfResetPayment(t,idx){
   setPlayerEdit(t,i,"payScope",scope);
   setPlayerEdit(t,i,"payPar",scope==="equipe"?p.nom:"");});
  pfUpdatePaymentUI();pfRefreshCard();saveState();pfSavedNote();
+ if(typeof majOngletsFinTournoi==="function")
+  majOngletsFinTournoi();
  /* À payer : le bloc reste déplié, prêt à encaisser. */
  var pli=document.getElementById("pfPayFold");
  if(pli)pli.open=true;
@@ -22890,6 +23079,75 @@ function ordreEgaliteIndex(id){
 function egaliteResolue(a,b){
  return a&&b&&ordreEgaliteIndex(a.id)<9999&&
   ordreEgaliteIndex(b.id)<9999;}
+/* Fin de tournoi dans le classement général (Yann,
+   27/12/2026 : « dès que j'ai rentré le score de la
+   finale, tu peux me faire apparaître envoyer les
+   indemnités et clôturer »). En bas du classement,
+   seulement quand la place 1 est acquise : finale
+   terminée, ou phase finale des poules-poules finie.
+   Avant, rien : pas de bouton qui arrive trop tôt.
+   Envoyer les indemnités = même envoi en PDF que la
+   fiche déjà calculée, en un toucher ; club à
+   renseigner = on ouvre la fiche, qui le dit.
+   Dans le salaire, rien à payer ou déjà reçu : l'état
+   est dit, aucun envoi proposé. Clôturer se défait au
+   même endroit, « Retirer la clôture ». Tournoi annulé :
+   aucun bloc. */
+function classementFinTournoiHTML(data){
+ var t=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+ if(!t||!data||!data.rows.length)return "";
+ if(typeof tournoiAnnule==="function"&&tournoiAnnule(t))
+  return "";
+ var premier=data.rows[0];
+ if(!premier||premier.etat!=="connu"||!premier.team)
+  return "";
+ var poulesPoules=BRACKET_STATE&&BRACKET_STATE.format&&
+  BRACKET_STATE.format.grandeFormule==="poules-poules";
+ /* Montant relu à l'instant : un cache d'avant les
+    paiements ou la création du tournoi ne doit pas
+    cacher le montant déjà calculé. */
+ if(typeof indAllocCache!=="undefined")indAllocCache=null;
+ var alloc=typeof allocPour==="function"?allocPour(t):null;
+ var statut=alloc?alloc.statut:"aenvoyer";
+ var montant=alloc&&alloc.connu&&typeof alloc.montant==="number"
+  ?alloc.montant:null;
+ var cloture=typeof tournoiCloture==="function"&&
+  tournoiCloture(t);
+ var texte,envoyer="";
+ if(statut==="salaire")
+  texte="Dans le salaire : aucune indemnité à envoyer "+
+   "pour ce tournoi.";
+ else if(statut==="rien"||montant===0)
+  texte="Rien à payer pour ce tournoi : aucune "+
+   "indemnité à envoyer.";
+ else if(statut==="recu")
+  texte="Indemnité reçue"+
+   (montant?" ("+fmtEuros(montant)+")":"")+
+   " : rien à envoyer.";
+ else if(statut==="attente"||statut==="partiel"){
+  texte="Fiche déjà envoyée, en attente du paiement"+
+   (alloc&&alloc.reste>0?" : "+fmtEuros(alloc.reste)+
+    " reste dû.":".");
+  envoyer="<button type='button' class='cf-btn' "+
+   "data-cf-indemnites>Renvoyer les indemnités</button>";}
+ else{
+  texte=montant!=null
+   ?"Les indemnités de ce tournoi sont déjà calculées : "+
+    fmtEuros(montant)+". Il ne reste qu'à les envoyer."
+   :"Les indemnités de ce tournoi sont calculées "+
+    "automatiquement. Il ne reste qu'à les envoyer.";
+  envoyer="<button type='button' class='cf-btn' "+
+   "data-cf-indemnites>Envoyer les indemnités</button>";}
+ return "<div class='cf-fin'>"+
+  "<h3>"+(poulesPoules?"Tournoi terminé":"Finale terminée")+
+  "</h3><p>"+texte+
+  (cloture?" Le tournoi est clôturé.":
+   " Quand tout est fini, clôturez le tournoi.")+"</p>"+
+  "<div class='cf-fin-btns'>"+envoyer+
+  "<button type='button' class='cf-btn ghost' "+
+  "data-cf-cloture>"+
+  (cloture?"Retirer la clôture":"Clôturer")+
+  "</button></div></div>";}
 function renderClassementFinal(){
  /* La Vue TV suit l'état réel, jamais de faux matchs. */
  if(typeof renderTV==="function")renderTV();
@@ -22919,7 +23177,11 @@ function renderClassementFinal(){
    "égalités exactes</button></p>":"")+
   "<div class='cf-list'>"+
   data.rows.map(function(r){
-   var podium=r.etat==="connu"&&r.place<=3;
+   /* Les trois premières places gardent leur dégradé
+      même quand l'équipe n'est pas encore connue :
+      la place 3 ne doit pas retomber en blanc pendant
+      que son match de classement reste à jouer. */
+   var podium=r.place<=3;
    return "<div class='cf-row "+r.etat+(podium?" podium":"")+"'>"+
     "<span class='cf-place"+(r.placeLabel?" partage":"")+"'>"+
     (r.placeLabel||r.place)+"</span>"+
@@ -22932,7 +23194,11 @@ function renderClassementFinal(){
     "<div class='cf-points'><b>"+
     (r.points==null?"—":r.points+" pts")+"</b>"+
     "<span>par joueur</span></div></div>";}).join("")+
-  "</div>";}
+  "</div>"+classementFinTournoiHTML(data);
+ /* Le score de la finale vient peut-être de tomber :
+    les trois onglets de fin suivent dans le menu. */
+ if(typeof majOngletsFinTournoi==="function")
+  majOngletsFinTournoi();}
 /* Points gagnés, barème officiel du guide FFT 2027 déjà dans
    le Règlement : catégorie, nombre de paires, rang final. */
 function cfPoints(cat,genre,N,place){
@@ -23235,8 +23501,46 @@ function classementFinalTexte(data){
  return lignes.join("\n");}
 document.addEventListener("click",function(e){
  var exp=e.target.closest("[data-cf-export]");
- if(!exp)return;
- envoyerClassementPdf();});
+ if(exp){envoyerClassementPdf();return;}
+ /* Envoyer les indemnités depuis le classement, finale
+    terminée : même fiche déjà calculée, même envoi en
+    PDF en un toucher que dans Indemnités du tournoi.
+    Club à renseigner (e-mail ou prix manquant) : on
+    ouvre la fiche, qui dit ce qui manque, aucun PDF
+    envoyé dans le vide. */
+ var ind=e.target.closest("[data-cf-indemnites]");
+ if(ind){
+  var tInd=openTournoiKey?calTournoiByKey(openTournoiKey):null;
+  if(!tInd)return;
+  clubsIndemState.fiche.club=clubIndemNom(tInd.club);
+  clubsIndemState.fiche.cat=tInd.cat;
+  clubsIndemState.fiche.tournoiKey=calTournoiKey(tInd);
+  clubsIndemState.fiche.recuLe=
+   (clubsIndemState.fiche.recuParTournoi||{})[calTournoiKey(tInd)]||"";
+  var rInd=calculFiche();
+  if(rInd.c.inconnu&&(!rInd.c.email||
+     rInd.c.prixJoueur===""||rInd.c.prixJoueur==null)){
+   show("indemnitetournoi");return;}
+  copierTexteSynchrone(rInd.c.email.replace(/\s+/g,""));
+  envoyerIndemnisationPdf("envoi");
+  return;}
+ var clo=e.target.closest("[data-cf-cloture]");
+ if(clo){
+  if(!openTournoiKey)return;
+  basculerCloture(openTournoiKey);
+  renderClassementFinal();
+  if(typeof renderOpenTournoi==="function")
+   renderOpenTournoi();return;}
+ /* Onglet Clôturer du menu du tournoi, apparu après
+    le score de la finale : même geste, même endroit
+    pour retirer la clôture. */
+ var cloMenu=e.target.closest("[data-menu-cloture]");
+ if(cloMenu){
+  if(!openTournoiKey)return;
+  basculerCloture(openTournoiKey);
+  renderClassementFinal();
+  if(typeof renderOpenTournoi==="function")
+   renderOpenTournoi();}});
 /* Convocation du tournoi sélectionné uniquement :
    Convoquer / Relancer / Envoyer le classement final
    aux joueurs / Message libre en haut.
@@ -23754,20 +24058,30 @@ function convSansReponse(){
     !convConfirmationAffichee(cle)&&
     !CONV_STATE.presences[cle])out.push(cle);});});
  return out;}
-/* Bloc convocation de la fiche joueur : heure, envoi à la
-   seconde, confirmation ou attente, bouton discret pour
-   simuler la confirmation dans la maquette. */
+/* Bloc convocation de la fiche joueur (Yann,
+   27/12/2026 : quand l'onglet Convocation sort du
+   menu, chaque fiche garde les heures de ce joueur,
+   individuellement) : heure de convocation de son
+   groupe, premier envoi à la seconde — un renvoi ne
+   déplace pas l'heure où il a été convoqué — et
+   réponse à la seconde, par le bouton ou posée à la
+   main. */
 function pfConvHTML(t,idx){
  var cle=t.id+"-"+idx,etat=convEtat(cle);
  var blocId=convBlocIdPourEquipe(t.id);
  var heure=convHeureFr(convHeure(convTournoi(),blocId));
- var envoi=CONV_STATE.envois[cle],
+ var premier=convPremierEnvoi(cle);
+ var envoi=isNaN(premier)?CONV_STATE.envois[cle]:premier,
   confirmation=CONV_STATE.confirmations[cle];
- return "<div class='pf-row'><span class='pf-rlab'>Convocation</span>"+
+ var etatCourt=etat==="vert"?"Présent"
+  :etat==="bleu"?"Confirmé"
+  :etat==="rouge"?"Convocation envoyée":"Rien fait";
+ return "<div class='pf-row'><span class='pf-rlab'>"+
+  "Heure de convocation</span>"+
   "<b class='pf-conv-heure'>"+horlogeConvSVG()+heure+"</b><span>"+pfEsc(orgPlace(t.id))+"</span></div>"+
   "<div class='pf-row'><span class='pf-rlab'>État</span>"+
   "<span class='pf-conv-etat'>"+convPointHTML(cle,false)+
-  convEtatLabel(cle)+"</span></div>"+
+  etatCourt+"</span></div>"+
   "<div class='pf-row'><span class='pf-rlab'>Présence</span>"+
   (CONV_STATE.presences[cle]
    ?"<span>Présent le <b>"+
@@ -23776,11 +24090,12 @@ function pfConvHTML(t,idx){
     ?"<span>Pas encore pointé présent — touchez l'enveloppe bleue "+
      "dans Équipes le jour J</span>"
     :"<span>Pas encore pointé présent</span>")+"</div>"+
-  "<div class='pf-row'><span class='pf-rlab'>Envoi</span>"+
-  (envoi?"<span>Convocation envoyée le <b>"+
+  "<div class='pf-row'><span class='pf-rlab'>"+
+  "Convocation envoyée</span>"+
+  (envoi?"<span>le <b>"+
     convDateHeure(envoi,true)+"</b></span>"
-   :"<span>Convocation pas encore envoyée</span>")+"</div>"+
-  "<div class='pf-row'><span class='pf-rlab'>Confirmation</span>"+
+   :"<span>Pas encore envoyée</span>")+"</div>"+
+  "<div class='pf-row'><span class='pf-rlab'>Réponse</span>"+
   (convConfirmationAffichee(cle)
    ?"<span>Confirmé le <b>"+
     convDateHeure(confirmation,true)+"</b>"+
@@ -25501,6 +25816,12 @@ function convSignalerSansEnvoi(){
 function renderConvocation(){
  var zone=document.getElementById("convZone");
  if(!zone)return;
+ /* Le menu suit les enveloppes à chaque réaffichage :
+    dernière confirmation reçue toute seule, l'onglet
+    Convocation sort du menu ; joueur remis en
+    attente, il revient. */
+ if(typeof majOngletsFinTournoi==="function")
+  majOngletsFinTournoi();
  if(!TEAMS.length){
   zone.innerHTML=bandeauEssaiHTML("convocation")+
    convTestHTML()+

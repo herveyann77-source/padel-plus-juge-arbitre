@@ -1755,6 +1755,15 @@ details.fold>.foldbody{padding:4px 0 16px}
 .navtournoi{border-bottom:1px solid rgba(20,216,180,.35);
  margin-bottom:6px}
 .navtournoi[hidden]{display:none}
+/* Tournoi ouvert (Yann, 27/12/2026) : le léger trait
+   qui longe le logo du club et les onglets du tournoi
+   du jour prend le vert turquoise de l'application,
+   comme le titre Tournois, au lieu du trait pâle.
+   Même épaisseur d'un pixel, seulement quand un
+   tournoi est ouvert. */
+[data-navsec="Tournois"] .navsubs:has(
+ #navTournoiOuvert:not([hidden])){
+ border-left-color:var(--turq)}
 #nav .subitem[hidden]{display:none!important}
 .navtournoi{padding:12px 10px 12px}
 .navtournoi .nt-logo{display:block}
@@ -6089,6 +6098,16 @@ details.fold.mesclubs>summary .cf-sub{color:var(--mut);font-size:14.5px;
  box-shadow:none}
 .cf-btn.ghost:hover{background:#e3edf5}
 .cf-btn:focus-visible{outline:3px solid #0aa887;outline-offset:2px}
+.cf-fin{margin-top:18px;background:#ffffff;
+ border:2px solid #0aa887;border-radius:16px;
+ padding:18px 20px}
+.cf-fin h3{margin:0 0 6px;font-size:21px;font-weight:900;
+ color:#0a2540}
+.cf-fin p{margin:0;color:#3f5c74;font-size:16px;
+ font-weight:600;line-height:1.45}
+.cf-fin-btns{display:flex;flex-wrap:wrap;gap:12px;
+ margin-top:14px}
+.cf-fin-btns .cf-btn{flex:1 1 240px}
 .cf-list{display:grid;gap:10px}
 .cf-row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;
  gap:16px;align-items:center;background:#ffffff;
@@ -12406,6 +12425,9 @@ body.v87-tournoi .workhead .worktools{padding-left:clamp(12px,2vw,28px)}
    « Poules · qualification » et « Poules · phase finale ». */
 .subitem[data-nav="poulesqualif"] span,
 .subitem[data-nav="poulesfinale"] span{font-size:.94em;line-height:1.2;white-space:nowrap}
+/* v181 — « Indemnités du tournoi » sous Convocation :
+   libellé entier sur une seule ligne, jamais coupé. */
+.subitem[data-nav="indemnitetournoi"] span{font-size:.85em;line-height:1.2;white-space:nowrap}
 
 /* ===== v97 locale : bilans d'indemnités en année civile =====
    Bilan par club et récapitulatif annuel, du 1er janvier au
@@ -13641,6 +13663,12 @@ body #screen-planning .plan-match.encours .plan-timer{
  background:#2fe0c0}
 #screen-classement .cf-list>.cf-row.podium:nth-child(3) .cf-place{
  background:#5ce8cb}
+/* v183 (Yann, 27/12/2026) : le dégradé des trois
+   premières places reste même avant de connaître
+   l'équipe, place 3 comprise ; « Pas encore connu »
+   reste lisible sur le fond marine. */
+#screen-classement .cf-row.podium .cf-attente{
+ color:#d7e8f2}
 
 /* ===== v120 (Yann, 20/12/2026) : « Piste 1 » sous M1/M2/M3
    était décalé à gauche dans son rectangle. Centré dans le
@@ -14659,3 +14687,18 @@ body #screens #screen-planning .plan-top .mf-badge{
 body #screen-equipes .orgcols{align-items:start}
 body #screen-equipes .orgcol{height:auto}
 body #screen-equipes .orgcol>.teamrow{flex:none}
+
+/* ===== v181 (Yann, 27/12/2026) : Indemnités du tournoi,
+   sous Convocation dans le menu du tournoi. Même fiche
+   déjà calculée que dans Mes indemnités, même envoi en
+   PDF. Le bandeau du tournoi dit déjà de quel tournoi il
+   s'agit : l'en-tête de fiche répété et son bouton Fermer
+   ne s'affichent pas ici. Champs comme dans Mes
+   indemnités. ===== */
+#screen-indemnitetournoi .indfiche-head{display:none}
+#screen-indemnitetournoi input[type=text],
+#screen-indemnitetournoi input[type=tel],
+#screen-indemnitetournoi input[type=number],
+#screen-indemnitetournoi input[type=date],
+#screen-indemnitetournoi select{background:#eef2f8;
+ border:1px solid #d7e0ea;border-radius:10px}
