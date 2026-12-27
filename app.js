@@ -6339,7 +6339,8 @@ var TV_CHOIX_FORCE=false,TV_RESTAURING=false;
    Vue TV » y revient exactement (v101). Null si inconnue
    (réouverture directe) : retour au Planning du tournoi. */
 var TV_RETOUR=null;
-var TV_DUREE=12,TV_DUREE_DEBUT=6,TV_PAGES_DEBUT=3;
+var TV_DUREE=12,TV_DUREE_DEBUT=6,TV_PAGES_DEBUT=3,
+ TV_DUREE_PAGE_UNE=3;
 function tvEsc(s){return String(s==null?"":s)
  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
 function tvNomEq(eq,lab,arbre){
@@ -6576,7 +6577,8 @@ function tvArbreHtml(titre,defs,data){
    var parPaires=nbSuivant>0&&ds.length===nbSuivant*2;
    return "<div class='tvarbre-col"+(i===ordre.length-1?" derniere":"")+"'>"+
     "<h5>"+tvEsc(titreCol)+"</h5>"+
-    "<div class='tvarbre-matchs' style='--tvrows:"+ds.length+"'>"+
+    "<div class='tvarbre-matchs"+(ds.length>=4?" dense":"")+
+    "' style='--tvrows:"+ds.length+"'>"+
     ds.map(function(d,j){
      var cls="tvarbre-noeud"+
       (parPaires?(j%2?" paire-bas":" paire-haut"):"")+
@@ -6718,7 +6720,13 @@ function tvPagesStats(plan){
   if(p&&p.plain)defaites[p.plain]=(defaites[p.plain]||0)+1;});
  var invaincus=Object.keys(victoires).filter(function(n){
   return !defaites[n];});
- var balles=plan.matchs.filter(function(m){return m.balles;}).length;
+ /* Yann 27/12 : « matchs par équipe en moyenne »
+    donnait 0,1 après un seul match sur vingt
+    équipes, chiffre que personne ne comprend.
+    Le compte « équipes ayant déjà joué » qui
+    l'avait remplacée ne lui sert pas non plus :
+    « j'en ai pas besoin de cette stat, enlève-la
+    moi ». Les deux sont retirées, rien à la place. */
  function nomMatch(m){
   return m?tvNomEq(m.a,m.aLab)+" — "+tvNomEq(m.b,m.bLab):"—";}
  function scoreMatch(m){return m?(m.wo?"WO":m.score||""):"";}
@@ -6730,15 +6738,10 @@ function tvPagesStats(plan){
   [serre?scoreMatch(serre.m):"—","score le plus serré","Le suspense"],
   [large?scoreMatch(large.m):"—","plus grosse victoire","La démonstration"],
   [invaincus.length,"équipes invaincues","Les intouchables"],
-  [balles,"balles neuves données","Le stock fond"],
   [plusJeuxMatch?plusJeuxMatch.total+" jeux":"—",
    "match avec le plus de jeux","Le plus de jeux"],
   [moinsJeuxMatch?moinsJeuxMatch.total+" jeux":"—",
    "match avec le moins de jeux","Le moins de jeux"],
-  [finis.length?(Math.round(finis.length/
-    Math.max(1,TEAMS.length)*10)/10).toString()
-    .replace(".",","):"—",
-   "matchs par équipe en moyenne","Moyenne matchs"],
   [finis.length?Math.round(jeux/finis.length):"—",
    "jeux par match en moyenne","Moyenne jeux"]];
  var details=[
@@ -6749,25 +6752,34 @@ function tvPagesStats(plan){
   plusJeuxMatch?["Le plus de jeux",nomMatch(plusJeuxMatch.m)]:null,
   moinsJeuxMatch?["Le moins de jeux",nomMatch(moinsJeuxMatch.m)]:null]
   .filter(Boolean);
- /* Statistiques séparées en 3 pages de 4, en très gros :
+ /* Statistiques séparées en 3 pages, en très gros :
     le tournoi, les durées, les scores. Comme toutes les
     pages après les trois premières, elles restent 12 s.
     Les noms des matchs concernés restent sous les
-    chiffres de leur page. */
+    chiffres de leur page. Yann 27/12 : la statistique
+    « balles neuves données » est retirée, aucun intérêt
+    pour lui ; la page du tournoi garde trois cartes,
+    la troisième en pleine largeur, sans trou. Le suivi
+    des balles neuves dans le Planning et les indemnités
+    ne change pas. Même jour, « équipes ayant déjà
+    joué » retirée aussi : la page des durées garde
+    trois cartes, la troisième en pleine largeur. */
  var groupes=[
-  {titre:"Statistiques · le tournoi",idx:[0,1,6,7],det:["Les intouchables"]},
-  {titre:"Statistiques · les durées",idx:[2,3,10,11],det:["Le marathon"]},
-  {titre:"Statistiques · les scores",idx:[4,5,8,9],
+  {titre:"Statistiques · le tournoi",idx:[0,1,6],det:["Les intouchables"]},
+  {titre:"Statistiques · les durées",idx:[2,3,9],det:["Le marathon"]},
+  {titre:"Statistiques · les scores",idx:[4,5,7,8],
    det:["Le suspense","La démonstration",
     "Le plus de jeux","Le moins de jeux"]}];
  return groupes.map(function(g,gi){
   var det=details.filter(function(d){
    return g.det.indexOf(d[0])>=0;});
   return {id:"stats-"+(gi+1),nom:g.titre,
-   html:"<div class='tvstats tvstats-page'><h4>"+g.titre+
+   html:"<div class='tvstats tvstats-page"+
+    (gi===2?" tvstats-scores":"")+"'><h4>"+g.titre+
     " <span class='tvstats-num'>"+(gi+1)+" / "+
     groupes.length+"</span></h4>"+
-    "<div class='tvstats-grid'>"+g.idx.map(function(i){
+    "<div class='tvstats-grid"+
+    (g.idx.length===3?" tvstats-grid-3":"")+"'>"+g.idx.map(function(i){
      var c=cartes[i];
      return "<div class='tvcounter'><b>"+c[0]+"</b><span>"+
       c[1]+"</span><em>"+c[2]+"</em></div>";}).join("")+
@@ -7505,11 +7517,14 @@ function tvChoixTournoisHtml(titre,note){
    "<p class='tvchoix-note'>Aucun tournoi au calendrier : "+
    "créez-en un dans Nouveau tournoi.</p>":"")+"</div>";}
 function tvDureePage(){
- /* Yann, 19 décembre 2026 : les pages 1, 2 et 3 de la
-    rotation restent 6 secondes ; toutes les autres,
-    tableaux, matchs de classement et statistiques
-    compris, restent 12 secondes. La durée dépend donc
-    uniquement de la place de la page dans la rotation. */
+ /* Yann, 27 décembre 2026 : la page 1 de la Vue TV
+    durait trop longtemps ; elle reste deux secondes,
+    trois secondes grand maximum. Le contrôle de la
+    rotation passe chaque seconde, donc trois passages
+    donnent une page affichée entre deux et trois
+    secondes. Les pages 2 et 3 restent 6 secondes, et
+    toutes les autres restent 12 secondes. */
+ if(TV_IDX===0)return TV_DUREE_PAGE_UNE;
  return TV_IDX<TV_PAGES_DEBUT?TV_DUREE_DEBUT:TV_DUREE;}
 function tvRotationMaj(){
  var lab=document.getElementById("tvNavRotation");

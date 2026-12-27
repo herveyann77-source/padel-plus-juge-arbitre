@@ -11786,6 +11786,12 @@ body .side .navbtn:hover span,body .side .subitem:hover span{
 .tvfull .tvstats-page .tvstats-grid{flex:1;min-height:0;
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
  grid-template-rows:repeat(2,minmax(0,1fr));gap:18px}
+/* Page de statistiques à trois cartes (Yann, 27/12/2026,
+   « balles neuves données » puis « équipes ayant déjà
+   joué » retirées) : la troisième carte prend toute la
+   largeur, aucun trou dans la page. */
+.tvfull .tvstats-page .tvstats-grid-3 .tvcounter:last-child{
+ grid-column:1/-1}
 .tvfull .tvstats-page .tvcounter{display:flex;
  flex-direction:column;align-items:center;justify-content:center;
  padding:18px 14px;border-radius:20px}
@@ -11810,6 +11816,19 @@ body .side .navbtn:hover span,body .side .subitem:hover span{
   padding:7px 13px}
  .tvfull .tvstats-page .tvstats-details b{font-size:16px}
  .tvfull .tvstats-page .tvstats-details span{font-size:15px}}
+/* Yann 27/12/2026, Statistiques 3 / 3 : quand la
+   hauteur est réduite, le petit texte jaune du bas
+   des cellules touchait presque le contour. Le
+   contenu de ces quatre cellules est resserré et
+   remonté, sans toucher aux autres pages. */
+@media(max-height:900px){
+ .tvfull .tvstats-scores .tvcounter{
+  padding:6px 10px 18px}
+ .tvfull .tvstats-scores .tvcounter b{font-size:42px}
+ .tvfull .tvstats-scores .tvcounter span{
+  margin-top:4px;line-height:1.05}
+ .tvfull .tvstats-scores .tvcounter em{
+  margin-top:2px;line-height:1.05}}
 /* classement arbre grand écran : demi-finales resserrées
    pour que les 5 matchs tiennent sur la page */
 @media(min-width:1401px){
@@ -14749,3 +14768,24 @@ body #screen-equipes .orgcol>.teamrow{flex:none}
  .tvfull .tvmatch-ts-total{padding:1px 8px}
  .tvfull .tvmatch-ts-total b{font-size:16px}
  .tvfull .tvmatch.avant-ts .tvmatch-pname{line-height:1.1}}
+
+/* ===== v193 (Yann, 27/12/2026) : Vue TV, tableau
+   final, les quarts ne s'entremêlent plus. Après
+   le tirage, chaque quart contient quatre noms :
+   à largeur ou hauteur réduite, la cellule d'une
+   colonne de quatre matchs ou plus est compactée
+   pour tenir dans la place de son nœud, avec un
+   écart visible entre cellules. Demi-finales et
+   finale gardent les noms plus gros de la v189 ;
+   noms toujours entiers, côte à côte. ===== */
+@media(max-width:1280px),(max-height:900px){
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre{
+  padding:3px 9px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre .tvmatch-lab{
+  margin-bottom:1px;font-size:10px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre .tvmatch-row{
+  padding:0}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre .tvmatch-team{
+  font-size:14px;line-height:1.02}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre .tvmatch-score{
+  font-size:20px}}
