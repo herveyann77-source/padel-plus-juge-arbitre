@@ -15103,3 +15103,235 @@ body #screen-equipes .orgcol>.teamrow{flex:none}
   font-size:min(1.1vw,1.85vh);line-height:1.12}
  .tvfull .tvmatch-ts-total b{
   font-size:min(1.2vw,1.9vh)}}
+
+/* ===== v203 (Yann, 27/12/2026, photo de sa télé
+   après la v202) : on se rapproche, mais le quart
+   n°1 touche la barre « Quarts » et le quart n°2,
+   et le quart n°3 touche le quart n°4. Il veut un
+   vrai espace entre la barre et le quart n°1,
+   entre chaque quart, et que ça tienne quand les
+   noms des joueurs rempliront les cartes. Sur
+   grand écran, la colonne dense (quatre quarts)
+   suit donc la hauteur de la télé, noms compris,
+   avec un écart franc sous la barre et entre les
+   cartes ; demi-finales et finale gardent leurs
+   noms plus gros. Sur iPad, écart renforcé aussi,
+   noms inchangés. ===== */
+@media(min-width:1401px){
+ .tvfull .tvarbre-col h5{margin-bottom:min(18px,1.8vh)}
+ .tvfull .tvarbre-matchs{--tvrowgap:min(16px,1.6vh)}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre{
+  padding:min(7px,.7vh) 14px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-lab{font-size:min(15px,1.35vh);
+  padding-bottom:2px;margin-bottom:3px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-row{padding:1px 0}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-team{font-size:min(19px,1.6vh);
+  line-height:1.08}
+ .tvfull .tvarbre-matchs.dense .tvmatch.avant-ts
+  .tvmatch-pname{font-size:min(18px,1.55vh);
+  line-height:1.1}
+ .tvfull .tvarbre-matchs.dense .tvmatch-ts-total b{
+  font-size:min(18px,1.5vh)}
+ .tvfull .tvarbre-matchs.dense .tvmatch-badge{
+  font-size:min(18px,1.6vh)}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-score{font-size:min(30px,2.6vh)}}
+@media(min-width:1281px) and (max-width:1400px){
+ .tvfull .tvarbre-col h5{margin-bottom:16px}
+ .tvfull .tvarbre-matchs{--tvrowgap:12px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre{
+  padding:6px 10px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-lab{margin-bottom:2px}}
+
+/* ===== v204 (Yann, 27/12/2026, photo de son
+   ancien tableau) : « je veux ça, mais avec les
+   couleurs de notre nouveau logiciel ; dans la
+   mise en forme, tu peux faire quasiment un
+   copier-coller, mais tu gardes nos couleurs ».
+   Barres de tour bleu marine atténuées, cartes
+   fines à bord clair, un encart séparé par
+   équipe, pastille ovale, vainqueur en bleu
+   franc avec liseré turquoise, perdant atténué,
+   score dans un carré à droite. Le libellé
+   « 1/4 n°1 » disparaît comme sur la photo ;
+   seul « En cours » reste, en petite pastille.
+   Avant le tirage, le total de l'équipe reste
+   écrit au-dessus des noms, sans encadré. ===== */
+.tvfull .tvarbre-col h5,.tvfull .tvclass-col h5{
+ color:#ffffff;background:rgba(24,57,82,.94);
+ border:1px solid rgba(143,176,199,.28);
+ border-radius:10px;letter-spacing:.01em}
+.tvfull .tvmatch.arbre{position:relative;
+ display:flex;flex-direction:column;gap:6px;
+ padding:7px;background:rgba(4,20,38,.38);
+ border:1.5px solid rgba(190,220,240,.55);
+ border-radius:16px;box-shadow:none}
+.tvfull .tvmatch.arbre.etat-termine{
+ border-color:rgba(190,220,240,.55)}
+.tvfull .tvmatch.arbre.etat-encours{
+ border-color:var(--turq);
+ box-shadow:0 0 0 2px rgba(45,212,191,.28)}
+.tvfull .tvmatch.arbre .tvmatch-lab{
+ position:absolute;top:5px;right:7px;z-index:2;
+ margin:0;padding:0;border:0}
+.tvfull .tvmatch.arbre .tvmatch-lab span{display:none}
+.tvfull .tvmatch.arbre .tvmatch-lab b{display:none}
+.tvfull .tvmatch.arbre.etat-encours .tvmatch-lab b{
+ display:block;color:#04231c;background:var(--turq);
+ border-radius:99px;padding:2px 9px;
+ font-size:11px;letter-spacing:.05em}
+.tvfull .tvmatch.arbre .tvmatch-row{
+ margin:0;padding:7px 10px;border:1px solid
+ rgba(143,176,199,.18);border-radius:11px;
+ background:linear-gradient(100deg,
+ rgba(18,52,84,.96),rgba(10,38,66,.96))}
+.tvfull .tvmatch.arbre .tvmatch-row+.tvmatch-row{
+ border-top:1px solid rgba(143,176,199,.18)}
+.tvfull .tvmatch.arbre.etat-termine
+ .tvmatch-row.gagne{
+ background:linear-gradient(100deg,#155e8a,#123f73);
+ border-color:rgba(45,212,191,.45);
+ box-shadow:inset 5px 0 0 var(--turq)}
+.tvfull .tvmatch.arbre.etat-termine
+ .tvmatch-row:not(.gagne){
+ background:linear-gradient(100deg,
+ rgba(10,48,58,.82),rgba(8,35,52,.88))}
+.tvfull .tvmatch.arbre .tvmatch-team{color:#ffffff}
+.tvfull .tvmatch.arbre.etat-termine
+ .tvmatch-row.gagne .tvmatch-team{color:#ffffff}
+.tvfull .tvmatch.arbre.etat-termine
+ .tvmatch-row:not(.gagne) .tvmatch-team{
+ color:#a9bfd1;font-weight:700}
+.tvfull .tvmatch.arbre.etat-attente
+ .tvmatch-row:not(.avant-ts) .tvmatch-team{
+ color:#c7d7e5}
+.tvfull .tvmatch.arbre .tvmatch-badge{
+ border-radius:99px;padding:4px 0;
+ background:var(--turq);color:#04231c}
+.tvfull .tvmatch.arbre .tvmatch-badge.vide{
+ background:transparent}
+.tvfull .tvmatch.arbre .tvmatch-score{
+ display:grid;place-items:center;min-width:44px;
+ min-height:44px;padding:2px 8px;border-radius:10px;
+ background:rgba(71,92,112,.88);color:#ffffff;
+ line-height:1}
+.tvfull .tvmatch.arbre .tvmatch-score:empty{
+ display:none}
+.tvfull .tvmatch.arbre.etat-termine
+ .tvmatch-row.gagne .tvmatch-score{
+ background:var(--turq);color:#04231c}
+.tvfull .tvlien-in{height:2px;margin-top:-1px;
+ background:rgba(190,220,240,.72)}
+.tvfull .tvlien-out::before{height:2px;
+ margin-top:-1px;background:rgba(190,220,240,.72)}
+.tvfull .tvarbre-noeud.paire-haut
+ .tvlien-out::after{width:2px;
+ background:rgba(190,220,240,.72)}
+@media(min-width:1401px){
+ .tvfull .tvmatch.arbre{gap:min(6px,.6vh);
+  padding:min(8px,.8vh)}
+ .tvfull .tvmatch.arbre .tvmatch-row{
+  padding:min(7px,.7vh) 10px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre{
+  padding:min(6px,.6vh)}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-row{padding:min(5px,.5vh) 9px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-score{min-width:min(42px,4vh);
+  min-height:min(42px,4vh)}}
+@media(max-width:1400px){
+ .tvfull .tvmatch.arbre{gap:5px;padding:6px}
+ .tvfull .tvmatch.arbre .tvmatch-row{
+  padding:6px 9px}
+ .tvfull .tvmatch.arbre .tvmatch-score{
+  min-width:40px;min-height:40px}}
+@media(max-width:1280px),(max-height:900px){
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre{
+  gap:4px;padding:5px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-row{padding:4px 8px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-score{min-width:34px;min-height:34px;
+  padding:1px 6px;border-radius:8px}}
+/* v204 suite, mesure locale : en fenêtre basse
+   ou à largeur réduite, les encarts par équipe
+   ne doivent jamais faire se toucher les quarts.
+   On resserre la colonne dense et les scores des
+   demi-finales/finale, noms toujours entiers. */
+@media(min-width:1401px){
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre{
+  gap:4px;padding:5px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-row{padding:3px 9px}
+ .tvfull .tvmatch.arbre .tvmatch-team{
+  font-size:min(1.25vw,1.75vh)}
+ .tvfull .tvmatch.arbre .tvmatch-score{
+  min-width:40px;min-height:40px}}
+@media(max-height:900px){
+ .tvfull .tvmatch.arbre .tvmatch-score{
+  min-width:36px;min-height:36px}}
+@media(max-width:1280px){
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre{
+  gap:3px;padding:3px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-row{padding:2px 7px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-team{font-size:13px;line-height:1.02}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-score{min-width:28px;min-height:28px}
+ .tvfull .tvmatch.arbre .tvmatch-row{
+  padding:4px 8px}
+ .tvfull .tvmatch.arbre .tvmatch-team{
+  font-size:14.5px;line-height:1.05}
+ .tvfull .tvmatch.arbre .tvmatch-score{
+  min-width:32px;min-height:32px}}
+/* v204 suite, capture avant tirage : les cases
+   « À venir » gardent la hauteur d'une équipe de
+   deux noms, comme les autres encarts. */
+.tvfull .tvmatch.arbre .tvmatch-row{min-height:52px;
+ box-sizing:border-box}
+@media(min-width:1401px){
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-row{min-height:min(48px,4.6vh)}}
+@media(max-width:1400px){
+ .tvfull .tvmatch.arbre .tvmatch-row{min-height:48px}}
+@media(max-width:1280px){
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-row{min-height:36px}
+ .tvfull .tvmatch.arbre .tvmatch-row{min-height:42px}}
+/* v204 suite : le libellé masqué ne prend aucune
+   hauteur dans la carte ; seule la pastille
+   « En cours » peut apparaître par-dessus. */
+.tvfull .tvmatch.arbre .tvmatch-lab{
+ height:0;font-size:0;line-height:0}
+.tvfull .tvmatch.arbre.etat-encours .tvmatch-lab b{
+ line-height:1.2}
+.tvfull .tvmatch.arbre .tvmatch-lab{top:0}
+.tvfull .tvmatch.arbre.etat-encours .tvmatch-lab b{
+ transform:translateY(3px)}
+/* v204 suite, mesure 1366 x 768 : fenêtre basse
+   à largeur iPad, la colonne dense suit aussi
+   la hauteur, sinon les quarts se recouvrent. */
+@media(max-height:820px){
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre{
+  gap:3px;padding:3px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-row{padding:2px 7px;min-height:36px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-team{font-size:13.5px;line-height:1.02}
+ .tvfull .tvarbre-matchs.dense .tvmatch.avant-ts
+  .tvmatch-pname{font-size:13px;line-height:1.05}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-score{min-width:28px;min-height:28px}}
+
+/* ===== v205 (Yann, 27/12/2026) : la bande
+   défilante des derniers résultats est retirée
+   sur la page du tableau final pour lui laisser
+   plus de place. À largeur réduite, l'espace
+   obligatoire sous la barre du tour reste franc. ===== */
+@media(max-width:1280px){
+ .tvfull .tvarbre-col h5{margin-bottom:12px}}

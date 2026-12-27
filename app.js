@@ -6330,6 +6330,11 @@ function renderVueJoueur(){
    Aucun écran imaginaire, jamais « En direct ». Données réelles
    du tournoi sélectionné, mises à jour à chaque score. */
 var TV_PAGES=[],TV_IDX=0,TV_PAUSED=false,TV_ELAPSED=0,TV_HOVER=false;
+/* Bande défilante des derniers résultats : disponible
+   quand il y a des résultats, mais retirée sur la page
+   du tableau final pour lui laisser toute la hauteur
+   (Yann, 27/12/2026). */
+var TV_TICKER_DISPO=false;
 /* Page réellement affichée : l'effet d'entrée ne joue que
    quand la page change, jamais quand les données de la
    même page se mettent à jour (score, heure, publication). */
@@ -6679,6 +6684,15 @@ function tvArbreHtml(titre,defs,data){
     return (a.order||0)-(b.order||0);});
    var titreCol=ds[0].colTitle||
     String(ds[0].label).replace(/ n°\d+$/,"");
+   /* Vue TV, photo de Yann le 27/12/2026 : les
+      barres de tour sont écrites comme sur sa
+      photo, au singulier. Les autres écrans ne
+      changent pas. */
+   titreCol={"Quarts":"Quart de finale",
+    "Demi-finales":"Demi-finale",
+    "Huitièmes de finale":"Huitième de finale",
+    "Seizièmes de finale":"Seizième de finale"}
+    [titreCol]||titreCol;
    /* Traits entiers : chaque paire de matchs reliée par
       horizontaux + barre verticale au milieu du couloir,
       puis horizontal jusqu'au match suivant. Paire seulement
@@ -7726,6 +7740,9 @@ function tvShowPage(idx,garderTemps){
  if(stage)stage.innerHTML="<section class='tvpage"+classeEffet+
   "' data-tvpage='"+page.id+"'>"+page.html+"</section>";
  TV_PAGE_AFFICHEE=page.id;
+ var tickerPage=document.getElementById("tvTicker");
+ if(tickerPage)tickerPage.hidden=!TV_TICKER_DISPO||
+  page.id==="arbre-tableau";
  var nom=document.getElementById("tvPageNom");
  if(nom)nom.textContent=page.nom+" · "+(TV_IDX+1)+" / "+
   TV_PAGES.length;
@@ -7773,6 +7790,7 @@ function renderTV(){
      "<p class='tvchoix-actions'><button type='button' "+
      "data-tv-equipes>Ouvrir Équipes pour constituer les équipes"+
      "</button></p>":"")}];
+  TV_TICKER_DISPO=false;
   if(ticker)ticker.hidden=true;
   tvShowPage(0);return;}
  var annule=tournoiAnnule(t);
@@ -7792,8 +7810,9 @@ function renderTV(){
   .sort(function(a,b){
    return (b.finiA||0)-(a.finiA||0)||b.rot-a.rot;})
   .slice(0,8);
+ TV_TICKER_DISPO=!!finis.length&&!annule;
  if(ticker){
-  ticker.hidden=!finis.length||annule;
+  ticker.hidden=!TV_TICKER_DISPO;
   if(finis.length&&!annule){
    var items=tvMatchsParPoule(finis).map(function(m){
     return "<span class='tvticker-item'><b>"+
