@@ -1,7 +1,8 @@
 # Padel+ JA — logiciel juge-arbitre de Yann
 
-Version en ligne : 201 (27 décembre 2026, 18 h 29), à l'adresse unique
+Version en ligne : 202 (27 décembre 2026, 18 h 39), à l'adresse unique
 https://herveyann77-source.github.io/padel-plus-juge-arbitre/
+- Vue TV tableau final sur la vraie télé (Yann, 27/12/2026, photo de sa télé : « ça ne correspond pas du tout à ce que tu m'as fait ») : sur la télé en plein écran, les tailles calculées sur la largeur rendaient les cartes de quarts trop hautes et elles se recouvraient, alors que la capture iPad était propre. Sur grand écran, les tailles de l'arbre suivent maintenant la hauteur disponible, comme les statistiques en v196 ; l'iPad ne change pas. Version 202 en ligne au clic de Yann le 27 décembre 2026 à 18 h 39 ; preuve Chromium et tournoi fabriqué seulement (`tests-v202.mjs` verte, branchée dans l'ensemble : quarts séparés et finale entière en fenêtre télé 1920 x 860 et 1920 x 780, en plein écran 1920 x 1080 et sur iPad 1366, captures `v202-captures/` une par écran, contrôle écran sans faute, zéro erreur JavaScript, zéro 404 ; ensemble complet non relancé), test sur sa télé après mise en ligne.
 Premier tournoi réel couru dessus le dimanche 20 décembre 2026 (Ozoir).
 Rien ne part en ligne sans le clic de Yann ; à chaque mise en ligne,
 numero +1 dans `version.js` avec date/heure, et même numéro dans

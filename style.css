@@ -15075,3 +15075,31 @@ body #screen-equipes .orgcol>.teamrow{flex:none}
    2 px presque plein. Rien d'autre ne bouge. ===== */
 .tvfull .tvmatch.arbre .tvmatch-lab{
  border-bottom:1px solid rgba(45,212,191,.55)}
+
+/* ===== v202 (Yann, 27/12/2026, photo de sa télé) :
+   le tableau final de la Vue TV ne correspondait
+   pas à la capture iPad. Sur la télé en plein
+   écran, les tailles calculées sur la largeur
+   (noms à 28 px) rendaient les cartes de quarts
+   trop hautes : elles se recouvraient. Sur grand
+   écran, les tailles de l'arbre suivent maintenant
+   la hauteur disponible, comme les statistiques
+   en v196. L'iPad ne change pas. ===== */
+@media(min-width:1401px){
+ .tvfull .tvarbre h4{font-size:min(3.4vw,4.2vh);
+  margin-bottom:min(12px,1.2vh)}
+ .tvfull .tvarbre-col h5{font-size:min(1.6vw,2.6vh);
+  padding:min(8px,.8vh) 6px;margin-bottom:min(10px,1vh)}
+ .tvfull .tvarbre-matchs{--tvrowgap:min(10px,1vh)}
+ .tvfull .tvmatch.arbre{padding:min(10px,1vh) 14px}
+ .tvfull .tvmatch.arbre .tvmatch-lab{
+  font-size:min(1vw,1.6vh)}
+ .tvfull .tvmatch.arbre .tvmatch-row{padding:3px 0}
+ .tvfull .tvmatch.arbre .tvmatch-team{
+  font-size:min(1.35vw,1.95vh);line-height:1.1}
+ .tvfull .tvmatch.arbre .tvmatch-score{
+  font-size:min(2.1vw,3.2vh)}
+ .tvfull .tvmatch.avant-ts .tvmatch-pname{
+  font-size:min(1.1vw,1.85vh);line-height:1.12}
+ .tvfull .tvmatch-ts-total b{
+  font-size:min(1.2vw,1.9vh)}}
