@@ -782,7 +782,16 @@ function libelleDestination(letter,phase,i,standings){
    meilleurs seconds au goal-average comptent comme
    qualifiés à l'instant T. Généralisé : 1 ou 2
    qualifiés par poule, la première place actuelle
-   commence juste après la taille du tableau final. */
+   commence juste après la taille du tableau final.
+   v188 (Yann, 27/12/2026) : tant qu'aucun match
+   de la poule n'est terminé, rien à côté des noms,
+   ni « Qualifié… », ni place actuelle, ni en-tête
+   « En direct », ni teinte de qualifié. Un match
+   seulement lancé ne suffit pas ; le premier score
+   enregistré fait apparaître le classement direct
+   de cette poule, et retirer ce score le refait
+   disparaître. Même règle pour la destination en
+   poules puis poules. */
 function placesActuellesPoulesTV(){
  var f=typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE
   ?bracketFormatNormalise(BRACKET_STATE.format):null;
@@ -810,7 +819,12 @@ function placesActuellesPoulesTV(){
  var places={};
  autres.forEach(function(e,i){places[e.id]=taille+1+i;});
  return{qualifies:qualifies,places:places};}
+function pouleCommenceeTV(letter,phase){
+ var pools=phase===2?POOLS2:POOLS;
+ var state=phase===2?POOL2_STATE:POOL_STATE;
+ return poolFinished(letter,pools,state).length>0;}
 function libelleDestinationCourtTV(letter,phase,i,standings,direct){
+ if(phase!==2&&!pouleCommenceeTV(letter,phase))return "";
  if(standings[i]&&standings[i].egaliteParfaite)
   return "Égalité parfaite";
  var destRang=phase!==2?destinationRangPoulesPoules(i+1):null;
@@ -6456,6 +6470,7 @@ function tvPagePoule(lettre,phase,f,t){
  var dest=typeof destinationQualifies==="function"
   ?destinationQualifies():"le tableau final";
  var qr=t?tvQrSvg(tvLienPoule(t,lettre,phase)):"";
+ var commencee=pouleCommenceeTV(lettre,phase);
  var directTV=phase===2?null:placesActuellesPoulesTV();
  return "<div class='tvpoule tvpoule-"+lettre.toLowerCase()+
   (lignes.length>4?" dense":"")+(qr?"":" sans-qr")+
@@ -6467,22 +6482,24 @@ function tvPagePoule(lettre,phase,f,t){
   "</h4>"+
   "<div class='tvpoule-corps'><div class='tvpoule-classement'>"+
   "<div class='tvstand-head'><span></span><span>Équipe</span>"+
-  "<span class='tvstand-suite-head'>"+(phase===2?"":"En direct")+"</span>"+
+  "<span class='tvstand-suite-head'>"+
+  (phase!==2&&commencee?"En direct":"")+"</span>"+
   "<span>Joués</span><span>Gagnés</span><span>Perdus</span><span>Jeux</span>"+
   "<span>Points</span></div>"+
   lignes.map(function(s,i){
    var destRang=phase!==2
     ?destinationRangPoulesPoules(i+1):null;
-   var qual=phase!==2&&(destRang||
+   var qual=phase!==2&&commencee&&(destRang||
     !!(directTV&&directTV.qualifies[s.id]));
-   var suite=phase===2?""
+   var suite=phase===2||!commencee?""
     :libelleDestinationCourtTV(lettre,phase,i,lignes,directTV);
    return "<div class='tvstand"+(qual?" qual":"")+
     (i===0?" premier":"")+"'>"+
     "<span class='tvrank'>"+(i+1)+"</span>"+
     "<span class='tvstand-team'>"+tvEsc(teamPlain(s.id))+"</span>"+
     "<span class='tvstand-suite'>"+(suite?
-      "<em class='tvqual-badge"+(qual?"":" tvplace-badge")+"'>"+
+      "<em class='tvqual-badge"+(qual?"":" tvplace-badge")+
+      (suite.length>24?" tvqual-badge-long":"")+"'>"+
       tvEsc(suite)+"</em>":"")+"</span>"+
     "<span>"+s.j+"</span><span>"+s.v+"</span>"+
     "<span>"+s.d+"</span>"+

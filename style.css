@@ -14695,3 +14695,18 @@ body #screen-equipes .orgcol>.teamrow{flex:none}
 #screen-indemnitetournoi input[type=date],
 #screen-indemnitetournoi select{background:#eef2f8;
  border:1px solid #d7e0ea;border-radius:10px}
+
+/* ===== v188 (Yann, 27/12/2026) : Vue TV Poules,
+   rien avant le premier match terminé. Le libellé
+   long de destination, par exemple « Qualifié pour
+   les places 10–12 », est écrit un peu plus petit
+   pour tenir entier dans sa colonne sans toucher
+   le premier chiffre. ===== */
+.tvfull .tvpoule-corps .tvstand-suite .tvqual-badge-long{
+ font-size:13px;padding-left:8px;padding-right:8px}
+@media(max-width:1280px){
+ .tvfull .tvpoule-corps .tvstand-suite .tvqual-badge-long{
+  font-size:12px;padding-left:7px;padding-right:7px}}
+@media(max-width:900px){
+ .tvfull .tvpoule-corps .tvstand-suite .tvqual-badge-long{
+  font-size:11px;padding-left:6px;padding-right:6px}}
