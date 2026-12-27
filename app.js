@@ -6366,8 +6366,18 @@ function tvScoreEq(m,side){
 function tvMatchCard(m,cls){
  /* Yann, 26/12/2026 : « À VENIR » enlevé partout dans
     la Vue TV, répétition sur chaque cellule. Seuls
-    « En cours » et « Terminé » restent écrits. */
- var etat=m.etat==="encours"?"En cours"
+    « En cours » et « Terminé » restent écrits.
+    Yann, 27/12/2026, Vue TV tableau final : les quarts
+    apparaissent, mais « En cours » en haut à droite de
+    chaque cellule est illisible, noir sur bleu foncé.
+    Il enlève ce texte et le trait bleu juste au-dessus ;
+    le match en cours se reconnaît au contour de la
+    cellule, un peu plus épais (voir v209 dans
+    style.css). Même règle aux matchs de classement,
+    mêmes cellules. Le Planning garde son « En cours »
+    lisible, par piste. */
+ var arbre=/^(arbre|classligne)$/.test(cls||"");
+ var etat=m.etat==="encours"?(arbre?"":"En cours")
   :m.etat==="termine"?"Terminé":"";
  return "<div class='tvmatch "+(cls||"")+" etat-"+m.etat+
   ((m.avantTirageTS||m.tsAvantSeed)?" avant-ts":"")+"'>"+

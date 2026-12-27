@@ -15576,3 +15576,51 @@ body #screens #screen-tirage .bm-row{
  margin:3px 7px 0;padding:2px 7px}
 body #screens #screen-tirage .bm-names>span{
  min-height:20px;line-height:1.18}
+
+/* ===== v209 (Yann, 27/12/2026, Vue TV) : les quarts
+   de finale apparaissent, mais « En cours » en haut
+   à droite de chaque cellule est illisible, noir
+   sur bleu foncé. Yann enlève ce texte et le trait
+   bleu juste au-dessus. Pour savoir que le match
+   est en cours, le contour de la cellule est
+   simplement un peu plus épais, en turquoise.
+   Le texte n'est même plus écrit dans les cellules
+   du tableau et du classement (voir tvMatchCard) ;
+   ici, plus de pastille, plus de trait, plus de
+   halo autour de la carte. Le contour épais est
+   dessiné vers l'intérieur : la carte ne grandit
+   pas, les espaces entre quarts ne changent pas
+   et aucun nom ne bouge. ===== */
+.tvfull .tvmatch.arbre .tvmatch-lab{display:none}
+.tvfull .tvmatch.arbre.etat-encours,
+.tvfull .tvmatch.classligne.etat-encours{
+ border-color:var(--turq);
+ box-shadow:inset 0 0 0 2.5px var(--turq)}
+.tvfull .tvmatch.classligne .tvmatch-lab{
+ border-bottom:0}
+
+/* ===== v210 (Yann, 27/12/2026, capture v209) :
+   la demi-finale est accrochée au quart de finale.
+   Les barres des tours étaient bien séparées, mais
+   chaque colonne de matchs prenait la largeur du
+   nom le plus long : les cartes de quarts entraient
+   dans la colonne des demi-finales, et celles des
+   demi-finales dans la colonne de la finale.
+   Chaque colonne garde maintenant exactement sa
+   place, chaque carte reste dedans, et les noms
+   longs sont écrits plus petits par fitTeamNames,
+   entiers et côte à côte. Le couloir entre tours
+   reste libre pour les traits de liaison. Même
+   règle pour l'arbre générique de classement,
+   qui utilise les mêmes colonnes. ===== */
+.tvfull .tvarbre,.tvfull .tvarbre-cols,
+.tvfull .tvarbre-col,.tvfull .tvarbre-matchs,
+.tvfull .tvarbre-noeud{min-width:0}
+.tvfull .tvarbre-cols{width:100%}
+.tvfull .tvarbre-matchs{width:100%;
+ grid-template-columns:minmax(0,1fr)}
+.tvfull .tvarbre-noeud{width:100%}
+.tvfull .tvarbre-noeud>.tvmatch.arbre{
+ width:100%;max-width:100%;box-sizing:border-box}
+.tvfull .tvarbre-noeud .tvmatch-row,
+.tvfull .tvarbre-noeud .tvmatch-team{min-width:0}
