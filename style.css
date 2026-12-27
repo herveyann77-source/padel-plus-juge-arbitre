@@ -14789,3 +14789,289 @@ body #screen-equipes .orgcol>.teamrow{flex:none}
   font-size:14px;line-height:1.02}
  .tvfull .tvarbre-matchs.dense .tvmatch.arbre .tvmatch-score{
   font-size:20px}}
+
+/* ===== v196 (Yann, 27/12/2026) : Vue TV propre aussi
+   hors plein écran. Sur la télé, Safari garde ses
+   barres en haut : la fenêtre devient très large et
+   basse, et les tailles calculées sur la largeur
+   débordaient des cartes (statistiques), du bas des
+   poules et de la pyramide. Quand la fenêtre est
+   beaucoup plus large que haute, les tailles de la
+   Vue TV suivent la hauteur disponible. Le plein
+   écran (16/9) et l'iPad ne changent pas. ===== */
+@media(min-aspect-ratio:19/10){
+ #screen-tv .tvfull{padding:2vh 4vw}
+ body.tv-tele #screen-tv .tvfull{padding:2vh 4vw}
+ .tvfull .tvlogo2{width:min(16vw,30vh)}
+ .tvfull .tvtitle h3{font-size:min(4.4vw,6vh)}
+ .tvfull .tvtitle p{font-size:min(1.7vw,2.4vh);margin-top:4px}
+ .tvfull .tvclub img.clublogo{height:min(7vw,8vh)}
+ .tvfull .tvclock b{font-size:min(3.4vw,5vh)}
+ .tvfull .tvclock span{font-size:min(1.2vw,1.9vh);margin-top:3px}
+ .tvfull .tvprogressline{height:5px;margin-top:10px}
+ .tvfull .tvstage{padding:12px 0 4px}
+ .tvfull h4{font-size:min(3.4vw,4.6vh);margin-bottom:10px}
+ .tvfull .tvkicker{font-size:min(1.8vw,2.4vh);margin-bottom:6px}
+ .tvfull .tvticker{margin-top:6px;padding:7px 14px}
+ .tvfull .tvticker-lab{font-size:min(1.1vw,1.9vh)}
+ .tvfull .tvticker-track{font-size:min(1.5vw,2.2vh)}
+ .tvfull .tvnav button{min-height:48px;padding:6px 12px;
+  font-size:min(20px,2.4vh)}
+ .tvfull .tvnav button span{font-size:min(16px,2vh)}
+ .tvfull .tvnav-info b{font-size:min(19px,2.3vh)}
+ .tvfull .tvnav-info>span{font-size:min(15px,1.9vh)}
+ /* Accueil */
+ .tvfull .tvwelcome h4{font-size:min(7vw,9vh)}
+ .tvfull .tvwelcome-date{font-size:min(2.6vw,3.4vh);
+  margin:10px 0 18px}
+ .tvfull .tvcounter{padding:14px 10px}
+ .tvfull .tvcounter b{font-size:min(4.6vw,6.5vh)}
+ .tvfull .tvcounter span{font-size:min(1.5vw,2.2vh);
+  margin-top:6px}
+ .tvfull .tvprogress{margin-top:18px}
+ .tvfull .tvwelcome-note{font-size:min(2vw,2.6vh);
+  margin-top:10px}
+ /* Statistiques 1/3, 2/3, 3/3 : le chiffre, le
+    libellé et le petit texte jaune tiennent dans
+    la carte, avec une marge en haut et en bas. */
+ .tvfull .tvstats-page .tvstats-grid{gap:12px}
+ .tvfull .tvstats-page .tvcounter{padding:10px 12px}
+ .tvfull .tvstats-page .tvcounter b{
+  font-size:min(6vw,8vh)}
+ .tvfull .tvstats-page .tvcounter span{
+  font-size:min(2vw,2.7vh);margin-top:6px;line-height:1.1}
+ .tvfull .tvstats-page .tvcounter em{
+  font-size:min(1.7vw,2.3vh);margin-top:4px;line-height:1.1}
+ .tvfull .tvstats-page .tvstats-details{
+  margin-top:10px;gap:8px 18px}
+ .tvfull .tvstats-page .tvstats-details p{padding:8px 14px}
+ .tvfull .tvstats-page .tvstats-details b{
+  font-size:min(1.4vw,2vh)}
+ .tvfull .tvstats-page .tvstats-details span{
+  font-size:min(1.3vw,1.9vh)}
+ /* Poules : la quatrième ligne tient dans la page. */
+ .tvfull .tvpoules-duo{gap:12px}
+ .tvfull .tvpoules-duo .tvpoule{padding:6px 18px}
+ .tvfull .tvpoules-duo .tvpoule h4{
+  font-size:min(1.7vw,2.6vh);margin-bottom:4px}
+ .tvfull .tvpoules-duo .tvpoule-lettre{
+  width:min(2.55vw,4.4vh);height:min(2.55vw,4.4vh);
+  font-size:min(1.65vw,2.8vh)}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand{
+  padding-top:2px;padding-bottom:2px;margin-bottom:4px}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-team{
+  font-size:min(1.45vw,2.3vh)}
+ .tvfull .tvpoules-duo .tvpoule-corps .tvstand-pts{
+  font-size:min(2.05vw,3.2vh)}
+ .tvfull .tvpoules-duo .tvqual-badge{
+  font-size:min(.74vw,1.5vh);min-height:0!important;
+  padding:1px 8px;margin-top:2px}
+ .tvfull .tvpoules-duo .tvqr-carte .tvqr-svg{
+  width:min(88px,11vh)}
+ /* Pyramide Classement France : les six couches
+    tiennent dans la page, même hauteur partout. */
+ .tvfull .tvpyr-note{font-size:min(1.7vw,2.2vh);
+  margin-bottom:10px}
+ .tvfull .tvpyr-col h5{font-size:min(2.6vw,3.6vh);
+  margin-bottom:8px}
+ .tvfull .tvpyr-col .tvpyr-row{height:7.4vh;
+  padding:6px 18px;margin-bottom:7px}
+ .tvfull .tvpyr-col .tvpyr-row b{
+  font-size:min(2.4vw,3.4vh)}
+ .tvfull .tvpyr-col .tvpyr-row span{
+  font-size:min(1.5vw,2.1vh)}
+ /* Classement final et gros tableau, même règle. */
+ .tvfull .tvpod{padding:16px 14px}
+ .tvfull .tvpod.place-1{padding:22px 14px}
+ .tvfull .tvpod b{font-size:min(5vw,7vh)}
+ .tvfull .tvpod span{font-size:min(2vw,2.6vh);
+  margin-top:8px}
+ .tvfull .tvpod em{font-size:min(1.4vw,2vh);margin-top:6px}
+ .tvfull .tvclassement-row{padding:8px 14px}
+ .tvfull .tvclassement-row b{font-size:min(2vw,3vh)}
+ .tvfull .tvclassement-row span{font-size:min(1.55vw,2.3vh)}
+ .tvfull .tvclassement-row em{font-size:min(1.2vw,1.9vh)}
+ .tvfull .tvmatch.tabbig{padding:14px 18px}
+ .tvfull .tvmatch.tabbig .tvmatch-team{
+  font-size:min(2.3vw,3.4vh)}
+ .tvfull .tvmatch.tabbig .tvmatch-score{
+  font-size:min(3.6vw,5vh)}
+ .tvfull .tvmatch.tabbig .tvmatch-lab{
+  font-size:min(1.3vw,2vh);margin-bottom:8px}
+}
+
+/* ===== v197 (Yann, 27/12/2026) : derniers résultats
+   rangés par poule. Les six cartes tiennent aussi à la
+   largeur réduite de l'iPad et en fenêtre télé large et
+   basse, sans passer sous le bandeau du bas. ===== */
+.tvfull .tvresultats{height:100%;min-height:0}
+.tvfull .tvresultats-grid{flex:1;min-height:0;
+ align-content:stretch}
+.tvfull .tvresultats-grid .tvmatch{display:flex;
+ flex-direction:column;justify-content:center}
+@media(max-width:1280px){
+ .tvfull .tvresultats-grid{gap:10px}
+ .tvfull .tvresultats-grid .tvmatch{padding:7px 12px}
+ .tvfull .tvresultats .tvmatch-lab{font-size:11px;
+  margin-bottom:3px}
+ .tvfull .tvresultats .tvmatch-row{padding:1px 0}
+ .tvfull .tvresultats .tvmatch-team{font-size:19px;
+  line-height:1.08}
+ .tvfull .tvresultats .tvmatch-score{font-size:28px}}
+@media(min-aspect-ratio:19/10){
+ .tvfull .tvresultats-grid{gap:12px}
+ .tvfull .tvresultats-grid .tvmatch{padding:8px 16px}
+ .tvfull .tvresultats .tvmatch-lab{
+  font-size:min(1.1vw,1.8vh);margin-bottom:4px}
+ .tvfull .tvresultats .tvmatch-row{padding:1px 0}
+ .tvfull .tvresultats .tvmatch-team{
+  font-size:min(1.9vw,2.7vh);line-height:1.08}
+ .tvfull .tvresultats .tvmatch-score{
+  font-size:min(2.8vw,4vh)}}
+
+/* ===== v198 (Yann, 27/12/2026) : vrais encarts de
+   résultats séparés par poule. Poule A, poule B, poule C
+   et poule D ont chacune leur cadre, leur couleur et
+   tous leurs résultats, sans mélange. ===== */
+.tvfull .tvresultats-poules{width:100%;height:100%;
+ min-width:0;min-height:0}
+.tvfull .tvresultats-poules h4 small{
+ color:#8fb0c7;font-size:.55em;font-weight:800}
+.tvfull .tvresultats-encarts{flex:1;min-height:0;
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ grid-auto-rows:minmax(0,1fr);gap:14px}
+.tvfull .tvresultats-encarts.nb-1{
+ grid-template-columns:minmax(0,1fr)}
+.tvfull .tvresultat-encart{--pool-tv:#2f9e8f;min-width:0;min-height:0;
+ display:flex;flex-direction:column;padding:11px 13px;
+ background:rgba(255,255,255,.055);
+ border:2px solid var(--pool-tv);border-radius:17px;
+ box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+.tvfull .tvresultat-encart.poule-a{--pool-tv:#3d8bfd}
+.tvfull .tvresultat-encart.poule-b{--pool-tv:#9b6bff}
+.tvfull .tvresultat-encart.poule-c{--pool-tv:#35c759}
+.tvfull .tvresultat-encart.poule-d{--pool-tv:#ff5c8a}
+.tvfull .tvresultat-encart.poule-e{--pool-tv:#ff9f2e}
+.tvfull .tvresultat-encart.poule-f{--pool-tv:#2ec4b6}
+.tvfull .tvresultat-encart.poule-g{--pool-tv:#ffc53d}
+.tvfull .tvresultat-encart.poule-h{--pool-tv:#a3c14a}
+.tvfull .tvresultat-encart>header{display:flex;
+ align-items:center;gap:11px;padding-bottom:8px;
+ border-bottom:1px solid rgba(255,255,255,.18)}
+.tvfull .tvresultat-lettre{flex:none;width:38px;height:38px;
+ display:grid;place-items:center;border-radius:11px;
+ background:var(--pool-tv);color:#fff;
+ font-size:23px;font-weight:900;line-height:1}
+.tvfull .tvresultat-encart h5{flex:1;min-width:0;margin:0;
+ color:#fff;font-size:clamp(23px,2vw,32px);
+ font-weight:900;line-height:1.05}
+.tvfull .tvresultat-encart header em{flex:none;
+ color:#cfe2ef;font-size:clamp(14px,1.15vw,18px);
+ font-style:normal;font-weight:800}
+.tvfull .tvresultat-lignes{flex:1;min-height:0;
+ display:flex;flex-direction:column;justify-content:center;
+ gap:7px;padding-top:9px}
+.tvfull .tvresultat-ligne{display:grid;
+ grid-template-columns:42px minmax(0,1fr) 66px;
+ align-items:center;gap:10px;flex:1;min-height:0;
+ max-height:96px;
+ padding:6px 9px;
+ background:rgba(0,0,0,.18);border-radius:10px}
+.tvfull .tvresultat-ligne>b{color:var(--pool-tv);
+ font-size:15px;font-weight:900;white-space:nowrap}
+.tvfull .tvresultat-equipes{min-width:0;color:#dbeaf5;
+ font-size:clamp(17px,1.45vw,21px);font-weight:750;
+ line-height:1.13;overflow-wrap:anywhere}
+.tvfull .tvresultat-equipes .gagne{color:#5eeaa0;
+ font-weight:900}
+.tvfull .tvresultat-equipes small{margin:0 7px;
+ color:#8fb0c7;font-size:.85em}
+.tvfull .tvresultat-ligne>strong{color:#ffd94d;
+ font-size:clamp(22px,2vw,30px);font-weight:900;
+ line-height:1;text-align:right;white-space:nowrap;
+ font-variant-numeric:tabular-nums}
+.tvfull .tvresultat-vide{margin:auto;color:#8fb0c7;
+ font-size:clamp(17px,1.5vw,23px);font-weight:800;
+ text-align:center}
+@media(max-width:1280px){
+ .tvfull .tvresultats-encarts{gap:10px}
+ .tvfull .tvresultat-encart{padding:8px 10px}
+ .tvfull .tvresultat-lettre{width:32px;height:32px;
+  font-size:20px}
+ .tvfull .tvresultat-encart h5{font-size:23px}
+ .tvfull .tvresultat-encart header em{font-size:13px}
+ .tvfull .tvresultat-lignes{gap:4px;padding-top:6px}
+ .tvfull .tvresultat-ligne{
+  grid-template-columns:36px minmax(0,1fr) 54px;
+  gap:7px;padding:3px 6px}
+ .tvfull .tvresultat-ligne>b{font-size:13px}
+ .tvfull .tvresultat-equipes{font-size:14.5px;
+  line-height:1.08}
+ .tvfull .tvresultat-ligne>strong{font-size:22px}}
+@media(min-aspect-ratio:19/10){
+ .tvfull .tvresultats-encarts{gap:12px}
+ .tvfull .tvresultat-encart{padding:min(12px,1.4vh) 14px}
+ .tvfull .tvresultat-lettre{
+  width:min(38px,5vh);height:min(38px,5vh);
+  font-size:min(23px,3.2vh)}
+ .tvfull .tvresultat-encart h5{
+  font-size:min(2vw,3.6vh)}
+ .tvfull .tvresultat-lignes{gap:min(6px,.7vh);
+  padding-top:min(8px,1vh)}
+ .tvfull .tvresultat-ligne{padding:min(5px,.6vh) 8px}
+ .tvfull .tvresultat-equipes{
+  font-size:min(1.25vw,2.15vh);line-height:1.08}
+ .tvfull .tvresultat-ligne>strong{
+  font-size:min(2vw,3.6vh)}}
+
+/* ===== v199 (Yann, 27/12/2026) : Vue TV, tableau
+   final, un petit trait entre le titre du tour
+   (Quarts, Demi-finales, Finale) et les joueurs,
+   pour bien différencier le titre des cartes.
+   Le trait tient dans l'espace déjà présent sous
+   le titre : aucune carte ne bouge, aucun nom ne
+   change de taille. ===== */
+.tvfull .tvarbre-col h5{position:relative}
+.tvfull .tvarbre-col h5::after{content:"";
+ position:absolute;left:12%;right:12%;bottom:-7px;
+ height:2px;border-radius:99px;
+ background:rgba(45,212,191,.95)}
+@media(max-width:1400px){
+ .tvfull .tvarbre-col h5::after{bottom:-5px}}
+@media(max-width:1280px){
+ .tvfull .tvarbre-col h5::after{bottom:-4px}}
+
+/* ===== v200 (Yann, 27/12/2026) : Vue TV, tableau
+   final. Le classement de l'équipe n'est plus en bas
+   dans un encadré : il est écrit simplement au-dessus
+   des noms de l'équipe, aligné à droite. Le petit
+   trait demandé est dans la carte, juste sous le
+   libellé du match (par exemple « 1/4 N°1 ») et
+   juste au-dessus de l'équipe en dessous. Le trait
+   sous le titre de colonne de la v199, que Yann ne
+   voyait pas, est retiré pour ne pas doubler. ===== */
+.tvfull .tvarbre-col h5::after{content:none}
+.tvfull .tvmatch.arbre .tvmatch-lab{
+ border-bottom:2px solid rgba(45,212,191,.9);
+ padding-bottom:3px;margin-bottom:4px}
+.tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts{
+ grid-template-areas:"badge total" "badge noms";
+ row-gap:2px}
+.tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts
+ .tvmatch-badge{align-self:center}
+.tvfull .tvmatch-ts-total{
+ justify-self:end;padding:0;border:0;border-radius:0;
+ background:transparent;min-width:0}
+@media(max-width:1280px),(max-height:900px){
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre{
+  padding-top:1px;padding-bottom:1px}
+ .tvfull .tvarbre-matchs.dense .tvmatch.arbre
+  .tvmatch-lab{padding-bottom:1px;margin-bottom:2px}}
+
+/* ===== v201 (Yann, 27/12/2026) : Vue TV, tableau
+   final. Le trait sous le libellé du match est
+   validé, mais il doit être plus fin et moins
+   visible : 1 px, turquoise atténué, au lieu de
+   2 px presque plein. Rien d'autre ne bouge. ===== */
+.tvfull .tvmatch.arbre .tvmatch-lab{
+ border-bottom:1px solid rgba(45,212,191,.55)}

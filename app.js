@@ -6512,11 +6512,121 @@ function tvPagePoule(lettre,phase,f,t){
    "<p class='tvqr-note'>Flashe ce QR code : classement et "+
    "matchs de la poule "+lettre+"</p></aside>":"")+
   "</div></div>";}
-function tvPageResultats(finis){
- return "<div class='tvresultats'><h4>Derniers résultats</h4>"+
-  "<div class='tvresultats-grid'>"+
-  finis.slice(0,6).map(function(m){
-   return tvMatchCard(m,"resultat");}).join("")+"</div></div>";}
+/* Yann, 27 décembre 2026, photos de sa télé : les
+   résultats terminés arrivaient mélangés, poule D puis
+   C puis A puis B, selon l'heure de fin. L'heure de fin
+   choisit toujours les derniers résultats montrés, mais
+   l'affichage les range par poule : phase, lettre de la
+   poule, puis numéro du match. Les matchs hors poule
+   viennent ensuite, dans l'ordre du tournoi. Même règle
+   sur la page des résultats et dans le bandeau du bas. */
+function tvMatchsParPoule(matchs){
+ return matchs.slice().sort(function(a,b){
+  var pa=a.source==="poule",pb=b.source==="poule";
+  if(pa!==pb)return pa?-1:1;
+  if(pa)return (a.phase||1)-(b.phase||1)||
+   String(a.letter||"").localeCompare(String(b.letter||""))||
+   (a.num||0)-(b.num||0)||
+   String(a.key||"").localeCompare(String(b.key||""));
+  return (a.stage||0)-(b.stage||0)||
+   (a.groupe||0)-(b.groupe||0)||
+   (a.rot||0)-(b.rot||0)||
+   String(a.labelCourt||a.label||"")
+    .localeCompare(String(b.labelCourt||b.label||""));});}
+/* Yann, 27 décembre 2026, précision après la version
+   197 locale : ranger les résultats ne suffit pas, il
+   veut de vrais encarts séparés. Poule A contient tous
+   les résultats de la poule A, poule B tous ceux de la
+   poule B, et ainsi de suite, sans mélange. Un encart
+   compte six résultats au maximum pour rester lisible ;
+   au-delà, la même poule continue dans un encart
+   « suite », puis sur la page suivante si besoin. Les
+   matchs hors poule ont leur propre encart, après les
+   poules. */
+function tvResultatLigne(m){
+ var score=m.wo?"WO":(m.score||"");
+ var lab=m.source==="poule"?"M"+m.num:(m.labelCourt||m.label||"");
+ return "<div class='tvresultat-ligne' data-resultat='"+
+  tvEsc(m.labelCourt||m.label||"")+"'>"+
+  "<b>"+tvEsc(lab)+"</b>"+
+  "<span class='tvresultat-equipes'>"+
+  "<span class='"+(m.winnerSide===0?"gagne":"")+"'>"+
+  tvNomEq(m.a,m.aLab,false)+"</span>"+
+  "<small>—</small>"+
+  "<span class='"+(m.winnerSide===1?"gagne":"")+"'>"+
+  tvNomEq(m.b,m.bLab,false)+"</span></span>"+
+  "<strong>"+tvEsc(score)+"</strong></div>";}
+function tvGroupesResultats(finis){
+ var groupes=[],parCle={};
+ function groupe(cle,titre,lettre){
+  if(!parCle[cle]){
+   parCle[cle]={cle:cle,titre:titre,lettre:lettre||"",
+    matchs:[]};
+   groupes.push(parCle[cle]);}
+  return parCle[cle];}
+ var direct=typeof BRACKET_STATE!=="undefined"&&
+  BRACKET_STATE&&BRACKET_STATE.format&&
+  BRACKET_STATE.format.direct;
+ if(!direct&&typeof POOLS!=="undefined"){
+  var phases=[1];
+  if(typeof POOL2_FAITE!=="undefined"&&POOL2_FAITE)
+   phases.push(2);
+  phases.forEach(function(phase){
+   var pools=phase===2?POOLS2:POOLS;
+   poolLettres(pools).forEach(function(lettre){
+    groupe("poule-"+phase+"-"+lettre,
+     (phase===2?"Phase finale · ":"")+"Poule "+lettre,
+     lettre);});});}
+ tvMatchsParPoule(finis).forEach(function(m){
+  if(m.source==="poule")
+   groupe("poule-"+(m.phase||1)+"-"+m.letter,
+    ((m.phase||1)===2?"Phase finale · ":"")+
+    "Poule "+m.letter,m.letter).matchs.push(m);
+  else groupe("hors-poule","Tableau et classement","")
+   .matchs.push(m);});
+ var encarts=[];
+ groupes.forEach(function(g){
+  if(!g.matchs.length){
+   encarts.push({titre:g.titre,lettre:g.lettre,
+    total:0,matchs:[]});
+   return;}
+  for(var i=0;i<g.matchs.length;i+=6)
+   encarts.push({titre:g.titre+
+     (g.matchs.length>6&&i?" · suite":""),
+    lettre:g.lettre,total:g.matchs.length,
+    matchs:g.matchs.slice(i,i+6)});});
+ return encarts;}
+function tvPageResultats(encarts,page,totalPages){
+ var parPoule=encarts.some(function(e){return !!e.lettre;});
+ return "<div class='tvresultats tvresultats-poules'>"+
+  "<h4>"+(parPoule?"Résultats par poule":"Résultats")+
+  (totalPages>1?" <small>"+page+" / "+totalPages+
+   "</small>":"")+"</h4>"+
+  "<div class='tvresultats-encarts nb-"+encarts.length+"'>"+
+  encarts.map(function(e){
+   return "<section class='tvresultat-encart"+
+    (e.lettre?" poule-"+e.lettre.toLowerCase():" hors-poule")+
+    "' data-poule='"+tvEsc(e.titre)+"'>"+
+    "<header><span class='tvresultat-lettre'>"+
+    tvEsc(e.lettre||"•")+"</span><h5>"+tvEsc(e.titre)+
+    "</h5><em>"+e.total+" résultat"+(e.total>1?"s":"")+
+    "</em></header>"+
+    "<div class='tvresultat-lignes'>"+
+    (e.matchs.length?e.matchs.map(tvResultatLigne).join("")
+     :"<p class='tvresultat-vide'>Aucun résultat pour le moment</p>")+
+    "</div></section>";}).join("")+"</div></div>";}
+function tvPagesResultats(finis){
+ /* Deux encarts par page seulement : avec les six
+    résultats d'une poule de quatre, quatre encarts sur
+    une page obligeraient à écrire les noms trop petit. */
+ var encarts=tvGroupesResultats(finis),pages=[];
+ var total=Math.ceil(encarts.length/2);
+ for(var i=0;i<encarts.length;i+=2)
+  pages.push({id:"resultats"+(i?"-"+(i/2+1):""),
+   nom:"Résultats par poule"+
+    (total>1?" "+(i/2+1)+" / "+total:""),
+   html:tvPageResultats(encarts.slice(i,i+2),i/2+1,total)});
+ return pages;}
 /* Arbre ultra classe : colonnes par tour, traits de liaison,
    cartes fines, vainqueur vert, score jaune. Même structure
    pour le tableau final et les matchs de classement, prête
@@ -7440,8 +7550,8 @@ function tvBuildPages(t,plan){
   .sort(function(a,b){
    return (b.finiA||0)-(a.finiA||0)||b.rot-a.rot;}):[];
  if(finis.length)
-  pages.push({id:"resultats",nom:"Résultats",
-   html:tvPageResultats(finis)});
+  tvPagesResultats(finis).forEach(function(pg){
+   pages.push(pg);});
  var termine=typeof tousScoresTournoiEnregistres==="function"
   ?tousScoresTournoiEnregistres(t)
   :!!(plan&&plan.matchs.length&&plan.matchs.every(
@@ -7685,7 +7795,7 @@ function renderTV(){
  if(ticker){
   ticker.hidden=!finis.length||annule;
   if(finis.length&&!annule){
-   var items=finis.map(function(m){
+   var items=tvMatchsParPoule(finis).map(function(m){
     return "<span class='tvticker-item'><b>"+
      tvEsc(m.labelCourt||m.label)+"</b> "+
      tvNomEq(m.a,m.aLab)+" <em>"+
