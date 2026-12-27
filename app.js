@@ -3213,6 +3213,9 @@ function classementPdfPages(data){
   ctx.textAlign="left";y+=hauteur;});
  return pages;}
 async function envoyerClassementPdf(){
+ if(!tousScoresTournoiEnregistres(
+     openTournoiKey?calTournoiByKey(openTournoiKey):null))
+  return false;
  var data=classementFinalData();
  if(!data||!TEAMS.length||data.connues===0){
   toast("Rien à envoyer pour le moment : aucune place connue.");
@@ -4499,9 +4502,12 @@ function libelleTableauTournoi(t){
    Avoir comptent comme réglés, leur € est turquoise).
    Son nom dit « du tournoi », jamais « Mes indemnités »,
    qui reste la vue de tous les tournois. Dès que le
-   score de la finale est rentré, trois onglets sont là
-   dans le menu : « Envoyer les indemnités », « Classement
-   final » et « Clôturer ». Après la finale, l'onglet
+   score de la finale est rentré, « Envoyer les
+   indemnités » et « Clôturer » sont là dans le menu.
+   « Classement final », lui, n'apparaît qu'exclusivement
+   quand 100 % des scores du tournoi sont enregistrés
+   (Yann, 27/12/2026, précisé le même jour). Après la
+   finale, l'onglet
    d'envoi reste présent même s'il reste un joueur à
    payer : Yann doit pouvoir envoyer la fiche calculée
    sur les joueurs payés. Clôturer se défait au même
@@ -4538,9 +4544,45 @@ function toutesEnveloppesBleues(){
    var etat=convEtat(eq.id+"-"+idx);
    return etat==="bleu"||etat==="vert";});});
  return tous&&joueurs>0;}
+/* Yann, 27/12/2026 : le classement final n'apparaît
+   qu'exclusivement quand 100 % des scores du tournoi
+   sont enregistrés. La finale terminée ne suffit pas :
+   un match de classement, un barrage ou un match de
+   poule encore sans score garde l'onglet absent.
+   Poules puis poules : la phase finale doit exister
+   et être entièrement terminée, pas seulement la
+   qualification. */
+function tousScoresTournoiEnregistres(t){
+ t=t||(openTournoiKey?calTournoiByKey(openTournoiKey):null);
+ if(!t||tournoiAnnule(t))return false;
+ if(typeof TEAMS==="undefined"||!TEAMS.length)return false;
+ var f=bracketFormatNormalise(
+  typeof bracketFormatTournoi==="function"
+   ?bracketFormatTournoi(t):BRACKET_STATE.format);
+ if(!f||!f.equipes||TEAMS.length!==f.equipes)return false;
+ function poulesTerminees(pools,state){
+  var lettres=poolLettres(pools);
+  return lettres.length>0&&lettres.every(function(l){
+   var matchs=resolvePool(l,pools,state);
+   return matchs.length>0&&matchs.every(function(m){
+    return m.etat==="termine";});});}
+ if(f.grandeFormule==="poules-poules")
+  return poulesTerminees(POOLS,POOL_STATE)&&
+   !!POOL2_FAITE&&poulesTerminees(POOLS2,POOL2_STATE);
+ if(!f.direct&&!poulesTerminees(POOLS,POOL_STATE))
+  return false;
+ BRACKET_STATE.taille=bracketTailleDepuisFormat(f);
+ var data=bracketResolve(BRACKET_STATE.taille);
+ var defs=data&&data.defs?data.defs.tous:[];
+ return defs.length>0&&defs.every(function(d){
+  var r=data.resolu[d.id];
+  return !!(r&&r.etat==="termine");});}
 function finaleTermineeMenu(t){
  if(!t||tournoiAnnule(t))return false;
  if(typeof TEAMS==="undefined"||!TEAMS.length)return false;
+ if(typeof poulesPuisPoules==="function"&&
+    poulesPuisPoules())
+  return tousScoresTournoiEnregistres(t);
  if(typeof classementFinalData!=="function")return false;
  var data=classementFinalData();
  var premier=data&&data.rows&&data.rows[0];
@@ -4557,7 +4599,7 @@ function majOngletsFinTournoi(){
    ?"Envoyer les indemnités":"Indemnités du tournoi";}
  var cla=document.querySelector(
   ".subitem[data-nav='classement']");
- if(cla)cla.hidden=!t;
+ if(cla)cla.hidden=!t||!tousScoresTournoiEnregistres(t);
  /* Toutes les enveloppes bleues : plus rien à faire
     dans Convocation, l'onglet sort du menu. Un joueur
     remis en attente le fait revenir. */
@@ -4588,8 +4630,8 @@ function renderOpenTournoi(){
    if(id==="tirage"){
     var lab=item.querySelector("span");
     if(lab)lab.textContent=libelleTableauTournoi(t);}}});
- /* Indemnités seulement à 100 % payés, puis les trois
-    onglets de fin dès le score de la finale rentré. */
+ /* Indemnités seulement à 100 % payés ; classement
+    final seulement à 100 % des scores enregistrés. */
  majOngletsFinTournoi();
  ["calendrier","creation"]
   .forEach(function(id){
@@ -7370,8 +7412,10 @@ function tvBuildPages(t,plan){
  if(finis.length)
   pages.push({id:"resultats",nom:"Résultats",
    html:tvPageResultats(finis)});
- var termine=plan&&plan.matchs.length&&plan.matchs.every(
-  function(m){return m.etat==="termine";});
+ var termine=typeof tousScoresTournoiEnregistres==="function"
+  ?tousScoresTournoiEnregistres(t)
+  :!!(plan&&plan.matchs.length&&plan.matchs.every(
+   function(m){return m.etat==="termine";}));
  if(poulesPuisPoules()){
   var cl=tvPageClassement(termine);
   if(cl)pages.push({id:"classement",
@@ -11714,6 +11758,14 @@ function show(id){
  if(id==="tirage"&&openTournoiKey&&
     typeof poulesPuisPoules==="function"&&poulesPuisPoules())
   id="poules";
+ /* Classement final exclusivement à 100 % des scores :
+    aucun chemin (retour, état restauré, ancien lien
+    interne) ne rouvre l'écran avant la fin complète. */
+ if(id==="classement"&&openTournoiKey&&
+    typeof tousScoresTournoiEnregistres==="function"&&
+    !tousScoresTournoiEnregistres(
+     calTournoiByKey(openTournoiKey)))
+  id="planning";
  var idx=SCREENS.findIndex(function(s){return s.id===id;});
  if(idx<0)idx=0;
  if(navReady&&!goingBack&&SCREENS[current].id!==SCREENS[idx].id){
@@ -13938,7 +13990,7 @@ function bandeauEssaiHTML(ou){
   (ou==="convocation"
    ?"Envoyez la Poule A, collez dans Mail, envoyez : "+
     "enveloppe rouge tout de suite, rien à confirmer. "+
-    "Confirmez depuis votre mail : enveloppe bleue."
+    "Confirmez via le lien de l’e-mail : enveloppe bleue."
    :"Touchez <b>Yann HERVÉ</b> dans la Poule A, "+
     "renseignez votre licence et votre e-mail, puis "+
     "ouvrez Convocation.")+"</p>";}
@@ -15764,7 +15816,8 @@ document.getElementById("eqActionsPanel")
     ?"Tout le monde est arrivé, sauvegardé à "+
      "l'instant. Annuler, en haut, peut défaire."
     :action==="confirmes"
-    ?"Tout le monde est confirmé, "+
+    ?"Tout le monde est confirmé. Les confirmations "+
+     "manquantes ont été posées manuellement par vous, "+
      "sauvegardé à l'instant. Annuler, en haut, peut défaire."
     :"Tout le monde est convoqué, "+
      "sauvegardé à l'instant. Annuler, en haut, peut défaire.",
@@ -16745,8 +16798,9 @@ document.getElementById("teamModalBody").addEventListener("click",
    if(typeof renderConvocation==="function")renderConvocation();
    saveState();pfSavedNote();
    renderTeams(document.getElementById("teamSearch").value);
-   toast(fmtNom(getPlayer(t,idx).nom)+" : confirmé, "+
-    "enveloppe bleue dans Équipes. Le jour J, touchez-la : "+
+   toast(fmtNom(getPlayer(t,idx).nom)+" : confirmé "+
+    "manuellement par vous, enveloppe bleue dans Équipes. "+
+    "Le jour J, touchez-la : "+
     "point vert, présent. Sauvegardé ; Annuler peut défaire.",5600);
    return;}
   if(e.target.closest("[data-pf-remettre-attente]")){
@@ -23098,6 +23152,7 @@ function classementFinTournoiHTML(data){
  if(!t||!data||!data.rows.length)return "";
  if(typeof tournoiAnnule==="function"&&tournoiAnnule(t))
   return "";
+ if(!tousScoresTournoiEnregistres(t))return "";
  var premier=data.rows[0];
  if(!premier||premier.etat!=="connu"||!premier.team)
   return "";
@@ -23195,8 +23250,8 @@ function renderClassementFinal(){
     (r.points==null?"—":r.points+" pts")+"</b>"+
     "<span>par joueur</span></div></div>";}).join("")+
   "</div>"+classementFinTournoiHTML(data);
- /* Le score de la finale vient peut-être de tomber :
-    les trois onglets de fin suivent dans le menu. */
+ /* Le dernier score vient peut-être de tomber :
+    l'onglet Classement final suit dans le menu. */
  if(typeof majOngletsFinTournoi==="function")
   majOngletsFinTournoi();}
 /* Points gagnés, barème officiel du guide FFT 2027 déjà dans
@@ -23916,13 +23971,36 @@ function convEtat(cle){
  if(CONV_STATE.envois&&CONV_STATE.envois[cle])
   return "rouge";
  return "gris";}
+/* Source de confirmation en toutes lettres (Yann,
+   27/12/2026 : identifier si la confirmation a été
+   faite manuellement par lui ou par le joueur via
+   le lien de l'e-mail). Le même libellé partout :
+   fiche joueur, liste des confirmations,
+   destinataires, enveloppe au survol et au toucher. */
+function convSourceConfirmation(source){
+ if(source==="bouton")
+  return "par le joueur via le lien de l’e-mail";
+ if(source==="main")
+  return "manuellement par vous";
+ return "";}
+function convSourceConfirmationComplete(source){
+ var texte=convSourceConfirmation(source);
+ return texte?"confirmé "+texte:"";}
 function convEtatLabel(cle){
  var e=convEtat(cle);
- if(e==="vert")return "Présent";
- if(e==="bleu"){
-  var quand=convDateHeure(
-   CONV_STATE.confirmations[cle],true);
-  return quand?"Confirmé le "+quand:"Confirmé";}
+ if(e==="vert"||e==="bleu"){
+  var quand=convConfirmationAffichee(cle)
+   ?convDateHeure(CONV_STATE.confirmations[cle],true):"";
+  var source=convSourceConfirmation(
+   CONV_STATE.confirmationsSource&&
+   CONV_STATE.confirmationsSource[cle]);
+  var confirmation=quand&&source
+   ?"confirmé le "+quand+" — "+source
+   :quand?"confirmé le "+quand
+   :source?"confirmé "+source:"confirmé";
+  return e==="vert"?"Présent — "+confirmation
+   :confirmation.charAt(0).toUpperCase()+
+    confirmation.slice(1);}
  if(e==="rouge")return "Convocation envoyée";
  return "Rien fait";}
 /* Test de confirmation de Yann (25/12/2026) : son nom
@@ -24064,8 +24142,8 @@ function convSansReponse(){
    individuellement) : heure de convocation de son
    groupe, premier envoi à la seconde — un renvoi ne
    déplace pas l'heure où il a été convoqué — et
-   réponse à la seconde, par le bouton ou posée à la
-   main. */
+   réponse à la seconde, par le joueur via le lien
+   de l'e-mail ou manuellement par Yann. */
 function pfConvHTML(t,idx){
  var cle=t.id+"-"+idx,etat=convEtat(cle);
  var blocId=convBlocIdPourEquipe(t.id);
@@ -24073,7 +24151,15 @@ function pfConvHTML(t,idx){
  var premier=convPremierEnvoi(cle);
  var envoi=isNaN(premier)?CONV_STATE.envois[cle]:premier,
   confirmation=CONV_STATE.confirmations[cle];
- var etatCourt=etat==="vert"?"Présent"
+ var sourceComplete=convSourceConfirmationComplete(
+  CONV_STATE.confirmationsSource&&
+  CONV_STATE.confirmationsSource[cle]);
+ var etatCourt=etat==="vert"
+  ?"Présent"+(convConfirmationAffichee(cle)&&sourceComplete
+   ?" — "+sourceComplete:"")
+  :etat==="bleu"&&sourceComplete
+  ?sourceComplete.charAt(0).toUpperCase()+
+   sourceComplete.slice(1)
   :etat==="bleu"?"Confirmé"
   :etat==="rouge"?"Convocation envoyée":"Rien fait";
  return "<div class='pf-row'><span class='pf-rlab'>"+
@@ -24099,8 +24185,8 @@ function pfConvHTML(t,idx){
   (convConfirmationAffichee(cle)
    ?"<span>Confirmé le <b>"+
     convDateHeure(confirmation,true)+"</b>"+
-    (CONV_STATE.confirmationsSource[cle]==="bouton"
-     ?" · par le bouton":" · posé à la main")+"</span>"
+    " — "+convSourceConfirmation(
+     CONV_STATE.confirmationsSource[cle])+"</span>"
    :confirmation
    ?"<span>À vérifier : "+
     (convRaisonIncoherente(cle)||
@@ -24232,6 +24318,9 @@ function convDestHTML(blocId,cle){
    convDateHeure(CONV_STATE.confirmations[cle],true)
    ?"<span class='convconfirmele'>Confirmé le "+
     convDateHeure(CONV_STATE.confirmations[cle],true)+
+    " — "+convSourceConfirmation(
+     CONV_STATE.confirmationsSource&&
+     CONV_STATE.confirmationsSource[cle])+
     "</span>":"")+
   "</span></button>"+
   "<span class='convbtns'>"+
@@ -24529,12 +24618,14 @@ function verifierConfirmations(manuel){
     if(nouvelles||accordsRecus||aVerifierNouvelles||
        testNouvelles)
      toast((testNouvelles?"Test réussi : votre enveloppe "+
-      "de test est bleue, confirmé depuis votre mail. "+
+      "de test est bleue, confirmé par vous via le lien "+
+      "de l’e-mail. "+
       "Aucun joueur du tournoi n'a été marqué.":"")+
      (nouvelles?(testNouvelles?" ":"")+nouvelles+
       " confirmation"+
       (nouvelles>1?"s":"")+" reçue"+(nouvelles>1?"s":"")+
-      " : enveloppe bleue posée automatiquement.":"")+
+      " par le joueur via le lien de l’e-mail : "+
+      "enveloppe bleue posée automatiquement.":"")+
      (accordsRecus?(nouvelles?" ":"")+accordsRecus+
       " accord"+(accordsRecus>1?"s":"")+
       " informations coché"+(accordsRecus>1?"s":"")+
@@ -24548,7 +24639,8 @@ function verifierConfirmations(manuel){
      ?"Confirmations vérifiées pour ce tournoi : "+
       "rien de nouveau, celles reçues sont déjà en bleu."
      :"Confirmations vérifiées pour ce tournoi : "+
-      "aucune confirmation reçue par le bouton pour "+
+      "aucune confirmation reçue par le joueur via le "+
+      "lien de l’e-mail pour "+
       "ce tournoi précis."),6000);})
   .catch(function(e){
    /* Échec : pas de délai d'attente, le prochain passage
@@ -24571,7 +24663,7 @@ function verifierConfirmations(manuel){
     toast("Table des confirmations introuvable dans "+
      "Supabase : les clics des joueurs ne peuvent pas "+
      "être enregistrés. En attendant, ils répondent par "+
-     "e-mail et l'enveloppe bleue se pose à la main.",9000);
+     "e-mail et vous confirmez manuellement par vous.",9000);
    else
     toast("Confirmations pas récupérées ("+msg+") : "+
      "le contrôle automatique réessaiera tout seul "+
@@ -25496,9 +25588,15 @@ function convIcone(nom){
 function convModesHTML(){
  var modes=[
   ["convoquer","Convoquer",""],
-  ["relancer","Relancer",convSansReponse().length+" à relancer"],
-  ["resultats","Envoyer le classement final aux joueurs",""],
-  ["libre","Message libre",""]];
+  ["relancer","Relancer",convSansReponse().length+" à relancer"]];
+ /* Même règle que l'onglet Classement final : l'envoi
+    du classement final aux joueurs n'apparaît qu'à
+    100 % des scores du tournoi enregistrés. */
+ if(typeof tousScoresTournoiEnregistres==="function"&&
+    tousScoresTournoiEnregistres(convTournoi()))
+  modes.push(["resultats",
+   "Envoyer le classement final aux joueurs",""]);
+ modes.push(["libre","Message libre",""]);
  return "<div class='convmodes' role='group' "+
   "aria-label='Messages de ce tournoi'>"+
   modes.map(function(m){
@@ -25652,17 +25750,19 @@ function convTestHTML(){
  var libelle=etat==="gris"
   ?"rien fait"
   :etat==="rouge"
-  ?"test envoyé, en attente : confirmez depuis votre mail"
+  ?"test envoyé, en attente : confirmez via le lien de l’e-mail"
   :etat==="bleu"
   ?"confirmé le "+
    convDateHeure(CONV_STATE.test.confirmation,true)+
-   ", test réussi. Touchez l'enveloppe bleue : présent"
+   " par vous via le lien de l’e-mail, test réussi. "+
+   "Touchez l'enveloppe bleue : présent"
   :"présent, confirmé le "+
    convDateHeure(CONV_STATE.test.confirmation,true)+
-   ". Touchez le point vert : effacer le test";
+   " par vous via le lien de l’e-mail. Touchez le "+
+   "point vert : effacer le test";
  var suite=etat==="bleu"?"présent, point vert"
   :etat==="vert"?"rien fait, point gris"
-  :etat==="rouge"?"confirmer depuis votre mail"
+  :etat==="rouge"?"confirmer via le lien de l’e-mail"
   :"envoyer le test";
  /* État court sur la ligne fermée : Yann voit son
     enveloppe et où en est le test sans déplier.
@@ -25670,7 +25770,7 @@ function convTestHTML(){
     dans le pli. */
  var court=etat==="gris"?"rien fait"
   :etat==="rouge"?"test envoyé, en attente"
-  :etat==="bleu"?"confirmé, test réussi"
+  :etat==="bleu"?"confirmé via le lien de l’e-mail, test réussi"
   :"présent";
  return (connecte?""
   :"<p class='convnote' role='status' style='font-size:13.5px;"+
@@ -25764,9 +25864,8 @@ function convConfirmationsHTML(){
     (suspect?" suspect":"")+"'>"+
     convPointHTML(x.cle,true)+
     "<span class='convconfqui'><b>"+x.nom+"</b>"+
-    "<span>"+x.place+
-    (x.source==="bouton"?" · par le bouton"
-     :" · posé à la main")+
+    "<span>"+x.place+" · "+
+    convSourceConfirmationComplete(x.source)+
     "</span></span>"+
     "<span class='convconfquand'>Confirmé le "+
     convDateHeure(x.ts,true)+
@@ -25837,6 +25936,9 @@ function renderConvocation(){
    "possible pour prévenir les joueurs.</p>"+convModesHTML()+
    (CONV_STATE.mode==="libre"?convLibreHTML(t):"");
   return;}
+ if(CONV_STATE.mode==="resultats"&&
+    !tousScoresTournoiEnregistres(t))
+  CONV_STATE.mode="convoquer";
  var corps=CONV_STATE.mode==="relancer"?convRelancerHTML(t)
   :CONV_STATE.mode==="resultats"?convResultatsHTML(t)
   :CONV_STATE.mode==="libre"?convLibreHTML(t)
@@ -25860,15 +25962,21 @@ function renderConvocation(){
    listeAVerif.map(function(x){
     var cleV=convCleAVerifier(x);
     var envoiV=cleV?convPremierEnvoi(cleV):NaN;
+    var viaLien=!!x.jeton||
+     String(x.signature||"").indexOf("incoherente|")!==0;
     return "<p class='mut small'>"+pfEsc(x.nom||"Sans nom")+
      (x.confirme_le&&convDateHeure(x.confirme_le,true)
-      ?" — confirmé le "+convDateHeure(x.confirme_le,true)
+      ?" — "+(viaLien
+       ?"lien de l’e-mail touché le "
+       :"confirmation enregistrée le ")+
+       convDateHeure(x.confirme_le,true)
       :"")+
      (!isNaN(envoiV)&&/^confirmation avant/.test(x.raison||"")
       ?" — envoi marqué le "+convDateHeure(envoiV,true)
       :"")+
      " — "+pfEsc(x.raison)+". Rien n'a été confirmé tout "+
-     "seul : posez l'enveloppe bleue à la main si c'est juste.</p>";
+     "seul : confirmez manuellement par vous seulement "+
+     "si c'est juste.</p>";
    }).join("")+"</div></details>":"";
  zone.innerHTML=bandeauEssaiHTML("convocation")+
   convTestHTML()+convModesHTML()+
@@ -27243,8 +27351,8 @@ function convCyclePresence(cle){
   (etat==="gris"&&convEtat(cle)==="rouge"&&
    CONV_STATE.confirmations[cle]
    ?"convocation envoyée, enveloppe rouge. Confirmation reçue avant l'envoi : à vérifier, touchez encore seulement si le joueur a vraiment confirmé."
-   :etat==="gris"?"convocation envoyée, enveloppe rouge. Touchez encore : confirmé, enveloppe bleue."
-   :etat==="rouge"?"confirmé, enveloppe bleue. Touchez encore : présent, point vert."
+   :etat==="gris"?"convocation envoyée, enveloppe rouge. Touchez encore : confirmé manuellement par vous, enveloppe bleue."
+   :etat==="rouge"?"confirmé manuellement par vous, enveloppe bleue. Touchez encore : présent, point vert."
    :etat==="bleu"?"présent, point vert partout. Touchez encore : retour au point gris."
    :"rien fait, point gris de nouveau.")+
   " Sauvegardé à l'instant ; Annuler peut défaire.",5200);}
