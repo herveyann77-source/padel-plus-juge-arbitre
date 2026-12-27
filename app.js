@@ -22061,7 +22061,7 @@ function dfBuild(){
  dfEl("dfPasser").addEventListener("click",function(){
   if(dfState)dfFin(dfState.token);});
  dfEl("dfRevoir").addEventListener("click",function(){
-  if(dfState)dfJouer(dfState.draw);});
+  if(dfState&&!dfState.tele)dfDemarrerFilm();});
  dfEl("dfFermer").addEventListener("click",dfFermer);
  dfEl("dfValider").addEventListener("click",dfValider);}
 function dfSlotHTML(info,slot,remplis){
@@ -22200,7 +22200,7 @@ function dfBurst(x,y,n){
    {transform:"translate("+(Math.cos(a)*d)+"px,"+(Math.sin(a)*d+70)+"px) scale(.2) rotate(540deg)",opacity:0}],
    {duration:950+Math.random()*450,easing:"cubic-bezier(.2,.7,.3,1)"});}
  setTimeout(function(){b.innerHTML="";},1600);}
-async function dfJouer(draw){
+async function dfJouer(draw,attenteMs){
  var token=++dfState.token;
  dfState.draw=draw;dfState.remplis={};
  var info=dfDrawPrepare(draw);dfState.info=info;
@@ -22236,7 +22236,12 @@ async function dfJouer(draw){
  var reduit=window.matchMedia&&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
  if(reduit){opening.hidden=true;dfFin(token);return;}
- await dfWait(850,token);
+ /* Tirage vu sur la télé (Yann, 27/12/2026) : l'annonce
+    reste affichée le temps que la télé reçoive le film,
+    pour que la première boule parte au même instant sur
+    l'iPad et sur la télé. Sans télé préparée, aucune
+    attente ajoutée. */
+ await dfWait(850+Math.max(0,attenteMs||0),token);
  opening.hidden=true;
  if(!dfState||dfState.token!==token)return;
  dfEl("dfStep").textContent=info.draw.type==="poules"
@@ -22550,11 +22555,31 @@ function dfFin(token){
  var relecture=dfState.mode==="revoir";
  dfEl("dfStep").textContent=relecture
   ?"Tirage validé — relecture":"Tirage terminé";
- dfEl("dfRules").innerHTML=relecture
+ dfEl("dfRules").innerHTML=dfState.tele
+  ?(relecture?"<b>C'est le tirage déjà validé.</b>"
+    :"<b>Le tableau est tiré.</b> Le juge-arbitre valide "+
+     "le tirage sur son iPad.")
+  :relecture
   ?"<b>C'est le tirage déjà validé.</b> Vous le revoyez en "+
    "film : rien n'a changé."
   :info.finRules;
- var commence=!relecture&&dfDrawCommence(dfState.draw);
+ /* La télé saute à la fin en même temps si Yann passe
+    l'animation sur l'iPad. */
+ if(!dfState.tele&&!dfState.finSignalee){
+  dfState.finSignalee=true;
+  if(typeof window.PadelTirageTVSignaler==="function")
+   window.PadelTirageTVSignaler({etat:"fin",
+    id:dfState.idTirage});}
+ /* Sécurité télé : si le message de fermeture ne passe
+    pas, le film se referme tout seul après deux minutes
+    et la Vue TV reprend sa rotation. */
+ if(dfState.tele){
+  var idTele=dfState.idTirage;
+  setTimeout(function(){
+   if(dfState&&dfState.tele&&
+      dfState.idTirage===idTele)dfFermer();},120000);}
+ var commence=!dfState.tele&&!relecture&&
+  dfDrawCommence(dfState.draw);
  var warn=dfEl("dfWarn");
  warn.hidden=!commence;
  if(commence)warn.textContent=dfState.draw.type==="poules"
@@ -22568,13 +22593,22 @@ function dfFin(token){
  /* En relecture, pas de Valider : le tirage est déjà figé,
     le revoir ne doit rien remettre à zéro. */
  dfEl("dfValider").hidden=relecture;
- (relecture?dfEl("dfFermer"):dfEl("dfValider")).focus();}
+ if(!dfState.tele)
+  (relecture?dfEl("dfFermer"):dfEl("dfValider")).focus();}
 function dfFermer(){
+ var etatFilm=dfState;
  if(dfState)dfState.token++;
  dfResetActeur();
  var film=dfEl("drawFilm");
  film.hidden=true;film.classList.remove("on");
- document.body.style.overflow="";}
+ film.classList.remove("df-tele");
+ document.body.style.overflow="";
+ /* Fermeture ou validation sur l'iPad : le film se
+    referme aussi sur la télé. */
+ if(etatFilm&&!etatFilm.tele&&
+    typeof window.PadelTirageTVSignaler==="function")
+  window.PadelTirageTVSignaler({etat:"fermer",
+   id:etatFilm.idTirage,valide:!!etatFilm.valide});}
 function dfValider(){
  /* Jamais en relecture : revoir ne change rien. Le tirage
     n'existe qu'ici, après le film vu et ce clic. */
@@ -22595,7 +22629,7 @@ function dfValider(){
   BRACKET_STATE.tirage=null;
   if(typeof appliquerForfaitsConnus==="function")
    appliquerForfaitsConnus();
-  dfFermer();
+  dfState.valide=true;dfFermer();
   if(typeof renderTeams==="function")renderTeams("");
   if(typeof refreshPool==="function")refreshPool();
   if(typeof renderBracket==="function")renderBracket();
@@ -22611,7 +22645,7 @@ function dfValider(){
  BRACKET_STATE.vue="principal";
  if(typeof appliquerForfaitsConnus==="function")
   appliquerForfaitsConnus();
- dfFermer();
+ dfState.valide=true;dfFermer();
  if(typeof bmClose==="function")bmClose();
  renderBracket();
  if(typeof refreshPool==="function")refreshPool();
@@ -22620,15 +22654,52 @@ function dfValider(){
  toast("Tirage validé et sauvegardé à l'instant : le tableau "+
   "final est en place. Annuler, en haut, peut défaire le "+
   "tirage.",5600);}
-function dfOuvrir(draw,mode){
+/* Tirage au sort vu sur la TV (Yann, 27/12/2026 :
+   « Comment sur le tirage au sort et que ça soit vu
+   sur la TV »). Proposition : aucun geste en plus.
+   Quand Yann touche « Lancer le tirage au sort » ou
+   « Revoir le tirage » sur l'iPad, le même film, avec
+   le même tirage et la même animation, part sur la
+   télé préparée par « Vue TV sur la télé ». La
+   première boule part au même instant des deux
+   côtés. Sur la télé, aucun bouton : lecture seule.
+   Passer l'animation, fermer ou valider sur l'iPad
+   fait la même chose sur la télé ; après validation,
+   la télé montre le tableau final tiré. Sans télé
+   préparée, le film de l'iPad ne change pas et
+   n'attend pas. */
+function dfDemarrerFilm(){
+ var debut=Date.now()+4000;
+ var telePrete=false;
+ if(!dfState.tele&&
+    typeof window.PadelTirageTVSignaler==="function"){
+  dfState.idTirage="tirage-"+Date.now()+"-"+
+   Math.floor(Math.random()*1e9);
+  dfState.finSignalee=false;
+  telePrete=window.PadelTirageTVSignaler({
+   etat:"debut",id:dfState.idTirage,mode:dfState.mode,
+   animation:dfState.animation,debut:debut,
+   taille:dfState.draw.taille,
+   placements:dfState.draw.placements,
+   steps:dfState.draw.steps})===true;}
+ var attente=dfState.tele
+  ?Math.max(0,(dfState.debutTele||0)-Date.now()-850)
+  :telePrete?Math.max(0,debut-Date.now()-850):0;
+ dfJouer(dfState.draw,attente);}
+function dfOuvrir(draw,mode,optionsTele){
  dfBuild();
  var animation=tirageAnimationChoisie();
  dfState={token:0,draw:draw,remplis:{},anims:[],mode:mode,
-  animation:animation,speed:1,info:null};
+  animation:animation,speed:1,info:null,
+  tele:!!(optionsTele&&optionsTele.tele),
+  debutTele:optionsTele?optionsTele.debut:0,
+  idTirage:optionsTele?optionsTele.id:null,
+  finSignalee:false,valide:false};
  var film=dfEl("drawFilm");
  film.classList.toggle("anim-sphere",animation==="sphere");
  film.classList.toggle("anim-piste",animation==="piste");
  film.classList.toggle("anim-vase",animation==="vase");
+ film.classList.toggle("df-tele",dfState.tele);
  film.setAttribute("aria-label",draw.type==="poules"
   ?"Les poules"
   :"Tirage au sort du tableau final");
@@ -22637,9 +22708,9 @@ function dfOuvrir(draw,mode){
  document.body.style.overflow="hidden";
  /* Première image peinte tout de suite, avant toute attente :
     annonce en très grand, arbre, étape. */
- dfJouer(dfState.draw);
+ dfDemarrerFilm();
  film.setAttribute("tabindex","-1");
- film.focus({preventScroll:true});}
+ if(!dfState.tele)film.focus({preventScroll:true});}
 function lancerTirageFilm(type){
  /* Les poules : serpentin, jamais de tirage. Seul le tableau
     final se tire au sort. */

@@ -390,6 +390,11 @@ function donneesTele(cle){
   maj:heure(Date.now()),ordre:[],resultats:[],poules:[],
   tournoiKey:cle,
   vueTV:{version:102,tournoiKey:cle,savedAt:Date.now(),
+   /* Film du tirage au sort pour la télé (Yann,
+      27/12/2026) : seulement le tirage du tournoi
+      affiché, ses places et son ordre de sortie.
+      Aucune coordonnée, aucune licence. */
+   tirageTV:(tirageTV&&tirageTV.cle===cle)?tirageTV:null,
    state:etatVueTV(cle)}};}
 function messageErreurTele(e){
  var m=String(e&&e.message||e||"");
@@ -441,6 +446,28 @@ function publierTele(cle,donneesPreparees){
       ?teleEnAttente.depuis:Date.now()};
     majPastilleTele();}
    throw e;});}
+/* Film du tirage au sort sur la télé : l'iPad signale
+   le début, la fin et la fermeture ; la publication
+   part tout de suite, sans attendre une sauvegarde.
+   Renvoie vrai seulement si une télé est préparée
+   pour ce tournoi, pour que l'iPad n'attende la
+   synchronisation que dans ce cas. */
+var tirageTV=null;
+window.PadelTirageTVSignaler=function(ev){
+ if(window.PADEL_TV_TELE||!ev)return false;
+ var cle=openTournoiKey;
+ if(!cle||!JETONS_TELE[cle])return false;
+ if(ev.etat==="debut"){
+  tirageTV={cle:cle,id:ev.id,etat:"debut",mode:ev.mode,
+   animation:ev.animation,debut:ev.debut,
+   taille:ev.taille,placements:ev.placements,
+   steps:ev.steps};}
+ else if(tirageTV&&tirageTV.id===ev.id){
+  tirageTV={cle:cle,id:ev.id,etat:ev.etat,
+   valide:!!ev.valide};}
+ else return false;
+ publierTele(cle).catch(function(){});
+ return true;};
 function planifierPublicationTele(){
  if(window.PADEL_TV_TELE)return;
  var cle=openTournoiKey;
@@ -678,6 +705,38 @@ function pleinEcran(){
   var p=demander.call(el);
   if(p&&p.catch)p.catch(function(){});
  }catch(e){}}
+var dernierTirageTV="";
+function traiterTirageTV(ev,cle){
+ if(!ev||ev.cle!==cle||!ev.id)return;
+ var cleEtat=ev.id+":"+ev.etat;
+ if(cleEtat===dernierTirageTV)return;
+ dernierTirageTV=cleEtat;
+ var filmOuvert=typeof dfState!=="undefined"&&dfState&&
+  !document.getElementById("drawFilm").hidden;
+ if(ev.etat==="debut"){
+  if(filmOuvert&&dfState.idTirage===ev.id)return;
+  if(typeof BRACKET_STATE!=="undefined"&&BRACKET_STATE)
+   BRACKET_STATE.tirageAnimation=ev.animation;
+  dfOuvrir({taille:ev.taille,placements:ev.placements,
+   steps:ev.steps},ev.mode||"nouveau",
+   {tele:true,debut:ev.debut,id:ev.id});
+  return;}
+ if(ev.etat==="fin"){
+  if(filmOuvert&&dfState.idTirage===ev.id){
+   dfFin(dfState.token);return;}
+  /* Animation passée avant même que la télé ait reçu
+     le début : elle montre directement le tableau
+     tiré, jamais un film en retard. */
+  return;}
+ if(ev.etat==="fermer"){
+  if(filmOuvert&&dfState.idTirage===ev.id)dfFermer();
+  if(ev.valide){
+   /* Après validation, la télé montre le tableau
+      final tiré, puis la rotation reprend. */
+   var i=TV_PAGES.map(function(pg){return pg.id;})
+    .indexOf("arbre-tableau");
+   if(i>=0){TV_PAUSED=false;tvShowPage(i);}}
+  return;}}
 function appliquerVueTV(donnees,majIso){
  if(!donnees||!donnees.vueTV||!donnees.vueTV.state)
   return false;
@@ -695,6 +754,8 @@ function appliquerVueTV(donnees,majIso){
   TV_ELAPSED=Math.min(ecouleAvant,
    Math.max(0,tvDureePage()-1));
  if(typeof tvRotationMaj==="function")tvRotationMaj();
+ traiterTirageTV(donnees.vueTV.tirageTV,
+  donnees.vueTV.tournoiKey);
  aRecu=true;arrete=false;
  dernierSavedAt=donnees.vueTV.savedAt||Date.now();
  attenteEl.hidden=true;
@@ -804,6 +865,8 @@ window.PadelV102=window.PadelV100=window.PadelV99={tele:true,
    derniereLectureOk:derniereLectureOk,enAlerte:enAlerte,
    statut:statutEl.textContent,
    page:TV_PAGES[TV_IDX]?TV_PAGES[TV_IDX].id:null,
+   tirageEnCours:typeof dfState!=="undefined"&&!!dfState&&
+    !document.getElementById("drawFilm").hidden,
    pause:!!TV_PAUSED,
    tournoi:openTournoiKey};},
  lireTele:lireTele,relancerLecture:relancerLecture,
