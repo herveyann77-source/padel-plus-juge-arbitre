@@ -13326,22 +13326,30 @@ function sansAccents(s){
    de paiement, à payer en rouge. Exemple : les équipes 15 et 16,
    aussi en attente de confirmation, n'ont pas encore payé. */
 /* Paiement, les mêmes mots partout : Carte, Espèces, En ligne.
-   Le prix choisi dans le menu déroulant : 20, 25, 40, 45, 50,
-   Offert ou Avoir. Pour l'équipe, le montant entier est porté
-   par celui qui paie, son partenaire est payé par lui. */
+   Le prix choisi dans le menu déroulant : 10, 12,50, 20, 25,
+   40, 45, 50, Offert ou Avoir (10 € et 12,50 € ajoutés
+   par Yann le 27/12/2026). Pour l'équipe, le montant entier
+   est porté par celui qui paie, son partenaire est payé
+   par lui. Un montant à centimes s'écrit à la française,
+   « 12,50 € », jamais « 12.5 € ». */
 function pfModeLabel(m){
  return m==="CB"||m==="CB + Espèces"?"Carte":(m||"");}
+function pfMontantLabel(n){
+ var v=+n||0;
+ return (v%1?v.toLocaleString("fr-FR",{minimumFractionDigits:2,
+  maximumFractionDigits:2}):String(v))+" €";}
 function pfPrixLabel(prix){
- return prix==="offert"?"Offert":prix==="avoir"?"Avoir":prix+" €";}
+ return prix==="offert"?"Offert":prix==="avoir"?"Avoir"
+  :pfMontantLabel(prix);}
 function pfPayLabel(p){
  if(p.prix==="offert")return "Offert";
  if(p.prix==="avoir")return "Avoir";
  if(p.paye&&p.payScope==="equipe"&&!(+p.montant)&&p.payPar)
   return "Payé par "+pfPrenom(p.payPar)+" · "+pfModeLabel(p.mode);
- if(p.paye)return "Payé · "+p.montant+" € · "+pfModeLabel(p.mode);
+ if(p.paye)return "Payé · "+pfMontantLabel(p.montant)+" · "+pfModeLabel(p.mode);
  if(p.payScope==="equipe"&&!(+p.montant)&&p.payPar)
-  return "À payer pour les 2 · "+p.prix+" €";
- return "À payer · "+p.montant+" €";}
+  return "À payer pour les 2 · "+pfPrixLabel(p.prix);
+ return "À payer · "+pfMontantLabel(p.montant);}
 /* La ligne fine qui reste quand le bloc Paiement est plié :
    « Paiement — Payé · 25 € · Carte ». */
 function pfPaySummary(p){
@@ -13351,7 +13359,7 @@ function pfPaySummary(p){
  if(p.paye&&p.payScope==="equipe"&&!(+p.montant)&&p.payPar)
   return "Payé par "+pfPrenom(p.payPar)+" · "+pfModeLabel(p.mode);
  if(p.paye)return "Payé"+(p.payScope==="equipe"?" pour les 2":"")+
-  " · "+p.montant+" € · "+pfModeLabel(p.mode);
+  " · "+pfMontantLabel(p.montant)+" · "+pfModeLabel(p.mode);
  return pfPayLabel(p);}
 /* Ligne du bas de la carte équipe, fine et en un coup d'œil :
    0/2 rouge, 1/2 orange, 2/2 vert, avec le montant et le
@@ -13373,7 +13381,7 @@ function paiementEquipe(t){
  if(paye){
   var modes=ma===mb?ma:[ma,mb].filter(function(m){
    return m&&m!=="Offert"&&m!=="Avoir";}).join("/");
-  var mode=total+" €"+(modes?" · "+modes:"");
+  var mode=pfMontantLabel(total)+(modes?" · "+modes:"");
   if(specialA||specialB)
    mode=(specialA?pfPrixLabel(a.prix):pfPrixLabel(b.prix))+
     " + "+mode;
@@ -13385,9 +13393,9 @@ function paiementEquipe(t){
    ?pfPrixLabel(specialA?a.prix:b.prix)
    :(a.paye?ma:mb);
   return{paye:false,total:total,cls:"paypart",libelle:"1/2",
-   mode:(fait?fait+" · ":"")+"reste "+reste+" €"};}
+   mode:(fait?fait+" · ":"")+"reste "+pfMontantLabel(reste)};}
  return{paye:false,total:total,cls:"paytodo",libelle:"0/2",
-  mode:total+" € à payer"};}
+  mode:pfMontantLabel(total)+" à payer"};}
 function teamRowHTML(id,badge,f){
  var t=T(id),pay=paiementEquipe(t);
  var trouve=!f||sansAccents(t.p1+" "+t.p2).indexOf(f)>=0;
@@ -14530,7 +14538,7 @@ function eqHeuresHTML(){
    fait tourner En ligne → Espèces → Carte → À payer, un
    toucher sur le prix fait tourner le prix. */
 function eqPrixActuel(p){
- var opts=["20","25","40","45","50","offert","avoir"];
+ var opts=["10","12.5","20","25","40","45","50","offert","avoir"];
  return opts.indexOf(String(p.prix))>=0?String(p.prix)
   :String(+p.montant||25);}
 function eqModeActuel(p){
@@ -15755,7 +15763,7 @@ document.getElementById("eqActionsPanel")
   if(payPrix){
    var parts2=payPrix.getAttribute("data-eq-payprix").split("-");
    var t2=T(+parts2[0]),idx2=+parts2[1],p2=getPlayer(t2,idx2);
-   var opts=["20","25","40","45","50","offert","avoir"];
+   var opts=["10","12.5","20","25","40","45","50","offert","avoir"];
    var nouveau=opts[(opts.indexOf(eqPrixActuel(p2))+1)%opts.length];
    var mode2=eqModeActuel(p2);
    if(nouveau==="offert"||nouveau==="avoir")
@@ -16040,7 +16048,7 @@ function pfRefreshCard(){
  if(typeof renderTV==="function")renderTV();}
 function openPlayerModal(t,idx,fromBtn){
  var p=getPlayer(t,idx),partner=getPlayer(t,1-idx);
- var prixOptions=["20","25","40","45","50","offert","avoir"];
+ var prixOptions=["10","12.5","20","25","40","45","50","offert","avoir"];
  var payPrix=prixOptions.indexOf(String(p.prix))>=0?String(p.prix)
   :prixOptions.indexOf(String(p.montant))>=0?String(p.montant):"25";
  pfCurrent={teamId:t.id,idx:idx,
@@ -16181,7 +16189,7 @@ function openPlayerModal(t,idx,fromBtn){
   "<span id='pfPartnerPay'></span>"+
   "<button type='button' class='pf-partner' data-partner>"+
   "Voir sa fiche ›</button>"+
-  "<span class='pf-total' id='pfTotal'>Équipe : <b>"+total+" €</b></span>"+
+  "<span class='pf-total' id='pfTotal'>Équipe : <b>"+pfMontantLabel(total)+"</b></span>"+
   "</div></div></details>"+
   /* Ouvert d'emblée : les heures de convocation et de
      réponse de ce joueur se voient sans déplier, même
@@ -16537,7 +16545,7 @@ function pfUpdatePaymentUI(){
  if(tot){
   var total=(+p.montant||0)+(+partner.montant||0);
   tot.innerHTML="Équipe : <b>"+
-   (total?total+" €"
+   (total?pfMontantLabel(total)
     :p.prix==="avoir"||partner.prix==="avoir"?"Avoir"
     :p.prix==="offert"||partner.prix==="offert"?"Offert":"0 €")+
    "</b>";}}

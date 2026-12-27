@@ -14710,3 +14710,42 @@ body #screen-equipes .orgcol>.teamrow{flex:none}
 @media(max-width:900px){
  .tvfull .tvpoule-corps .tvstand-suite .tvqual-badge-long{
   font-size:11px;padding-left:6px;padding-right:6px}}
+
+/* ===== v189 (Yann, 27/12/2026) : Vue TV, tableau
+   général, les têtes de série écrites plus gros.
+   Noms de l'arbre et pastilles TS agrandis ; les
+   noms longs restent réduits par fitTeamNames,
+   nom et prénom côte à côte, jamais coupés. ===== */
+.tvfull .tvmatch.arbre .tvmatch-team{
+ font-size:clamp(19px,1.55vw,28px)}
+.tvfull .tvmatch-badge{
+ font-size:clamp(16px,1.2vw,21px);
+ width:58px;min-width:58px;max-width:58px}
+.tvfull .tvmatch.avant-ts .tvmatch-pname{font-size:18px}
+.tvfull .tvmatch.avant-ts .tvmatch-badge{
+ width:50px;min-width:50px;max-width:50px}
+.tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts{
+ grid-template-columns:50px minmax(0,1fr)}
+@media(max-width:1400px){
+ .tvfull .tvmatch.arbre .tvmatch-team{font-size:17px}
+ .tvfull .tvmatch-badge{font-size:16px}
+ .tvfull .tvmatch.avant-ts .tvmatch-pname{font-size:17px}}
+@media(max-width:1280px){
+ .tvfull .tvmatch.arbre .tvmatch-team{font-size:15.5px}
+ .tvfull .tvmatch-badge{font-size:15px;
+  width:54px;min-width:54px;max-width:54px}
+ .tvfull .tvmatch.avant-ts .tvmatch-pname{font-size:15.5px}
+ .tvfull .tvmatch.avant-ts .tvmatch-badge{
+  width:48px;min-width:48px;max-width:48px}
+ .tvfull .tvmatch.avant-ts .tvmatch-row.avant-ts{
+  grid-template-columns:48px minmax(0,1fr)}
+ .tvfull .tvarbre-col h5{padding:4px;margin-bottom:6px;font-size:18px}
+ .tvfull .tvmatch.arbre{padding:5px 9px}
+ .tvfull .tvmatch.arbre .tvmatch-row{padding:2px 0}
+ .tvfull .tvmatch.arbre .tvmatch-lab{margin-bottom:2px;
+  font-size:11px}
+ .tvfull .tvmatch.arbre .tvmatch-team{line-height:1.08}
+ .tvfull .tvarbre-matchs{gap:5px}
+ .tvfull .tvmatch-ts-total{padding:1px 8px}
+ .tvfull .tvmatch-ts-total b{font-size:16px}
+ .tvfull .tvmatch.avant-ts .tvmatch-pname{line-height:1.1}}
