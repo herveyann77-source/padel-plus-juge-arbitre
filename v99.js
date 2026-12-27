@@ -106,7 +106,8 @@ function matchPropre(m){
  ["wo","abandon","disqualifie","balles","pisteManuelle","projete"]
   .forEach(function(k){if(m[k])out[k]=true;});
  ["lanceA","duree","piste","a","b","finiA",
-  "echauffementMinutes"].forEach(function(k){
+  "echauffementMinutes","chronoPauseA",
+  "chronoPauseTotal"].forEach(function(k){
   var n=nombre(m[k]);if(n!=null)out[k]=n;});
  return out;}
 function etatPoulesPropre(etat){

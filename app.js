@@ -334,7 +334,8 @@ function poolSlotVide(){
  return{etat:"attente",score:null,wo:false,abandon:false,disqualifie:false,
   winner:null,balles:false,lanceA:null,duree:null,piste:null,
   a:null,b:null,format:null,finiA:null,
-  echauffementMinutes:null};}
+  echauffementMinutes:null,chronoPauseA:null,
+  chronoPauseTotal:0};}
 /* Appariements d'une poule de 3 ou 5 : tout le monde se rencontre,
    rotation régulière (chacun se repose à tour de rôle en poule de 5,
    le n°1 se repose au premier match en poule de 3). */
@@ -436,6 +437,9 @@ function resolvePool(letter,pools,state){
     etat:mm.etat,score:mm.score,scoreArret:mm.scoreArret||null,wo:!!mm.wo,abandon:!!mm.abandon,disqualifie:!!mm.disqualifie,
     winner:mm.winner,balles:!!mm.balles,lanceA:mm.lanceA,
     duree:mm.duree,
+    chronoPauseA:typeof mm.chronoPauseA==="number"
+     ?mm.chronoPauseA:null,
+    chronoPauseTotal:+mm.chronoPauseTotal||0,
     echauffementMinutes:typeof mm.echauffementMinutes==="number"
      ?mm.echauffementMinutes:null,
     piste:(typeof mm.piste==="number"&&mm.piste>=1
@@ -473,6 +477,9 @@ function resolvePool(letter,pools,state){
    abandon:!!st.m[id].abandon,disqualifie:!!st.m[id].disqualifie,
    winner:st.m[id].winner,balles:!!st.m[id].balles,
    lanceA:st.m[id].lanceA,duree:st.m[id].duree,
+   chronoPauseA:typeof st.m[id].chronoPauseA==="number"
+    ?st.m[id].chronoPauseA:null,
+   chronoPauseTotal:+st.m[id].chronoPauseTotal||0,
    echauffementMinutes:typeof st.m[id].echauffementMinutes==="number"
     ?st.m[id].echauffementMinutes:null,
    piste:(typeof st.m[id].piste==="number"&&st.m[id].piste>=1
@@ -4970,6 +4977,9 @@ function planBuild(){
     pisteReelle:(s.etat==="encours"||s.etat==="termine")
      &&s.pisteManuelle?s.piste:null,
     lanceA:s.lanceA,duree:s.duree,
+    chronoPauseA:typeof s.chronoPauseA==="number"
+     ?s.chronoPauseA:null,
+    chronoPauseTotal:+s.chronoPauseTotal||0,
     echauffementMinutes:typeof s.echauffementMinutes==="number"
      ?s.echauffementMinutes:null,balles:!!s.balles,
     finiA:typeof st.finiA==="number"?st.finiA:null,
@@ -5096,6 +5106,9 @@ function planBuild(){
      &&typeof st.piste==="number"?st.piste:null,
     lanceA:typeof st.lanceA==="number"?st.lanceA:null,
     duree:typeof st.duree==="number"?st.duree:null,
+    chronoPauseA:typeof st.chronoPauseA==="number"
+     ?st.chronoPauseA:null,
+    chronoPauseTotal:+st.chronoPauseTotal||0,
     echauffementMinutes:typeof st.echauffementMinutes==="number"
      ?st.echauffementMinutes:null,
     balles:!!st.balles,
@@ -5482,15 +5495,8 @@ function planMatchHTML(m,suivant){
  else if(etat==="attente")
   actions="";
  else if(etat==="encours"){
-  var tp=poolTimerState(m.lanceA||Date.now(),
-   m.echauffementMinutes);
-  actions="<span class='pm-timer plan-timer "+tp.phase+
-   "' data-pm-timer='"+m.lanceA+
-   "' data-pm-echauffement='"+(m.echauffementMinutes==null
-    ?tempsEchauffementActuel():m.echauffementMinutes)+
-   "' data-pm-phase='"+tp.phase+"'><span class='pm-tdot'></span>"+
-   "<span class='pm-tlab' data-pm-tlab>"+tp.lab+"</span>"+
-   "<span class='pm-tval' data-pm-tval>"+tp.val+"</span></span>"+
+  actions=chronoBoutonHTML(m,m.echauffementMinutes,
+   "data-plan-chrono='"+m.key+"'","plan-timer")+
    /* Flèche retour à la place de Score, comme au Tableau
       final : le score se rentre par la coupe de l'équipe. */
    "<button type='button' class='match-reset plan-reset-fleche'"+
@@ -5784,10 +5790,13 @@ function planLancer(piste){
   st.m[m.slotId].lanceA=Date.now();
   st.m[m.slotId].echauffementMinutes=tempsEchauffementActuel();
   st.m[m.slotId].finiA=null;
+  st.m[m.slotId].chronoPauseA=null;
+  st.m[m.slotId].chronoPauseTotal=0;
  }else{
   bracketSetMatch(m.defId,{etat:"encours",piste:piste,
    equipesLancees:[m.a?m.a.teamId:null,m.b?m.b.teamId:null],
    format:format,lanceA:Date.now(),finiA:null,
+   chronoPauseA:null,chronoPauseTotal:0,
    echauffementMinutes:tempsEchauffementActuel()});}
  planFermerLancement();
  renderPlanning();
@@ -5966,10 +5975,9 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
  if(m.etat==="termine"&&m.verrouille){planOuvrirScore(m.key);return;}
  var correctionP=m.etat==="termine";
  var dureeP=null;
- if(m.lanceA&&!correctionP){
-  var ecouleP=(Date.now()-m.lanceA)/1000;
-  var echP=echauffementSecondes(m.echauffementMinutes);
-  dureeP=Math.round(ecouleP>echP?ecouleP-echP:ecouleP);}
+ if(m.lanceA&&!correctionP)
+  dureeP=chronoDureeSecondes(m.lanceA,
+   m.echauffementMinutes,m);
  var refs=planScoreRefs(m);
  var vainqueur=planScoreWinner===refs[0]?m.a:m.b;
  var scoreOfficielP=(abandon||disqualifie)
@@ -6148,6 +6156,26 @@ document.addEventListener("click",function(e){
      "choisie. Touchez d'abord la bonne équipe gagnante, ou "+
      "corrigez les jeux.");return;}
    planAppliquerScore(sets.join(" "),false,false);return;}}
+ var planChrono=e.target.closest("[data-plan-chrono]");
+ if(planChrono){
+  var mCh=planBuild().byKey[
+   planChrono.getAttribute("data-plan-chrono")];
+  if(mCh&&mCh.etat==="encours"){
+   var stCh=mCh.source==="poule"
+    ?poolCtx(mCh.phase||1).state[mCh.letter].m[mCh.slotId]
+    :bracketStateMatch(BRACKET_STATE.taille,mCh.defId);
+   var pauseCh=chronoBasculerPause(stCh);
+   if(pauseCh!==null){
+    if(mCh.source!=="poule")
+     bracketSetMatch(mCh.defId,{
+      chronoPauseA:stCh.chronoPauseA,
+      chronoPauseTotal:stCh.chronoPauseTotal});
+    renderPlanning();
+    if(typeof refreshPool==="function")refreshPool();
+    if(typeof renderBracket==="function")renderBracket();
+    saveState();
+    chronoToast(mCh.label,stCh,pauseCh);}}
+  return;}
  var move=e.target.closest("[data-plan-move]");
  if(move&&(!planMoveKey||
     move.getAttribute("data-plan-move")===planMoveKey)){
@@ -17486,12 +17514,74 @@ function fmtChrono(sec){
 function echauffementSecondes(minutes){
  return (minutes==null?tempsEchauffementActuel()
   :normaliserTempsEchauffement(minutes))*60;}
-function poolTimerState(lanceA,minutes){
- var ecoule=(Date.now()-lanceA)/1000,
-  ech=echauffementSecondes(minutes);
- if(ecoule<ech)return{phase:"echauffement",lab:"Échauffement",
+/* Chronomètre arrêté au toucher (Yann, 27/12/2026 :
+   un problème sur le terrain, il touche le chrono et
+   il s'arrête ; il le touche de nouveau et il repart).
+   chronoPauseA = heure de l'arrêt en cours,
+   chronoPauseTotal = temps déjà arrêté, en
+   millisecondes. Le temps arrêté ne compte ni dans
+   l'échauffement ni dans la durée du match. Même
+   geste aux Poules, au Planning et au Tableau final,
+   classement compris. Sauvegardé à l'instant, donc
+   l'arrêt survit à la fermeture de l'application. */
+function chronoEcouleSecondes(lanceA,st){
+ var fin=st&&typeof st.chronoPauseA==="number"
+  ?st.chronoPauseA:Date.now();
+ var total=st?+st.chronoPauseTotal||0:0;
+ return Math.max(0,(fin-lanceA-total)/1000);}
+function poolTimerState(lanceA,minutes,st){
+ var ecoule=chronoEcouleSecondes(lanceA,st),
+  ech=echauffementSecondes(minutes),
+  pause=!!(st&&typeof st.chronoPauseA==="number");
+ if(ecoule<ech)return{phase:"echauffement",
+  lab:pause?"Pause":"Échauffement",pause:pause,
   val:fmtChrono(ech-ecoule)};
- return{phase:"match",lab:"Match",val:fmtChrono(ecoule-ech)};}
+ return{phase:"match",lab:pause?"Pause":"Match",
+  pause:pause,val:fmtChrono(ecoule-ech)};}
+function chronoDureeSecondes(lanceA,minutes,st){
+ var ecoule=chronoEcouleSecondes(lanceA,st);
+ var ech=echauffementSecondes(minutes);
+ return Math.round(ecoule>ech?ecoule-ech:ecoule);}
+function chronoBasculerPause(st){
+ if(!st||st.etat!=="encours"||
+    typeof st.lanceA!=="number")return null;
+ var maintenant=Date.now();
+ if(typeof st.chronoPauseA==="number"){
+  st.chronoPauseTotal=(+st.chronoPauseTotal||0)+
+   Math.max(0,maintenant-st.chronoPauseA);
+  st.chronoPauseA=null;return false;}
+ st.chronoPauseA=maintenant;
+ if(typeof st.chronoPauseTotal!=="number")
+  st.chronoPauseTotal=0;
+ return true;}
+function chronoToast(label,st,pause){
+ var t=poolTimerState(st.lanceA,st.echauffementMinutes,st);
+ toast(label+" : chronomètre "+(pause
+  ?"arrêté à "+t.val+". Touchez-le de nouveau pour "+
+   "le relancer quand le terrain est prêt."
+  :"relancé à "+t.val+".")+
+  " Sauvegardé à l'instant.",5200);}
+function chronoBoutonHTML(st,minutes,attrs,extraClass){
+ var t=poolTimerState(st.lanceA||Date.now(),minutes,st);
+ return "<button type='button' class='pm-timer "+
+  (extraClass?extraClass+" ":"")+t.phase+
+  (t.pause?" pause":"")+"' data-pm-timer='"+st.lanceA+
+  "' data-pm-echauffement='"+(minutes==null
+   ?tempsEchauffementActuel():minutes)+
+  "' data-pm-pause-a='"+(typeof st.chronoPauseA==="number"
+   ?st.chronoPauseA:"")+
+  "' data-pm-pause-total='"+(+st.chronoPauseTotal||0)+
+  "' data-pm-phase='"+t.phase+"' "+attrs+
+  " aria-pressed='"+t.pause+"' title='"+(t.pause
+   ?"Chronomètre arrêté : touchez pour le relancer"
+   :"Touchez le chronomètre pour l'arrêter")+
+  "' aria-label='Chronomètre "+t.val+(t.pause
+   ?", arrêté, touchez pour le relancer"
+   :", touchez pour l'arrêter")+"'>"+
+  "<span class='pm-tdot'></span>"+
+  "<span class='pm-tlab' data-pm-tlab>"+t.lab+"</span>"+
+  "<span class='pm-tval' data-pm-tval>"+t.val+
+  "</span></button>";}
 function poolTeamCell(letter,s,side){
  var id=side==="a"?s.a:s.b;
  var seed=side==="a"?s.aSeed:s.bSeed;
@@ -17621,18 +17711,10 @@ function poolMatchHTML(letter,s,slots){
      l'échauffement, petite flèche réinitialiser à côté.
      Après l'échauffement, le compte à rebours devient le
      chrono du match, Score reste. */
-  var tAct=poolTimerState(s.lanceA||Date.now(),
-   s.echauffementMinutes);
   action="<span class='pm-actionligne'>"+
-   "<span class='pm-timer "+tAct.phase+" pm-chrono-place'"+
-   " data-pm-timer='"+s.lanceA+
-   "' data-pm-echauffement='"+(s.echauffementMinutes==null
-    ?tempsEchauffementActuel():s.echauffementMinutes)+
-   "' data-pm-phase='"+tAct.phase+
-   "' role='timer' aria-label='"+tAct.lab+", "+tAct.val+"'>"+
-   "<span class='pm-tdot'></span>"+
-   "<span class='pm-tlab' data-pm-tlab>"+tAct.lab+"</span>"+
-   "<span class='pm-tval' data-pm-tval>"+tAct.val+"</span></span>"+
+   chronoBoutonHTML(s,s.echauffementMinutes,
+    "data-pm-action='chrono' data-match='"+s.id+"'",
+    "pm-chrono-place")+
    "<button type='button' class='pm-scorebtn'"+
    " data-pm-action='score-open' data-match='"+s.id+
    "' aria-expanded='"+scoreOuvert+
@@ -18753,10 +18835,9 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
   m.score=wo?"WO":(winnerId===s.a?scoreOfficiel
    :parseScore(scoreOfficiel).map(function(x){
      return x[1]+"-"+x[0];}).join(" "));
-  if(m.lanceA&&!correction){
-   var ecoule=(Date.now()-m.lanceA)/1000;
-   var echD=echauffementSecondes(m.echauffementMinutes);
-   m.duree=Math.round(ecoule>echD?ecoule-echD:ecoule);}
+  if(m.lanceA&&!correction)
+   m.duree=chronoDureeSecondes(m.lanceA,
+    m.echauffementMinutes,m);
   poolSelWinner=null;poolAutreOpen=null;poolAbandonOpen=null;
   poolScoreOpen=null;poolLancerOpen=null;poolSaisie=null;
   /* Correction d'un score déjà terminé : les qualifiés
@@ -18834,6 +18915,15 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    return;}
   var id=btn.getAttribute("data-match");
   var s=slotOf(letter,id);if(!s)return;
+  if(action==="chrono"){
+   var pauseP=chronoBasculerPause(st.m[id]);
+   if(pauseP!==null){
+    refreshPool();saveState();
+    if(typeof renderPlanning==="function")renderPlanning();
+    if(typeof renderBracket==="function")renderBracket();
+    chronoToast("Poule "+letter+" · M"+s.num,
+     st.m[id],pauseP);}
+   return;}
   if(action==="piste"){
    poolPisteOpen=poolPisteOpen===letter+"-"+id?null:letter+"-"+id;
    poolChangerOpen=null;
@@ -19073,6 +19163,7 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    st.m[id].etat="encours";st.m[id].lanceA=Date.now();
    st.m[id].echauffementMinutes=tempsEchauffementActuel();
    st.m[id].finiA=null;
+   st.m[id].chronoPauseA=null;st.m[id].chronoPauseTotal=0;
    poolLancerOpen=null;
    var lance=slotOf(letter,id);
    var suivantL=resolvePool(letter,poolCtx().pools,poolCtx().state).filter(function(x){
@@ -19105,8 +19196,12 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
   var bascule=false;
   document.querySelectorAll("[data-pm-timer]").forEach(function(el){
    var echAttr=el.getAttribute("data-pm-echauffement");
+   var pauseAttr=el.getAttribute("data-pm-pause-a");
    var t=poolTimerState(+el.getAttribute("data-pm-timer"),
-    echAttr==null?null:+echAttr);
+    echAttr==null?null:+echAttr,
+    {chronoPauseA:pauseAttr?+pauseAttr:null,
+     chronoPauseTotal:
+      +el.getAttribute("data-pm-pause-total")||0});
    /* Fin de l'échauffement : Score prend la place du compte
       à rebours, sans geste de Yann. */
    if(el.getAttribute("data-pm-phase")==="echauffement"&&
@@ -19118,7 +19213,10 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
      ?" pm-chrono-place":"")+
     (el.classList.contains("pm-chrono-place-btn")
      ?" pm-chrono-place-btn":"");
-   el.className="pm-timer"+extra+" "+t.phase;
+   el.className="pm-timer"+extra+" "+t.phase+
+    (t.pause?" pause":"");
+   if(el.tagName==="BUTTON")
+    el.setAttribute("aria-pressed",t.pause);
    var lab=el.querySelector("[data-pm-tlab]"),
        val=el.querySelector("[data-pm-tval]");
    if(lab)lab.textContent=t.lab;
@@ -20389,7 +20487,16 @@ function bracketRowHTML(r,cote){
   if(r.st.wo){
    var woScore=poolWoScoreGagnant(
     matchFormatEffectif(r.st.format,r.def));
-   score=gagne
+   /* Version 212, photo des matchs de classement :
+      le perdant porte « WO » dans un petit carré,
+      le vainqueur n'a pas de score à côté des noms. */
+   if(r.def.vue==="classement")
+    score=gagne?""
+     :"<button type='button' class='bm-score'"+attrs+
+      " aria-label='WO, forfait, compté "+woScore+
+      " au classement"+(r.verrouille?"":", touchez pour modifier")+
+      "'><span class='bm-box bm-wo-case'>WO</span></button>";
+   else score=gagne
     ?"<button type='button' class='bm-score'"+attrs+
      " aria-label='WO, forfait, compté "+woScore+
      " au classement"+(r.verrouille?"":", touchez pour modifier")+
@@ -20414,6 +20521,15 @@ function bracketRowHTML(r,cote){
   (pointsTS?"<span class='bm-ts-total'><small>Équipe</small><b>"+
    (eq.poids||eq.r1+eq.r2)+"</b></span>":"")+
   score+"</div>";}
+/* Version 212, photo des matchs de classement :
+   les libellés écrits comme sur la photo. */
+function bracketClassementLibelle(def){
+ var m=String(def.label||"").match(/^Places (\d+) et (\d+)$/);
+ if(m)return "Match pour la "+m[1]+(m[1]==="1"?"re":"e")+" place";
+ return String(def.shortLabel||def.label||"")
+  .replace("1/2 classement","1/2 de classement")
+  .replace("1/4 classement","1/4 de classement")
+  .replace("1/8 classement","1/8 de classement");}
 function bracketCardHTML(r){
  /* Carte fine, noms dominants (demande Yann 18/12) : une
     seule bande du haut, petite et sur une ligne — n° du
@@ -20443,21 +20559,15 @@ function bracketCardHTML(r){
       Pas de bouton Score : la coupe de chaque équipe,
       clic vainqueur puis score. */
    var t=poolTimerState(r.st.lanceA||Date.now(),
-    r.st.echauffementMinutes);
+    r.st.echauffementMinutes,r.st);
    /* Version 50, demande Yann 18/12 : une seule ligne fine,
       Quart, format, piste, chronomètre et balle alignés au
       centre, même hauteur. Réinitialiser en toute petite
       icône en bout de ligne. */
    meta=pisteBtn+
-    "<span class='pm-timer bm-timer "+t.phase+
-    "' data-pm-timer='"+r.st.lanceA+
-    "' data-pm-echauffement='"+
-    (r.st.echauffementMinutes==null
-     ?tempsEchauffementActuel():r.st.echauffementMinutes)+
-    "' data-pm-phase='"+t.phase+"'><span class='pm-tdot'>"+
-    "</span><span class='pm-tlab' data-pm-tlab>"+t.lab+
-    "</span><span class='pm-tval' data-pm-tval>"+t.val+
-    "</span></span>"+
+    chronoBoutonHTML(r.st,r.st.echauffementMinutes,
+     "data-bm-action='chrono' data-match='"+r.def.id+"'",
+     "bm-timer")+
     "<span class='bm-push'>"+bracketBallHTML(r)+"</span>"+
     "<button type='button' class='match-reset bm-reset-ico'"+
     " data-bm-action='reset-match' data-match='"+r.def.id+
@@ -20502,8 +20612,12 @@ function bracketCardHTML(r){
   "<div class='bm-head'><span class='bm-label' title='"+
   r.def.label+"'>"+
   /* Version 208, photo de Yann : « 1/4 n°1 »,
-     « 1/2 n°1 », « Finale », comme sur sa photo. */
-  (r.def.shortLabel||r.def.label)+
+     « 1/2 n°1 », « Finale », comme sur sa photo.
+     Version 212 : au classement, « 1/2 de
+     classement n°1 », « Match pour la 5e place ». */
+  (r.def.vue==="classement"
+   ?bracketClassementLibelle(r.def)
+   :(r.def.shortLabel||r.def.label))+
   "</span>"+(r.etat==="termine"?"":matchFormatBadgeHTML(r.st.format,r.def))+
   etat+meta+"</div>"+
   bracketRowHTML(r,"a")+bracketRowHTML(r,"b")+piedMulti+"</article>";}
@@ -20513,6 +20627,107 @@ function bracketColColor(i,total){
  var shades=["#eef4f8","#eaf1f7","#e7eff6","#e3ecf4","#dfe9f2"];
  if(total<=1)return shades[1];
  return shades[Math.round(i*(shades.length-1)/(total-1))];}
+/* Version 212, photo des matchs de classement :
+   copier-coller de sa photo, couleurs du nouveau
+   logiciel. Un panneau blanc par bloc de places :
+   pastille bleu marine, « Places 5e à 8e » et son
+   état, colonnes Demi-finales, Finale · 5e place,
+   trait pointillé, Petite finale · 7e place. Le
+   match pour la 3e place a son panneau dessous. */
+function bracketClassementEtat(defs,resolu){
+ var etats=defs.map(function(d){return resolu[d.id].etat;});
+ if(etats.length&&etats.every(function(e){return e==="termine";}))
+  return "✓ terminé";
+ if(etats.some(function(e){return e==="encours"||e==="termine";}))
+  return "en cours";
+ return "à venir";}
+function bracketClassementPlaces(def){
+ if(def.placesRange)return def.placesRange;
+ var m=String(def.label||"").match(/Places (\d+) et (\d+)/);
+ return m?[+m[1],+m[2]]:null;}
+function bracketClassementPanneau(defs,resolu,options){
+ options=options||{};
+ var places=defs.map(bracketClassementPlaces).filter(Boolean);
+ var min=places.length?Math.min.apply(null,places.map(function(x){return x[0];})):null;
+ var max=places.length?Math.max.apply(null,places.map(function(x){return x[1];})):null;
+ var pastille=options.pastille||(min===max-1
+  ?min+"e place":min+"e à "+max+"e");
+ var titre=options.titre||(min===max-1
+  ?"Match pour la "+min+"e place"
+  :"Places "+min+"e à "+max+"e");
+ var html="<section class='bm-class-panel' aria-label='"+titre+"'>"+
+  "<header class='bm-class-head'>"+
+  "<span class='bm-class-pill'>"+pastille+"</span>"+
+  "<h3>"+titre+"</h3>"+
+  "<span class='bm-class-etat'>· "+
+  bracketClassementEtat(defs,resolu)+"</span></header>";
+ if(options.sousTitre)
+  html+="<h4 class='bm-class-subtitle'>"+options.sousTitre+"</h4>";
+ return html+options.contenu+"</section>";}
+function bracketClassementHTML(defs,resolu){
+ var html="";
+ var trois=defs.filter(function(d){return d.id==="c34";});
+ var poules=defs.filter(function(d){
+  return d.id!=="c34"&&String(d.id).indexOf("cp")===0;});
+ var arbre=defs.filter(function(d){
+  return d.id!=="c34"&&String(d.id).indexOf("cp")!==0;});
+ if(arbre.length){
+  var cols={};
+  arbre.forEach(function(d){
+   if(!cols[d.col])cols[d.col]=[];cols[d.col].push(d);});
+  var colNums=Object.keys(cols).map(Number).sort(function(a,b){return a-b;});
+  var colonnes=[];
+  colNums.forEach(function(c,idx){
+   var liste=cols[c].slice().sort(function(a,b){return a.order-b.order;});
+   var dernier=idx===colNums.length-1;
+   if(dernier&&liste.length===2&&colNums.length>1){
+    /* Comme sur la photo : la finale des places et
+       la petite finale ont chacune leur colonne,
+       séparées par un trait pointillé. */
+    liste.forEach(function(d,i){
+     var pl=bracketClassementPlaces(d);
+     colonnes.push({titre:(i===0?"Finale":"Petite finale")+
+      " · "+pl[0]+"e place",defs:[d],centre:true,
+      separe:i===1,finale:i===0});});}
+   else{
+    var titre=liste.length>1
+     ?(String(liste[0].label).indexOf("Demi-finale")===0
+       ?"Demi-finales"
+       :String(liste[0].label).indexOf("Quart")===0
+        ?"Quarts de finale"
+        :String(liste[0].label).indexOf("Huitième")===0
+         ?"Huitièmes de finale":"Matchs de classement")
+     :"Finale";
+    colonnes.push({titre:titre,defs:liste});}});
+  var contenu="<div class='bm-class-scroll'><div class='bm-tree bm-class-tree'"+
+   " style='grid-template-columns:repeat("+colonnes.length+
+   ",minmax(248px,1fr));min-width:"+
+   (colonnes.length*248+(colonnes.length-1)*26)+"px'>"+
+   "<svg class='bm-links' aria-hidden='true'></svg>"+
+   colonnes.map(function(col){
+    return "<section class='bm-class-col"+
+     (col.centre?" centre":"")+(col.separe?" separe":"")+
+     "' aria-label='"+col.titre+"'>"+
+     "<h4 class='bm-class-col-title"+(col.finale?" finale":"")+
+     "'>"+col.titre+"</h4>"+
+     "<div class='bm-class-cards'>"+
+     col.defs.map(function(d){
+      return bracketCardHTML(resolu[d.id]);}).join("")+
+     "</div></section>";}).join("")+"</div></div>";
+  html+=bracketClassementPanneau(arbre,resolu,{contenu:contenu});}
+ if(trois.length){
+  var contenu3="<div class='bm-class-single'>"+
+   bracketCardHTML(resolu[trois[0].id])+"</div>";
+  html+=bracketClassementPanneau(trois,resolu,{
+   pastille:"3e place",titre:"Match pour la 3e place",
+   sousTitre:"Match pour la 3e place",contenu:contenu3});}
+ if(poules.length){
+  var contenuP="<div class='bm-grid bm-class-grid'>"+
+   poules.slice().sort(function(a,b){return a.order-b.order;})
+    .map(function(d){return bracketCardHTML(resolu[d.id]);})
+    .join("")+"</div>";
+  html+=bracketClassementPanneau(poules,resolu,{contenu:contenuP});}
+ return html;}
 function bracketTreeHTML(defs,resolu){
  var cols={};
  defs.forEach(function(d){
@@ -20707,7 +20922,7 @@ function renderBracket(){
   html+=bracketTreeHTML(data.defs.principal,data.resolu);
  else{
   if(data.defs.classement.length)
-   html+=bracketTreeHTML(data.defs.classement,data.resolu);
+   html+=bracketClassementHTML(data.defs.classement,data.resolu);
   if(data.defs.grille.length){
    var places=data.defs.grille.map(function(d){
     var m=d.label.match(/Places (\d+) et (\d+)/);
@@ -20731,9 +20946,12 @@ function renderBracket(){
    Vainqueur : trait plein bleu nuit. Perdant vers le
    classement : trait pointillé turquoise. */
 function drawBracketConnectors(){
- var tree=document.querySelector("#bracketZone .bm-tree");
- if(!tree)return;
+ var trees=document.querySelectorAll("#bracketZone .bm-tree");
+ if(!trees.length)return;
+ trees.forEach(function(tree){drawBracketTreeConnectors(tree);});}
+function drawBracketTreeConnectors(tree){
  var svg=tree.querySelector(".bm-links");
+ if(!svg)return;
  var B=BRACKET_STATE.taille,vue=BRACKET_STATE.vue;
  var data=bracketResolve(B);
  var defs=vue==="principal"?data.defs.principal
@@ -20747,6 +20965,10 @@ function drawBracketConnectors(){
  defs.forEach(function(d){
   [d.a,d.b].forEach(function(src){
    if(!src||src.type==="entrant")return;
+   /* Photo des matchs de classement : seuls les
+      vainqueurs sont reliés à leur finale, aucun
+      trait ne traverse vers la petite finale. */
+   if(vue==="classement"&&src.type==="loser")return;
    var source=parId[src.match];
    if(!source||source.col!==d.col-1)return;
    var from=tree.querySelector("[data-bm-id='"+src.match+"']"),
@@ -21205,10 +21427,9 @@ function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon,disqualifie){
   score:wo?"WO":(winnerKey===r.a.key?scoreOfficielB
    :parseScore(scoreOfficielB).map(function(x){
      return x[1]+"-"+x[0];}).join(" "))};
- if(r.st.lanceA&&!correction){
-  var ecoule=(Date.now()-r.st.lanceA)/1000;
-  var echB=echauffementSecondes(r.st.echauffementMinutes);
-  patch.duree=Math.round(ecoule>echB?ecoule-echB:ecoule);}
+ if(r.st.lanceA&&!correction)
+  patch.duree=chronoDureeSecondes(r.st.lanceA,
+   r.st.echauffementMinutes,r.st);
  bracketSetMatch(r.def.id,patch);
  if(typeof appliquerForfaitsConnus==="function")
   appliquerForfaitsConnus();
@@ -21280,6 +21501,18 @@ document.getElementById("screen-tirage").addEventListener("click",
   var id=btn.getAttribute("data-match");
   var r=bmResolved(id).r;
   if(!r)return;
+  if(action==="chrono"){
+   var stChrono=bracketStateMatch(BRACKET_STATE.taille,id);
+   var pauseB=chronoBasculerPause(stChrono);
+   if(pauseB!==null){
+    bracketSetMatch(id,{
+     chronoPauseA:stChrono.chronoPauseA,
+     chronoPauseTotal:stChrono.chronoPauseTotal});
+    renderBracket();saveState();
+    if(typeof renderPlanning==="function")renderPlanning();
+    if(typeof refreshPool==="function")refreshPool();
+    chronoToast(r.def.label,stChrono,pauseB);}
+   return;}
   if(action==="balles"){
    bracketSetMatch(id,{balles:!r.st.balles});
    renderBracket();
@@ -21318,6 +21551,7 @@ document.getElementById("screen-tirage").addEventListener("click",
     bracketSetMatch(id,{etat:"encours",piste:piste,
      equipesLancees:[r.a?r.a.teamId:null,r.b?r.b.teamId:null],
      lanceA:Date.now(),finiA:null,
+     chronoPauseA:null,chronoPauseTotal:0,
      echauffementMinutes:tempsEchauffementActuel(),
      format:bmOpen&&(matchFormatValide(bmOpen.format)||
       bmOpen.format==="S6")
@@ -22864,7 +23098,8 @@ function bracketEffacerMatch(id){
  bracketSetMatch(id,{etat:null,score:null,winner:null,wo:false,
   equipesLancees:null,
   abandon:false,balles:false,piste:null,lanceA:null,duree:null,
-  format:null,finiA:null,echauffementMinutes:null});}
+  format:null,finiA:null,echauffementMinutes:null,
+  chronoPauseA:null,chronoPauseTotal:0});}
 function bracketAvalIds(idsDepart){
  /* Tous les matchs qui dépendent, directement ou non, d'un
     résultat effacé : vainqueur/perdant vers tour suivant ou
@@ -22933,7 +23168,8 @@ function reinitialiserMatchPoule(letter,id,phase){
  ctx.state[letter].m[id]={etat:"attente",score:null,wo:false,
   abandon:false,winner:null,balles:false,lanceA:null,duree:null,
   piste:null,a:null,b:null,format:null,finiA:null,
-  echauffementMinutes:null};
+  echauffementMinutes:null,chronoPauseA:null,
+  chronoPauseTotal:0};
  if(poolScoreOpen===letter+"-"+id)poolScoreOpen=null;
  if(poolLancerOpen===letter+"-"+id)poolLancerOpen=null;
  if(poolPisteOpen===letter+"-"+id)poolPisteOpen=null;
@@ -28089,7 +28325,11 @@ function comparableState(st){
      if(par[id]&&par[id].finiA===undefined)
       par[id].finiA=null;
     if(par[id]&&par[id].echauffementMinutes===undefined)
-      par[id].echauffementMinutes=null;});});}
+      par[id].echauffementMinutes=null;
+    if(par[id]&&par[id].chronoPauseA===undefined)
+      par[id].chronoPauseA=null;
+    if(par[id]&&par[id].chronoPauseTotal===undefined)
+      par[id].chronoPauseTotal=0;});});}
  /* Ancienne sauvegarde, avant le choix du premier match :
     l'appariement par défaut, pas une fausse action à annuler. */
  ["A","B","C","D","E","F","G","H"].forEach(function(l){
@@ -28112,6 +28352,10 @@ function comparableState(st){
      c.poolMatches[l].m[k].finiA=null;
     if(c.poolMatches[l].m[k].echauffementMinutes===undefined)
      c.poolMatches[l].m[k].echauffementMinutes=null;
+    if(c.poolMatches[l].m[k].chronoPauseA===undefined)
+     c.poolMatches[l].m[k].chronoPauseA=null;
+    if(c.poolMatches[l].m[k].chronoPauseTotal===undefined)
+     c.poolMatches[l].m[k].chronoPauseTotal=0;
     if(!c.formatDefautD&&c.poolMatches[l].m[k].etat==="termine"&&
        !c.poolMatches[l].m[k].wo&&!c.poolMatches[l].m[k].abandon)
      c.poolMatches[l].m[k].score=
@@ -28721,6 +28965,9 @@ function applyState(st){
      duree:typeof x.duree==="number"?x.duree:null,
      echauffementMinutes:typeof x.echauffementMinutes==="number"
       ?x.echauffementMinutes:null,
+     chronoPauseA:typeof x.chronoPauseA==="number"
+      ?x.chronoPauseA:null,
+     chronoPauseTotal:+x.chronoPauseTotal||0,
      piste:typeof x.piste==="number"&&x.piste>=1?x.piste:null,
      a:typeof x.a==="number"?x.a:null,
      b:typeof x.b==="number"?x.b:null,
@@ -28837,6 +29084,9 @@ function applyState(st){
         echauffementMinutes:
          typeof x.echauffementMinutes==="number"
          ?x.echauffementMinutes:null,
+        chronoPauseA:typeof x.chronoPauseA==="number"
+         ?x.chronoPauseA:null,
+        chronoPauseTotal:+x.chronoPauseTotal||0,
         format:(matchFormatValide(x.format)||x.format==="S6")
          ?x.format:null,
         finiA:typeof x.finiA==="number"?x.finiA:null};});});

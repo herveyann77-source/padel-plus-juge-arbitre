@@ -15661,3 +15661,163 @@ body #screens #screen-tirage .bm-head .bm-scorebtn{
 @media(max-width:1280px){
  body #screens #screen-tirage .bm-head .bm-lancer-texte{
   min-width:80px;padding:0 9px;font-size:13px}}
+
+/* ===== v212 (Yann, 27/12/2026, photo des matchs
+   de classement) : copier-coller de sa photo avec
+   les couleurs de l'application, bleu marine et
+   turquoise, plutôt que l'ancien arbre mélangé.
+   Panneau blanc « Places 5e à 8e », pastille bleu
+   marine, colonnes Demi-finales, Finale · 5e
+   place, trait pointillé, Petite finale · 7e
+   place ; panneau « Match pour la 3e place »
+   dessous. Cartes de la photo : bandeau clair,
+   vainqueur encadré turquoise avec sa coupe,
+   perdant atténué, score ou WO dans un carré.
+   Le bouton Lancer reste dans la case. ===== */
+body #screens #screen-tirage .bm-class-panel{
+ background:#ffffff;border:1px solid #d7e3ee;
+ border-radius:18px;padding:20px 22px 22px;
+ margin:0 0 18px;
+ box-shadow:0 10px 30px rgba(10,37,64,.08)}
+body #screens #screen-tirage .bm-class-head{
+ display:flex;align-items:center;gap:14px;
+ margin:0 0 18px}
+body #screens #screen-tirage .bm-class-pill{
+ background:#0a2540;color:#14d8b4;border-radius:10px;
+ padding:7px 14px;font-size:16px;font-weight:900;
+ line-height:1;white-space:nowrap}
+body #screens #screen-tirage .bm-class-head h3{
+ margin:0;color:#0a2540;font-size:23px;
+ font-weight:850;line-height:1.1}
+body #screens #screen-tirage .bm-class-etat{
+ color:#6b7f92;font-size:16px;font-weight:700}
+body #screens #screen-tirage .bm-class-subtitle{
+ margin:0 0 16px 76px;color:#0a2540;
+ font-size:17px;font-weight:800}
+body #screens #screen-tirage .bm-class-scroll{
+ overflow-x:auto;overflow-y:hidden;padding-bottom:2px}
+body #screens #screen-tirage .bm-class-tree{
+ display:grid;gap:34px;position:relative}
+body #screens #screen-tirage .bm-class-col{
+ min-width:0;display:flex;flex-direction:column;
+ position:relative}
+body #screens #screen-tirage .bm-class-col.separe::before{
+ content:"";position:absolute;left:-18px;top:42px;
+ bottom:0;border-left:2px dashed #c9d8e6}
+body #screens #screen-tirage .bm-class-col-title{
+ margin:0 0 16px;text-align:center;color:#0a2540;
+ font-size:16.5px;font-weight:850;white-space:nowrap}
+body #screens #screen-tirage .bm-class-col-title.finale{
+ color:#078a6d}
+body #screens #screen-tirage .bm-class-cards{
+ display:flex;flex-direction:column;gap:22px;
+ flex:1}
+body #screens #screen-tirage .bm-class-col.centre
+ .bm-class-cards{justify-content:center}
+body #screens #screen-tirage .bm-class-col:has(
+ >.bm-class-col-title.finale) .bm-card{
+ border:2px solid #14d8b4;border-left:5px solid #14d8b4}
+body #screens #screen-tirage .bm-class-col:has(
+ >.bm-class-col-title.finale) .bm-head{
+ background:#dff8f1}
+body #screens #screen-tirage .bm-class-single{
+ width:min(360px,100%);margin-left:76px}
+body #screens #screen-tirage .bm-class-single .bm-card{
+ border:2px solid #14d8b4;border-left:5px solid #14d8b4}
+body #screens #screen-tirage .bm-class-single .bm-head{
+ background:#dff8f1}
+body #screens #screen-tirage .bm-wo-case{
+ width:auto;min-width:42px;padding:0 8px;
+ font-size:13px;letter-spacing:.02em}
+body #screens #screen-tirage .bm-class-grid{
+ display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));
+ gap:18px}
+@media(max-width:1280px){
+ body #screens #screen-tirage .bm-class-panel{
+  padding:16px 16px 18px}
+ body #screens #screen-tirage .bm-class-head h3{
+  font-size:20px}
+ body #screens #screen-tirage .bm-class-subtitle,
+ body #screens #screen-tirage .bm-class-single{
+  margin-left:0}
+ body #screens #screen-tirage .bm-class-tree{gap:26px}
+ body #screens #screen-tirage .bm-class-col.separe::before{
+  left:-14px}}
+/* v212 suite, mesure locale : dans le panneau de
+   la photo, les colonnes sont un peu plus étroites
+   et le libellé « 1/2 de classement n°1 » plus
+   long ; le bouton Lancer dépassait de la case.
+   Panneau et écarts resserrés, bandeau resserré,
+   bouton entier dans la case. */
+body #screens #screen-tirage .bm-class-panel{
+ padding:18px 18px 20px}
+body #screens #screen-tirage .bm-class-tree{gap:26px}
+body #screens #screen-tirage .bm-class-col.separe::before{
+ left:-14px}
+body #screens #screen-tirage .bm-class-panel
+ .bm-card.pret .bm-head{gap:3px;padding:3px 5px 3px 8px}
+body #screens #screen-tirage .bm-class-panel
+ .bm-card.pret .bm-label{font-size:11.5px}
+body #screens #screen-tirage .bm-class-panel
+ .bm-head .bm-lancer-texte{
+ min-width:76px;padding:0 8px;font-size:13px}
+@media(max-width:1280px){
+ body #screens #screen-tirage .bm-class-tree{gap:22px}
+ body #screens #screen-tirage .bm-class-col.separe::before{
+  left:-12px}}
+/* v212 suite, capture à largeur réduite : la
+   petite finale sortait du panneau. Les trois
+   colonnes tiennent maintenant dans la largeur,
+   noms écrits plus petits mais entiers, et le
+   format disparaît du bandeau à lancer comme sur
+   la photo pour laisser le bouton dans la case. */
+@media(max-width:1280px){
+ body #screens #screen-tirage .bm-class-panel
+  .bm-card.pret .mf-badge{display:none}
+ body #screens #screen-tirage .bm-class-panel
+  .bm-card.pret .bm-label{font-size:11px}
+ body #screens #screen-tirage .bm-class-panel
+  .bm-head .bm-lancer-texte{
+  min-width:72px;padding:0 7px;font-size:12.5px}}
+@media(max-width:1280px){
+ body #screens #screen-tirage .bm-class-panel
+  .bm-card.termine .bm-head{gap:3px;padding:3px 5px 3px 8px}
+ body #screens #screen-tirage .bm-class-panel
+  .bm-card.termine .bm-label{font-size:12px}
+ body #screens #screen-tirage .bm-class-panel
+  .bm-head .bm-etat{font-size:11.5px}
+ body #screens #screen-tirage .bm-class-panel
+  .bm-head .bm-reset-ico{
+  width:24px;height:24px;min-width:24px;min-height:24px}}
+@media(max-width:1280px){
+ body #screens #screen-tirage .bm-class-panel{
+  padding:14px 14px 16px}
+ body #screens #screen-tirage .bm-class-tree{gap:20px}
+ body #screens #screen-tirage .bm-class-col.separe::before{
+  left:-11px}
+ body #screens #screen-tirage .bm-class-panel
+  .bm-card.pret .bm-label{font-size:10.8px}
+ body #screens #screen-tirage .bm-class-panel
+  .bm-head .bm-lancer-texte{
+  min-width:70px;padding:0 6px;font-size:12px}}
+/* v213, Yann 27/12/2026 : toucher le chronomètre
+   l'arrête en cas de problème sur le terrain, le
+   toucher de nouveau le relance. Le chronomètre est
+   donc un vrai bouton, partout où il est affiché :
+   Poules, Planning, Tableau final et classement.
+   Arrêté, il est écrit « Pause » en toutes lettres,
+   fond ambre pâle et point carré sans pulsation,
+   pour se voir d'un coup d'œil sans changer la
+   taille de la carte. */
+button.pm-timer{font-family:inherit;cursor:pointer;
+ -webkit-tap-highlight-color:transparent}
+button.pm-timer:active{transform:scale(.97)}
+body #screens .pm-timer.pause,
+body #screens #screen-poules .pm-timer.pause,
+body #screens #screen-tirage .bm-head .bm-timer.pause{
+ background:#fdf0d3;border:1px solid #d99a16;
+ color:#7a5200;box-shadow:none}
+body #screens .pm-timer.pause .pm-tdot,
+body #screens #screen-poules .pm-timer.pause .pm-tdot,
+body #screens #screen-tirage .bm-head .bm-timer.pause .pm-tdot{
+ background:#d99a16;border-radius:2px;animation:none}
