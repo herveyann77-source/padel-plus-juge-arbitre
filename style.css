@@ -5931,7 +5931,7 @@ details.indmonth[open] .indmonth-chev{transform:rotate(90deg)}
 .sigbox{border:1.5px solid #b9cbda;border-radius:10px;min-height:96px;
  display:grid;place-items:center;background:#ffffff;padding:6px}
 .sigbox img{max-height:110px;max-width:100%}
-.indsend{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.indsend{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:10px}
 .indsend button{border:1.5px solid #b9cbda;border-radius:14px;
  background:#eef2f8;color:#0a2540;font:inherit;font-weight:800;
  font-size:17px;padding:16px 12px;cursor:pointer;min-height:68px}
@@ -5992,15 +5992,6 @@ details.fold.mesclubs>summary .cf-sub{color:var(--mut);font-size:14.5px;
  border-radius:999px;padding:9px 18px;font:inherit;font-weight:700;
  font-size:14.5px;cursor:pointer;min-height:44px}
 .indpill:hover{border-color:#0aa887}
-.indactions{position:relative}
-.indmenu{position:absolute;left:0;top:calc(100% + 8px);z-index:20;
- background:#ffffff;border:1.5px solid #c9dbe8;border-radius:14px;
- box-shadow:0 18px 40px rgba(10,37,64,.22);padding:8px;min-width:260px;
- display:flex;flex-direction:column}
-.indmenu button{background:none;border:0;text-align:left;font:inherit;
- font-weight:700;color:#0a2540;padding:12px 14px;border-radius:10px;
- cursor:pointer;min-height:48px}
-.indmenu button:hover{background:#eef2f8}
 @media(max-width:640px){.inddoc .lrow b{flex-basis:50%}
  .indslim>div{flex:1 1 140px}}
 @media(max-width:760px){.indgrid{grid-template-columns:1fr}

@@ -3155,22 +3155,23 @@ function bilanPdfPages(){
  return pages;}
 async function envoyerIndemnisationPdf(type){
  var r=calculFiche(),c=r.c;
- var avecBilan=type==="fiche+bilan"||
-  (type==="envoi"&&envoiAvecBilan());
+ var choix=type==="envoi"?envoiChoix():type;
+ var avecBilan=choix==="fiche+bilan";
+ var bilanSeul=choix==="bilan";
  var pages;
- if(type==="bilan")pages=bilanPdfPages();
+ if(bilanSeul)pages=bilanPdfPages();
  else if(avecBilan)
   pages=[await fichePdfPage()].concat(bilanPdfPages());
  else pages=[await fichePdfPage()];
  var objet="Indemnisation "+tournoiLibelle()+" — "+
   fmtEuros(r.indemnite);
  var nom=(avecBilan?"fiche-et-bilan-indemnisation-":
-  type==="bilan"?"bilan-indemnisation-":
+  bilanSeul?"bilan-indemnisation-":
   "fiche-indemnisation-")+tournoiLibelle();
  return partagerPdfPages(pdfPieds(pages),nom,objet,
   "Bonjour,\n\nVeuillez trouver en pièce jointe "+
   (avecBilan?"la fiche d'indemnisation et le bilan du tournoi.":
-   type==="bilan"?"le bilan du tournoi.":
+   bilanSeul?"le bilan du tournoi.":
    "la fiche d'indemnisation du tournoi.")+
   "\n\nSportivement,\nYann HERVÉ",
   {statut:statutCopieIndem,
@@ -9976,14 +9977,12 @@ function ficheDocumentHTML(avecId){
     "Signature du club "+indEsc(c.nom)))+
   "</div></div></div>";
  return h;}
-function envoiAvecBilan(){
- return clubsIndemState.fiche.envoiChoix==="fiche+bilan";}
+function envoiChoix(){
+ var choix=clubsIndemState.fiche.envoiChoix;
+ return choix==="fiche+bilan"||choix==="bilan"?choix:"fiche";}
 function ficheDocHTML(){
  var r=calculFiche();
  var h=ficheDocumentHTML(true);
- h+="<div class='indbtns'>"+
-  "<button class='indnavy' type='button' data-fiche-action='pdf'>"+
-  "Envoyer en PDF</button></div>";
  h+=envoiHTML(r);
  return h;}
 function envoiHTML(r){
@@ -9999,41 +9998,40 @@ function envoiHTML(r){
   "</p><div class='indbtns'><button type='button' class='indnavy' "+
   "data-fiche-action='modifier-club'>Renseigner ce club</button>"+
   "</div></div>";
- var avecBilan=envoiAvecBilan();
+ var choix=envoiChoix();
  var objet="Indemnisation "+tournoiLibelle()+" — "+
   fmtEuros(r.indemnite);
- /* Mail ne reçoit plus la fiche en texte à effacer : juste
-    « Bonjour, » et la place vide pour coller la copie mise
-    en forme, fiche seule comme fiche + bilan. */
- var corps="Bonjour,\n\n";
- var dest=c.email.replace(/\s+/g,"");
- function mailEnc(x){
-  return encodeURIComponent(x).replace(/'/g,"%27");}
- /* Une seule fiche construite à l'écran. En dessous, le choix
-    du contenu puis les actions directes : aucun aperçu répété,
-    aucun second document. Rien ne part sans Yann : il copie,
-    ou il ouvre Mail et clique lui-même sur Envoyer. */
+ /* Un seul envoi pour la fiche et le bilan : Yann choisit
+    le contenu dans ce bloc, puis touche le seul bouton
+    d'envoi. Rien ne part sans lui : il choisit Mail et
+    clique lui-même sur Envoyer. */
  var h="<div class='indbox indenvoi'>"+
   "<h4>Envoyer au club</h4>"+
   "<p style='margin:0;color:#0a2540'>À : "+indEsc(c.email)+
   "<br>Objet : "+indEsc(objet)+"</p>"+
   "<div class='indsend' role='group' aria-label='Contenu du mail'>"+
-  "<button type='button' class='"+(avecBilan?"":"on")+"' "+
-  "aria-pressed='"+(!avecBilan)+"' "+
+  "<button type='button' class='"+(choix==="fiche"?"on":"")+"' "+
+  "aria-pressed='"+(choix==="fiche")+"' "+
   "data-fiche-action='envoyer-fiche'>Fiche seule"+
   "<span>L'indemnisation signée</span></button>"+
-  "<button type='button' class='"+(avecBilan?"on":"")+"' "+
-  "aria-pressed='"+avecBilan+"' "+
-  "data-fiche-action='envoyer-bilan'>Fiche + bilan"+
-  "<span>Dans un seul mail</span></button></div>"+
+  "<button type='button' class='"+
+  (choix==="fiche+bilan"?"on":"")+"' "+
+  "aria-pressed='"+(choix==="fiche+bilan")+"' "+
+  "data-fiche-action='envoyer-fiche-bilan'>Fiche + bilan"+
+  "<span>Dans un seul mail</span></button>"+
+  "<button type='button' class='"+(choix==="bilan"?"on":"")+"' "+
+  "aria-pressed='"+(choix==="bilan")+"' "+
+  "data-fiche-action='envoyer-bilan-seul'>Bilan seul"+
+  "<span>Les paiements du tournoi</span></button></div>"+
   "<p class='mut small' style='margin:12px 0 0'>"+
-  "Touchez « Envoyer en PDF », puis choisissez Mail : "+
+  "Touchez le bouton ci-dessous, puis choisissez Mail : "+
   "le PDF est déjà joint. L'adresse du club est copiée : "+
   "collez-la dans « À », puis envoyez.</p>"+
   "<div class='indbtns'>"+
   "<button class='btn' type='button' "+
   "data-fiche-action='pdf-envoi'>"+
-  (avecBilan?"Envoyer la fiche + le bilan en PDF":
+  (choix==="fiche+bilan"?"Envoyer la fiche + le bilan en PDF":
+   choix==="bilan"?"Envoyer le bilan en PDF":
    "Envoyer la fiche en PDF")+"</button>"+
   "</div>"+
   "<p id='indemCopieStatut' role='status' aria-live='polite' "+
@@ -10046,9 +10044,9 @@ function envoiHTML(r){
  if(indemOuverts.comment)
   h+="<p class='mut small' style='margin:12px 0 0'>Rien ne part tout "+
    "seul : la fiche de l'onglet « Fiche d'indemnisation » est la "+
-   "seule construite. Choisissez "+
-   "« Fiche seule » ou « Fiche + bilan », touchez "+
-   "« Envoyer en PDF », choisissez Mail : le PDF est joint, "+
+   "seule construite. Choisissez « Fiche seule », "+
+   "« Fiche + bilan » ou « Bilan seul », touchez le seul "+
+   "bouton d'envoi, puis choisissez Mail : le PDF est joint, "+
    "l'adresse du club est copiée à coller dans « À » ; "+
    "c'est vous qui cliquez sur Envoyer. "+
    "Les montants viennent des paiements cochés dans Équipes"+
@@ -10134,16 +10132,6 @@ function bilanDocumentHTML(){
 function bilanDocHTML(){
  var r=calculFiche();
  var h=bilanDocumentHTML();
- h+="<div class='indbtns'>"+
-  "<span class='indactions'>"+
-  "<button class='indnavy' type='button' data-fiche-action='actions' "+
-  "aria-expanded='"+!!indemOuverts.actions+"'>Actions ▾</button>"+
-  (indemOuverts.actions?"<span class='indmenu'>"+
-   "<button type='button' data-fiche-action='pdf-bilan'>"+
-   "Envoyer le bilan en PDF</button>"+
-   "<button type='button' data-fiche-action='pdf-fiche'>"+
-   "Envoyer la fiche en PDF</button></span>":"")+
-  "</span></div>";
  if(ficheLesigny(r))h+="<details class='fold' data-indem-fold='tubes'"+
   (indemOuverts.tubes?" open":"")+" style='margin-top:14px'>"+
   "<summary>Voir les matchs avec un tube ("+r.tubes+")</summary>"+
@@ -11292,19 +11280,13 @@ document.addEventListener("click",function(e){
  if(action==="onglet-fiche"||action==="onglet-bilan"){
   ff2.onglet=action==="onglet-bilan"?"bilan":"fiche";
   renderIndemnites();saveState();}
- else if(action==="pdf"||action==="pdf-envoi"){
+ else if(action==="pdf-envoi"){
   copierTexteSynchrone(calculFiche().c.email.replace(/\s+/g,""));
   envoyerIndemnisationPdf("envoi");}
- else if(action==="pdf-fiche"){
-  indemOuverts.actions=false;refreshIndemZones();
-  copierTexteSynchrone(calculFiche().c.email.replace(/\s+/g,""));
-  envoyerIndemnisationPdf("fiche");}
- else if(action==="pdf-bilan"){
-  indemOuverts.actions=false;refreshIndemZones();
-  copierTexteSynchrone(calculFiche().c.email.replace(/\s+/g,""));
-  envoyerIndemnisationPdf("bilan");}
- else if(action==="envoyer-fiche"||action==="envoyer-bilan"){
-  ff2.envoiChoix=action==="envoyer-bilan"?"fiche+bilan":"fiche";
+ else if(action==="envoyer-fiche"||
+  action==="envoyer-fiche-bilan"||action==="envoyer-bilan-seul"){
+  ff2.envoiChoix=action==="envoyer-fiche-bilan"?"fiche+bilan":
+   action==="envoyer-bilan-seul"?"bilan":"fiche";
   refreshIndemZones();saveState();}
  else if(action==="fermer-fiche"){
   indemTournoiOuvert="";renderIndemnites();}
@@ -11339,9 +11321,6 @@ document.addEventListener("click",function(e){
   renderIndemnites();
   var pan2=document.getElementById("indPanel");
   if(pan2)pan2.scrollIntoView({behavior:"smooth",block:"start"});}
- else if(action==="actions"){
-  indemOuverts.actions=!indemOuverts.actions;
-  refreshIndemZones();}
  else if(action==="comment"){
   indemOuverts.comment=!indemOuverts.comment;
   refreshIndemZones();}
@@ -23577,7 +23556,11 @@ document.addEventListener("click",function(e){
      rInd.c.prixJoueur===""||rInd.c.prixJoueur==null)){
    show("indemnitetournoi");return;}
   copierTexteSynchrone(rInd.c.email.replace(/\s+/g,""));
-  envoyerIndemnisationPdf("envoi");
+  /* « Bilan seul » choisi dans la fiche ne doit pas
+     transformer ce bouton en envoi du bilan : ici,
+     ce sont les indemnités qui partent. */
+  envoyerIndemnisationPdf(
+   envoiChoix()==="bilan"?"fiche":"envoi");
   return;}
  var clo=e.target.closest("[data-cf-cloture]");
  if(clo){
@@ -28387,7 +28370,8 @@ function applyState(st){
    if(st.clubsIndem.fiche.envoiChoix===undefined&&
       st.clubsIndem.fiche.apercu==="fiche+bilan")
     clubsIndemState.fiche.envoiChoix="fiche+bilan";
-   if(clubsIndemState.fiche.envoiChoix!=="fiche+bilan")
+   if(clubsIndemState.fiche.envoiChoix!=="fiche+bilan"&&
+      clubsIndemState.fiche.envoiChoix!=="bilan")
     clubsIndemState.fiche.envoiChoix="fiche";}}
  migrerClesTournoisAnciennes(st);
  if(typeof renderIndemnites==="function")renderIndemnites();
