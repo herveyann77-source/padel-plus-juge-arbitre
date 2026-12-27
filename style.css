@@ -15624,3 +15624,40 @@ body #screens #screen-tirage .bm-names>span{
  width:100%;max-width:100%;box-sizing:border-box}
 .tvfull .tvarbre-noeud .tvmatch-row,
 .tvfull .tvarbre-noeud .tvmatch-team{min-width:0}
+
+/* ===== v211 (Yann, 27/12/2026, capture Classement
+   du tableau final) : « le lancer dans le match il
+   est trop gros, ça rentre pas dans la case ». Dans
+   les cartes de classement, le libellé long
+   « 1/2 classement n°1 », le format et la balle
+   laissaient le bouton de 104 pixels dépasser de
+   36 pixels à droite, coupé par la carte. Même
+   tableau que sa capture voulue, couleurs du
+   nouveau logiciel : le bouton reste écrit
+   « ▶ Lancer », en taille classique de la photo,
+   et tout le bandeau tient dans la case, au
+   classement comme au tableau principal et au
+   barrage, libellé et noms entiers. ===== */
+body #screens #screen-tirage .bm-card.pret .bm-head{
+ gap:4px;padding:3px 6px 3px 9px}
+body #screens #screen-tirage .bm-card.pret .bm-label{
+ font-size:12px;white-space:nowrap}
+body #screens #screen-tirage .bm-card.pret
+ .bm-head .bm-balles{
+ width:22px;height:22px;min-height:22px}
+body #screens #screen-tirage .bm-card.pret
+ .bm-head .bm-balles .balldot,
+body #screens #screen-tirage .bm-card.pret
+ .bm-head .bm-balles .balldot svg{
+ width:16px;height:16px}
+body #screens #screen-tirage .bm-head .bm-lancer-texte{
+ min-width:80px;height:32px!important;
+ min-height:32px!important;max-height:32px!important;
+ padding:0 10px;font-size:13.5px;gap:4px}
+body #screens #screen-tirage .bm-head .bm-scorebtn{
+ min-width:64px;height:32px!important;
+ min-height:32px!important;max-height:32px!important;
+ padding:0 10px;font-size:13.5px}
+@media(max-width:1280px){
+ body #screens #screen-tirage .bm-head .bm-lancer-texte{
+  min-width:80px;padding:0 9px;font-size:13px}}
