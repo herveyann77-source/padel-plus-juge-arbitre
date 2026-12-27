@@ -20298,6 +20298,16 @@ function bracketBallHTML(r){
   "<ellipse class='ballhi' cx='8.6' cy='7.4' rx='5.2' ry='3.6'"+
   " transform='rotate(-24 8.6 7.4)'></ellipse></g>"+
   "</svg></span></button>";}
+/* Version 208, photo de Yann 27/12/2026 : dans le
+   tableau, le nom de famille en gras et le prénom en
+   écriture normale, comme sur sa photo. Les mots en
+   capitales sont le nom de famille. */
+function bracketNomHTML(ligne){
+ return String(ligne||"").split(" ").map(function(mot){
+  var maj=mot&&mot===mot.toLocaleUpperCase("fr")&&
+   /[A-ZÀ-ÖØ-Þ]/.test(mot);
+  return maj?"<b class='bm-famille'>"+mot+"</b>":mot;
+ }).join(" ");}
 function bracketRowHTML(r,cote){
  var eq=cote==="a"?r.a:r.b,src=cote==="a"?r.def.a:r.def.b;
  if(!eq)
@@ -20330,7 +20340,7 @@ function bracketRowHTML(r,cote){
     :(i===1?" class='bm-prov'":""))+">"+
     (eq.teamId&&typeof convPointHTML==="function"
      ?convPointHTML(eq.teamId+"-"+i,true,true):"")+
-    "<span class='bm-pnom'>"+l+"</span>"+
+    "<span class='bm-pnom'>"+bracketNomHTML(l)+"</span>"+
     (pointsTS?"<span class='bm-prank' aria-label='classement "+
      (i?eq.r2:eq.r1)+"'>"+(i?eq.r2:eq.r1)+"</span>":"")+
     "</span>";}).join("")+"</span>";
@@ -20414,8 +20424,8 @@ function bracketCardHTML(r){
     " data-bm-action='piste' data-match='"+r.def.id+"'"+
     " aria-label='"+r.def.label+" : piste "+piste+
     ", touchez pour changer'>Piste "+piste+"</button>"
-   :"<span class='bm-piste bm-push'>"+
-    (piste?"Piste "+piste:"Piste ?")+"</span>";
+   :(piste?"<span class='bm-piste bm-push'>Piste "+piste+
+    "</span>":"");
   if(r.etat==="encours"){
    /* Demande Yann 18/12 : le chronomètre à côté de la
       piste, sur la première ligne ; La balle passe à droite de la deuxième ligne pour
@@ -20445,11 +20455,12 @@ function bracketCardHTML(r){
     " aria-label='Réinitialiser "+r.def.label+
     " : arrêter le match et le remettre à lancer'>↺</button>";}
   else{
-   /* Version 50, demande Yann 18/12 : le bouton « Lancer »
-      disparaît, remplacé par une petite flèche ronde au
-      bout de la bande. Match lancé, la flèche laisse la
-      place à la flèche retour ↺ au même endroit ; score
-      rentré, tout disparaît sauf le score. */
+   /* Version 207, capture Yann 27/12/2026 : la petite
+      flèche seule ne disait pas comment lancer le match.
+      Le bouton écrit « Lancer » en toutes lettres, bien
+      visible au bout de la bande, comme aux Poules et au
+      Planning. La piste se choisit dans la fenêtre qui
+      s'ouvre : pas de « Piste ? » avant le lancement. */
    meta=pisteBtn+bracketBallHTML(r)+
     (typeof bmOpen!=="undefined"&&bmOpen&&bmOpen.id===r.def.id&&
      bmOpen.mode==="score"
@@ -20458,10 +20469,11 @@ function bracketCardHTML(r){
       "' aria-expanded='true' title='Score' aria-label='Score : "+
       r.def.label+", saisie ouverte, touchez pour la refermer'>"+
       "Score</button>"
-     :"<button type='button' class='bm-lancer bm-lancer-fleche'"+
+     :"<button type='button' class='bm-lancer bm-lancer-texte'"+
       " data-bm-action='lancer' data-match='"+r.def.id+
-      "' title='Lancer' aria-label='Lancer : "+r.def.label+
-      ", choisir le format du match et une piste libre'>▶</button>");}}
+      "' aria-label='Lancer : "+r.def.label+
+      ", choisir le format du match et une piste libre'>"+
+      "▶ Lancer</button>");}}
  var multiTab=saisieMultiSets(matchFormatEffectif(r.st.format,r.def));
  /* Version 50, demande Yann 18/12 : match terminé, tout
     disparaît sauf le score, comme sa capture — plus de
@@ -20479,16 +20491,16 @@ function bracketCardHTML(r){
   "' aria-label='"+r.def.label+"'>"+
   "<div class='bm-head'><span class='bm-label' title='"+
   r.def.label+"'>"+
-  (r.def.round==="q"
-   ?r.def.label.replace("Quart de finale","Quart")
-   :(r.def.shortLabel||r.def.label))+
+  /* Version 208, photo de Yann : « 1/4 n°1 »,
+     « 1/2 n°1 », « Finale », comme sur sa photo. */
+  (r.def.shortLabel||r.def.label)+
   "</span>"+(r.etat==="termine"?"":matchFormatBadgeHTML(r.st.format,r.def))+
   etat+meta+"</div>"+
   bracketRowHTML(r,"a")+bracketRowHTML(r,"b")+piedMulti+"</article>";}
 function bracketColColor(i,total){
  /* Différentiel très léger : à peine plus foncé d'une colonne
     à l'autre, finale comprise. */
- var shades=["#f8fbfc","#f4f8fa","#f0f5f8","#ecf2f6","#e8eff4"];
+ var shades=["#eef4f8","#eaf1f7","#e7eff6","#e3ecf4","#dfe9f2"];
  if(total<=1)return shades[1];
  return shades[Math.round(i*(shades.length-1)/(total-1))];}
 function bracketTreeHTML(defs,resolu){
@@ -20499,7 +20511,10 @@ function bracketTreeHTML(defs,resolu){
  var colNums=Object.keys(cols).map(Number).sort(function(a,b){
   return a-b;});
  var total=colNums.length;
- var largeurCol=312;
+ /* Version 208, photo de Yann : colonnes plus
+    larges, cartes comme sur sa photo, noms entiers
+    et lisibles menu ouvert sur l'iPad. */
+ var largeurCol=324;
  var html="<div class='bm-scroll'><div class='bm-tree'"+
   " style='grid-template-columns:repeat("+total+","+
   largeurCol+"px);"+

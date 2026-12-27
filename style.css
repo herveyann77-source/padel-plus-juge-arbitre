@@ -15339,3 +15339,240 @@ body #screen-equipes .orgcol>.teamrow{flex:none}
    obligatoire sous la barre du tour reste franc. ===== */
 @media(max-width:1280px){
  .tvfull .tvarbre-col h5{margin-bottom:12px}}
+
+
+/* ===== v207 (Yann, 27/12/2026, capture Tableau final) :
+   « Comment je lance un match sur cet écran, et ensuite
+   regarde, ça fait tout moche. » La petite flèche ronde
+   seule ne disait rien : le bouton écrit maintenant
+   « ▶ Lancer » en toutes lettres, grand et turquoise,
+   au bout de la bande de chaque match à lancer, comme
+   aux Poules et au Planning. Et la carte redevient
+   propre : le point de présence et l'enveloppe sont à
+   côté du nom, sur la même ligne, jamais au-dessus ;
+   la coupe est un vrai cercle, pas un ovale étiré ;
+   les noms sont serrés, deux lignes par équipe, carte
+   fine. Même cellule au tableau principal, au
+   classement du tableau et au barrage. ===== */
+body #screens #screen-tirage .bm-head{
+ height:38px;min-height:38px;padding:3px 8px 3px 11px;
+ gap:7px}
+body #screens #screen-tirage .bm-label{font-size:12.5px}
+body #screens #screen-tirage .bm-head .bm-balles{
+ margin-left:auto;width:26px;height:26px;min-height:26px}
+body #screens #screen-tirage .bm-head .bm-balles .balldot,
+body #screens #screen-tirage .bm-head .bm-balles .balldot svg{
+ width:19px;height:19px}
+body #screens #screen-tirage .bm-head .bm-lancer-texte{
+ width:auto;min-width:104px;height:34px;min-height:34px;
+ padding:0 16px;border-radius:999px;
+ background:#14d8b4;border:1.5px solid #0aa887;
+ color:#04231c;font-size:15px;font-weight:900;line-height:1;
+ display:inline-flex;align-items:center;justify-content:center;
+ gap:6px;flex:none;cursor:pointer}
+body #screens #screen-tirage .bm-head .bm-lancer-texte:hover{
+ background:#2fe6c4}
+body #screens #screen-tirage .bm-head .bm-lancer-texte:focus-visible{
+ outline:3px solid #0aa887;outline-offset:2px}
+body #screens #screen-tirage .bm-row{
+ padding:6px 10px;gap:8px;align-items:center}
+body #screens #screen-tirage .bm-team{
+ grid-template-columns:38px minmax(0,1fr);column-gap:8px}
+body #screens #screen-tirage .bm-badge{
+ width:38px;max-width:38px;min-height:24px;height:24px;
+ align-self:center}
+body #screens #screen-tirage .bm-names{
+ display:flex;flex-direction:column;gap:1px;min-width:0}
+body #screens #screen-tirage .bm-names>span{
+ display:flex;align-items:center;min-height:23px;
+ line-height:1.2;min-width:0}
+body #screens #screen-tirage .bm-names .convicon.compact{
+ flex:0 0 20px;width:20px;height:20px;min-width:20px;
+ min-height:20px!important;margin:0 6px 0 0;
+ display:inline-flex;align-items:center;justify-content:center}
+body #screens #screen-tirage .bm-names .bm-pnom{
+ flex:1 1 auto;min-width:0}
+body #screens #screen-tirage .bm-row .bm-trophee,
+body #screens #screen-tirage button.bm-coupe{
+ flex:0 0 28px;width:28px;max-width:28px;
+ height:28px;min-height:28px;max-height:28px;
+ align-self:center;border-radius:50%;font-size:13px}
+body #screens #screen-tirage .bm-card.encours .bm-head{
+ height:38px;min-height:38px}
+body #screens #screen-tirage .bm-card.encours .bm-head .bm-balles{
+ margin-left:0}
+body #screens #screen-tirage .bm-head .bm-reset-ico{
+ width:28px;height:28px;min-width:28px;min-height:28px;
+ font-size:15px}
+@media(max-width:1280px){
+ body #screens #screen-tirage .bm-names span{font-size:15px}
+ body #screens #screen-tirage .bm-head .bm-lancer-texte{
+  min-width:96px;font-size:14.5px;padding:0 13px}}
+/* v207 suite, mesure locale : une vieille règle globale
+   impose 44 px de haut à tous les boutons ; elle étirait
+   la coupe en ovale et gonflait le bouton Lancer. */
+body #screens #screen-tirage .bm-head .bm-lancer-texte{
+ height:36px!important;min-height:36px!important;
+ max-height:36px!important}
+body #screens #screen-tirage button.bm-coupe{
+ height:28px!important;min-height:28px!important;
+ max-height:28px!important}
+body #screens #screen-tirage .bm-names>span{min-height:22px}
+body #screens #screen-tirage .bm-row{padding:5px 10px}
+/* v207 suite, capture locale : match en cours, la flèche
+   retour passait sous la bande, sur les noms. Tout tient
+   maintenant sur la même ligne fine. */
+body #screens #screen-tirage .bm-card.encours .bm-head{
+ flex-wrap:nowrap;gap:5px;padding:3px 7px 3px 10px}
+body #screens #screen-tirage .bm-card.encours .bm-head>*{
+ flex:none}
+body #screens #screen-tirage .bm-card.encours .bm-head .bm-push{
+ margin-left:auto}
+body #screens #screen-tirage .bm-card.encours .bm-timer{
+ height:28px;min-height:28px;padding:0 8px}
+body #screens #screen-tirage .bm-card.encours .bm-reset-ico{
+ width:28px;height:28px!important;min-width:28px;
+ min-height:28px!important;max-height:28px!important}
+
+/* ===== v208 (Yann, 27/12/2026, photo de son ancien
+   tableau) : « En imitant la couleur du nouveau
+   logiciel, tu me fais un copier-coller de ce
+   tableau. » Même mise en forme que la photo, avec
+   nos couleurs bleu marine et turquoise : panneau
+   blanc, colonnes bleu gris pâle, titres centrés,
+   carte blanche à trait turquoise à gauche, bandeau
+   clair « 1/4 n°1 » et état à droite, un encart par
+   équipe, vainqueur encadré turquoise sur fond pâle
+   avec sa coupe, perdant atténué, score dans un
+   carré à droite, nom de famille en gras et prénom
+   en écriture normale. Le bouton « ▶ Lancer » de la
+   v207, la piste, le chronomètre et la balle restent
+   dans le bandeau : le lancement reste évident.
+   Même cellule au tableau principal, au classement
+   du tableau et au barrage. ===== */
+body #screens #screen-tirage .bm-scroll{
+ background:#ffffff;border:1px solid #d7e3ee;
+ border-radius:18px;padding:14px;
+ box-shadow:0 10px 30px rgba(10,37,64,.08)}
+body #screens #screen-tirage .bm-col{
+ border:1px solid rgba(10,37,64,.06);
+ border-radius:14px;padding:12px 10px 14px}
+body #screens #screen-tirage .bm-col-title{
+ margin:0 0 14px;text-align:center;color:#0a2540;
+ font-size:17px;font-weight:800;letter-spacing:.01em}
+body #screens #screen-tirage .bm-card{
+ background:#ffffff;border:1px solid #c9d8e6;
+ border-left:5px solid #14d8b4;border-radius:12px;
+ box-shadow:0 2px 8px rgba(10,37,64,.06);
+ overflow:hidden;padding-bottom:8px}
+body #screens #screen-tirage .bm-card.encours{
+ border-color:#0aa887;border-left-color:#14d8b4;
+ box-shadow:0 0 0 2px rgba(20,216,180,.25)}
+body #screens #screen-tirage .bm-card.finale{
+ border:2px solid #14d8b4;border-left:5px solid #14d8b4}
+body #screens #screen-tirage .bm-head{
+ background:#e8eff6;border-bottom:1px solid #d7e3ee;
+ padding:3px 8px 3px 11px}
+body #screens #screen-tirage .bm-card.finale .bm-head{
+ background:#dff8f1}
+body #screens #screen-tirage .bm-label{
+ color:#0a2540;font-size:13.5px;font-weight:800}
+body #screens #screen-tirage .bm-etat.termine,
+body #screens #screen-tirage .bm-etat.attente{
+ background:transparent;border:0;color:#6b7f92;
+ font-size:12.5px;font-weight:700;letter-spacing:0}
+body #screens #screen-tirage .bm-row{
+ margin:6px 8px 0;padding:6px 8px;border-radius:10px;
+ border:1px solid #e1ebf3;background:#f7fbfe}
+body #screens #screen-tirage .bm-row.gagnante{
+ background:#e7fbf4;border:1.5px solid #14d8b4;
+ box-shadow:none}
+body #screens #screen-tirage .bm-card.finale
+ .bm-row.gagnante{background:#e7fbf4;
+ border-color:#0aa887;box-shadow:none}
+body #screens #screen-tirage .bm-row.perdante{
+ background:transparent;border-color:transparent}
+body #screens #screen-tirage .bm-row.attente{
+ background:transparent;border-color:transparent}
+body #screens #screen-tirage .bm-badge{
+ border-radius:999px;background:#ffffff;
+ border:1.5px solid #0aa887;color:#0a2540;
+ font-weight:900}
+body #screens #screen-tirage .bm-badge.ts{
+ background:#0a2540;border-color:#0a2540;color:#14d8b4}
+body #screens #screen-tirage .bm-names>span{
+ font-size:15.5px;font-weight:600;color:#0a2540}
+body #screens #screen-tirage .bm-names .bm-famille{
+ font-weight:850}
+body #screens #screen-tirage .bm-row.perdante
+ .bm-names>span{color:#8496a8}
+body #screens #screen-tirage .bm-row.attente
+ .bm-names>span{color:#8496a8;font-style:italic;
+ font-weight:600}
+body #screens #screen-tirage .bm-row .bm-trophee{
+ border:1.5px solid #14d8b4;background:#ffffff;
+ border-radius:50%}
+body #screens #screen-tirage .bm-row .bm-trophee.vide{
+ border-color:transparent;background:transparent}
+body #screens #screen-tirage .bm-box{
+ width:34px;min-width:34px;height:34px;
+ display:inline-grid;place-items:center;
+ border-radius:8px;background:#ffffff;
+ border:1.5px solid #c9d8e6;color:#6b7f92;
+ font-size:17px;font-weight:850}
+body #screens #screen-tirage .bm-box.win{
+ background:#14d8b4;border-color:#0aa887;color:#04231c}
+body #screens #screen-tirage .bm-card.finale .bm-box.win{
+ background:#14d8b4;border-color:#0aa887;color:#04231c}
+@media(max-width:1280px){
+ body #screens #screen-tirage .bm-names>span{
+  font-size:14.5px}
+ body #screens #screen-tirage .bm-box{
+  width:31px;min-width:31px;height:31px;font-size:15.5px}}
+
+/* v208 suite, capture locale : une vieille règle
+   gardait le bandeau des matchs terminés dans une
+   autre couleur ; le bandeau redevient celui de la
+   photo, et « Terminé » part à droite. Match
+   terminé, le point de présence ne sert plus et la
+   place vide de la coupe du perdant disparaît :
+   les noms reprennent la taille de la photo,
+   jamais coupés, finale à deux sets comprise. */
+body #screens #screen-tirage .bm-card.termine .bm-head{
+ background:#e8eff6!important}
+body #screens #screen-tirage .bm-card.finale.termine
+ .bm-head{background:#dff8f1!important}
+body #screens #screen-tirage .bm-head .bm-etat{
+ margin-left:auto}
+body #screens #screen-tirage .bm-card.termine
+ .bm-names .convicon.compact{display:none}
+body #screens #screen-tirage .bm-row .bm-trophee.vide{
+ flex:0 0 0;width:0;max-width:0;border:0}
+body #screens #screen-tirage .bm-card.multi .bm-box{
+ width:29px;min-width:29px;height:31px;font-size:15px}
+body #screens #screen-tirage .bm-card.multi .bm-badge{
+ width:34px;max-width:34px}
+body #screens #screen-tirage .bm-card.multi .bm-team{
+ grid-template-columns:34px minmax(0,1fr);column-gap:6px}
+
+/* v208 suite, capture locale menu ouvert : les
+   cartes étaient plus étroites que sur la photo et
+   les noms longs rapetissaient. Colonnes élargies
+   dans le code, écarts resserrés ici, « Terminé »
+   tout à droite du bandeau comme sur la photo. */
+body #screens #screen-tirage .bm-scroll{padding:10px}
+body #screens #screen-tirage .bm-tree{gap:24px}
+body #screens #screen-tirage .bm-card.termine
+ .bm-head .bm-etat{order:3;margin-left:0}
+body #screens #screen-tirage .bm-card.termine
+ .bm-head .bm-reset-ico{order:2;margin-left:auto}
+
+/* v208 suite, mesure locale : les encarts par
+   équipe avaient gonflé la carte à 172 pixels.
+   Marges et respirations resserrées, carte revenue
+   à la hauteur de la photo, noms inchangés. */
+body #screens #screen-tirage .bm-card{padding-bottom:5px}
+body #screens #screen-tirage .bm-row{
+ margin:3px 7px 0;padding:2px 7px}
+body #screens #screen-tirage .bm-names>span{
+ min-height:20px;line-height:1.18}
