@@ -20509,6 +20509,29 @@ function bracketVagues24(B){
  return B===24&&typeof BRACKET_STATE!=="undefined"&&
   BRACKET_STATE&&BRACKET_STATE.format&&
   BRACKET_STATE.format.direct===true;}
+/* Option discrète de Yann, 28/12/2026 : croiser les
+   perdants du premier tour du tableau final pour gagner
+   du temps. Elle se choisit tournoi par tournoi, dans le
+   classement du tableau final, et elle est sauvegardée
+   avec le tournoi. Quand elle est active, les équipes
+   ayant déjà perdu se rencontrent tout de suite en
+   classement, dans l'ordre où leurs matchs se sont
+   terminés, et les autres perdants se rencontrent
+   ensuite. Le P500 du lundi 28 décembre 2026, croisé en
+   version 231 avant l'existence de l'option, reste croisé
+   tant que Yann ne touche pas à l'option. */
+function croiserPerdantsActif(){
+ if(typeof BRACKET_STATE==="undefined"||!BRACKET_STATE)
+  return false;
+ if(typeof BRACKET_STATE.croiserPerdants==="boolean")
+  return BRACKET_STATE.croiserPerdants;
+ return typeof bucketActuelKey!=="undefined"&&
+  bucketActuelKey==="2026-12-28|P500";}
+function croiserPerdantsVerrouille(B){
+ var par=(BRACKET_STATE.parTaille||{})[B]||{};
+ return Object.keys(par).some(function(id){
+  return /^c\d+$/.test(id)&&par[id]&&
+   (par[id].etat==="encours"||par[id].etat==="termine");});}
 function bracketDefs(B){
  var defs=[],principal=[],classement=[],grille=[];
  function srcEntrant(seed){return{type:"entrant",seed:seed,
@@ -20740,23 +20763,24 @@ function bracketDefs(B){
   genClassement(perdants,place+Math.ceil(n/2),col+1,prefixe);}
  var sourcesClassement=premierTour.map(function(d){
   return srcMatch("loser",d);});
- /* Yann, 28/12/2026, EXCLUSIVEMENT pour le P500 du
-    lundi 28 décembre 2026 à Carré Padel, problème de
-    temps pendant le tournoi : les perdants des quarts
-    n°1 et n°3 sont déjà connus, ceux des quarts n°2
-    et n°4 jouent encore. Les deux équipes ayant déjà
-    perdu se rencontrent tout de suite en première
-    demi-finale de classement 5e à 8e, et les deux
-    autres perdants se rencontreront ensuite dans la
-    seconde. Aucun autre tournoi n'est touché : la clé
-    stable du tournoi ouvert doit être exactement
-    celle de ce P500-là. */
- if(B===8&&sourcesClassement.length===4&&
-    typeof bucketActuelKey!=="undefined"&&
-    bucketActuelKey==="2026-12-28|P500")
-  sourcesClassement=[sourcesClassement[0],
-   sourcesClassement[2],sourcesClassement[1],
-   sourcesClassement[3]];
+ /* Option « croiser les perdants » active : les
+    perdants déjà connus passent devant, dans l'ordre de
+    fin de leurs matchs, puis les perdants pas encore
+    connus. Les deux premières équipes ayant déjà perdu
+    se rencontrent donc tout de suite en classement, et
+    les deux autres ensuite. Sans l'option, l'appariement
+    habituel ne bouge pas. */
+ if(croiserPerdantsActif()&&sourcesClassement.length>=4){
+  var parCroise=(BRACKET_STATE.parTaille||{})[B]||{};
+  sourcesClassement=sourcesClassement.map(function(src,i){
+   var st=parCroise[src.match]||{};
+   return{src:src,i:i,termine:st.etat==="termine",
+    finiA:typeof st.finiA==="number"?st.finiA:0};})
+   .sort(function(x,y){
+    if(x.termine!==y.termine)return x.termine?-1:1;
+    if(x.termine&&x.finiA!==y.finiA)return x.finiA-y.finiA;
+    return x.i-y.i;})
+   .map(function(x){return x.src;});}
  genClassement(sourcesClassement,placeDepart,0);
  if(B===8&&bracketFormatDemo()){
   /* Places 3 et 4, dans la dernière colonne de l'arbre */
@@ -21392,6 +21416,7 @@ function bracketTreeHTML(defs,resolu){
 /* Choix de l'animation du tirage : caché plié, on déplie
    seulement si Yann veut changer. */
 var bmAnimOuvert=false;
+var bmCroiserOuvert=false;
 function renderBracket(){
  var zone=document.getElementById("bracketZone");
  if(!zone)return;
@@ -21526,6 +21551,42 @@ function renderBracket(){
   "<button type='button' class='bm-reset'"+
   " data-bm-action='reset' aria-label='Recommencer le tableau "+
   "à zéro'>Recommencer</button></div>";
+ /* Option discrète « croiser les perdants » : une petite
+    ligne pliée, seulement dans le classement du tableau
+    final, pas très visible. On la déplie quand on veut
+    gagner du temps, et le choix vaut pour ce tournoi. */
+ if(vue==="classement"&&data.defs.classement.length){
+  var croiseActif=croiserPerdantsActif();
+  var croiseVerrou=croiserPerdantsVerrouille(B);
+  html+="<div class='bm-croiser'>"+
+   "<button type='button' class='bm-croiser-pli'"+
+   " data-bm-action='croiser-pli' aria-expanded='"+
+   bmCroiserOuvert+"' aria-label='Option discrète : "+
+   "croiser les perdants, actuellement "+
+   (croiseActif?"oui":"non")+"'>Option discrète · "+
+   "Croiser les perdants : "+(croiseActif?"oui":"non")+
+   " <span aria-hidden='true'>"+
+   (bmCroiserOuvert?"▴":"▾")+"</span></button>"+
+   (bmCroiserOuvert
+    ?"<div class='bm-croiser-boite'>"+
+     "<p>Pour gagner du temps : les deux équipes ayant "+
+     "déjà perdu leur quart de finale se rencontrent tout "+
+     "de suite en matchs de classement, et les deux "+
+     "autres perdants se rencontrent ensuite. Le choix "+
+     "vaut pour ce tournoi seulement et il est "+
+     "sauvegardé tout de suite.</p>"+
+     (croiseVerrou
+      ?"<p class='bm-croiser-verrou'>Un match de "+
+       "classement est déjà lancé ou terminé : "+
+       "l'appariement est figé pour ce tournoi.</p>"
+      :"<button type='button' class='bm-croiser-btn"+
+       (croiseActif?" on":"")+"' data-bm-action='croiser'"+
+       " aria-pressed='"+croiseActif+"'>Croiser les "+
+       "perdants : "+(croiseActif?"oui":"non")+
+       "</button>")+
+     "</div>"
+    :"")+
+   "</div>";}
  /* Placement manuel : signalé tant qu'il diffère du tirage,
     règles cassées en toutes lettres, sans rien bloquer. */
  if(bracketPlacementManuel(B)){
@@ -22115,6 +22176,23 @@ document.getElementById("screen-tirage").addEventListener("click",
   if(action==="vue"){
    BRACKET_STATE.vue=btn.getAttribute("data-vue");
    renderBracket();saveState();return;}
+  if(action==="croiser-pli"){
+   bmCroiserOuvert=!bmCroiserOuvert;renderBracket();return;}
+  if(action==="croiser"){
+   if(croiserPerdantsVerrouille(BRACKET_STATE.taille)){
+    toast("Un match de classement est déjà lancé ou "+
+     "terminé : l'appariement est figé pour ce tournoi.",
+     5200);return;}
+   BRACKET_STATE.croiserPerdants=!croiserPerdantsActif();
+   renderBracket();saveState();
+   if(typeof renderPlanning==="function")renderPlanning();
+   toast(BRACKET_STATE.croiserPerdants
+    ?"Croiser les perdants : oui, pour ce tournoi. Les "+
+     "deux équipes ayant déjà perdu se rencontrent tout "+
+     "de suite en classement. Sauvegardé à l'instant."
+    :"Croiser les perdants : non, pour ce tournoi. "+
+     "L'appariement habituel du classement revient. "+
+     "Sauvegardé à l'instant.",5200);return;}
   if(action==="tirage"){lancerTirageFilm();return;}
   if(action==="tirage-revoir"){revoirTirageFilm();return;}
   if(action==="tirage-animation-pli"){
@@ -29722,6 +29800,8 @@ function applyState(st){
     vue:b.vue==="classement"?"classement":"principal",
     tirageAnimation:b.tirageAnimation==="sphere"||
      b.tirageAnimation==="piste"?b.tirageAnimation:"vase",
+    croiserPerdants:typeof b.croiserPerdants==="boolean"
+     ?b.croiserPerdants:undefined,
     format:format,parTaille:{},placements:{},
     barrage:(b.barrage&&typeof b.barrage==="object")
      ?JSON.parse(JSON.stringify(b.barrage)):undefined,

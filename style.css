@@ -6342,6 +6342,34 @@ cursor:pointer;font:inherit}
  color:#33475c;font-size:14.5px;font-weight:700;line-height:1.5}
 .bm-manuel-note .alerte{color:#9a6200}
 
+/* Option discrète « croiser les perdants » (Yann,
+   28/12/2026) : petite ligne pliée dans le classement du
+   tableau final, pas très visible, dépliée seulement
+   quand il veut gagner du temps. */
+.bm-croiser{margin:-4px 0 12px;text-align:right}
+#screen-tirage .bm-croiser-pli{min-height:34px;
+ padding:5px 12px;border:1px solid #dbe4ec;
+ border-radius:999px;background:#ffffff;color:#7a8896;
+ font-size:13px;font-weight:700;cursor:pointer}
+#screen-tirage .bm-croiser-pli:hover{color:#16283a;
+ border-color:#b9c9d6}
+#screen-tirage .bm-croiser-pli:focus-visible,
+#screen-tirage .bm-croiser-btn:focus-visible{
+ outline:3px solid #0aa887;outline-offset:2px}
+.bm-croiser-boite{margin:8px 0 0 auto;max-width:620px;
+ padding:12px 14px;border:1px solid #dbe4ec;
+ border-radius:12px;background:#ffffff;text-align:left}
+.bm-croiser-boite p{margin:0 0 10px;color:#33475c;
+ font-size:14.5px;font-weight:600;line-height:1.5}
+.bm-croiser-boite p.bm-croiser-verrou{margin-bottom:0;
+ color:#9a6200}
+#screen-tirage .bm-croiser-btn{min-height:42px;
+ padding:8px 16px;border:2px solid #0a2540;
+ border-radius:999px;background:#ffffff;color:#0a2540;
+ font-size:15px;font-weight:800;cursor:pointer}
+#screen-tirage .bm-croiser-btn.on{background:#0aa887;
+ border-color:#0aa887;color:#ffffff}
+
 /* Équipes, bouton ⚡ Actions discret en haut : panneau plié
    par défaut, horaires de convocation modifiables par bloc,
    appliqués aux en-têtes des colonnes et à la Convocation. */
