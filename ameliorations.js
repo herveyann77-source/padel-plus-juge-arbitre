@@ -48,7 +48,8 @@ function photoMatchs(){
  data.matchs.forEach(function(m){
   matchs[m.key]={label:m.label,
    a:m.a?m.a.plain:(m.aLab||""),b:m.b?m.b.plain:(m.bLab||""),
-   etat:m.etat||"",score:m.score||"",wo:!!m.wo,
+   etat:m.etat||"",score:typeof scoreAffiche==="function"
+    ?scoreAffiche(m):(m.score||""),wo:!!m.wo,
    abandon:!!m.abandon,disqualifie:!!m.disqualifie,
    piste:m.pisteReelle||null,
    format:m.format||""};});
@@ -58,7 +59,8 @@ function photoMatchs(){
   presences:clone(CONV_STATE.presences||{})};}
 function scoreTxt(m){
  if(m.wo)return "WO";
- return (m.score||"")+(m.disqualifie
+ return (typeof scoreAffiche==="function"
+  ?scoreAffiche(m):(m.score||""))+(m.disqualifie
   ?" (disqualification)":m.abandon?" (abandon)":"");}
 function ajouterLignes(lignes){
  var maintenant=Date.now();

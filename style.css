@@ -4752,6 +4752,10 @@ gap:8px;width:100%;background:none;border:0;
 .ab-num:focus-visible{outline:3px solid #0aa887;outline-offset:2px}
 .ab-resume{margin:2px 0 0;font-size:14.5px;font-weight:600;color:#33475c}
 .ab-resume b{color:#0a2540;font-size:17px}
+/* v224 : qui abandonne, nommé en toutes lettres. */
+.ab-equipes{margin:6px 0 2px;font-size:15px;line-height:1.45;
+ color:#33475c;max-width:100%}
+.ab-equipes b{color:#0a2540}
 #screen-poules .pm-abandonzone{flex-direction:column;align-items:stretch}
 #screen-poules .pm-abandonzone .pm-valider{align-self:flex-start}
 #screen-poules .pm-abandonzone .pm-valider:disabled{
@@ -13188,6 +13192,20 @@ align-items:start}
 #screen-poules .pm-lancer-fermer:hover{background:#eef4f8;
  border-color:#0a2540}
 #screen-poules .pm-lancer-alerte{margin:0 0 12px}
+/* v225 : score ou WO sans piste, bien visible dans la
+   fenêtre Lancer quand aucune piste n'est libre. */
+.score-sans-piste{display:block;width:100%;min-height:54px;
+ margin-top:14px;padding:12px 18px;border:2px solid #0aa887;
+ border-radius:12px;background:#e6f8f3;color:#0a2540;
+ font-size:17px;font-weight:900;cursor:pointer}
+.score-sans-piste:hover{background:#d3f3e8;border-color:#00705c}
+.score-sans-piste:focus-visible{
+ outline:3px solid #0aa887;outline-offset:2px}
+body #screens #screen-poules .pmatch .pm-idcol
+ .pm-piste.sans-piste{white-space:nowrap}
+@media(max-width:1280px){
+ body #screens #screen-poules .pmatch .pm-idcol
+  .pm-piste.sans-piste{font-size:9px;letter-spacing:-.3px}}
 .lancer-annuler{display:block;width:100%;min-height:50px;
  margin-top:14px;padding:11px 18px;border:1.5px solid #b9c8d6;
  border-radius:12px;background:#ffffff;color:#0a2540;

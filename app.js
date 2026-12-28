@@ -317,6 +317,40 @@ function setsJeuxJoues(m){
    ?setsArret.map(function(x){return[x[1],x[0]];})
    :setsArret;}
  return parseScore(m.score);}
+/* v223, Yann 28/12/2026, poule D : abandon saisi à
+   7-6, l'écran écrivait 9-6 en gros chiffres, comme si
+   le match avait été joué jusqu'à 9-6. Le score montré
+   partout est donc le score réel au moment de l'arrêt,
+   7-6 abandon. Le score officiel FFT, 9-6, reste gardé
+   dans m.score pour le seul classement de poule et il
+   est écrit en petit à côté quand il sert. Même règle
+   pour une disqualification, pour tous les tournois. */
+function vainqueurEstEnBas(m){
+ if(!m)return false;
+ if(m.winnerSide===1)return true;
+ if(m.winnerSide===0)return false;
+ var gagnant=m.winner!=null?m.winner:m.winnerRef;
+ if(gagnant==null||!m.b)return false;
+ return gagnant===m.b||gagnant===m.b.teamId||
+  gagnant===m.b.id||gagnant===m.b.key;}
+function scoreAffiche(m){
+ if(!m)return "";
+ if(m.wo)return "WO";
+ if((m.abandon||m.disqualifie)&&m.scoreArret){
+  var sets=parseScore(m.scoreArret);
+  if(vainqueurEstEnBas(m))
+   sets=sets.map(function(x){return[x[1],x[0]];});
+  return sets.map(function(x){
+   return x[0]+"-"+x[1];}).join(" ");}
+ return m.score||"";}
+function scoreAfficheVainqueur(m){
+ if(!m)return "";
+ if((m.abandon||m.disqualifie)&&m.scoreArret)
+  return m.scoreArret;
+ var score=scoreAffiche(m);
+ if(!vainqueurEstEnBas(m))return score;
+ return parseScore(score).map(function(x){
+  return x[1]+"-"+x[0];}).join(" ");}
 function matchTermineNormal(m){
  return !!m&&m.etat==="termine"&&!m.wo&&
   !m.abandon&&!m.disqualifie;}
@@ -518,6 +552,8 @@ function resolvePool(letter,pools,state){
      &&mm.piste<=poolNbPistes())?mm.piste
      :poolPisteDefaut(letter,i+1,pools),
     pisteManuelle:typeof mm.piste==="number",
+    /* v225 : score entré sans lancer, aucune piste réelle. */
+    sansPiste:mm.etat==="termine"&&typeof mm.piste!=="number",
     format:mm.format||null,a:null,b:null,aSeed:null,bSeed:null,
     projete:false};
    return slot;});
@@ -558,6 +594,8 @@ function resolvePool(letter,pools,state){
     &&st.m[id].piste<=poolNbPistes())?st.m[id].piste
     :poolPisteDefaut(letter,i+1,pools),
    pisteManuelle:typeof st.m[id].piste==="number",
+   sansPiste:st.m[id].etat==="termine"&&
+    typeof st.m[id].piste!=="number",
    format:st.m[id].format||null,
    a:null,b:null,aSeed:null,bSeed:null,projete:false};
   byId[id]=s;return s;});
@@ -4939,6 +4977,9 @@ var PLAN_DEFAULT_JSON=JSON.stringify({places:{}});
 var planDragKey=null,planMoveKey=null,planLaunchKey=null;
 var planLaunchFormat=null;
 var planScoreKey=null,planScoreWinner=null;
+/* v225 : format choisi dans la fenêtre Lancer, gardé si
+   Yann entre un score ou un WO sans piste disponible. */
+var planScoreFormat=null;
 /* v217 : refus de correction écrit dans la zone de
    saisie elle-même, jamais en bandeau par-dessus
    l'écran. Cle : poule, tableau ou planning + match. */
@@ -5387,13 +5428,15 @@ function planBuild(){
   matchsRot
    .forEach(function(m){
     var moy=planDureeMoy(m);
-    if(m.etat==="termine"&&m.finiA){
+    if(m.etat==="termine"&&m.finiA&&(m.lanceA||m.duree)){
      m.finMin=planMinutesTs(m.finiA);
      m.debutMin=m.finMin-Math.round((m.duree||moy*60)/60);
      m.finExacte=true;}
     else if(m.etat==="termine"){
      /* v133 : sans heure de fin réelle, ce n'est pas une
-        fin exacte, c'est une estimation. */
+        fin exacte, c'est une estimation. v225 : même règle
+        pour un score entré sans piste, jamais lancé : son
+        heure de saisie n'est pas une fin de match. */
      m.debutMin=debutRot;
      m.finMin=debutRot+Math.round((m.duree||moy*60)/60);
      m.finExacte=false;}
@@ -5579,14 +5622,14 @@ function planTeamHTML(m,cote){
   var chiffres=m.wo
    ?"<span class='plan-digit "+(gagne?"setwin":"setlose")+
     "'>"+(gagne?"WO":"–")+"</span>"
-   :parseScore(m.score).map(function(x){
+   :parseScore(scoreAffiche(m)).map(function(x){
      var setGagne=x[cote]>x[1-cote];
      return "<span class='plan-digit "+
       (setGagne?"setwin":"setlose")+"'>"+x[cote]+"</span>";
     }).join("");
   var scoreLu=m.wo?"WO, forfait, compté "+
     poolWoScoreGagnant(m.format)+" au classement"
-   :(m.disqualifie?"Disqualification, score ":m.abandon?"Abandon, score ":"Score : ")+m.score;
+   :(m.disqualifie?"Disqualification, score ":m.abandon?"Abandon, score ":"Score : ")+scoreAffiche(m);
   score="<button type='button' class='plan-scoreclick"+
    "' data-plan-score='"+m.key+"' aria-label='"+m.label+
    ", "+scoreLu+
@@ -5667,7 +5710,8 @@ function planMatchHTML(m,suivant){
      Le score affiché est le seul geste : le toucher
      rouvre le tableau des scores. */
   actions=
-   "<span class='plan-next'>Piste "+m.piste+
+   "<span class='plan-next'>"+(m.pisteReelle
+    ?"Piste "+m.pisteReelle:"Sans piste")+
    (m.duree?" · durée "+Math.round(m.duree/60)+" min":"")+"</span>"+
    ("<button type='button' class='plan-balles pm-balles"+
      (m.balles?" donnees":"")+"' data-plan-balles='"+m.key+
@@ -5879,7 +5923,7 @@ function planOuvrirLancement(key){
  planRenderLancement();}
 function planFermerLancement(){
  planLaunchKey=null;planLaunchFormat=null;
- planScoreKey=null;planScoreWinner=null;
+ planScoreKey=null;planScoreWinner=null;planScoreFormat=null;
  planScoreAbandon=false;planScoreAutre=false;
  planScoreAbandonSel=null;
  planScoreSaisie=null;planScoreSpecial=null;
@@ -5929,9 +5973,17 @@ function planRenderLancement(){
    "data-plan-format",contexteFormatMatch(m))+
   lxPisteSection(data.nbPistes,boutons)+
   (!deja&&!libres
-   ?"<p class='lx-hint'>Aucune piste "+
-    "libre : impossible de lancer pour le moment, attendez la "+
-    "fin d'un match en cours.</p>":"")+
+   ?"<p class='lx-hint'>Aucune piste libre : impossible de "+
+    "lancer pour le moment. Vous pouvez attendre la fin d'un "+
+    "match en cours, ou entrer un score ou un WO sans piste "+
+    "avec le bouton ci-dessous.</p>":"")+
+  /* v225, Yann : gagner du temps quand le résultat est déjà
+     connu, par exemple un WO pour la suite du tournoi, sans
+     attendre qu'une piste se libère. */
+  "<button type='button' class='score-sans-piste' "+
+  "data-plan-score-sans-piste aria-label='Entrer un score ou "+
+  "un WO pour "+m.label+" sans piste, sans lancer le match'>"+
+  "Entrer un score ou un WO sans piste</button>"+
   "<button type='button' class='lancer-annuler' data-plan-close"+
   " aria-label='Annuler et fermer sans lancer ce match'>"+
   "× Annuler — ne pas lancer</button>"+
@@ -6021,16 +6073,21 @@ function planLancer(piste){
 function planScoreRefs(m){
  return m.source==="poule"
   ?[m.a.teamId,m.b.teamId]:[m.a.key,m.b.key];}
-function planOuvrirScore(key,cote){
+function planOuvrirScore(key,cote,formatChoisi){
  correctionRefus=null;
  var m=planBuild().byKey[key];
- if(!m||(m.etat!=="termine"&&m.etat!=="encours")||!m.a||!m.b)return;
+ /* v225 : un match prêt, équipes connues, peut recevoir son
+    score ou son WO sans être lancé et sans piste libre. */
+ if(!m||(m.etat!=="termine"&&m.etat!=="encours"&&
+    m.etat!=="pret")||!m.a||!m.b)return;
  /* v217, Yann : même suite déjà lancée, le score seul
     se corrige, sans réinitialiser le match ni son temps.
     Changer le vainqueur dans ce cas reste refusé à la
     validation, en toutes lettres. */
  planMoveKey=null;planLaunchKey=null;planLaunchFormat=null;
  planScoreKey=key;
+ planScoreFormat=(matchFormatValide(formatChoisi)||
+  formatChoisi==="S6")?formatChoisi:null;
  planScoreWinner=m.etat==="termine"?m.winnerRef
   :(cote!=null?planScoreRefs(m)[cote]:null);
  planScoreAbandon=false;planScoreAutre=false;
@@ -6040,9 +6097,10 @@ function planOuvrirScore(key,cote){
 function planRenderScore(){
  var ov=document.getElementById("planOverlay");if(!ov)return;
  var m=planBuild().byKey[planScoreKey];
- if(!m||(m.etat!=="termine"&&m.etat!=="encours")||!m.a||!m.b){
+ if(!m||(m.etat!=="termine"&&m.etat!=="encours"&&
+    m.etat!=="pret")||!m.a||!m.b){
   planFermerLancement();return;}
- var refs=planScoreRefs(m),fmt=m.format;
+ var refs=planScoreRefs(m),fmt=planScoreFormat||m.format;
  var equipes=[m.a,m.b];
  var multiP=saisieMultiSets(fmt);
  var titreP=m.etat==="termine"?"Corriger le score":"Entrer le score";
@@ -6137,13 +6195,16 @@ function planRenderScore(){
    html+="<div class='bm-zone'><p class='bm-step'>"+
     "Score au moment de "+(planScoreArretMode==="disqualification"?"la disqualification":"l'abandon")+" — <b>touchez les chiffres</b>, "+
     "vainqueur à gauche :</p>"+
+    abandonEquipesHTML(vainqueur.plain,
+     (planScoreWinner===refs[0]?m.b:m.a).plain,
+     planScoreArretMode)+
     abandonChoixHTML(planScoreAbandonSel,
      "data-plan-score-abandon-num",fmt)+
     "<button type='button' class='bm-valider'"+
     " data-plan-score-valider-abandon"+
     (abPret?"":" disabled")+">Valider "+(planScoreArretMode==="disqualification"?"la disqualification":"l'abandon")+"</button>"+
-    "<p class='bm-hint'>Classement selon le score réel : "+
-    "2 points au vainqueur, 1 point à l’équipe qui abandonne, score officiel compté en sets et jeux.</p></div>";}
+    "<p class='bm-hint'>"+
+    "Le score affiché restera celui de l'arrêt. Au classement de poule seulement, les jeux restants sont comptés au vainqueur : 2 points au vainqueur, 1 point à l’équipe qui abandonne.</p></div>";}
   if(planScoreAutre){
    var nbSets=["D1","D2","E","F"].indexOf(fmt)>=0?1:3;
    var champs="";
@@ -6166,16 +6227,19 @@ function planRenderScore(){
  if(close)close.focus();}
 function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
  var m=planBuild().byKey[planScoreKey];
- if(!m||(m.etat!=="termine"&&m.etat!=="encours")||
-    planScoreWinner==null)return;
+ if(!m||(m.etat!=="termine"&&m.etat!=="encours"&&
+    m.etat!=="pret")||planScoreWinner==null)return;
  var correctionP=m.etat==="termine";
- /* v217 : suite déjà lancée, seul le score du même
+ var sansPisteP=m.etat==="pret";
+ var fmtP=planScoreFormat||m.format;
+ /* v217 puis v224 : suite déjà lancée, le score du même
     vainqueur peut changer, sans réinitialiser le match
-    ni son temps. */
+    ni son temps, y compris passer un 9-6 déjà enregistré
+    en abandon à 7-6 du même vainqueur (poule D, match 3,
+    Yann 28/12/2026). Seul le changement de vainqueur
+    reste refusé dans ce cas. */
  if(correctionP&&m.verrouille&&
-    (planScoreWinner!==m.winnerRef||!!wo!==!!m.wo||
-     !!abandon!==!!m.abandon||
-     !!disqualifie!==!!m.disqualifie)){
+    planScoreWinner!==m.winnerRef){
   correctionRefus={cle:"planning-"+m.key,
    texte:"La suite est déjà lancée : vous pouvez "+
     "corriger le score du même vainqueur, par exemple "+
@@ -6193,7 +6257,7 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
  var refs=planScoreRefs(m);
  var vainqueur=planScoreWinner===refs[0]?m.a:m.b;
  var scoreOfficielP=(abandon||disqualifie)
-  ?abandonScoreOfficiel(scoreGagnant,m.format):scoreGagnant;
+  ?abandonScoreOfficiel(scoreGagnant,fmtP):scoreGagnant;
  var scoreOriente=wo?"WO"
   :(planScoreWinner===refs[0]?scoreOfficielP
    :parseScore(scoreOfficielP).map(function(x){
@@ -6203,6 +6267,28 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
   var slot=resolvePool(m.letter,ctxS.pools,ctxS.state).filter(function(s){
    return s.id===m.slotId;})[0];
   var st=ctxS.state[m.letter].m[m.slotId];
+  if(sansPisteP){
+   /* Même renumérotation qu'un score entré depuis les
+      Poules, puis aucun faux numéro de piste, aucune fausse
+      durée et aucune balle comptée pour un match non lancé. */
+   var etatsSP={};
+   resolvePool(m.letter,ctxS.pools,ctxS.state).forEach(function(x){
+    etatsSP[x.id]=x.etat;});
+   var cibleSP=ctxS.state[m.letter].ordre.findIndex(function(x){
+    return etatsSP[x]!=="termine"&&etatsSP[x]!=="encours";});
+   var fromSP=ctxS.state[m.letter].ordre.indexOf(m.slotId);
+   if(cibleSP>=0&&fromSP>cibleSP){
+    ctxS.state[m.letter].ordre.splice(fromSP,1);
+    ctxS.state[m.letter].ordre.splice(cibleSP,0,m.slotId);}
+   var compSP={o1:"o2",o2:"o1",c1:"c2",c2:"c1",q:"r",r:"q"}[m.slotId];
+   if(compSP&&etatsSP[compSP]!=="termine"&&
+      etatsSP[compSP]!=="encours"&&cibleSP>=0){
+    var fromCompSP=ctxS.state[m.letter].ordre.indexOf(compSP);
+    if(fromCompSP!==cibleSP+1){
+     ctxS.state[m.letter].ordre.splice(fromCompSP,1);
+     ctxS.state[m.letter].ordre.splice(cibleSP+1,0,compSP);}}
+   st.piste=null;st.lanceA=null;st.duree=null;st.balles=false;
+   st.chronoPauseA=null;st.chronoPauseTotal=0;}
   /* Équipes figées telles qu'écrites ; heure de fin et durée
      du match ne bougent pas, c'est une correction. */
   st.a=slot.a;st.b=slot.b;
@@ -6210,14 +6296,17 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
   st.wo=!!wo;st.abandon=!!abandon;st.disqualifie=!!disqualifie;st.score=scoreOriente;
   st.scoreArret=(abandon||disqualifie)?scoreGagnant:null;
   if(!correctionP){st.finiA=Date.now();st.duree=dureeP;}
-  if(!matchFormatValide(st.format))st.format=m.format;
+  st.format=fmtP;
  }else{
   var patchP={etat:"termine",
    equipesLancees:[m.a?m.a.teamId:null,m.b?m.b.teamId:null],
    winner:planScoreWinner,wo:!!wo,abandon:!!abandon,disqualifie:!!disqualifie,
-   format:m.format,score:scoreOriente,
+   format:fmtP,score:scoreOriente,
    scoreArret:(abandon||disqualifie)?scoreGagnant:null};
   if(!correctionP){patchP.finiA=Date.now();patchP.duree=dureeP;}
+  if(sansPisteP){patchP.piste=null;patchP.lanceA=null;
+   patchP.duree=null;patchP.balles=false;
+   patchP.chronoPauseA=null;patchP.chronoPauseTotal=0;}
   bracketSetMatch(m.defId,patchP);}
  planFermerLancement();
  /* Correction : l'aval repart à lancer, jamais un vainqueur
@@ -6251,14 +6340,16 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
   vainqueur.plain+" gagne "+
   (wo?"par WO, compté "+poolWoScoreGagnant(m.format)+
    " au classement"
-   :disqualifie?"par disqualification, arrêt à "+scoreGagnant+
-    ", score officiel "+scoreOfficielP
-   :disqualifie?"par disqualification, arrêt à "+scoreGagnant+
-    ", score officiel "+scoreOfficielB
-   :abandon?"par abandon, arrêt à "+scoreGagnant+
-    ", score officiel "+scoreOfficielP:scoreGagnant)+
+   :disqualifie?"par disqualification à "+scoreGagnant+
+    (m.source==="poule"
+     ?", classement de poule compté "+scoreOfficielP:"")
+   :abandon?"par abandon à "+scoreGagnant+
+    (m.source==="poule"
+     ?", classement de poule compté "+scoreOfficielP:"")
+   :scoreGagnant)+
   (avalPlan?". "+avalPlan+" match"+(avalPlan>1?"s":"")+
    " en aval remis à lancer":"")+
+  (sansPisteP?". Entré sans piste, sans lancer le match":"")+
   ". Classement, tableau et planning recalculés. "+
   "Annuler, en haut, peut défaire.",5600);}
 /* Gestes du Planning : lancer, déplacer au toucher,
@@ -6267,6 +6358,12 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
 document.addEventListener("click",function(e){
  /* Correction du score : clic sur le score d'un match terminé,
     puis la fenêtre en 2 clics, comme dans les Poules. */
+ var scoreSansPiste=e.target.closest(
+  "[data-plan-score-sans-piste]");
+ if(scoreSansPiste){
+  var cleSP=planLaunchKey,formatSP=planLaunchFormat;
+  if(cleSP)planOuvrirScore(cleSP,null,formatSP);
+  return;}
  var scoreToggle=e.target.closest("[data-plan-score-toggle]");
  if(scoreToggle){planFermerLancement();renderPlanning();return;}
  var coupeBtn=e.target.closest("[data-plan-coupe]");
@@ -6347,7 +6444,8 @@ document.addEventListener("click",function(e){
     +abNum.getAttribute("data-val");
    planRenderScore();return;}
   if(e.target.closest("[data-plan-score-valider-abandon]")){
-   if(!abandonSelPret(planScoreAbandonSel,(planBuild().byKey[planScoreKey]||{}).format)){
+   if(!abandonSelPret(planScoreAbandonSel,
+      planScoreFormat||(planBuild().byKey[planScoreKey]||{}).format)){
     toast("Touchez le score au moment de l'abandon, "+
      "vainqueur à gauche.");return;}
    planAppliquerScore(abandonSelScore(planScoreAbandonSel),false,
@@ -6368,7 +6466,7 @@ document.addEventListener("click",function(e){
       "gagnant. Vérifiez les jeux entrés.");return;}
     sets.push(w+"-"+l);if(w>l)gw++;else gl++;}
    var requis=mScore&&["D1","D2","E","F"].indexOf(
-    mScore.format)>=0?1:2;
+    planScoreFormat||mScore.format)>=0?1:2;
    if(!sets.length||gw<requis||gl>=gw){
     toast("Ce score ne donne pas la victoire à l'équipe "+
      "choisie. Touchez d'abord la bonne équipe gagnante, ou "+
@@ -6561,7 +6659,7 @@ function renderVueJoueur(){
      x.l+" · M"+m.num+"</p>"+
      "<div class='mrow'><span class='team'>"+teamName(m.a)+
      "</span><span class='score"+(m.winner===m.a?" win":"")+
-     "'>"+(m.wo?"WO":(m.score||"")+
+     "'>"+(m.wo?"WO":scoreAffiche(m)+
       (m.disqualifie?" (disqualification)":
        m.abandon?" (abandon)":""))+"</span></div>"+
      "<div class='mrow'><span class='team'>"+teamName(m.b)+
@@ -6608,8 +6706,8 @@ function tvNomEqPoints(eq,lab,arbre,avantTS){
    "</span><em>"+(i?eq.r2:eq.r1)+"</em></span>";}).join("");}
 function tvScoreEq(m,side){
  if(m.wo)return m.winnerSide===side?"WO":"";
- if(m.etat!=="termine"||!m.score)return "";
- var sets=parseScore(m.score);
+ if(m.etat!=="termine"||!scoreAffiche(m))return "";
+ var sets=parseScore(scoreAffiche(m));
  return sets.map(function(x){return x[side];}).join(" ");}
 function tvMatchCard(m,cls){
  /* Yann, 26/12/2026 : « À VENIR » enlevé partout dans
@@ -6809,9 +6907,10 @@ function tvMatchsParPoule(matchs){
    matchs hors poule ont leur propre encart, après les
    poules. */
 function tvResultatLigne(m){
- /* v216 : abandon et disqualification écrits en
-    petit sous le score officiel, jamais coupés. */
- var score=m.wo?"WO":(m.score||"")+
+ /* v216 puis v223 : score réel d'arrêt en gros,
+    abandon et disqualification écrits en petit
+    dessous, jamais coupés. */
+ var score=m.wo?"WO":scoreAffiche(m)+
   (m.disqualifie?"<small>disqualification</small>":
    m.abandon?"<small>abandon</small>":"");
  var lab=m.source==="poule"?"M"+m.num:(m.labelCourt||m.label||"");
@@ -6930,7 +7029,9 @@ function tvArbreCarte(def,data,uneLigne){
   etat:r.etat||"attente",a:r.a,b:r.b,
   aBadge:tvBadgeEquipe(r.a),bBadge:tvBadgeEquipe(r.b),
   aLab:d.a&&d.a.label,bLab:d.b&&d.b.label,
-  score:r.st&&r.st.score,wo:r.st&&r.st.wo,
+  score:r.st&&r.st.score,scoreArret:r.st&&r.st.scoreArret,
+  abandon:!!(r.st&&r.st.abandon),
+  disqualifie:!!(r.st&&r.st.disqualifie),wo:r.st&&r.st.wo,
   winnerSide:r.etat==="termine"&&r.winner
    ?(r.winner.key===(r.a&&r.a.key)?0:1):null},
   uneLigne?"classligne":"arbre");}
@@ -7140,7 +7241,7 @@ function tvPagesStats(plan){
  function scoreMatch(m){
   if(!m)return "";
   if(m.wo)return "WO";
-  return (m.score||"")+(m.disqualifie
+  return scoreAffiche(m)+(m.disqualifie
    ?" · disqualification":m.abandon?" · abandon":"");}
  var cartes=[
   [finis.length+" / "+plan.matchs.length,"matchs terminés","Le tournoi avance"],
@@ -8129,7 +8230,7 @@ function renderTV(){
     return "<span class='tvticker-item'><b>"+
      tvEsc(m.labelCourt||m.label)+"</b> "+
      tvNomEq(m.a,m.aLab)+" <em>"+
-     tvEsc(m.wo?"WO":(m.score||"")+
+     tvEsc(m.wo?"WO":scoreAffiche(m)+
       (m.disqualifie?" · disqualification":
        m.abandon?" · abandon":""))+"</em> "+
      tvNomEq(m.b,m.bLab)+"</span>";}).join("");
@@ -17749,6 +17850,22 @@ function abandonSelPret(sel,code){
     return x&&x[0]!=null&&x[1]!=null;}))return false;
  }else if(sel.w==null||sel.l==null)return false;
  return abandonScoreValide(sel,code);}
+/* v224, Yann 28/12/2026, poule D match 3 : le score
+   était déjà enregistré 9-6, en réalité abandon à 7-6,
+   et l'écran ne demandait pas quelle équipe avait
+   abandonné. La zone d'abandon nomme donc les deux
+   équipes en toutes lettres, partout où elle s'ouvre :
+   qui abandonne, qui gagne par abandon, et comment
+   changer d'équipe si ce n'est pas la bonne. */
+function abandonEquipesHTML(vainqueurNom,perdantNom,mode){
+ var dq=mode==="disqualification";
+ return "<p class='ab-equipes'><b>Qui "+
+  (dq?"est disqualifié":"abandonne")+" ? "+
+  perdantNom+"</b> "+(dq?"est disqualifié":"abandonne")+
+  ". <b>"+vainqueurNom+"</b> gagne par "+
+  (dq?"disqualification":"abandon")+
+  ". Si ce n'est pas la bonne équipe, touchez l'autre "+
+  "équipe dans « Qui a gagné ? » ci-dessus.</p>";}
 function abandonChoixHTML(sel,attrs,code){
  /* v116 : score complet au moment de l'arrêt, set par set,
     vainqueur à gauche. Le score officiel FFT est calculé
@@ -17778,7 +17895,7 @@ function abandonChoixHTML(sel,attrs,code){
    rangee(si,"w","Vainqueur")+
    rangee(si,"l","Équipe qui abandonne");});
  h+="<p class='ab-resume'>"+(pret
-  ?"Arrêt à <b>"+arret+"</b> · score officiel enregistré : <b>"+
+  ?"Arrêt validé à <b>"+arret+"</b> · classement de poule compté <b>"+
    abandonScoreOfficiel(arret,code)+"</b> (vainqueur à gauche)."
   :rempli?"Ce score d'arrêt est impossible, ou le match "+
    "était déjà gagné ou perdu : corrigez les chiffres."
@@ -17936,8 +18053,11 @@ function poolMatchHTML(letter,s,slots){
      set, colonnes alignées : équipe du haut 4 3 10, équipe du
      bas 1 4 0. WO et Abandon : le score compté / au moment de
      l'arrêt, réparti de la même façon entre les deux lignes. */
+  /* v223 : en gros chiffres, le score réel d'arrêt
+     (7-6 abandon), jamais le score officiel 9-6. */
   var scoreVainqueur=s.wo?poolWoScoreGagnant(fmt)
-   :s.winner===s.a?s.score
+   :scoreAfficheVainqueur(s);
+  var scoreOfficielVainqueur=s.winner===s.a?s.score
    :parseScore(s.score).map(function(x){
      return x[1]+"-"+x[0];}).join(" ");
   var setsAB=(s.wo||s.abandon||s.disqualifie)
@@ -17947,9 +18067,11 @@ function poolMatchHTML(letter,s,slots){
   var scoreAria=s.wo
    ?"WO, forfait, compté "+scoreVainqueur+" au classement"
    :s.disqualifie
-   ?"Disqualification, score "+scoreVainqueur+" dans le sens du vainqueur"
+   ?"Disqualification à "+scoreVainqueur+
+    ", classement de poule compté "+scoreOfficielVainqueur
    :s.abandon
-   ?"Abandon, score "+scoreVainqueur+" dans le sens du vainqueur"
+   ?"Abandon à "+scoreVainqueur+
+    ", classement de poule compté "+scoreOfficielVainqueur
    :"Score : "+s.score+(scoreTB(s.score,fmt)?", jeu décisif":"");
   rowScores=[0,1].map(function(cote){
    return "<button type='button' class='pm-rowscore'"+scoreAttrs+
@@ -17960,14 +18082,10 @@ function poolMatchHTML(letter,s,slots){
       (x[cote]>x[1-cote]?" setwin":"")+"' aria-hidden='true'>"+
       x[cote]+"</span>";}).join("")+"</button>";});
   meta=s.wo?"WO — forfait, compté "+scoreVainqueur+" au classement"
-   :s.disqualifie?"Disqualification — score officiel "+scoreVainqueur+
-    (s.scoreArret?" (arrêt à "+
-     (s.winner===s.a?s.scoreArret:parseScore(s.scoreArret).map(function(x){return x[1]+"-"+x[0];}).join(" "))+
-     " dans le sens des équipes)":"")
-   :s.abandon?"Abandon — score officiel "+scoreVainqueur+
-    (s.scoreArret?" (arrêt à "+
-     (s.winner===s.a?s.scoreArret:parseScore(s.scoreArret).map(function(x){return x[1]+"-"+x[0];}).join(" "))+
-     " dans le sens des équipes)":"")
+   :s.disqualifie?"Disqualification à "+scoreVainqueur+
+    " · classement de poule compté "+scoreOfficielVainqueur
+   :s.abandon?"Abandon à "+scoreVainqueur+
+    " · classement de poule compté "+scoreOfficielVainqueur
    :(scoreTB(s.score,fmt)?"Jeu décisif (TB) · ":"")+
     (s.duree!=null?"durée "+Math.round(s.duree/60)+" min":"terminé");}
  else if(s.etat==="encours")etatTop="";
@@ -18179,13 +18297,16 @@ function poolMatchHTML(letter,s,slots){
     deplie+="<div class='pm-autre pm-abandonzone'>"+
      "<p class='pm-step'>Score au moment de "+(poolArretMode==="disqualification"?"la disqualification":"l'abandon")+" — "+
      "<b>touchez les chiffres</b>, vainqueur à gauche :</p>"+
+     abandonEquipesHTML(teamPlain(poolSelWinner.teamId),
+      teamPlain(poolSelWinner.teamId===s.a?s.b:s.a),
+      poolArretMode)+
      abandonChoixHTML(poolAbandonSel,
       "data-pm-action='abandon-num' data-match='"+s.id+"'",fmtSaisie)+
      "<button type='button' class='pm-valider'"+
      " data-pm-action='valider-abandon' data-match='"+s.id+"'"+
      (abPret?"":" disabled")+">Valider "+(poolArretMode==="disqualification"?"la disqualification":"l'abandon")+"</button>"+
-     "<span class='pm-hint'>Classement selon le score réel : "+
-     "2 points au vainqueur, 1 point à l’équipe qui abandonne, score officiel compté en sets et jeux.</span></div>";}
+     "<span class='pm-hint'>"+
+     "Le score affiché restera celui de l'arrêt. Au classement de poule seulement, les jeux restants sont comptés au vainqueur : 2 points au vainqueur, 1 point à l’équipe qui abandonne.</span></div>";}
    if(poolAutreOpen===letter+"-"+s.id){
     var nbSets=["D1","D2","E","F"].indexOf(fmtSaisie)>=0?1:3;
     var champs="";
@@ -18241,8 +18362,16 @@ function poolMatchHTML(letter,s,slots){
     "data-pm-format data-match='"+s.id+"'","poule")+
    lxPisteSection(nbPL,boutonsL)+
    (!dejaLancer&&!libres?"<p class='lx-hint'>"+
-    "Aucune piste libre : impossible de lancer pour le moment, "+
-    "attendez la fin d'un match en cours.</p>":"")+
+    "Aucune piste libre : impossible de lancer pour le moment. "+
+    "Vous pouvez attendre la fin d'un match en cours, ou entrer "+
+    "un score ou un WO sans piste avec le bouton ci-dessous.</p>":"")+
+   /* v225, Yann : résultat déjà connu, par exemple WO pour la
+      suite du tournoi, entré tout de suite sans piste libre. */
+   "<button type='button' class='score-sans-piste'"+
+   " data-pm-action='score-sans-piste' data-match='"+s.id+"'"+
+   " aria-label='Entrer un score ou un WO pour M"+s.num+
+   " sans piste, sans lancer le match'>"+
+   "Entrer un score ou un WO sans piste</button>"+
    "<button type='button' class='lancer-annuler'"+
    " data-pm-action='lancer-fermer' data-match='"+s.id+"'"+
    " aria-label='Annuler et fermer sans lancer le match M"+s.num+"'>"+
@@ -18294,9 +18423,12 @@ function poolMatchHTML(letter,s,slots){
    ?parseScore(scoreVainqueur).map(function(x){
      return s.winner===s.a?x:[x[1],x[0]];})
    :parseScore(s.score);
-  scoreCol="<button type='button' class='pm-scorecol' data-pm-action='score-open' data-match='"+s.id+"' aria-expanded='"+scoreOuvert+"'"+(peutCorriger?" title='Touchez le score pour le modifier'":" disabled")+">"+
+  scoreCol="<button type='button' class='pm-scorecol' data-pm-action='score-open' data-match='"+s.id+"' aria-expanded='"+scoreOuvert+"' aria-label='"+scoreAria+", touchez pour modifier le score uniquement'"+(peutCorriger?" title='Touchez le score pour le modifier'":" disabled")+">"+
    setsCol.map(function(x){return "<span class='pm-setpair'><span class='pm-digit"+(x[0]>x[1]?" setwin":"")+"'>"+x[0]+"</span><span class='pm-dash'>-</span><span class='pm-digit"+(x[1]>x[0]?" setwin":"")+"'>"+x[1]+"</span></span>";}).join("")+
-   (s.duree!=null?"<span class='pm-duree2'>durée "+Math.round(s.duree/60)+" min</span>":"")+"</button>";}
+   ((s.abandon||s.disqualifie)
+    ?"<span class='pm-duree2'>"+(s.abandon?"abandon":"disqualification")+
+     " · compté "+scoreOfficielVainqueur+"</span>"
+    :s.duree!=null?"<span class='pm-duree2'>durée "+Math.round(s.duree/60)+" min</span>":"")+"</button>";}
  var corpsMulti=multi
   ?"<div class='pm-multirows'>"+pmRow("a",rowScores[0])+
    pmRow("b",rowScores[1])+
@@ -18326,7 +18458,8 @@ function poolMatchHTML(letter,s,slots){
     "' aria-label='M"+s.num+" : piste "+s.piste+
     ", touchez pour changer de piste' title='Changer de piste'>"+
     "Piste "+s.piste+"</button>"
-   :"<span class='pm-piste'>Piste "+s.piste+"</span>")+
+   :"<span class='pm-piste"+(s.sansPiste?" sans-piste":"")+
+    "'>"+(s.sansPiste?"Sans piste":"Piste "+s.piste)+"</span>")+
   "</span>"+corpsMulti+
   "<span class='pm-ballescol'>"+balles+"</span></div>"+
   deplie+"</article>";}
@@ -19108,8 +19241,10 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
      9-5 devenu 9-4, sans réinitialiser le match ni son
      temps. Lancement, fin, durée, piste et balles ne
      bougent pas. Si la suite de la poule est déjà lancée,
-     seul le score du même vainqueur peut changer : changer
-     le vainqueur, la nature du résultat ou le format est
+     le score du même vainqueur peut changer, y compris
+     passer un 9-6 déjà enregistré en abandon à 7-6 du
+     même vainqueur (v224, poule D match 3, Yann
+     28/12/2026) : changer le vainqueur ou le format reste
      refusé en toutes lettres, sans rien effacer. */
   var ordreAvant=correction
    ?poolStandings(letter,poolCtx().pools,poolCtx().state)
@@ -19124,9 +19259,7 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
      poolFormatChoix.matchId===s.id&&
      matchFormatValide(poolFormatChoix.code))
     ?poolFormatChoix.code:matchFormatEffectif(m.format,null);
-   if(suiteLancee&&(winnerId!==m.winner||!!wo!==!!m.wo||
-       !!abandon!==!!m.abandon||
-       !!disqualifie!==!!m.disqualifie||
+   if(suiteLancee&&(winnerId!==m.winner||
        formatVoulu!==matchFormatEffectif(m.format,null))){
     correctionRefus={cle:"poule-"+letter+"-"+s.id,
      texte:"La suite de la poule est déjà lancée : "+
@@ -19136,7 +19269,12 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
     refreshPool();return;}}
   /* Score entré : les équipes écrites sont figées telles quelles */
   m.a=s.a;m.b=s.b;
-  if(s.etat==="pret")reordonnerApresChoix(letter,s.id);
+  if(s.etat==="pret"){
+   reordonnerApresChoix(letter,s.id);
+   /* Score ou WO entré sans lancer : aucun faux numéro de
+      piste, aucune fausse durée, aucune balle comptée. */
+   m.piste=null;m.lanceA=null;m.duree=null;m.balles=false;
+   m.chronoPauseA=null;m.chronoPauseTotal=0;}
   m.etat="termine";m.winner=winnerId;m.wo=!!wo;m.abandon=!!abandon;m.disqualifie=!!disqualifie;
   if(!correction)m.finiA=Date.now();
   var ancienFormat=m.format;
@@ -19183,14 +19321,15 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    teamPlain(winnerId)+" gagne "+
    (wo?"par WO, compté "+poolWoScoreGagnant(m.format)+
     " au classement"
-    :disqualifie?"par disqualification, arrêt à "+scoreGagnant+
-     ", score officiel "+abandonScoreOfficiel(scoreGagnant,m.format)
-    :abandon?"par abandon, arrêt à "+scoreGagnant+
-     ", score officiel "+abandonScoreOfficiel(scoreGagnant,m.format)
+    :disqualifie?"par disqualification à "+scoreGagnant+
+     ", classement de poule compté "+abandonScoreOfficiel(scoreGagnant,m.format)
+    :abandon?"par abandon à "+scoreGagnant+
+     ", classement de poule compté "+abandonScoreOfficiel(scoreGagnant,m.format)
     :scoreGagnant)+
    (formatChange?". Format changé en "+formatChange:"")+
    (avalCorr?". "+avalCorr+" match"+(avalCorr>1?"s":"")+
     " en aval remis à lancer, les qualifiés ont pu changer":"")+
+   (s.etat==="pret"?". Entré sans piste, sans lancer le match":"")+
 ". Classement recalculé.",5200);}
  zone.addEventListener("click",function(e){
   var btn=e.target.closest("[data-pm-action]");
@@ -19449,6 +19588,17 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
     (st.m[id].balles?"données ✓":"remises à donner")+
     ". Sauvegardé à l'instant.");
    return;}
+  if(action==="score-sans-piste"){
+   if(s.etat!=="pret")return;
+   /* Le format choisi dans le panneau Lancer suit dans la
+      saisie du score ; rien n'est lancé, aucune piste prise. */
+   poolFormatChoix=matchFormatValide(poolLancerFormat)
+    ?{letter:letter,matchId:id,code:poolLancerFormat}:null;
+   poolFormatOpen=null;poolSaisie=null;poolSelWinner=null;
+   poolAutreOpen=null;poolAbandonOpen=null;poolAbandonSel=null;
+   poolScoreOpen=letter+"-"+id;poolLancerOpen=null;
+   poolPisteOpen=null;
+   refreshPool();return;}
   if(action==="lancer-fermer"){
    /* Fermeture seule : aucun lancement, aucun changement de
       format, piste, score ou présence, aucune sauvegarde. */
@@ -20832,11 +20982,15 @@ function bracketRowHTML(r,cote){
      "<span class='bm-tiret'>—</span></span>";}
   else{
    var idx=cote==="a"?0:1;
-   var boxes=parseScore(r.st.score).map(function(x){
+   var scoreMontre=scoreAffiche({score:r.st.score,
+    scoreArret:r.st.scoreArret,abandon:r.st.abandon,
+    disqualifie:r.st.disqualifie,wo:r.st.wo,
+    winner:r.st.winner,a:r.a,b:r.b});
+   var boxes=parseScore(scoreMontre).map(function(x){
     return "<span class='bm-box"+(x[idx]>x[1-idx]?" win":"")+"'>"+
      x[idx]+"</span>";}).join("");
    score="<button type='button' class='bm-score'"+attrs+
-    " aria-label='Score : "+r.st.score+
+    " aria-label='Score : "+scoreMontre+
     (r.st.disqualifie?", disqualification":r.st.abandon?", abandon":"")+
     (r.verrouille?"":", touchez pour modifier")+"'>"+boxes+
     "</button>";}}
@@ -21558,8 +21712,15 @@ function bmRender(){
     r.etat==="pret"?"Touchez une piste libre pour lancer":
      "Touchez une piste libre pour changer")+
    (!dejaBm&&!libres?"<p class='lx-hint'>"+
-    "Aucune piste libre : impossible de lancer pour le moment, "+
-    "attendez la fin d'un match en cours.</p>":"")+
+    "Aucune piste libre : impossible de lancer pour le moment. "+
+    "Vous pouvez attendre la fin d'un match en cours, ou entrer "+
+    "un score ou un WO sans piste avec le bouton ci-dessous.</p>":"")+
+   (r.etat==="pret"
+    ?"<button type='button' class='score-sans-piste' "+
+     "data-bm-action='score-sans-piste' data-match='"+r.def.id+"' "+
+     "aria-label='Entrer un score ou un WO pour "+r.def.label+
+     " sans piste, sans lancer le match'>"+
+     "Entrer un score ou un WO sans piste</button>":"")+
    "<button type='button' class='lancer-annuler' data-bm-close"+
    " aria-label='Annuler et fermer sans "+
    (r.etat==="pret"?"lancer ce match":"changer de piste")+"'>"+
@@ -21568,7 +21729,8 @@ function bmRender(){
  else{
   var titre=r.etat==="termine"?"Corriger le score":"Entrer le score";
   var refusB=correctionRefusHTML("tableau-"+r.def.id);
-  var fmtB=matchFormatEffectif(r.st.format,r.def);
+  var fmtB=matchFormatEffectif(
+   bmOpen.format||r.st.format,r.def);
   var multiB=saisieMultiSets(fmtB);
   if(multiB&&!bmOpen.special){
    /* Formats A, B, C : saisie set par set, comme dans les Poules. */
@@ -21660,6 +21822,9 @@ function bmRender(){
     html+="<div class='bm-zone'><p class='bm-step'>"+
      "Score au moment de "+(bmOpen.arretMode==="disqualification"?"la disqualification":"l'abandon")+" — <b>touchez les chiffres</b>, "+
      "vainqueur à gauche :</p>"+
+     abandonEquipesHTML(vainqueur.plain,
+      (bmOpen.winnerKey===r.a.key?r.b:r.a).plain,
+      bmOpen.arretMode)+
      abandonChoixHTML(bmOpen.abandonSel,
       "data-bm-action='abandon-num' data-match='"+r.def.id+"'",fmt)+
      "<button type='button' class='bm-valider'"+
@@ -21747,21 +21912,21 @@ function bracketSetMatch(id,patch){
 function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon,disqualifie){
  var vainqueur=winnerKey===r.a.key?r.a:r.b;
  var correction=r.etat==="termine";
- /* v217, Yann : corriger le score uniquement, sans
-    réinitialiser le match ni son temps, même si la suite
-    du tableau est déjà lancée. Dans ce cas, seul le score
-    du même vainqueur peut changer. */
+ /* v217 puis v224, Yann : corriger le score uniquement,
+    sans réinitialiser le match ni son temps, même si la
+    suite du tableau est déjà lancée. Le score du même
+    vainqueur peut changer, y compris passer en abandon ;
+    seul le changement de vainqueur reste refusé. */
  if(correction&&r.verrouille&&
-    (winnerKey!==r.st.winner||!!wo!==!!r.st.wo||
-     !!abandon!==!!r.st.abandon||
-     !!disqualifie!==!!r.st.disqualifie)){
+    winnerKey!==r.st.winner){
   correctionRefus={cle:"tableau-"+r.def.id,
    texte:"La suite du tableau est déjà lancée : vous "+
     "pouvez corriger le score du même vainqueur, par "+
     "exemple 9-5 en 9-4, mais pas changer le vainqueur. "+
     "Rien n'a été modifié ni réinitialisé."};
   bmRender();return;}
- var fmtB=matchFormatEffectif(r.st.format,r.def);
+ var fmtB=matchFormatEffectif(
+  bmOpen&&bmOpen.format?bmOpen.format:r.st.format,r.def);
  var scoreOfficielB=(abandon||disqualifie)
   ?abandonScoreOfficiel(scoreGagnant,fmtB):scoreGagnant;
  var patch={etat:"termine",winner:winnerKey,wo:!!wo,
@@ -21775,6 +21940,12 @@ function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon,disqualifie){
  if(r.st.lanceA&&!correction)
   patch.duree=chronoDureeSecondes(r.st.lanceA,
    r.st.echauffementMinutes,r.st);
+ if(r.etat==="pret"){
+  /* Score ou WO sans lancer : aucun faux numéro de piste,
+     aucune fausse durée, aucune balle comptée. */
+  patch.piste=null;patch.lanceA=null;patch.duree=null;
+  patch.balles=false;patch.chronoPauseA=null;
+  patch.chronoPauseTotal=0;}
  bracketSetMatch(r.def.id,patch);
  if(typeof appliquerForfaitsConnus==="function")
   appliquerForfaitsConnus();
@@ -21790,10 +21961,11 @@ function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon,disqualifie){
   vainqueur.plain+" gagne "+
   (wo?"par WO, compté "+
    poolWoScoreGagnant(patch.format)+" au classement"
-   :abandon?"par abandon, arrêt à "+scoreGagnant+
-    ", score officiel "+scoreOfficielB:scoreGagnant)+"."+
+   :disqualifie?"par disqualification à "+scoreGagnant
+   :abandon?"par abandon à "+scoreGagnant:scoreGagnant)+"."+
   (r.def.finale?" Vainqueur du tournoi."
    :suivant?" Il avance en "+suivant.label.toLowerCase()+".":"")+
+  (r.etat==="pret"?" Entré sans piste, sans lancer le match.":"")+
   " Le perdant part en matchs de classement.",5200);}
 document.getElementById("screen-tirage").addEventListener("click",
  function(e){
@@ -21867,6 +22039,14 @@ document.getElementById("screen-tirage").addEventListener("click",
     (bracketStateMatch(BRACKET_STATE.taille,id).balles
      ?"données ✓":"remises à donner")+
     ". Sauvegardé à l'instant.");return;}
+  if(action==="score-sans-piste"){
+   if(r.etat!=="pret"||!bmOpen||bmOpen.id!==id)return;
+   /* Même fenêtre, mode score : le format choisi reste. */
+   bmOpen.mode="score";bmOpen.winnerKey=null;
+   bmOpen.abandon=false;bmOpen.autre=false;
+   bmOpen.abandonSel=null;bmOpen.saisie=saisieNeuve();
+   bmOpen.special=null;
+   renderBracket();bmRender();return;}
   if(action==="score-toggle"){bmClose();return;}
   if(action==="lancer"||action==="piste"){
    if(r.etat!=="pret"&&r.etat!=="encours")return;
@@ -22013,7 +22193,7 @@ document.getElementById("screen-tirage").addEventListener("click",
     btn.getAttribute("data-score"),action==="wo",false);return;}
   if(action==="valider-abandon"){
    if(!abandonSelPret(bmOpen.abandonSel,
-      matchFormatEffectif(r.st.format,r.def))){
+      matchFormatEffectif(bmOpen.format||r.st.format,r.def))){
     toast("Touchez le score au moment de l'abandon, "+
      "vainqueur à gauche.");return;}
    bracketApplyScore(r,bmOpen.winnerKey,
@@ -22033,7 +22213,7 @@ document.getElementById("screen-tirage").addEventListener("click",
       "gagnant. Vérifiez les jeux entrés.");return;}
     sets.push(w+"-"+l);if(w>l)gw++;else gl++;}
    var requis=["D1","D2","E","F"].indexOf(
-    matchFormatEffectif(r.st.format,r.def))>=0?1:2;
+    matchFormatEffectif(bmOpen.format||r.st.format,r.def))>=0?1:2;
    if(!sets.length||gw<requis||gl>=gw){
     toast("Ce score ne donne pas la victoire à l'équipe "+
      "choisie. Touchez d'abord la bonne équipe gagnante, ou "+
@@ -24123,7 +24303,12 @@ function classementFinalData(){
  function poserMatch(r,x,y){
   if(!r)return;
   var score=r.st&&r.st.wo?" par WO":
-   r.st&&r.st.score?" "+r.st.score:"";
+   r.st&&r.st.score?" "+scoreAffiche({score:r.st.score,
+    scoreArret:r.st.scoreArret,abandon:r.st.abandon,
+    disqualifie:r.st.disqualifie,wo:r.st.wo,
+    winner:r.st.winner,a:r.a,b:r.b})+
+    (r.st.disqualifie?" par disqualification":
+     r.st.abandon?" par abandon":""):"";
   if(r.etat==="termine"&&r.winner){
    poser(x,r.winner,"connu",r.def.label+" : gagné"+score);
    poser(y,r.loser,"connu",r.def.label+" : perdu"+score);}
