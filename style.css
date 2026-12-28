@@ -15913,3 +15913,32 @@ body #screens #screen-tirage .bm-head .bm-timer.pause .pm-tdot{
  #screen-poules .pm-scorecol .pm-wo-petit{font-size:11px}
  #screen-poules .pm-rowscore .pm-wo-digit{
   min-width:52px;font-size:19px}}
+
+/* v233 puis v235, Yann 28/12/2026 : égalité possible
+   sur les seuls matchs pour les places 3 et 4, 5 et 6,
+   7 et 8. Le bouton « Égalité — deux 5es » prend
+   toute la ligne sous les deux équipes, dans les
+   couleurs du logiciel, jamais en rouge comme un
+   abandon, et il n'existe que dans la fenêtre des
+   scores, ouverte par la coupe de l'une ou l'autre
+   équipe. Sur la carte et au Planning, aucun mot :
+   un simple tiret neutre des deux côtés, aucun
+   vainqueur encadré, aucun perdant atténué, aucune
+   coupe. */
+.bm-panel .bm-winnerbtn.bm-egalite-choix{
+ flex:1 1 100%;justify-content:center;
+ border:2px solid #0aa887;background:#eefaf6;
+ color:#0a2540;font-weight:850}
+.bm-panel .bm-winnerbtn.bm-egalite-choix:hover{
+ background:#dff8f1;border-color:#078a6d}
+.bm-panel .bm-winnerbtn.bm-egalite-choix.choisie{
+ background:#dff8f1;border-color:#078a6d}
+.bm-panel .bm-special .bm-egalitebtn{
+ background:#eefaf6;border:2px solid #0aa887;
+ color:#0a2540}
+.bm-panel .bm-special .bm-egalitebtn:hover{
+ background:#dff8f1}
+body #screens #screen-tirage .bm-resultat-neutre{
+ font-weight:900;color:#5a6b7d}
+body #screens #screen-planning .plan-digit.neutre{
+ font-weight:900;color:#5a6b7d}

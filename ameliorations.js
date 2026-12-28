@@ -50,6 +50,7 @@ function photoMatchs(){
    a:m.a?m.a.plain:(m.aLab||""),b:m.b?m.b.plain:(m.bLab||""),
    etat:m.etat||"",score:typeof scoreAffiche==="function"
     ?scoreAffiche(m):(m.score||""),wo:!!m.wo,
+   egalite:!!m.egalite,
    abandon:!!m.abandon,disqualifie:!!m.disqualifie,
    piste:m.pisteReelle||null,
    format:m.format||""};});
@@ -58,6 +59,7 @@ function photoMatchs(){
   confirmations:clone(CONV_STATE.confirmations||{}),
   presences:clone(CONV_STATE.presences||{})};}
 function scoreTxt(m){
+ if(m.egalite)return "résultat enregistré";
  if(m.wo)return "WO";
  return (typeof scoreAffiche==="function"
   ?scoreAffiche(m):(m.score||""))+(m.disqualifie
@@ -88,6 +90,7 @@ function comparerHistorique(){
    lignes.push(m.label+" · "+qui+" · "+scoreTxt(m));
   else if(a.etat==="termine"&&m.etat==="termine"&&
           (a.score!==m.score||a.wo!==m.wo||
+           a.egalite!==m.egalite||
            a.abandon!==m.abandon||
            a.disqualifie!==m.disqualifie))
    lignes.push("Correction · "+m.label+" · "+qui+" · "+

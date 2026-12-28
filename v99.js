@@ -103,7 +103,8 @@ function matchPropre(m){
  ["etat","score","winner","format","scoreArret"].forEach(function(k){
   if(typeof m[k]==="string"||typeof m[k]==="number")
    out[k]=m[k];});
- ["wo","abandon","disqualifie","balles","pisteManuelle","projete"]
+ ["wo","egalite","abandon","disqualifie","balles",
+  "pisteManuelle","projete"]
   .forEach(function(k){if(m[k])out[k]=true;});
  ["lanceA","duree","piste","a","b","finiA",
   "echauffementMinutes","chronoPauseA",
@@ -128,6 +129,8 @@ function bracketPropre(b){
  if(!b||typeof b!=="object")return null;
  var out={taille:nombre(b.taille)||8,
   vue:b.vue==="classement"?"classement":"principal",
+  croiserPerdants:typeof b.croiserPerdants==="boolean"
+   ?b.croiserPerdants:undefined,
   tirageAnimation:"vase",
   format:b.format?clone(b.format):null,
   placements:{},parTaille:{}};
