@@ -15864,3 +15864,28 @@ body #screens #screen-tirage .bm-head .bm-timer.pause .pm-tdot{
  margin:10px 0;padding:10px 14px;border:1.5px solid #d9a400;
  border-radius:12px;background:#fff8e1;color:#6b5200;
  font-size:14px;font-weight:700;line-height:1.4}
+
+/* v226, Yann 28/12/2026, poule D match 5 : le
+   forfait compté 9-0 doit porter « WO » écrit en
+   gros à la place des chiffres, comme au Tableau
+   final. Le score compté reste en petit dessous,
+   pour le classement de poule. Même écriture dans
+   les formats en plusieurs sets : « WO » côté
+   vainqueur, tiret côté perdant. */
+#screen-poules .pm-scorecol .pm-wobig{
+ display:inline-flex;flex-direction:column;
+ align-items:center;gap:2px;line-height:1}
+#screen-poules .pm-scorecol .pm-wo-gros{
+ font-size:34px;font-weight:900;letter-spacing:.02em;
+ color:#0a2540;line-height:1}
+#screen-poules .pm-scorecol .pm-wo-petit{
+ font-size:11.5px;font-weight:700;color:#5a6b7d;
+ line-height:1.2;white-space:nowrap}
+#screen-poules .pm-rowscore .pm-wo-digit{
+ min-width:58px;padding:0 10px;font-size:21px;
+ font-weight:900;letter-spacing:.02em}
+@media(max-width:1280px){
+ #screen-poules .pm-scorecol .pm-wo-gros{font-size:30px}
+ #screen-poules .pm-scorecol .pm-wo-petit{font-size:11px}
+ #screen-poules .pm-rowscore .pm-wo-digit{
+  min-width:52px;font-size:19px}}

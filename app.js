@@ -18074,13 +18074,26 @@ function poolMatchHTML(letter,s,slots){
     ", classement de poule compté "+scoreOfficielVainqueur
    :"Score : "+s.score+(scoreTB(s.score,fmt)?", jeu décisif":"");
   rowScores=[0,1].map(function(cote){
+   /* v226, Yann 28/12/2026, poule D match 5 : un WO
+      doit être écrit « WO », pas seulement compté
+      9-0 en chiffres. Même écriture que le Planning :
+      « WO » côté vainqueur, tiret côté perdant, et le
+      score compté reste dit dans la mention dessous. */
+   var contenu=s.wo
+    ?"<span class='pm-digit pm-wo-digit"+
+     ((cote===0&&s.winner===s.a)||
+      (cote===1&&s.winner===s.b)?" setwin":"")+
+     "' aria-hidden='true'>"+
+     ((cote===0&&s.winner===s.a)||
+      (cote===1&&s.winner===s.b)?"WO":"–")+"</span>"
+    :setsAB.map(function(x){
+     return "<span class='pm-digit"+
+      (x[cote]>x[1-cote]?" setwin":"")+"' aria-hidden='true'>"+
+      x[cote]+"</span>";}).join("");
    return "<button type='button' class='pm-rowscore'"+scoreAttrs+
     " aria-label='"+scoreAria+
     (peutCorriger?", touchez pour modifier":"")+"'>"+
-    setsAB.map(function(x){
-     return "<span class='pm-digit"+
-      (x[cote]>x[1-cote]?" setwin":"")+"' aria-hidden='true'>"+
-      x[cote]+"</span>";}).join("")+"</button>";});
+    contenu+"</button>";});
   meta=s.wo?"WO — forfait, compté "+scoreVainqueur+" au classement"
    :s.disqualifie?"Disqualification à "+scoreVainqueur+
     " · classement de poule compté "+scoreOfficielVainqueur
@@ -18423,12 +18436,25 @@ function poolMatchHTML(letter,s,slots){
    ?parseScore(scoreVainqueur).map(function(x){
      return s.winner===s.a?x:[x[1],x[0]];})
    :parseScore(s.score);
+  /* v226, Yann 28/12/2026, poule D match 5 : il a
+     entré le forfait compté 9-0, mais « WO » n'était
+     écrit nulle part sur la carte, seulement les
+     chiffres 9 et 0. « WO » prend donc la place du
+     score, en gros, avec « forfait · compté 9-0 » en
+     petit dessous pour le classement de poule. Le
+     toucher rouvre toujours la correction du score. */
   scoreCol="<button type='button' class='pm-scorecol' data-pm-action='score-open' data-match='"+s.id+"' aria-expanded='"+scoreOuvert+"' aria-label='"+scoreAria+", touchez pour modifier le score uniquement'"+(peutCorriger?" title='Touchez le score pour le modifier'":" disabled")+">"+
-   setsCol.map(function(x){return "<span class='pm-setpair'><span class='pm-digit"+(x[0]>x[1]?" setwin":"")+"'>"+x[0]+"</span><span class='pm-dash'>-</span><span class='pm-digit"+(x[1]>x[0]?" setwin":"")+"'>"+x[1]+"</span></span>";}).join("")+
-   ((s.abandon||s.disqualifie)
-    ?"<span class='pm-duree2'>"+(s.abandon?"abandon":"disqualification")+
-     " · compté "+scoreOfficielVainqueur+"</span>"
-    :s.duree!=null?"<span class='pm-duree2'>durée "+Math.round(s.duree/60)+" min</span>":"")+"</button>";}
+   (s.wo
+    ?"<span class='pm-wobig' aria-hidden='true'>"+
+     "<span class='pm-wo-gros'>WO</span>"+
+     "<span class='pm-wo-petit'>forfait · compté "+
+     scoreVainqueur+"</span></span>"
+    :setsCol.map(function(x){return "<span class='pm-setpair'><span class='pm-digit"+(x[0]>x[1]?" setwin":"")+"'>"+x[0]+"</span><span class='pm-dash'>-</span><span class='pm-digit"+(x[1]>x[0]?" setwin":"")+"'>"+x[1]+"</span></span>";}).join("")+
+     ((s.abandon||s.disqualifie)
+      ?"<span class='pm-duree2'>"+(s.abandon?"abandon":"disqualification")+
+       " · compté "+scoreOfficielVainqueur+"</span>"
+      :s.duree!=null?"<span class='pm-duree2'>durée "+Math.round(s.duree/60)+" min</span>":""))+
+   "</button>";}
  var corpsMulti=multi
   ?"<div class='pm-multirows'>"+pmRow("a",rowScores[0])+
    pmRow("b",rowScores[1])+
