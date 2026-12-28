@@ -3228,7 +3228,7 @@ details.pf-fold>summary{padding:9px 14px;font-size:15.5px;
  color:#8aa5b8}
 .plan-horaire{margin:0;font-size:13px;font-weight:800;color:#067a61;
  font-variant-numeric:tabular-nums;white-space:nowrap;
- height:20px;line-height:20px;flex:none}
+ min-height:20px;line-height:20px;flex:none;box-sizing:border-box}
 .plan-match.attente .plan-horaire{color:#8aa5b8}
 .plan-teams{flex:1;display:flex;flex-direction:column;
  justify-content:center;gap:6px}
@@ -10241,7 +10241,7 @@ body #screen-planning .plan-top{padding:5px 7px;gap:4px;flex-wrap:nowrap}
 body #screen-planning .plan-phase{font-size:10.5px;padding:2px 6px;white-space:nowrap}
 body #screen-planning .plan-etat{font-size:10.5px;padding:2px 6px;white-space:nowrap}
 body #screen-planning .plan-top .mf-badge{font-size:10.5px;padding:0;white-space:nowrap}
-body #screen-planning .plan-horaire{font-size:11px;padding-left:8px;padding-right:8px;white-space:nowrap}
+body #screen-planning .plan-horaire{font-size:11.5px;padding-left:10px;padding-right:10px;white-space:nowrap}
 body #screen-planning .plan-teams,
 body #screen-planning .plan-match.termine .plan-teams{padding-left:8px;padding-right:8px}
 body #screen-planning .plan-team{grid-template-columns:22px minmax(0,1fr) auto;column-gap:6px}
@@ -12186,22 +12186,18 @@ html,body,.app,.main,.workhead{background:var(--fond)}
 #screen-planning .plan-match.libre{
  border:2px dashed #8aaec6}
 
-/* v81 suite (Yann 18/12) : Planning, l'heure estimée passe
-   à droite de la cellule, à l'opposé des noms. Les équipes
-   descendent légèrement et respirent sous l'horaire.
-   Barre de titre bleue inchangée, pas de surcharge. */
+/* v228 (Yann 28/12) : Planning, l'horaire passe en haut
+   de la cellule, en première ligne, avant le bandeau de
+   la poule ou du tableau, pour comprendre tout de suite
+   à quelle heure le match se lance. Il remplace l'heure
+   à droite de la v81. Les équipes restent à gauche,
+   jamais décalées vers le centre ni vers la droite.
+   Vaut pour tous les états du match (à venir, en
+   attente, en cours, terminé). */
 body #screen-planning .plan-match:not(.libre) .plan-horaire{
-padding:7px 10px 0}
+padding:7px 10px 3px;text-align:left}
 body #screen-planning .plan-match:not(.libre) .plan-teams{
  padding-top:9px}
-
-/* v81 suite 2 (Yann 18/12) : Planning, même idée que la
-   capture validée — heure estimée à droite de la cellule,
-   et les équipes restent à gauche, jamais décalées vers le
-   centre ni vers la droite. Vaut pour tous les états du
-   match (à venir, en attente, en cours, terminé). */
-body #screen-planning .plan-match:not(.libre) .plan-horaire{
- text-align:right}
 body #screen-planning .plan-match:not(.libre) .plan-teams{
  text-align:left;align-items:stretch}
 body #screen-planning .plan-match:not(.libre) .plan-team{

@@ -5034,11 +5034,24 @@ function planHeure(min){
  return h+" h "+(m<10?"0":"")+m+(jours>0?" (+1 jour)":"");}
 function planMinutesTs(ts){
  var d=new Date(ts);return d.getHours()*60+d.getMinutes();}
-/* Règle de Yann (25/12/2026) : un match estimé dure
-   45 minutes partout, puis 5 minutes d'échauffement,
-   puis la rotation suivante. Exemple : M1 10 h, fin
-   10 h 45, échauffement, M2 10 h 50. */
-function planDureeMoy(m){return 45;}
+/* Règle de Yann (25/12/2026, précisée le 28/12/2026) :
+   un match estimé dure 45 minutes, puis 5 minutes de
+   pause et d'échauffement, puis la rotation suivante.
+   Exemple : M1 lancé à 10 h, fin 10 h 45, 5 minutes,
+   M2 lancé à 10 h 50, fin 11 h 35, M3 à 11 h 40.
+   Seule exception : en P500, les demi-finales et la
+   finale du tableau principal se prévoient en
+   1 h 15, pas en 1 h ni en 45 minutes. Les quarts,
+   le match pour la 3e place et les matchs de
+   classement restent à 45 minutes. */
+function planDureeMoy(m){
+ var t=(typeof openTournoiKey!=="undefined"&&openTournoiKey&&
+  typeof calTournoiByKey==="function")
+  ?calTournoiByKey(openTournoiKey):null;
+ if(m&&m.source==="tableau"&&m.vue==="principal"&&
+    (m.round==="d"||m.round==="f"||m.finale)&&
+    t&&t.cat==="P500")return 75;
+ return 45;}
 function planEquipePool(id){
  if(!id)return null;
  var t=T(id);
@@ -5204,6 +5217,7 @@ function planBuild(){
    var etatPlan=tsAvant?"attente":r.etat;
    ajoute({key:"tab-"+def.id,source:"tableau",defId:def.id,
     vue:def.vue,round:def.round||null,finale:!!def.finale,
+    ordreDef:def.order||1,colDef:def.col||0,
     label:def.label,
     labelCourt:def.shortLabel||def.label,
     tsAvantSeed:tsAvantSeed,
@@ -5238,24 +5252,84 @@ function planBuild(){
     balles:!!st.balles,
     finiA:typeof st.finiA==="number"?st.finiA:null,
     projete:false});});}
- /* Ordre du jour : poules, premier tour du tableau mélangé
-    au classement jouable, classement avant chaque tour
-    suivant, finale en dernier. */
+ /* v227, organisation de Yann (28/12/2026) : chaque
+    piste a sa poule, les matchs les uns après les
+    autres. Une fois les poules finies, quarts de
+    finale piste 1 à 4. Ensuite demi-finales pistes
+    1 et 2, matchs de classement pistes 3 et 4.
+    Ensuite finale piste 1, match pour la 3e place
+    piste 2, matchs de classement pistes 3 et 4.
+    Un WO saute du Planning et les matchs avancent,
+    sans case « Libre » laissée par le WO. */
  matchs.forEach(function(m){
   if(m.wo){m.horsPlanning=true;m.rot=-1;m.piste=null;}});
+ /* Vagues du Planning : poules, barrage et classement
+    des poules, puis chaque tour du tableau avec les
+    matchs de classement qui en sortent dans la même
+    vague que le tour suivant. Ainsi les demi-finales
+    et les demi-finales de classement partagent une
+    rotation, puis la finale, la 3e place et les
+    finales de classement partagent la suivante. */
+ var nbPistesVague=planNbPistes();
+ matchs.forEach(function(m){
+  if(m.source==="poule")m.planVague=m.phase===2?1:0;
+  else if(m.vue==="barrage"||m.defId.indexOf("cp")===0)
+   m.planVague=1;
+  else if(m.vue==="principal")m.planVague=2+(m.colDef||0);
+  else m.planVague=null;});
+ var vagueChange=true;
+ while(vagueChange){
+  vagueChange=false;
+  matchs.forEach(function(m){
+   if(m.planVague!=null)return;
+   var deps=(m.deps||[]).map(function(k){return byKey[k];})
+    .filter(Boolean);
+   if(deps.length&&deps.every(function(d){
+     return d.planVague!=null;})){
+    m.planVague=Math.max.apply(null,deps.map(function(d){
+     return d.planVague;}))+1;
+    vagueChange=true;}});}
+ matchs.forEach(function(m){
+  if(m.planVague==null)m.planVague=2;});
+ function placeDebut(m){
+  var x=/Places (\d+)/.exec(m.label||"");
+  return x?+x[1]:999;}
+ matchs.forEach(function(m){
+  if(m.source==="tableau"&&m.vue==="principal")
+   m.planPistePreferee=
+    ((m.ordreDef-1)%nbPistesVague)+1;});
+ var vaguesClassement={};
+ matchs.filter(function(m){
+  return m.source==="tableau"&&m.vue!=="principal"&&!m.wo;})
+ .sort(function(x,y){
+  return x.planVague-y.planVague||
+   placeDebut(x)-placeDebut(y)||
+   (x.ordreDef||0)-(y.ordreDef||0)||
+   String(x.key).localeCompare(String(y.key));})
+ .forEach(function(m){
+  var principaux=matchs.filter(function(x){
+   return x.source==="tableau"&&x.vue==="principal"&&
+    !x.wo&&x.planVague===m.planVague;}).length;
+  var index=vaguesClassement[m.planVague]||0;
+  vaguesClassement[m.planVague]=index+1;
+  m.planPistePreferee=
+   ((principaux+index)%nbPistesVague)+1;});
  var sequence=matchs.filter(function(m){return !m.wo;})
   .sort(function(x,y){
-  return x.stage-y.stage||x.groupe-y.groupe||
+  return x.planVague-y.planVague||
+   (x.source==="tableau"&&x.vue!=="principal"?1:0)-
+    (y.source==="tableau"&&y.vue!=="principal"?1:0)||
+   (x.planPistePreferee||99)-(y.planPistePreferee||99)||
+   x.stage-y.stage||x.groupe-y.groupe||
    (x.tsAvantSeed||999)-(y.tsAvantSeed||999)||
    String(x.key).localeCompare(String(y.key));});
- /* Affectation rotation par rotation : à chaque rotation,
-    les matchs jouables sont pris dans l'ordre du jour —
-    étape, puis équipes qui attendent depuis le plus
-    longtemps, classement avant tableau à étape égale — et
-    remplissent les pistes libres. La finale n'est jouable
-    qu'après tous les matchs de classement. Un déplacement
-    manuel est gardé tant qu'il reste possible ; sinon le
-    match glisse à la première case possible, tout seul. */
+ /* Affectation rotation par rotation, vague par vague :
+    les poules d'abord, puis les quarts, puis les
+    demi-finales avec le classement sur les autres
+    pistes, puis la finale avec la 3e place et le
+    classement. Un match déjà lancé ou terminé en
+    avance garde sa vraie place ; un déplacement
+    manuel de Yann reste possible. */
  var nb=planNbPistes(),cellules={},equipesRot={};
  var dernierRot={},restants=sequence.slice();
  function identsDe(m){
@@ -5296,17 +5370,23 @@ function planBuild(){
    var manuel=PLAN_STATE.places[m.key];
    if(Array.isArray(manuel)&&typeof manuel[0]==="number"&&
       manuel[0]>rot)return false;
-   if(m.finale&&matchs.some(function(x){
-     return (x.vue==="classement"||x.vue==="grille"||x.vue==="barrage")&&
+   var manuelVague=PLAN_STATE.places[m.key];
+   var avanceReelle=m.etat==="termine"||m.etat==="encours"||
+    (Array.isArray(manuelVague)&&manuelVague[0]===rot);
+   if(!avanceReelle&&matchs.some(function(x){
+     return !x.wo&&x.planVague<m.planVague&&
       (x.rot==null||x.rot>=rot);}))return false;
    return m.deps.every(function(k){
     return byKey[k]&&byKey[k].rot!=null&&byKey[k].rot<rot;});});
   jouables.sort(function(x,y){
    var ex=(x.etat==="termine"||x.etat==="encours")?0:1;
    var ey=(y.etat==="termine"||y.etat==="encours")?0:1;
-   return x.stage-y.stage||ex-ey||
+   return x.planVague-y.planVague||ex-ey||
+    (x.source==="tableau"&&x.vue!=="principal"?1:0)-
+     (y.source==="tableau"&&y.vue!=="principal"?1:0)||
+    (x.planPistePreferee||99)-(y.planPistePreferee||99)||
     attenteDe(y,rot)-attenteDe(x,rot)||
-    x.groupe-y.groupe||
+    x.stage-y.stage||x.groupe-y.groupe||
     (x.tsAvantSeed||999)-(y.tsAvantSeed||999)||
     String(x.key).localeCompare(String(y.key));});
   var choisis=[];
@@ -5329,10 +5409,13 @@ function planBuild(){
      return (m.pistesDediees||[]).indexOf(pp)>=0;});}
    else{
     pousse(m.pisteReelle);
-    if(Array.isArray(manuel))pousse(manuel[1]);
-    pousse(m.pistePref);
-    for(var pp=1;pp<=nb;pp++)pousse(pp);
-    if(m.pisteReelle)pistes=[m.pisteReelle];}
+    if(Array.isArray(manuel)&&manuel[0]===rot)
+     pousse(manuel[1]);
+    pousse(m.planPistePreferee);
+    if(m.pisteReelle)pistes=[m.pisteReelle];
+    else if(!pistes.length){
+     pousse(m.pistePref);
+     for(var pp=1;pp<=nb;pp++)pousse(pp);}}
    for(var pi=0;pi<pistes.length;pi++){
     if(cellules[rot+"-"+pistes[pi]])continue;
     m.rot=rot;m.piste=pistes[pi];
@@ -5385,18 +5468,24 @@ function planBuild(){
    m.pistesDediees.length?m.pistesDediees[0]:(i%nb)+1;});
  var maxRot=matchs.reduce(function(mx,m){
   return Math.max(mx,m.rot);},0);
- /* Horaires (règle de Yann, 25/12/2026) : match estimé
-    45 minutes, puis 5 minutes d'échauffement, puis la
-    rotation suivante — rotations régulières toutes les
-    50 minutes. Exemple : M1 10 h → 10 h 45, M2 10 h 50
-    → 11 h 35, M3 11 h 40. Premier match d'une équipe :
-    jamais avant son heure de convocation + 15 minutes
-    (par groupe). Match terminé avec heure de fin réelle :
-    fin exacte, début déduit de la durée. Match en cours :
-    lancement + échauffement = début, fin estimée
-    45 minutes après. À venir : début et fin estimés,
-    écrits comme tels. Les heures réelles déjà jouées ne
-    bougent jamais. */
+ /* Horaires (règle de Yann, 25/12/2026, précisée le
+    28/12/2026) : match estimé 45 minutes, puis
+    5 minutes de pause et d'échauffement, puis la
+    rotation suivante. Exemple : M1 lancé à 10 h,
+    fin 10 h 45, M2 lancé à 10 h 50, fin 11 h 35,
+    M3 à 11 h 40. En P500, les demi-finales et la
+    finale du tableau principal comptent 1 h 15 :
+    la rotation suivante commence 5 minutes après
+    leur fin estimée, même si les matchs de
+    classement de la même rotation finissent plus
+    tôt. Premier match d'une équipe : jamais avant
+    son heure de convocation + 15 minutes (par
+    groupe). Match terminé avec heure de fin réelle :
+    fin exacte, début déduit de la durée. Match en
+    cours : lancement + échauffement = début, fin
+    estimée après la durée prévue du match. À venir :
+    début et fin estimés, écrits comme tels. Les
+    heures réelles déjà jouées ne bougent jamais. */
  var rotDebut=[],rotFin=[];
  var convMinEq=planConvocationMinParEquipe();
  var premierMatchEq={};
@@ -5561,25 +5650,11 @@ function planControle(matchs,byKey){
     parEquipe[e.ident]={plain:e.plain,rots:[]};
    if(parEquipe[e.ident].rots.indexOf(m.rot)<0)
     parEquipe[e.ident].rots.push(m.rot);}}
- var finale=matchs.filter(function(m){return m.finale;})[0];
- if(finale){
-  var claApres=matchs.filter(function(m){
-   return (m.vue==="classement"||m.vue==="grille")&&
-    m.rot>=finale.rot;})[0];
-  if(claApres)
-   return "La finale se joue en dernier, après « "+
-    claApres.label+" ».";}
- var demis=matchs.filter(function(m){
-  return m.vue==="principal"&&m.round==="d";});
- for(var di=0;di<demis.length;di++){
-  var demi=demis[di];
-  var jouable=matchs.filter(function(m){
-   return (m.vue==="classement"||m.vue==="grille")&&
-    m.rot>demi.rot&&m.deps.every(function(k){
-     return byKey[k]&&byKey[k].rot<demi.rot;});})[0];
-  if(jouable)
-   return "Jamais de demi-finales avant un classement "+
-    "jouable : « "+jouable.label+" » passe d'abord.";}
+ /* v227 : la finale partage sa rotation avec la
+    3e place et les finales de classement, et les
+    demi-finales partagent la leur avec les
+    demi-finales de classement. Les dépendances
+    ci-dessus suffisent à garder l'ordre réel. */
  for(var id in parEquipe){
   var rots=parEquipe[id].rots.sort(function(x,y){return x-y;});
   for(var r=1;r<rots.length;r++)
@@ -5749,17 +5824,19 @@ function planMatchHTML(m,suivant){
   "'"+(deplacable?" draggable='true'":"")+
   " aria-label='"+m.label+", "+planEtatTxt(m,suivant)+
   ", piste "+m.piste+"'>"+
+  /* v228, Yann : l'horaire en haut de la cellule, en
+     première ligne, pour comprendre tout de suite à
+     quelle heure le match se lance. */
+  "<p class='plan-horaire'>"+horaire+"</p>"+
   "<div class='plan-top'><span class='plan-phase "+m.cls+"'>"+
   "<span class='plan-phase-plein'>"+
   (m.labelPlein||m.labelCourt||m.label)+"</span>"+
-  (m.labelCourt&&m.labelCourt!==(m.labelPlein||m.label)
-   ?"<span class='plan-phase-court'>"+m.labelCourt+"</span>"
-   :"")+"</span>"+
+  "<span class='plan-phase-court'>"+
+   (m.labelCourt||m.label)+"</span></span>"+
   "<span class='mf-badge' title='Format du match : "+
   matchFormatLabel(m.format)+"'>"+m.format+"</span>"+
   "<span class='plan-etat "+etat+(suivant?" suivant":"")+"'>"+
   planEtatTxt(m,suivant)+"</span></div>"+
-  "<p class='plan-horaire'>"+horaire+"</p>"+
   "<div class='plan-teams'>"+planTeamHTML(m,0)+
   planTeamHTML(m,1)+"</div>"+
   "<div class='plan-actions'>"+actions+"</div></article>";}
@@ -5840,7 +5917,7 @@ function renderPlanning(){
     (planMoveKey?" cible":"")+"' data-plan-cell='"+rot+"-"+piste+
     "' data-rot='"+rot+"' data-piste='"+piste+"'>"+
     (m?planMatchHTML(m,rot===rotSuivant&&m.etat==="pret")
-      :"<div class='plan-match libre'><p>Libre</p></div>")+
+      :"")+
     "</div>";}
   html+="</div>";
   if(derniereVide)break;}
@@ -6774,9 +6851,10 @@ function tvPageAccueil(t,plan,annule){
 /* Yann, 26/12/2026 : « suivi de » avec l'heure
    approximative du match suivant, pour l'ensemble des
    matchs. Même calcul que le Planning : début estimé
-   du match suivant (45 minutes de match, 5 minutes
-   d'échauffement, convocation + 15 minutes pour un
-   premier match). Jamais avant la fin estimée du match
+   du match suivant (45 minutes de match, 1 h 15 pour
+   les demi-finales et la finale d'un P500, 5 minutes
+   de pause et d'échauffement, convocation + 15 minutes
+   pour un premier match). Jamais avant la fin estimée du match
    affiché au-dessus + 5 minutes d'échauffement, et le
    jour du tournoi, jamais une heure déjà passée :
    l'heure approximative avance alors par tranches de
@@ -9183,7 +9261,7 @@ function renderAideFormule(zoneId,prefix){
    "<input type='number' min='4' max='32' step='1' id='"+prefix+"Tableau' placeholder='ex. 8, 12, 16…'></div>"+
    "</div><div id='"+prefix+"Resultat' style='margin-top:16px'></div>"+
    "<p class='mut small' style='margin-top:12px'>Matchs comptés exactement : poules + tableau final avec classement complet. "+
-   "Fin estimée : rotations régulières sur les pistes, durée d'un match puis 5 minutes d'échauffement avant la rotation suivante (45 minutes + 5 minutes par défaut). Barrage et matchs de classement des poules sont indiqués en plus quand ils peuvent s'ajouter. Touchez une formule pour l'appliquer dans Nouveau tournoi.</p>";
+   "Fin estimée : rotations régulières sur les pistes, durée d'un match puis 5 minutes de pause et d'échauffement avant la rotation suivante (45 minutes + 5 minutes par défaut). En P500, les demi-finales et la finale comptent 1 h 15. Barrage et matchs de classement des poules sont indiqués en plus quand ils peuvent s'ajouter. Touchez une formule pour l'appliquer dans Nouveau tournoi.</p>";
   ["Equipes","Pistes","Duree","Debut","FinMax","Min","Type","Tableau"].forEach(function(k){
    var el=document.getElementById(prefix+k);
    if(el){el.addEventListener("input",function(){aideMaj(prefix);});
@@ -9205,11 +9283,17 @@ function aideMaj(prefix){
   if(tabVoulu&&f.tableau!==tabVoulu)return false;
   /* Fin estimée, règle de Yann : rotations régulières,
      durée d'un match (45 minutes par défaut) puis
-     5 minutes d'échauffement avant la rotation suivante.
-     Pas d'échauffement après la dernière rotation. */
+     5 minutes de pause et d'échauffement avant la
+     rotation suivante. Pas de pause après la dernière
+     rotation. En P500, la rotation des demi-finales
+     et celle de la finale comptent 1 h 15 au lieu de
+     la durée ordinaire. */
   var rotations=Math.ceil(f.total/Math.max(1,pistes));
+  var supP500=(typeof segValue==="function"&&
+   segValue("segCat")==="P500"&&!f.poulesPoules&&
+   f.tableau>=4)?2*Math.max(0,75-duree):0;
   f.finMin=debutMin+rotations*duree+
-   Math.max(0,rotations-1)*5;
+   Math.max(0,rotations-1)*5+supP500;
   if(finMaxMin!==null&&f.finMin>finMaxMin)return false;
   return true;});
  if(!list.length){
