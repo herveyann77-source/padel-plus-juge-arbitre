@@ -10290,12 +10290,16 @@ body #screen-planning .plan-headrow{
  position:sticky;top:60px;z-index:20;align-items:stretch;
  padding:6px 0;background:linear-gradient(90deg,transparent 0 84px,var(--fond) 84px)}
 body #screen-planning .plan-pistehead{
- display:flex;align-items:center;justify-content:center;
- min-height:44px;padding:6px 10px;box-sizing:border-box;
+ display:flex;flex-direction:column;align-items:center;
+ justify-content:center;gap:3px;
+ min-height:52px;padding:6px 10px;box-sizing:border-box;
  background:#0a2540;color:#ffffff;border-radius:10px;
  font-size:20px;font-weight:900;letter-spacing:.08em;
  text-transform:uppercase;text-align:center;line-height:1;
  box-shadow:0 3px 10px rgba(10,37,64,.22)}
+body #screen-planning .plan-pistehead small{
+ color:#7df0d6;font-size:12.5px;font-weight:900;
+ letter-spacing:.1em;line-height:1;white-space:nowrap}
 @media(max-width:1080px){
  body #screen-planning .plan-headrow{top:104px}}
 @media(max-width:680px){

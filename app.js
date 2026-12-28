@@ -412,14 +412,53 @@ function poolNbPistes(){
  var b=document.querySelector("#segTerrains button.on");
  var n=b?+b.getAttribute("data-v"):4;
  return n>=1?n:4;}
-function poolPisteDefaut(letter,num,pools){
+function poolPistesDediees(letter,pools){
  var nb=poolNbPistes();
  var i="ABCDEFGH".indexOf(letter);if(i<0)i=0;
  var nbPoules=Math.max(poolLettres(pools).length,1);
- if(nb<=nbPoules)return (i%nb)+1;
+ if(nb<=nbPoules)return [(i%nb)+1];
  var parPoule=Math.floor(nb/nbPoules);
  if(parPoule<1)parPoule=1;
- return i*parPoule+((num-1)%parPoule)+1;}
+ var out=[];
+ for(var k=0;k<parPoule;k++)out.push(i*parPoule+k+1);
+ return out;}
+function poolPisteDefaut(letter,num,pools){
+ var dediees=poolPistesDediees(letter,pools);
+ return dediees[((num-1)%dediees.length+dediees.length)
+  %dediees.length];}
+/* v221, règle de Yann (28/12/2026) : au Planning, la
+   piste 1 correspond à la poule A, la piste 2 à la
+   poule B, la piste 3 à la poule C et la piste 4 à
+   la poule D. Un match de poule à venir ne remplit
+   jamais une autre piste libre : si la piste de sa
+   poule est prise dans la rotation, il attend la
+   rotation suivante sur sa piste. Seul un match
+   réellement lancé ou terminé garde la piste où il
+   a été joué, même si Yann l'a lancé ailleurs. */
+/* v222, règle de Yann (28/12/2026) : un match gagné
+   par WO saute du Planning, puisqu'il n'y a pas de
+   match. Dans une poule de 4 avec une équipe forfait,
+   il reste trois vrais matchs : ils se jouent d'abord
+   sur la piste de la poule. Ensuite seulement, la
+   piste devenue libre peut recevoir un match d'une
+   poule moins avancée, pour l'avancer. On ne met pas
+   ce match emprunté dans les cases des WO avant la
+   fin des trois vrais matchs. */
+function planPoulesParPiste(matchs){
+ var parPiste={};
+ (matchs||[]).forEach(function(m){
+  if(m.source!=="poule"||!m.pistesDediees)return;
+  m.pistesDediees.forEach(function(piste){
+   parPiste[piste]=parPiste[piste]||[];
+   if(parPiste[piste].indexOf(m.letter)<0)
+    parPiste[piste].push(m.letter);});});
+ return parPiste;}
+function planLibellePoulePiste(matchs,piste){
+ var lettres=(planPoulesParPiste(matchs)[piste]||[])
+  .slice().sort();
+ if(!lettres.length)return "";
+ return "Poule"+(lettres.length>1?"s ":" ")+
+  lettres.join(" / ");}
 function poolDefaultState(){
  /* Départ à vide : aucun match joué, aucun score d'exemple.
     Huit poules possibles (A à H) ; chaque poule porte les
@@ -5016,6 +5055,7 @@ function planBuild(){
     format:typeof matchFormatEffectif==="function"
      ?matchFormatEffectif(s.format,null):(s.format||"D2"),
     pistePref:s.piste,
+    pistesDediees:poolPistesDediees(letter,pools),
     pisteReelle:(s.etat==="encours"||s.etat==="termine")
      &&s.pisteManuelle?s.piste:null,
     lanceA:s.lanceA,duree:s.duree,
@@ -5160,7 +5200,10 @@ function planBuild(){
  /* Ordre du jour : poules, premier tour du tableau mélangé
     au classement jouable, classement avant chaque tour
     suivant, finale en dernier. */
- var sequence=matchs.slice().sort(function(x,y){
+ matchs.forEach(function(m){
+  if(m.wo){m.horsPlanning=true;m.rot=-1;m.piste=null;}});
+ var sequence=matchs.filter(function(m){return !m.wo;})
+  .sort(function(x,y){
   return x.stage-y.stage||x.groupe-y.groupe||
    (x.tsAvantSeed||999)-(y.tsAvantSeed||999)||
    String(x.key).localeCompare(String(y.key));});
@@ -5183,6 +5226,29 @@ function planBuild(){
    var att=dernierRot[id]==null?50:rot-dernierRot[id];
    if(att>max)max=att;});
   return max;}
+ var groupesPoules={};
+ matchs.forEach(function(m){
+  if(m.source!=="poule")return;
+  var cle=m.phase+"-"+m.letter;
+  if(!groupesPoules[cle])groupesPoules[cle]={
+   letter:m.letter,phase:m.phase,
+   pistes:(m.pistesDediees||[]).slice(),wo:0,reels:[]};
+  if(m.wo)groupesPoules[cle].wo++;
+  else groupesPoules[cle].reels.push(m);});
+ function pisteLibereeWO(piste,rot){
+  return Object.keys(groupesPoules).some(function(cle){
+   var g=groupesPoules[cle];
+   return g.wo>0&&g.pistes.indexOf(piste)>=0&&
+    g.reels.every(function(m){
+     return m.rot!=null&&m.rot<rot;});});}
+ function avancePoule(m){
+  var g=groupesPoules[m.phase+"-"+m.letter];
+  if(!g)return{restants:0,finis:0};
+  return{
+   restants:g.reels.filter(function(x){
+    return x.etat!=="termine";}).length,
+   finis:g.reels.filter(function(x){
+    return x.etat==="termine";}).length};}
  for(var rot=0;restants.length&&rot<200;rot++){
   var jouables=restants.filter(function(m){
    if(m.rotMin!=null&&rot<m.rotMin)return false;
@@ -5211,11 +5277,21 @@ function planBuild(){
    var manuel=PLAN_STATE.places[m.key],pistes=[];
    function pousse(pp){
     if(pp>=1&&pp<=nb&&pistes.indexOf(pp)<0)pistes.push(pp);}
-   pousse(m.pisteReelle);
-   if(Array.isArray(manuel))pousse(manuel[1]);
-   pousse(m.pistePref);
-   for(var pp=1;pp<=nb;pp++)pousse(pp);
-   if(m.pisteReelle)pistes=[m.pisteReelle];
+   if(m.source==="poule"&&!m.pisteReelle){
+    /* v221 : jamais de remplissage sur une autre
+       piste. L'ancien déplacement manuel gardé en
+       mémoire ne mélange plus les colonnes ; seule
+       sa rotation peut encore compter. */
+    pousse(m.pistePref);
+    (m.pistesDediees||[]).forEach(pousse);
+    pistes=pistes.filter(function(pp){
+     return (m.pistesDediees||[]).indexOf(pp)>=0;});}
+   else{
+    pousse(m.pisteReelle);
+    if(Array.isArray(manuel))pousse(manuel[1]);
+    pousse(m.pistePref);
+    for(var pp=1;pp<=nb;pp++)pousse(pp);
+    if(m.pisteReelle)pistes=[m.pisteReelle];}
    for(var pi=0;pi<pistes.length;pi++){
     if(cellules[rot+"-"+pistes[pi]])continue;
     m.rot=rot;m.piste=pistes[pi];
@@ -5223,10 +5299,49 @@ function planBuild(){
     idents.forEach(function(id){
      equipesRot[rot+"-"+id]=m;dernierRot[id]=rot;});
     choisis.push(m);break;}});
+  /* Deuxième passage, seulement sur une piste libérée
+     par des WO après les vrais matchs de sa poule :
+     on avance la poule la moins avancée, c'est-à-dire
+     celle à qui il reste le plus de vrais matchs. */
+  var empruntables=jouables.filter(function(m){
+   return choisis.indexOf(m)<0&&m.source==="poule"&&
+    !m.pisteReelle&&m.etat!=="termine"&&
+    m.etat!=="encours";});
+  empruntables.sort(function(x,y){
+   var ax=avancePoule(x),ay=avancePoule(y);
+   var mx=PLAN_STATE.places[x.key],my=PLAN_STATE.places[y.key];
+   var manuelX=Array.isArray(mx)&&mx[0]===rot&&
+    pisteLibereeWO(mx[1],rot)?0:1;
+   var manuelY=Array.isArray(my)&&my[0]===rot&&
+    pisteLibereeWO(my[1],rot)?0:1;
+   return manuelX-manuelY||
+    ay.restants-ax.restants||ax.finis-ay.finis||
+    x.stage-y.stage||String(x.key).localeCompare(String(y.key));});
+  empruntables.forEach(function(m){
+   if(choisis.length>=nb)return;
+   var idents=identsDe(m);
+   if(idents.some(function(id){
+     return equipesRot[rot+"-"+id];}))return;
+   var manuel=PLAN_STATE.places[m.key],pistes=[];
+   if(Array.isArray(manuel)&&manuel[0]===rot)
+    pistes.push(manuel[1]);
+   for(var pp=1;pp<=nb;pp++)
+    if(pistes.indexOf(pp)<0)pistes.push(pp);
+   pistes=pistes.filter(function(pp){
+    return (m.pistesDediees||[]).indexOf(pp)<0&&
+     pisteLibereeWO(pp,rot)&&!cellules[rot+"-"+pp];});
+   if(!pistes.length)return;
+   m.rot=rot;m.piste=pistes[0];m.pisteEmprunteeWO=true;
+   cellules[rot+"-"+m.piste]=m;
+   idents.forEach(function(id){
+    equipesRot[rot+"-"+id]=m;dernierRot[id]=rot;});
+   choisis.push(m);});
   restants=restants.filter(function(m){
    return choisis.indexOf(m)<0;});}
  restants.forEach(function(m,i){
-  m.rot=199;m.piste=(i%nb)+1;});
+  m.rot=199;
+  m.piste=m.source==="poule"&&m.pistesDediees&&
+   m.pistesDediees.length?m.pistesDediees[0]:(i%nb)+1;});
  var maxRot=matchs.reduce(function(mx,m){
   return Math.max(mx,m.rot);},0);
  /* Horaires (règle de Yann, 25/12/2026) : match estimé
@@ -5244,7 +5359,8 @@ function planBuild(){
  var rotDebut=[],rotFin=[];
  var convMinEq=planConvocationMinParEquipe();
  var premierMatchEq={};
- matchs.slice().sort(function(x,y){
+ matchs.filter(function(m){return !m.wo;}).slice()
+  .sort(function(x,y){
   return x.rot-y.rot||x.piste-y.piste;}).forEach(function(m){
   [m.a,m.b].filter(Boolean).forEach(function(e){
    if(e.teamId&&premierMatchEq[e.teamId]==null)
@@ -5334,6 +5450,7 @@ function planBuild(){
 function fftControlesPlanning(matchs){
  var t=fftTournoiActuel(),out=[];
  matchs.forEach(function(m){
+  if(m.wo)return;
   var contexte=m.source==="poule"?"poule"
    :m.vue==="classement"||m.vue==="grille"?"classement"
    :m.vue==="barrage"?"barrage"
@@ -5383,6 +5500,7 @@ function planControle(matchs,byKey){
  var parEquipe={};
  for(var i=0;i<matchs.length;i++){
   var m=matchs[i];
+  if(m.wo)continue;
   for(var k=0;k<m.deps.length;k++){
    var avant=byKey[m.deps[k]];
    if(avant&&m.rot<=avant.rot)
@@ -5609,11 +5727,12 @@ function renderPlanning(){
    "apparaîtra dès que les équipes seront rangées.</p>";
   return;}
  var data=planBuild(),matchs=data.matchs,nb=data.nbPistes;
- var nbT=matchs.filter(function(m){
+ var matchsPlanning=matchs.filter(function(m){return !m.wo;});
+ var nbT=matchsPlanning.filter(function(m){
   return m.etat==="termine";}).length;
- var nbC=matchs.filter(function(m){
+ var nbC=matchsPlanning.filter(function(m){
   return m.etat==="encours";}).length;
- var nbA=matchs.filter(function(m){
+ var nbA=matchsPlanning.filter(function(m){
   return m.etat==="pret"||m.etat==="attente";}).length;
  var probleme=planControle(matchs,data.byKey);
  var fftAlertes=fftControlesPlanning(matchs);
@@ -5626,7 +5745,7 @@ function renderPlanning(){
   if(m.etat==="pret"&&(rotSuivant==null||m.rot<rotSuivant))
    rotSuivant=m.rot;});
  var colonnes="74px repeat("+nb+",minmax(0,1fr))";
- var html="<div class='plan-sum'><span><b>"+matchs.length+
+ var html="<div class='plan-sum'><span><b>"+matchsPlanning.length+
   " matchs</b> · "+nb+" piste"+(nb>1?"s":"")+"</span>"+
   "<span>Début <b>"+planHeure(data.rotDebut[0])+"</b></span>"+
   "<span>Fin estimée <b>"+
@@ -5656,7 +5775,10 @@ function renderPlanning(){
   "<div class='plan-table' style='--plan-cols:"+colonnes+"'>"+
   "<div class='plan-row plan-headrow'><span></span>"+
   Array.from({length:nb},function(_,i){
-   return "<span class='plan-pistehead'>Piste "+(i+1)+"</span>";
+   var libelle=planLibellePoulePiste(matchs,i+1);
+   return "<span class='plan-pistehead'><span>Piste "+
+    (i+1)+"</span>"+(libelle
+     ?" <small>"+libelle+"</small>":"")+"</span>";
   }).join("")+"</div>";
  for(var rot=0;rot<=data.maxRot+(planMoveKey?1:0);rot++){
   var derniereVide=rot===data.maxRot+1;
@@ -5697,6 +5819,35 @@ function planDeplacer(key,rot,piste){
   toast("Impossible : la piste "+piste+" de cette rotation est "+
    "prise par « "+occupant.label+" », "+
    (occupant.etat==="termine"?"déjà terminé":"en cours")+".",5200);
+  return;}
+ var pisteEmpruntableWO=(function(){
+  var groupes={};
+  data.matchs.forEach(function(x){
+   if(x.source!=="poule")return;
+   var cle=x.phase+"-"+x.letter;
+   if(!groupes[cle])groupes[cle]={pistes:x.pistesDediees||[],
+    wo:0,reels:[]};
+   if(x.wo)groupes[cle].wo++;else groupes[cle].reels.push(x);});
+  return Object.keys(groupes).some(function(cle){
+   var g=groupes[cle];
+   return g.wo>0&&g.pistes.indexOf(piste)>=0&&
+    g.reels.every(function(x){return x.rot<rot;});});})();
+ if(m.source==="poule"&&m.pistesDediees&&
+    m.pistesDediees.indexOf(piste)<0&&!pisteEmpruntableWO){
+  toast("« "+m.label+" » reste sur la piste "+
+   m.pistesDediees.join(" ou ")+
+   ", la piste de la poule "+m.letter+
+   ". Vous pouvez le déplacer dans une autre rotation, "+
+   "mais pas sur une autre piste.",5200);
+  return;}
+ if(occupant&&occupant.source==="poule"&&
+    occupant.pistesDediees&&
+    occupant.pistesDediees.indexOf(m.piste)<0&&
+    !m.pisteEmprunteeWO){
+  toast("Impossible : « "+occupant.label+
+   " » doit rester sur la piste "+
+   occupant.pistesDediees.join(" ou ")+
+   ", la piste de la poule "+occupant.letter+".",5200);
   return;}
  var placesAvant=JSON.parse(JSON.stringify(PLAN_STATE.places));
  PLAN_STATE.places[key]=[rot,piste];
@@ -6560,8 +6711,10 @@ function tvPagePlanning(plan,t){
    .slice(0,courant?1:2);
   var precedent=courant||
    (suivants.length?suivants.shift():null);
+  var libelleTV=planLibellePoulePiste(plan.matchs,p);
   cols.push("<div class='tvpiste'>"+
-   "<h5>PISTE "+p+"</h5>"+
+   "<h5>PISTE "+p+(libelleTV
+    ?" · "+libelleTV.toUpperCase():"")+"</h5>"+
    (courant?tvMatchCard(courant,"planning courant")
     :precedent?tvMatchCard(precedent,"planning prochain")
     :"<p class='tvlibre'>LIBRE</p>")+
