@@ -18907,14 +18907,12 @@ function poolCard(letter,phase){
    :joues+" match"+(joues>1?"s":"")+" joué"+(joues>1?"s":"")+
     " sur "+slots.length+".")+"</p></div>"+
 
-  /* Tirage quarts ou huitièmes en avance, poule pas
-     terminée : les places (« 1er poule A ») sont tirées,
-     les noms les remplacent quand la poule est finie. */
-  (ctx.phase===1&&typeof tirageTableauPossible==="function"&&
-    tirageTableauPossible())
-   ?"<button type='button' class='pb-drawbtn' data-tirage-launch "+
-    "aria-label='Lancer le tirage au sort du tableau final'>"+
-    "Tirage du tableau final</button>":""+
+  /* Yann 28/12/2026 : pas de bouton « Tirage du tableau
+     final » au-dessus de chaque poule. Le tirage se lance
+     depuis l'écran Tableau final, où il est déjà écrit en
+     toutes lettres ; le répéter sur la poule A, puis la B,
+     la C et la D ne sert à rien, surtout une fois le tirage
+     fait. Ici, seul « Voir le tableau » reste. */
   /* Poules puis poules : pas de bouton de phase dans la page,
      chaque phase a son entrée de menu (Yann 19/12/2026). */
   (poulesPuisPoules()?""
@@ -23677,9 +23675,7 @@ document.addEventListener("click",function(e){
     ties.map(function(id){return teamPlain(id);}).join(" devant ")+".");
   return;}
  if(e.target.closest("[data-reconstituer-poules]"))
-  reconstituerPoulesSerpentin();
- else if(e.target.closest("[data-tirage-launch]"))
-  lancerTirageFilm();});
+  reconstituerPoulesSerpentin();});
 document.addEventListener("keydown",function(e){
  var film=dfEl("drawFilm");
  if(e.key==="Escape"&&film&&!film.hidden)dfFermer();});
