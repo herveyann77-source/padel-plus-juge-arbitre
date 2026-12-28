@@ -360,7 +360,7 @@ function vainqueurEstEnBas(m){
   gagnant===m.b.id||gagnant===m.b.key;}
 function scoreAffiche(m){
  if(!m)return "";
- if(m.egalite)return "—";
+ if(m.egalite)return "ÉGAL";
  if(m.wo)return "WO";
  if((m.abandon||m.disqualifie)&&m.scoreArret){
   var sets=parseScore(m.scoreArret);
@@ -371,6 +371,7 @@ function scoreAffiche(m){
  return m.score||"";}
 function scoreAfficheVainqueur(m){
  if(!m)return "";
+ if(m.egalite)return "ÉGAL";
  if((m.abandon||m.disqualifie)&&m.scoreArret)
   return m.scoreArret;
  var score=scoreAffiche(m);
@@ -5726,7 +5727,7 @@ function planTeamHTML(m,cote){
      affiché est le bouton, comme dans les Poules : un clic
      dessus rouvre la correction du score. */
   var chiffres=m.egalite
-   ?"<span class='plan-digit neutre'>—</span>"
+   ?"<span class='plan-digit neutre'>ÉGAL</span>"
    :m.wo
    ?"<span class='plan-digit "+(gagne?"setwin":"setlose")+
     "'>"+(gagne?"WO":"–")+"</span>"
@@ -5736,7 +5737,7 @@ function planTeamHTML(m,cote){
       (setGagne?"setwin":"setlose")+"'>"+x[cote]+"</span>";
     }).join("");
   var scoreLu=m.egalite
-   ?"Résultat enregistré"
+   ?"Égalité enregistrée"
    :m.wo?"WO, forfait, compté "+
     poolWoScoreGagnant(m.format)+" au classement"
    :(m.disqualifie?"Disqualification, score ":m.abandon?"Abandon, score ":"Score : ")+scoreAffiche(m);
@@ -6415,7 +6416,7 @@ function planAppliquerEgalite(){
   m.b.plain+" sont "+libelleDeuxPlaces(places)+
   " au classement final."+
   (sansPisteE?" Entré sans piste, sans lancer le match.":"")+
-  " Touchez le tiret sur la carte pour corriger. "+
+  " Touchez la case ÉGAL sur la carte pour corriger. "+
   "Annuler, en haut, peut défaire.",5600);}
 function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
  var m=planBuild().byKey[planScoreKey];
@@ -6902,7 +6903,7 @@ function tvNomEqPoints(eq,lab,arbre,avantTS){
   return "<span class='tvmatch-pname'><span class='tvmatch-pnom'>"+tvEsc(l)+
    "</span><em>"+(i?eq.r2:eq.r1)+"</em></span>";}).join("");}
 function tvScoreEq(m,side){
- if(m.egalite)return "—";
+ if(m.egalite)return "<span class='tv-egal'>ÉGAL</span>";
  if(m.wo)return m.winnerSide===side?"WO":"";
  if(m.etat!=="termine"||!scoreAffiche(m))return "";
  var sets=parseScore(scoreAffiche(m));
@@ -7109,7 +7110,7 @@ function tvResultatLigne(m){
  /* v216 puis v223 : score réel d'arrêt en gros,
     abandon et disqualification écrits en petit
     dessous, jamais coupés. */
- var score=m.egalite?"—":m.wo?"WO":scoreAffiche(m)+
+ var score=m.egalite?"ÉGAL":m.wo?"WO":scoreAffiche(m)+
   (m.disqualifie?"<small>disqualification</small>":
    m.abandon?"<small>abandon</small>":"");
  var lab=m.source==="poule"?"M"+m.num:(m.labelCourt||m.label||"");
@@ -7446,7 +7447,7 @@ function tvPagesStats(plan){
   return m?tvNomEq(m.a,m.aLab)+" — "+tvNomEq(m.b,m.bLab):"—";}
  function scoreMatch(m){
   if(!m)return "";
-  if(m.egalite)return "—";
+  if(m.egalite)return "ÉGAL";
   if(m.wo)return "WO";
   return scoreAffiche(m)+(m.disqualifie
    ?" · disqualification":m.abandon?" · abandon":"");}
@@ -21270,9 +21271,9 @@ function bracketRowHTML(r,cote){
    "réinitialiser le match ni son temps'";
   if(r.egalite){
    score="<button type='button' class='bm-score'"+attrs+
-    " aria-label='Résultat enregistré, "+
+    " aria-label='Égalité enregistrée, "+
     "touchez pour modifier le résultat'>"+
-    "<span class='bm-box bm-resultat-neutre'>—</span></button>";}
+    "<span class='bm-box bm-resultat-neutre'>ÉGAL</span></button>";}
   else if(r.st.wo){
    var woScore=poolWoScoreGagnant(
     matchFormatEffectif(r.st.format,r.def));
@@ -22388,7 +22389,7 @@ function bracketApplyEgalite(r){
   " au classement final."+
   (r.etat==="pret"
    ?" Entré sans piste, sans lancer le match.":"")+
-  " Touchez le tiret sur la carte pour corriger. "+
+   " Touchez la case ÉGAL sur la carte pour corriger. "+
   "Annuler, en haut, peut défaire.",5600);}
 document.getElementById("screen-tirage").addEventListener("click",
  function(e){

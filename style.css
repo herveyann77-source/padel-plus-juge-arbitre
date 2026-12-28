@@ -15921,10 +15921,10 @@ body #screens #screen-tirage .bm-head .bm-timer.pause .pm-tdot{
    couleurs du logiciel, jamais en rouge comme un
    abandon, et il n'existe que dans la fenêtre des
    scores, ouverte par la coupe de l'une ou l'autre
-   équipe. Sur la carte et au Planning, aucun mot :
-   un simple tiret neutre des deux côtés, aucun
-   vainqueur encadré, aucun perdant atténué, aucune
-   coupe. */
+   équipe. Sur la carte et au Planning, aucun mot
+   entier : « ÉGAL » en petit dans la case des deux
+   côtés, aucun vainqueur encadré, aucun perdant
+   atténué, aucune coupe. */
 .bm-panel .bm-winnerbtn.bm-egalite-choix{
  flex:1 1 100%;justify-content:center;
  border:2px solid #0aa887;background:#eefaf6;
@@ -15939,9 +15939,24 @@ body #screens #screen-tirage .bm-head .bm-timer.pause .pm-tdot{
 .bm-panel .bm-special .bm-egalitebtn:hover{
  background:#dff8f1}
 body #screens #screen-tirage .bm-resultat-neutre{
- font-weight:900;color:#5a6b7d}
+ width:50px;min-width:50px;font-size:13px;
+ letter-spacing:.02em;font-weight:900;color:#33566f;
+ background:#eefaf6;border-color:#0aa887}
+body #screens #screen-tirage .bm-card.multi
+ .bm-resultat-neutre{width:46px;min-width:46px;
+ font-size:11.5px}
 body #screens #screen-planning .plan-digit.neutre{
- font-weight:900;color:#5a6b7d}
+ width:46px;min-width:46px;max-width:46px;
+ font-size:11.5px;letter-spacing:.02em;font-weight:900;
+ color:#33566f;background:#eefaf6;border-color:#0aa887}
+.tvfull .tvmatch-score .tv-egal{font-size:.58em;
+ font-weight:900;letter-spacing:.02em}
+@media(max-width:1280px){
+ body #screens #screen-tirage .bm-resultat-neutre{
+  width:46px;min-width:46px;font-size:12px}
+ body #screens #screen-planning .plan-digit.neutre{
+  width:42px;min-width:42px;max-width:42px;
+  font-size:10.5px}}
 
 /* v236, Yann 28/12/2026, photo du tableau final :
    seuls les titres des tours changent. « Quarts »,

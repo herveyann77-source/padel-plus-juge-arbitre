@@ -59,7 +59,7 @@ function photoMatchs(){
   confirmations:clone(CONV_STATE.confirmations||{}),
   presences:clone(CONV_STATE.presences||{})};}
 function scoreTxt(m){
- if(m.egalite)return "résultat enregistré";
+ if(m.egalite)return "ÉGAL";
  if(m.wo)return "WO";
  return (typeof scoreAffiche==="function"
   ?scoreAffiche(m):(m.score||""))+(m.disqualifie
