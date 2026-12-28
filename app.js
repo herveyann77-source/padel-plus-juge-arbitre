@@ -7117,7 +7117,13 @@ function tvHistorique(tActuel,planActuel){
    var gagnantTS=res.orgTS.indexOf(q.winnerId)>=0;
    var perdantId=q.winnerId===q.aId?q.bId:q.aId;
    var perdantTS=res.orgTS.indexOf(perdantId)>=0;
-   if(res.equipesPoule>0){
+   /* v214 : seuls les quarts opposant une tête de
+      série exemptée à une équipe sortie de poule
+      comptent. Un quart entre deux équipes de poule,
+      comme au P500 avec deux têtes de série, donnerait
+      toujours une victoire de poule et fausserait le
+      pourcentage. */
+   if(gagnantTS!==perdantTS){
     hist.quarts.total++;
     if(gagnantTS)hist.quarts.ts++;else hist.quarts.poule++;}});
   }
@@ -7289,8 +7295,9 @@ function tvPagesHistorique(t,plan){
   pages.push({id:"quarts-qui-gagne",
    nom:"Quarts de finale : qui gagne ?",
    html:"<div class='tvhist'><h4>Quarts de finale : qui gagne ?</h4>"+
-    "<p class='tvhist-note'>Total des quarts de finale de "+
-    "tous les tournois Padel+ ("+hist.quarts.total+
+    "<p class='tvhist-note'>Quarts opposant une tête de "+
+    "série à une équipe sortie de poule, tous les "+
+    "tournois Padel+ additionnés ("+hist.quarts.total+
     " quarts)</p>"+
     "<div class='tvhist-duel'>"+
     "<div class='tvhist-duel-carte"+(pctTS<50?" top":"")+
@@ -7307,9 +7314,8 @@ function tvPagesHistorique(t,plan){
     "</div></div>"+
     "<div class='tvhist-duel-barre'><i style='width:"+
     (100-pctTS)+"%'></i></div>"+
-    "<p class='tvhist-duel-note'>Chaque quart de finale "+
-    "oppose une équipe sortie de poule à une tête de "+
-    "série.</p></div>"});}
+    "<p class='tvhist-duel-note'>Seuls ces quarts sont "+
+    "comptés, dans tous les tournois.</p></div>"});}
  var ages=hist.agesActuel;
  if(ages.length>=4){
   var somme=ages.reduce(function(a,j){return a+j.age;},0);
