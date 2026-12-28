@@ -12499,9 +12499,12 @@ function show(id){
  if(SCREENS[idx].id==="reglement")renderReglement();
  if(SCREENS[idx].id==="reglages")renderSauvegardes();
  if(SCREENS[idx].id==="aideformule")renderAideFormule("aideZone","aide");
- if(SCREENS[idx].id==="creation") if(SCREENS[idx].id==="tirage"&&
-    typeof drawBracketConnectors==="function")
-  requestAnimationFrame(drawBracketConnectors);
+ /* v229 : ouvrir le tableau final le redessine avec
+    l'état réel des poules à cet instant, jamais un
+    affichage resté d'avant la fin d'une poule. */
+ if(SCREENS[idx].id==="tirage"&&
+    typeof renderBracket==="function")
+  renderBracket();
  updateWorkTools();
  updateFloatMenu();
  /* Le menu du tournoi suit les paiements et la finale,
@@ -19220,6 +19223,16 @@ function refreshPoolFlip(){
 }
 function refreshPool(){
  renderPools(currentPool,true);
+ /* v229, Yann 28/12/2026, P500 en cours : la poule A
+    finie et le tirage fait, le vainqueur de la poule A
+    n'apparaissait pas dans le tableau final. Le tableau
+    n'était pas redessiné après un score de poule : il
+    restait figé sur son affichage d'avant la fin de la
+    poule. Il suit maintenant l'état réel des poules à
+    chaque rafraîchissement, comme le Planning et la
+    Vue TV : dès qu'une poule est terminée, son
+    vainqueur remplace « 1er poule » par ses noms. */
+ if(typeof renderBracket==="function")renderBracket();
  /* Le Planning suit l'état réel des poules, à l'instant */
  if(typeof renderPlanning==="function")renderPlanning();
  /* Le Classement final se remplit au fur et à mesure */
