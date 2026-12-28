@@ -4001,14 +4001,16 @@ padding:7px 10px}
 
 /* Vainqueur : encadré vert fin + fond très pâle + gras, sans coche */
 
-/* Match en cours, aux couleurs de la poule : fond pâle de la
-   poule, contour couleur poule, badge En cours couleur poule,
+/* Match en cours, aux couleurs de la poule : fond légèrement
+   teinté de la poule, assez foncé pour ne pas se confondre
+   avec le blanc des matchs à venir (Yann, 28/12/2026, poule A
+   bleue), contour couleur poule, badge En cours couleur poule,
    chronomètre en gras bien visible. Match suivant, automatique
    selon l'ordre et les lancements : contour turquoise pointillé
    et badge Suivant. Le suivant est le premier match prêt à
    lancer dans l'ordre affiché. */
 #screen-poules .pmatch.encours{border:1.5px solid var(--pool);
- background:color-mix(in srgb,var(--pool) 7%,#ffffff)}
+ background:color-mix(in srgb,var(--pool) 12%,#ffffff)}
 #screen-poules .pm-badge{display:inline-flex;align-items:center;
  justify-content:center; white-space:nowrap}
 #screen-poules .pm-badge-encours{background:var(--pool);}
@@ -4221,7 +4223,7 @@ margin-top:1px}
  box-shadow:0 1px 2px rgba(22,40,58,.03)}
 #screen-poules .pmatch.encours{
  border:1px solid color-mix(in srgb,var(--pool) 55%,#dfe5ea);
- background:color-mix(in srgb,var(--pool) 4%,#ffffff);
+ background:color-mix(in srgb,var(--pool) 12%,#ffffff);
  box-shadow:0 1px 2px rgba(22,40,58,.03)}
 #poolZone .pmatch.flip{box-shadow:0 4px 14px rgba(22,40,58,.10)}
 #screen-poules .pm-note{color:#647482;font-weight:400}
@@ -4551,10 +4553,15 @@ background:transparent;border:0;
 #screen-poules .pm-piste[aria-expanded="true"],
 #screen-poules .pm-changer[aria-expanded="true"]{
  background:var(--pool);border-color:var(--pool);color:#ffffff}
-/* Match en cours : contour plein couleur poule, fond à peine
-   teinté, badge plein couleur, chrono cerclé de la poule */
+/* Match en cours : contour plein couleur poule, fond
+   légèrement teinté de la couleur de la poule, un tout petit
+   peu plus foncé que le blanc pour qu'on voie la couleur
+   (Yann, 28/12/2026 : poule A bleue, le match en cours se
+   confondait avec le blanc), badge plein couleur, chrono
+   cerclé de la poule. Même règle dans chaque poule, dans sa
+   propre couleur, pour tous les tournois. */
 #screen-poules .pmatch.encours{border:2px solid var(--pool);
- background:color-mix(in srgb,var(--pool) 5%,#ffffff);
+ background:color-mix(in srgb,var(--pool) 12%,#ffffff);
  box-shadow:0 0 0 3px color-mix(in srgb,var(--pool) 16%,#ffffff)}
 #screen-poules .pm-badge-encours{background:var(--pool);
  border:1px solid var(--pool);color:#ffffff;font-weight:700}
@@ -14994,6 +15001,11 @@ body #screen-equipes .orgcol>.teamrow{flex:none}
  font-size:clamp(22px,2vw,30px);font-weight:900;
  line-height:1;text-align:right;white-space:nowrap;
  font-variant-numeric:tabular-nums}
+/* v216 : « abandon » ou « disqualification » en petit
+   sous le score officiel, entier dans sa case. */
+.tvfull .tvresultat-ligne>strong small{display:block;
+ margin-top:3px;color:#cfe2ef;font-size:12px;
+ font-weight:800;line-height:1.1}
 .tvfull .tvresultat-vide{margin:auto;color:#8fb0c7;
  font-size:clamp(17px,1.5vw,23px);font-weight:800;
  text-align:center}
@@ -15821,3 +15833,39 @@ body #screens .pm-timer.pause .pm-tdot,
 body #screens #screen-poules .pm-timer.pause .pm-tdot,
 body #screens #screen-tirage .bm-head .bm-timer.pause .pm-tdot{
  background:#d99a16;border-radius:2px;animation:none}
+
+/* v217, Yann : « Modifier le score » écrit en toutes
+   lettres sur chaque match terminé, Poules, Tableau
+   final et Planning. Corriger le score uniquement,
+   sans réinitialiser le match ni son temps. */
+#screen-poules .pm-rightcol .pm-modifscore{
+ width:128px;min-width:128px;padding:9px 6px;
+ border:1.5px solid #0aa887;border-radius:999px;
+ background:#e6f8f3;color:#00705c;font-size:13px;
+ font-weight:800;line-height:1.15;cursor:pointer}
+#screen-poules .pm-rightcol .pm-modifscore:hover{
+ background:#c9f2e7}
+#screen-tirage .bm-modifscore-ligne{
+ display:flex;justify-content:center;padding:6px 10px 9px}
+#screen-tirage .bm-modifscore{
+ padding:6px 14px;border:1.5px solid #0aa887;
+ border-radius:999px;background:#e6f8f3;color:#00705c;
+ font-size:12.5px;font-weight:800;cursor:pointer}
+#screen-tirage .bm-modifscore:hover{background:#c9f2e7}
+.plan-modifscore{
+ flex:none;padding:7px 12px;border:1.5px solid #0aa887;
+ border-radius:999px;background:#e6f8f3;color:#00705c;
+ font-size:12.5px;font-weight:800;cursor:pointer}
+.plan-modifscore:hover{background:#c9f2e7}
+.pm-modifscore:focus-visible,.bm-modifscore:focus-visible,
+.plan-modifscore:focus-visible{
+ outline:3px solid #0aa887;outline-offset:2px}
+.correction-refus{
+ margin:10px 0;padding:10px 14px;border:1.5px solid #d9a400;
+ border-radius:12px;background:#fff8e1;color:#6b5200;
+ font-size:14px;font-weight:700;line-height:1.4}
+body #screen-planning .plan-match.termine .plan-actions{
+ flex-wrap:wrap}
+body #screen-planning .plan-modifscore{flex:1 1 100%}
+body #screen-planning .plan-match.termine .plan-actions{
+ height:auto;min-height:47px}

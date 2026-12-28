@@ -49,7 +49,8 @@ function photoMatchs(){
   matchs[m.key]={label:m.label,
    a:m.a?m.a.plain:(m.aLab||""),b:m.b?m.b.plain:(m.bLab||""),
    etat:m.etat||"",score:m.score||"",wo:!!m.wo,
-   abandon:!!m.abandon,piste:m.pisteReelle||null,
+   abandon:!!m.abandon,disqualifie:!!m.disqualifie,
+   piste:m.pisteReelle||null,
    format:m.format||""};});
  return{cle:openTournoiKey,matchs:matchs,
   envois:clone(CONV_STATE.envois||{}),
@@ -57,7 +58,8 @@ function photoMatchs(){
   presences:clone(CONV_STATE.presences||{})};}
 function scoreTxt(m){
  if(m.wo)return "WO";
- return (m.score||"")+(m.abandon?" (abandon)":"");}
+ return (m.score||"")+(m.disqualifie
+  ?" (disqualification)":m.abandon?" (abandon)":"");}
 function ajouterLignes(lignes){
  var maintenant=Date.now();
  lignes.forEach(function(texte){
@@ -83,7 +85,9 @@ function comparerHistorique(){
   else if(a.etat!=="termine"&&m.etat==="termine")
    lignes.push(m.label+" · "+qui+" · "+scoreTxt(m));
   else if(a.etat==="termine"&&m.etat==="termine"&&
-          (a.score!==m.score||a.wo!==m.wo||a.abandon!==m.abandon))
+          (a.score!==m.score||a.wo!==m.wo||
+           a.abandon!==m.abandon||
+           a.disqualifie!==m.disqualifie))
    lignes.push("Correction · "+m.label+" · "+qui+" · "+
     scoreTxt(a)+" → "+scoreTxt(m));
   else if((a.etat==="termine"||a.etat==="encours")&&

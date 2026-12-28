@@ -285,8 +285,41 @@ function poolScoreExemple9(score){
   var n=POOL_SCORES_6_VERS_9[inverse].split("-");
   return n[1]+"-"+n[0];}
  return score;}
-function parseScore(s){if(!s)return[];return String(s).split(" ").map(function(x){var p=x.split("-");return[+p[0],+p[1]];});}
+/* v215 : un match terminé en WO porte le score « WO »,
+   qui n'est pas un score en jeux. Relu comme un set, il
+   donnait NaN et faussait les statistiques de la Vue TV
+   (« jeux joués » écrit NaN, capture de Yann le
+   28/12/2026). Seuls les vrais sets en chiffres sont
+   relus, partout où un score est relu ; « WO », un
+   score vide ou un espace en trop ne donnent aucun set,
+   donc aucun jeu. */
+function parseScore(s){
+ if(!s)return[];
+ return String(s).trim().split(/\s+/).filter(function(x){
+  return /^\d+-\d+$/.test(x);}).map(function(x){
+  var p=x.split("-");return[+p[0],+p[1]];});}
 function winnerOf(m){var s=parseScore(m[2]),a=0,b=0;s.forEach(function(x){if(x[0]>x[1])a++;else b++;});return a>b?m[0]:m[1];}
+/* v216, Yann 28/12/2026 : les WO et les matchs par
+   abandon sont pris en compte partout. Un WO n'a aucun
+   jeu joué. Un abandon ou une disqualification garde
+   son score officiel FFT pour le classement (jeux
+   restants au vainqueur), mais les jeux réellement
+   joués sont ceux du score au moment de l'arrêt,
+   gardé dans le sens du vainqueur et remis ici dans
+   le sens des équipes du match. Sans score d'arrêt
+   (très ancienne sauvegarde), le score officiel reste
+   la seule trace et il est relu tel quel. */
+function setsJeuxJoues(m){
+ if(!m||m.wo)return[];
+ if((m.abandon||m.disqualifie)&&m.scoreArret){
+  var setsArret=parseScore(m.scoreArret);
+  return m.winnerSide===1
+   ?setsArret.map(function(x){return[x[1],x[0]];})
+   :setsArret;}
+ return parseScore(m.score);}
+function matchTermineNormal(m){
+ return !!m&&m.etat==="termine"&&!m.wo&&
+  !m.abandon&&!m.disqualifie;}
 /* ---------- Organisation des matchs d'une poule de 4, l'ordre de
    Yann, sur le papier : M1 = 1 contre 4, M2 = 2 contre 3,
    M3 = vainqueur M1 contre perdant M2, M4 = vainqueur M2 contre
@@ -4867,6 +4900,14 @@ var PLAN_DEFAULT_JSON=JSON.stringify({places:{}});
 var planDragKey=null,planMoveKey=null,planLaunchKey=null;
 var planLaunchFormat=null;
 var planScoreKey=null,planScoreWinner=null;
+/* v217 : refus de correction écrit dans la zone de
+   saisie elle-même, jamais en bandeau par-dessus
+   l'écran. Cle : poule, tableau ou planning + match. */
+var correctionRefus=null;
+function correctionRefusHTML(cle){
+ return correctionRefus&&correctionRefus.cle===cle
+  ?"<p class='correction-refus' role='alert'>"+
+   correctionRefus.texte+"</p>":"";}
 var planScoreAbandon=false,planScoreAutre=false;
 var planScoreArretMode="abandon";
 var planScoreAbandonSel=null;
@@ -4962,13 +5003,14 @@ function planBuild(){
     a:planEquipePool(s.a),b:planEquipePool(s.b),
     aLab:null,bLab:null,
     score:s.etat==="termine"?s.score:null,
+    scoreArret:s.etat==="termine"?(s.scoreArret||null):null,
     wo:!!s.wo,abandon:!!s.abandon,disqualifie:!!s.disqualifie,
     winnerSide:s.etat==="termine"
      ?(s.winner===s.a?0:s.winner===s.b?1:null):null,
     winnerRef:s.etat==="termine"?s.winner:null,
-    /* Même verrou que dans les Poules : score corrigeable
-       tant que la suite de la poule n'est pas lancée. */
-    verrouille:s.kind!=="poule"&&slotsPoule.some(function(x){
+    /* v217 : suite de la poule déjà lancée. Le score seul
+       reste corrigeable, le vainqueur non. */
+    verrouille:slotsPoule.some(function(x){
      return poolPhase(x.kind)>poolPhase(s.kind)&&
       (x.etat==="encours"||x.etat==="termine");}),
     format:typeof matchFormatEffectif==="function"
@@ -5094,6 +5136,7 @@ function planBuild(){
     aLab:aPlan?null:(tsAvant?"Adversaire à venir":def.a.label),
     bLab:bPlan?null:(tsAvant?"Adversaire à venir":def.b.label),
     score:r.etat==="termine"?st.score:null,
+    scoreArret:r.etat==="termine"?(st.scoreArret||null):null,
     wo:!!st.wo,abandon:!!st.abandon,disqualifie:!!st.disqualifie,
     winnerSide:r.etat==="termine"&&r.winner
      ?(r.winner.key===r.a.key?0:1):null,
@@ -5427,14 +5470,12 @@ function planTeamHTML(m,cote){
     poolWoScoreGagnant(m.format)+" au classement"
    :(m.disqualifie?"Disqualification, score ":m.abandon?"Abandon, score ":"Score : ")+m.score;
   score="<button type='button' class='plan-scoreclick"+
-   (m.verrouille?" verrouille":"")+
    "' data-plan-score='"+m.key+"' aria-label='"+m.label+
-   ", "+scoreLu+(m.verrouille
-    ?". Score verrouillé : la suite est déjà lancée"
-    :". Touchez le score pour le corriger")+
-   "' title='"+(m.verrouille
-    ?"Score verrouillé : la suite est déjà lancée"
-    :"Touchez le score pour le corriger")+
+   ", "+scoreLu+
+   ". Touchez pour modifier le score uniquement, sans "+
+   "réinitialiser le match ni son temps"+
+   "' title='Modifier le score uniquement, sans "+
+   "réinitialiser le match ni son temps"+
    "'><span class='plan-scores' aria-hidden='true'>"+
    chiffres+"</span></button>";}
  if(!e)
@@ -5504,7 +5545,12 @@ function planMatchHTML(m,suivant){
    "le match et le remettre à lancer' aria-label='Réinitialiser "+
    m.label+" : arrêter le match et le remettre à lancer'>↺</button>";}
  else
-  actions="<span class='plan-next'>Piste "+m.piste+
+  actions="<button type='button' class='plan-modifscore'"+
+   " data-plan-score='"+m.key+
+   "' aria-label='Modifier le score de "+m.label+
+   " uniquement, sans réinitialiser le match ni son temps'>"+
+   "Modifier le score</button>"+
+   "<span class='plan-next'>Piste "+m.piste+
    (m.duree?" · durée "+Math.round(m.duree/60)+" min":"")+"</span>"+
    ("<button type='button' class='plan-balles pm-balles"+
      (m.balles?" donnees":"")+"' data-plan-balles='"+m.key+
@@ -5826,14 +5872,13 @@ function planScoreRefs(m){
  return m.source==="poule"
   ?[m.a.teamId,m.b.teamId]:[m.a.key,m.b.key];}
 function planOuvrirScore(key,cote){
+ correctionRefus=null;
  var m=planBuild().byKey[key];
  if(!m||(m.etat!=="termine"&&m.etat!=="encours")||!m.a||!m.b)return;
- if(m.etat==="termine"&&m.verrouille){
-  toast("Score verrouillé : « "+m.label+" » ne peut plus "+
-   "être corrigé, la suite "+
-   (m.source==="poule"?"de la poule":"du tableau")+
-   " est déjà lancée.",5600);
-  return;}
+ /* v217, Yann : même suite déjà lancée, le score seul
+    se corrige, sans réinitialiser le match ni son temps.
+    Changer le vainqueur dans ce cas reste refusé à la
+    validation, en toutes lettres. */
  planMoveKey=null;planLaunchKey=null;planLaunchFormat=null;
  planScoreKey=key;
  planScoreWinner=m.etat==="termine"?m.winnerRef
@@ -5860,7 +5905,8 @@ function planRenderScore(){
   "'>×</button>"+
   "<p class='bm-sub'>"+m.a.plain+" contre "+m.b.plain+
   (multiP?" — format "+fmt+" ("+poolFormatShort(fmt)+
-   "), set par set":"")+"</p>";
+   "), set par set":"")+"</p>"+
+  correctionRefusHTML("planning-"+m.key);
  if(multiP&&!planScoreSpecial){
   /* Formats A, B, C : saisie set par set, comme partout. */
   if(!planScoreSaisie)planScoreSaisie=saisieNeuve();
@@ -5972,12 +6018,28 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
  var m=planBuild().byKey[planScoreKey];
  if(!m||(m.etat!=="termine"&&m.etat!=="encours")||
     planScoreWinner==null)return;
- if(m.etat==="termine"&&m.verrouille){planOuvrirScore(m.key);return;}
  var correctionP=m.etat==="termine";
+ /* v217 : suite déjà lancée, seul le score du même
+    vainqueur peut changer, sans réinitialiser le match
+    ni son temps. */
+ if(correctionP&&m.verrouille&&
+    (planScoreWinner!==m.winnerRef||!!wo!==!!m.wo||
+     !!abandon!==!!m.abandon||
+     !!disqualifie!==!!m.disqualifie)){
+  correctionRefus={cle:"planning-"+m.key,
+   texte:"La suite est déjà lancée : vous pouvez "+
+    "corriger le score du même vainqueur, par exemple "+
+    "9-5 en 9-4, mais pas changer le vainqueur. Rien "+
+    "n'a été modifié ni réinitialisé."};
+  planRenderScore();return;}
  var dureeP=null;
  if(m.lanceA&&!correctionP)
   dureeP=chronoDureeSecondes(m.lanceA,
    m.echauffementMinutes,m);
+ var ordreAvantP=(correctionP&&m.source==="poule")
+  ?poolStandings(m.letter,poolCtx(m.phase||1).pools,
+    poolCtx(m.phase||1).state)
+    .map(function(x){return x.id;}).join(","):"";
  var refs=planScoreRefs(m);
  var vainqueur=planScoreWinner===refs[0]?m.a:m.b;
  var scoreOfficielP=(abandon||disqualifie)
@@ -6011,10 +6073,16 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
  /* Correction : l'aval repart à lancer, jamais un vainqueur
     remplacé en silence dans un match déjà joué. */
  var avalPlan=0;
+ var ordreApresP=(correctionP&&m.source==="poule")
+  ?poolStandings(m.letter,poolCtx(m.phase||1).pools,
+    poolCtx(m.phase||1).state)
+    .map(function(x){return x.id;}).join(","):"";
  if(correctionP&&m.source==="poule"&&
+    ordreApresP!==ordreAvantP&&
     typeof cascadeApresPoule==="function")
   avalPlan=cascadeApresPoule(m.phase||1);
  else if(correctionP&&m.defId&&
+    planScoreWinner!==m.winnerRef&&
     typeof bracketResetAval==="function")
   avalPlan=bracketResetAval([m.defId]);
  else if(m.source==="poule"&&
@@ -6343,7 +6411,9 @@ function renderVueJoueur(){
      x.l+" · M"+m.num+"</p>"+
      "<div class='mrow'><span class='team'>"+teamName(m.a)+
      "</span><span class='score"+(m.winner===m.a?" win":"")+
-     "'>"+(m.wo?"WO":m.score)+"</span></div>"+
+     "'>"+(m.wo?"WO":(m.score||"")+
+      (m.disqualifie?" (disqualification)":
+       m.abandon?" (abandon)":""))+"</span></div>"+
      "<div class='mrow'><span class='team'>"+teamName(m.b)+
      "</span><span class='score"+(m.winner===m.b?" win":"")+
      "'></span></div></div>";}).join("")
@@ -6587,7 +6657,11 @@ function tvMatchsParPoule(matchs){
    matchs hors poule ont leur propre encart, après les
    poules. */
 function tvResultatLigne(m){
- var score=m.wo?"WO":(m.score||"");
+ /* v216 : abandon et disqualification écrits en
+    petit sous le score officiel, jamais coupés. */
+ var score=m.wo?"WO":(m.score||"")+
+  (m.disqualifie?"<small>disqualification</small>":
+   m.abandon?"<small>abandon</small>":"");
  var lab=m.source==="poule"?"M"+m.num:(m.labelCourt||m.label||"");
  return "<div class='tvresultat-ligne' data-resultat='"+
   tvEsc(m.labelCourt||m.label||"")+"'>"+
@@ -6598,7 +6672,7 @@ function tvResultatLigne(m){
   "<small>—</small>"+
   "<span class='"+(m.winnerSide===1?"gagne":"")+"'>"+
   tvNomEq(m.b,m.bLab,false)+"</span></span>"+
-  "<strong>"+tvEsc(score)+"</strong></div>";}
+  "<strong>"+score+"</strong></div>";}
 function tvGroupesResultats(finis){
  var groupes=[],parCle={};
  function groupe(cle,titre,lettre){
@@ -6854,27 +6928,47 @@ function tvPagesStats(plan){
  function fmt(sec){var min=Math.round(sec/60);
   return min>=60?Math.floor(min/60)+" h "+
    String(min%60).padStart(2,"0"):min+" min";}
+ /* v216 : les records de durée ne portent que sur les
+    matchs terminés normalement. Un abandon arrêté au
+    bout de deux minutes n'est pas « le match le plus
+    court », et un WO n'a pas de durée de jeu. */
  var durees=finis.filter(function(m){
-  return typeof m.duree==="number"&&m.duree>0;});
+  return matchTermineNormal(m)&&
+   typeof m.duree==="number"&&m.duree>0;});
  var long=durees.slice().sort(function(a,b){
   return b.duree-a.duree;})[0];
  var court=durees.slice().sort(function(a,b){
   return a.duree-b.duree;})[0];
  var jeux=0,sets=0,serre=null,large=null;
  var plusJeuxMatch=null,moinsJeuxMatch=null;
+ /* v215 et v216 : un WO est un match terminé, mais
+    aucun jeu n'a été joué. Il compte dans les matchs
+    terminés, jamais dans les jeux joués ni dans la
+    moyenne des jeux par match. Un abandon compte ses
+    jeux réellement joués, ceux de l'arrêt, pas les
+    jeux restants du score officiel. Les records de
+    score (plus serré, plus grosse victoire, plus et
+    moins de jeux) ne portent que sur les matchs
+    terminés normalement : un match arrêté ne peut
+    ni les gagner ni les fausser. */
+ var matchsJoues=0;
  var victoires={},defaites={};
  finis.forEach(function(m){
   var diff=0,total=0;
-  parseScore(m.score).forEach(function(x){
+  setsJeuxJoues(m).forEach(function(x){
    jeux+=x[0]+x[1];sets++;total+=x[0]+x[1];
    diff+=Math.abs(x[0]-x[1]);});
-  if(total&&(!serre||diff<serre.diff))
+  if(total)matchsJoues++;
+  var normal=matchTermineNormal(m);
+  if(normal&&total&&(!serre||diff<serre.diff))
    serre={m:m,diff:diff};
-  if(total&&(!large||diff>large.diff))
+  if(normal&&total&&(!large||diff>large.diff))
    large={m:m,diff:diff};
-  if(total&&(!plusJeuxMatch||total>plusJeuxMatch.total))
+  if(normal&&total&&
+     (!plusJeuxMatch||total>plusJeuxMatch.total))
    plusJeuxMatch={m:m,total:total};
-  if(total&&(!moinsJeuxMatch||total<moinsJeuxMatch.total))
+  if(normal&&total&&
+     (!moinsJeuxMatch||total<moinsJeuxMatch.total))
    moinsJeuxMatch={m:m,total:total};
   var g=m.winnerSide===0?m.a:m.winnerSide===1?m.b:null;
   var p=m.winnerSide===0?m.b:m.winnerSide===1?m.a:null;
@@ -6891,7 +6985,11 @@ function tvPagesStats(plan){
     moi ». Les deux sont retirées, rien à la place. */
  function nomMatch(m){
   return m?tvNomEq(m.a,m.aLab)+" — "+tvNomEq(m.b,m.bLab):"—";}
- function scoreMatch(m){return m?(m.wo?"WO":m.score||""):"";}
+ function scoreMatch(m){
+  if(!m)return "";
+  if(m.wo)return "WO";
+  return (m.score||"")+(m.disqualifie
+   ?" · disqualification":m.abandon?" · abandon":"");}
  var cartes=[
   [finis.length+" / "+plan.matchs.length,"matchs terminés","Le tournoi avance"],
   [jeux,"jeux joués","Pluie de jeux"],
@@ -6904,7 +7002,7 @@ function tvPagesStats(plan){
    "match avec le plus de jeux","Le plus de jeux"],
   [moinsJeuxMatch?moinsJeuxMatch.total+" jeux":"—",
    "match avec le moins de jeux","Le moins de jeux"],
-  [finis.length?Math.round(jeux/finis.length):"—",
+  [matchsJoues?Math.round(jeux/matchsJoues):"—",
    "jeux par match en moyenne","Moyenne jeux"]];
  var details=[
   serre?["Le suspense",nomMatch(serre.m)]:null,
@@ -7073,13 +7171,20 @@ function tvHistorique(tActuel,planActuel){
     [m.a,m.b].forEach(function(eq,side){
      if(!eq||eq.teamId==null)return;
      var jeuxPour=0,jeuxContre=0;
-     if(!m.wo)parseScore(m.score).forEach(function(x){
+     setsJeuxJoues(m).forEach(function(x){
       jeuxPour+=x[side];jeuxContre+=x[1-side];});
      if(!matchsJoueur[eq.teamId])
-      matchsJoueur[eq.teamId]={matchs:0,v:0,d:0,
-       jeuxPour:0,jeuxContre:0};
+      matchsJoueur[eq.teamId]={matchs:0,matchsJoues:0,
+       v:0,d:0,jeuxPour:0,jeuxContre:0};
      var st=matchsJoueur[eq.teamId];
-     st.matchs++;st.jeuxPour+=jeuxPour;
+     st.matchs++;
+     /* v219 : un WO est un match terminé, mais aucun
+        jeu n'a été joué. Il ne suffit donc pas pour
+        entrer dans les records de jeux marqués, sinon
+        une équipe gagnante par WO, en train de jouer
+        son premier vrai match, apparaît à 0 jeu. */
+     if(!m.wo)st.matchsJoues++;
+     st.jeuxPour+=jeuxPour;
      st.jeuxContre+=jeuxContre;
      if(m.winnerSide===side)st.v++;else st.d++;});});
    return{finis:finis,termine:termine,
@@ -7145,9 +7250,10 @@ function tvHistorique(tActuel,planActuel){
     hist.agesActuel.push({nom:j.nom,age:j.age});});
   if(estActuel){
    hist.equipesActuel=res.equipes.map(function(eq){
-    var st=res.matchsJoueur[eq.id]||{matchs:0,v:0,d:0,
-     jeuxPour:0,jeuxContre:0};
-    return{nom:eq.plain,matchs:st.matchs,v:st.v,d:st.d,
+    var st=res.matchsJoueur[eq.id]||{matchs:0,
+     matchsJoues:0,v:0,d:0,jeuxPour:0,jeuxContre:0};
+    return{nom:eq.plain,matchs:st.matchs,
+     matchsJoues:st.matchsJoues||0,v:st.v,d:st.d,
      jeuxPour:st.jeuxPour,jeuxContre:st.jeuxContre};});
    hist.forfaitsActuel=res.forfaits;}});
  hist.palmares.sort(function(a,b){
@@ -7336,16 +7442,25 @@ function tvPagesHistorique(t,plan){
  if(eqs.length>=2){
   var active=eqs.slice().sort(function(a,b){
    return b.matchs-a.matchs||b.jeuxPour-a.jeuxPour;})[0];
-  var plusJeux=eqs.slice().sort(function(a,b){
+  /* v219 : les records de jeux marqués ne portent
+     que sur les équipes ayant déjà terminé un match
+     réellement joué. Une équipe sans match terminé,
+     en train de jouer, ou dont le seul match terminé
+     est un WO, n'y entre pas à 0 jeu. */
+  var eqsJeux=eqs.filter(function(e){
+   return e.matchsJoues>0;});
+  var plusJeux=eqsJeux.slice().sort(function(a,b){
    return b.jeuxPour-a.jeuxPour;})[0];
-  var moinsJeux=eqs.slice().sort(function(a,b){
+  var moinsJeux=eqsJeux.slice().sort(function(a,b){
    return a.jeuxPour-b.jeuxPour;})[0];
   var cartes=[
    ["Équipe la plus active",active.matchs+" matchs",
-    active.nom],
-   ["Le plus de jeux marqués",plusJeux.jeuxPour+" jeux",
-    plusJeux.nom]];
-  if(moinsJeux.jeuxPour<plusJeux.jeuxPour)
+    active.nom]];
+  if(plusJeux)
+   cartes.push(["Le plus de jeux marqués",
+    plusJeux.jeuxPour+" jeux",plusJeux.nom]);
+  if(moinsJeux&&plusJeux&&
+   moinsJeux.jeuxPour<plusJeux.jeuxPour)
    cartes.push(["Le moins de jeux marqués",
     moinsJeux.jeuxPour+" jeu"+(moinsJeux.jeuxPour>1?"x":""),
     moinsJeux.nom]);
@@ -7862,7 +7977,9 @@ function renderTV(){
     return "<span class='tvticker-item'><b>"+
      tvEsc(m.labelCourt||m.label)+"</b> "+
      tvNomEq(m.a,m.aLab)+" <em>"+
-     tvEsc(m.wo?"WO":m.score||"")+"</em> "+
+     tvEsc(m.wo?"WO":(m.score||"")+
+      (m.disqualifie?" · disqualification":
+       m.abandon?" · abandon":""))+"</em> "+
      tvNomEq(m.b,m.bLab)+"</span>";}).join("");
    document.getElementById("tvTickerTrack").innerHTML=
     items+items;}}
@@ -7890,8 +8007,11 @@ function renderStats(){
  var plan=planBuild();
  var finis=plan.matchs.filter(function(m){
   return m.etat==="termine";});
+ /* v216 : durée moyenne et match le plus long sur les
+    seuls matchs terminés normalement, ni WO ni abandon. */
  var durees=finis.filter(function(m){
-  return typeof m.duree==="number"&&m.duree>0;})
+  return matchTermineNormal(m)&&
+   typeof m.duree==="number"&&m.duree>0;})
   .map(function(m){return m.duree;});
  function fmtDuree(sec){
   var min=Math.round(sec/60);
@@ -7911,7 +8031,8 @@ function renderStats(){
    :m.vue==="principal"?"Tableau final":"Classement";
   if(!phases[cle])phases[cle]={n:0,durees:[]};
   phases[cle].n++;
-  if(typeof m.duree==="number"&&m.duree>0)
+  if(matchTermineNormal(m)&&
+     typeof m.duree==="number"&&m.duree>0)
    phases[cle].durees.push(m.duree);});
  zone.innerHTML=
   "<p class='mut'>"+t.cat+" — "+t.club+" · "+
@@ -17648,15 +17769,17 @@ function poolMatchHTML(letter,s,slots){
  var saisieScoreOuverte=scoreOuvert||
   !!(poolSelWinner&&poolSelWinner.letter===letter&&
    poolSelWinner.matchId===s.id);
- var peutCorriger=!slots.some(function(x){
-  return poolPhase(x.kind)>poolPhase(s.kind)&&
-   (x.etat==="encours"||x.etat==="termine");});
+ /* v217, Yann : corriger le score uniquement, même si la
+    suite est déjà lancée. Le score reste toujours
+    touchable sur un match terminé ; changer le vainqueur
+    quand la suite est lancée reste refusé à la validation,
+    en toutes lettres, sans rien réinitialiser. */
+ var peutCorriger=true;
  if(s.etat==="termine"){
   var scoreAttrs=" data-pm-action='score-open' data-match='"+s.id+
    "' aria-expanded='"+scoreOuvert+"'"+
-   (peutCorriger?" title='Touchez le score pour le modifier'":
-    " disabled title='Score verrouillé : la suite de la poule "+
-    "est déjà lancée'");
+   " title='Modifier le score uniquement, sans "+
+   "réinitialiser le match ni son temps'";
   /* Score de chaque équipe en face de sa ligne, une case par
      set, colonnes alignées : équipe du haut 4 3 10, équipe du
      bas 1 4 0. WO et Abandon : le score compté / au moment de
@@ -17705,7 +17828,14 @@ function poolMatchHTML(letter,s,slots){
     bouton, le score affiché rouvre la modification au clic. */
  var action="";
  if(s.etat==="termine")
-  action="<button type='button' class='match-reset'"+
+  action="<button type='button' class='pm-modifscore'"+
+   " data-pm-action='score-open' data-match='"+s.id+
+   "' aria-expanded='"+scoreOuvert+
+   "' aria-label='Modifier le score du match M"+s.num+
+   " de la poule "+letter+
+   " uniquement, sans réinitialiser le match ni son temps'>"+
+   "Modifier le score</button>"+
+   "<button type='button' class='match-reset'"+
    " data-pm-action='reset-match' data-match='"+s.id+
    "' aria-label='Réinitialiser le match M"+s.num+" de la poule "+
    letter+" : effacer le score et remettre le match à lancer'>"+
@@ -17808,7 +17938,9 @@ function poolMatchHTML(letter,s,slots){
    /* Formats A, B, C : saisie set par set. Qui a gagné le set 1,
       clic sur l'équipe, clic sur le score ; set 2 pareil ; 2-0
       terminé, 1-1 super tie-break (3e set en format A). */
-   deplie="<div class='pm-scorezone'>"+formatBar+"<p class='pm-step'>"+
+   deplie="<div class='pm-scorezone'>"+formatBar+
+    correctionRefusHTML("poule-"+letter+"-"+s.id)+
+    "<p class='pm-step'>"+
     titreScore+" — format "+fmtSaisie+" ("+poolFormatShort(fmtSaisie)+
     "), set par set</p>"+
     saisieSetsHTML({fmt:fmtSaisie,sa:ps.sa,prefix:"pm",
@@ -17841,7 +17973,9 @@ function poolMatchHTML(letter,s,slots){
     " data-pm-action='saisie-special' data-special='autre'"+
     " data-match='"+s.id+"'>Autre score…</button></div></div>";
   }else{
-  deplie="<div class='pm-scorezone'>"+formatBar+"<p class='pm-step'>"+titreScore+
+  deplie="<div class='pm-scorezone'>"+formatBar+
+   correctionRefusHTML("poule-"+letter+"-"+s.id)+
+   "<p class='pm-step'>"+titreScore+
    " — <b>1. qui a gagné"+(multi?" le match":"")+" ?</b>"+
    (multi?" <button type='button' class='pm-setreset'"+
     " data-pm-action='saisie-retour' data-match='"+s.id+
@@ -18820,10 +18954,40 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
     st.ordre.splice(place,0,comp);}}}
  function appliquerScore(letter,s,winnerId,scoreGagnant,wo,abandon,disqualifie){
   var m=poolCtx().state[letter].m[s.id];
+  var correction=s.etat==="termine";
+  /* v217, Yann : corriger le score uniquement, par exemple
+     9-5 devenu 9-4, sans réinitialiser le match ni son
+     temps. Lancement, fin, durée, piste et balles ne
+     bougent pas. Si la suite de la poule est déjà lancée,
+     seul le score du même vainqueur peut changer : changer
+     le vainqueur, la nature du résultat ou le format est
+     refusé en toutes lettres, sans rien effacer. */
+  var ordreAvant=correction
+   ?poolStandings(letter,poolCtx().pools,poolCtx().state)
+     .map(function(x){return x.id;}).join(","):"";
+  if(correction){
+   var suiteLancee=resolvePool(letter,poolCtx().pools,
+     poolCtx().state).some(function(x){
+     return poolPhase(x.kind)>poolPhase(s.kind)&&
+      (x.etat==="encours"||x.etat==="termine");});
+   var formatVoulu=(poolFormatChoix&&
+     poolFormatChoix.letter===letter&&
+     poolFormatChoix.matchId===s.id&&
+     matchFormatValide(poolFormatChoix.code))
+    ?poolFormatChoix.code:matchFormatEffectif(m.format,null);
+   if(suiteLancee&&(winnerId!==m.winner||!!wo!==!!m.wo||
+       !!abandon!==!!m.abandon||
+       !!disqualifie!==!!m.disqualifie||
+       formatVoulu!==matchFormatEffectif(m.format,null))){
+    correctionRefus={cle:"poule-"+letter+"-"+s.id,
+     texte:"La suite de la poule est déjà lancée : "+
+      "vous pouvez corriger le score du même vainqueur, "+
+      "par exemple 9-5 en 9-4, mais pas changer le "+
+      "vainqueur. Rien n'a été modifié ni réinitialisé."};
+    refreshPool();return;}}
   /* Score entré : les équipes écrites sont figées telles quelles */
   m.a=s.a;m.b=s.b;
   if(s.etat==="pret")reordonnerApresChoix(letter,s.id);
-  var correction=s.etat==="termine";
   m.etat="termine";m.winner=winnerId;m.wo=!!wo;m.abandon=!!abandon;m.disqualifie=!!disqualifie;
   if(!correction)m.finiA=Date.now();
   var ancienFormat=m.format;
@@ -18846,10 +19010,17 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
     m.echauffementMinutes,m);
   poolSelWinner=null;poolAutreOpen=null;poolAbandonOpen=null;
   poolScoreOpen=null;poolLancerOpen=null;poolSaisie=null;
-  /* Correction d'un score déjà terminé : les qualifiés
-     peuvent changer, l'aval repart à lancer (jamais un
-     vainqueur de tableau remplacé en silence). */
-  var avalCorr=correction&&typeof cascadeApresPoule==="function"
+  /* Correction du seul score, même vainqueur et même
+     ordre de poule : aucun match en aval n'est touché,
+     le temps du match corrigé non plus. Si l'ordre de la
+     poule change, les qualifiés peuvent changer et l'aval
+     repart à lancer comme avant, jamais un vainqueur de
+     tableau remplacé en silence. */
+  var ordreApres=correction
+   ?poolStandings(letter,poolCtx().pools,poolCtx().state)
+     .map(function(x){return x.id;}).join(","):"";
+  var avalCorr=(correction&&ordreApres!==ordreAvant&&
+     typeof cascadeApresPoule==="function")
    ?cascadeApresPoule(poolCtx().phase)
    :(typeof verifierIdentitesAvalV118==="function"
      ?verifierIdentitesAvalV118():0);
@@ -18995,6 +19166,7 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
    poolScoreOpen=letter+"-"+id;
    refreshPool();return;}
   if(action==="score-open"){
+   correctionRefus=null;
    if(poolScoreOpen===letter+"-"+id){
     poolScoreOpen=null;poolSelWinner=null;poolSaisie=null;
     poolFormatChoix=null;poolFormatOpen=null;
@@ -20486,10 +20658,8 @@ function bracketRowHTML(r,cote){
  var score="";
  if(r.etat==="termine"){
   var attrs=" data-bm-action='score-open' data-match='"+r.def.id+"'"+
-   (r.verrouille
-    ?" disabled title='Score verrouillé : la suite du tableau "+
-     "est déjà lancée'"
-    :" title='Touchez le score pour le modifier'");
+   " title='Modifier le score uniquement, sans "+
+   "réinitialiser le match ni son temps'";
   if(r.st.wo){
    var woScore=poolWoScoreGagnant(
     matchFormatEffectif(r.st.format,r.def));
@@ -20500,12 +20670,12 @@ function bracketRowHTML(r,cote){
     score=gagne?""
      :"<button type='button' class='bm-score'"+attrs+
       " aria-label='WO, forfait, compté "+woScore+
-      " au classement"+(r.verrouille?"":", touchez pour modifier")+
+      " au classement"+", touchez pour modifier le score uniquement"+
       "'><span class='bm-box bm-wo-case'>WO</span></button>";
    else score=gagne
     ?"<button type='button' class='bm-score'"+attrs+
      " aria-label='WO, forfait, compté "+woScore+
-     " au classement"+(r.verrouille?"":", touchez pour modifier")+
+     " au classement"+", touchez pour modifier le score uniquement"+
      "'><span class='bm-wo'><span class='bm-wo-gros'>WO</span>"+
      "<span class='bm-wo-petit'>"+woScore+
      "</span></span></button>"
@@ -20606,11 +20776,18 @@ function bracketCardHTML(r){
     piste, de chronomètre, de balle ni de durée sur la
     carte. Bande : n° du match et « Terminé » seulement. */
  var piedMulti="";
- if(r.etat==="termine")meta="<button type='button' class='match-reset bm-reset-ico'"+
-  " data-bm-action='reset-match' data-match='"+r.def.id+
-  "' title='Réinitialiser ce match'"+
-  " aria-label='Réinitialiser "+r.def.label+
-  " : effacer le score et remettre le match à lancer'>↺</button>";
+ if(r.etat==="termine"){
+  meta="<button type='button' class='match-reset bm-reset-ico'"+
+   " data-bm-action='reset-match' data-match='"+r.def.id+
+   "' title='Réinitialiser ce match'"+
+   " aria-label='Réinitialiser "+r.def.label+
+   " : effacer le score et remettre le match à lancer'>↺</button>";
+  piedMulti="<div class='bm-modifscore-ligne'>"+
+   "<button type='button' class='bm-modifscore'"+
+   " data-bm-action='score-open' data-match='"+r.def.id+
+   "' aria-label='Modifier le score de "+r.def.label+
+   " uniquement, sans réinitialiser le match ni son temps'>"+
+   "Modifier le score</button></div>";}
  return "<article class='bm-card "+r.etat+(multiTab?" multi":"")+
   (r.avantTirageTS?" avant-ts":"")+
   (r.def.finale?" finale":"")+"' data-bm-id='"+r.def.id+
@@ -21244,6 +21421,7 @@ function bmRender(){
    "</button>";}
  else{
   var titre=r.etat==="termine"?"Corriger le score":"Entrer le score";
+  var refusB=correctionRefusHTML("tableau-"+r.def.id);
   var fmtB=matchFormatEffectif(r.st.format,r.def);
   var multiB=saisieMultiSets(fmtB);
   if(multiB&&!bmOpen.special){
@@ -21252,7 +21430,7 @@ function bmRender(){
    html="<h3 id='bmTitle'>"+titre+" — "+r.def.label+"</h3>"+
     "<p class='bm-sub'>"+r.a.plain+" contre "+r.b.plain+
     " — format "+fmtB+" ("+poolFormatShort(fmtB)+
-    "), set par set</p>"+
+    "), set par set</p>"+refusB+
     saisieSetsHTML({fmt:fmtB,sa:bmOpen.saisie,prefix:"bm",
      noms:[r.a.plain,r.b.plain],plains:[r.a.plain,r.b.plain],
      badges:[r.a,r.b].map(function(eq){
@@ -21284,6 +21462,7 @@ function bmRender(){
   }else{
   html="<h3 id='bmTitle'>"+titre+" — "+r.def.label+"</h3>"+
    "<p class='bm-sub'>"+r.a.plain+" contre "+r.b.plain+"</p>"+
+   refusB+
    "<p class='bm-step'><b>1. Qui a gagné"+(multiB?" le match":"")+
    " ?</b>"+
    (multiB?" <button type='button' class='bm-setreset'"+
@@ -21422,6 +21601,20 @@ function bracketSetMatch(id,patch){
 function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon,disqualifie){
  var vainqueur=winnerKey===r.a.key?r.a:r.b;
  var correction=r.etat==="termine";
+ /* v217, Yann : corriger le score uniquement, sans
+    réinitialiser le match ni son temps, même si la suite
+    du tableau est déjà lancée. Dans ce cas, seul le score
+    du même vainqueur peut changer. */
+ if(correction&&r.verrouille&&
+    (winnerKey!==r.st.winner||!!wo!==!!r.st.wo||
+     !!abandon!==!!r.st.abandon||
+     !!disqualifie!==!!r.st.disqualifie)){
+  correctionRefus={cle:"tableau-"+r.def.id,
+   texte:"La suite du tableau est déjà lancée : vous "+
+    "pouvez corriger le score du même vainqueur, par "+
+    "exemple 9-5 en 9-4, mais pas changer le vainqueur. "+
+    "Rien n'a été modifié ni réinitialisé."};
+  bmRender();return;}
  var fmtB=matchFormatEffectif(r.st.format,r.def);
  var scoreOfficielB=(abandon||disqualifie)
   ?abandonScoreOfficiel(scoreGagnant,fmtB):scoreGagnant;
@@ -21611,7 +21804,8 @@ document.getElementById("screen-tirage").addEventListener("click",
    if(r.etat!=="encours")return;
    bmOpenModal(id,"score",btn.getAttribute("data-team"));return;}
   if(action==="score-open"){
-   if(r.verrouille)return;
+   correctionRefus=null;
+   /* v217 : même suite lancée, le score seul se corrige. */
    bmOpenModal(id,"score",
     r.etat==="termine"?r.winner.key:null);return;}
   if(!bmOpen||bmOpen.id!==id)return;
@@ -28964,6 +29158,8 @@ function applyState(st){
      etat:["attente","encours","termine"].indexOf(x.etat)>=0
       ?x.etat:"attente",
      score:typeof x.score==="string"?x.score:null,
+     scoreArret:typeof x.scoreArret==="string"
+      ?x.scoreArret:null,
      wo:!!x.wo,abandon:!!x.abandon,disqualifie:!!x.disqualifie,
      winner:typeof x.winner==="number"?x.winner:null,
      balles:!!x.balles,
@@ -29082,6 +29278,8 @@ function applyState(st){
        BRACKET_STATE.parTaille[B][id]={
         etat:["encours","termine"].indexOf(x.etat)>=0?x.etat:null,
         score:typeof x.score==="string"?x.score:null,
+        scoreArret:typeof x.scoreArret==="string"
+         ?x.scoreArret:null,
         winner:typeof x.winner==="string"?x.winner:null,
         wo:!!x.wo,abandon:!!x.abandon,disqualifie:!!x.disqualifie,balles:!!x.balles,
         piste:typeof x.piste==="number"&&x.piste>=1?x.piste:null,
