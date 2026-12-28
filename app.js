@@ -20738,8 +20738,26 @@ function bracketDefs(B){
   if(n%2)vainqueurs.push(sources[n-1]);
   genClassement(vainqueurs,place,col+1,prefixe);
   genClassement(perdants,place+Math.ceil(n/2),col+1,prefixe);}
- genClassement(premierTour.map(function(d){
-  return srcMatch("loser",d);}),placeDepart,0);
+ var sourcesClassement=premierTour.map(function(d){
+  return srcMatch("loser",d);});
+ /* Yann, 28/12/2026, EXCLUSIVEMENT pour le P500 du
+    lundi 28 décembre 2026 à Carré Padel, problème de
+    temps pendant le tournoi : les perdants des quarts
+    n°1 et n°3 sont déjà connus, ceux des quarts n°2
+    et n°4 jouent encore. Les deux équipes ayant déjà
+    perdu se rencontrent tout de suite en première
+    demi-finale de classement 5e à 8e, et les deux
+    autres perdants se rencontreront ensuite dans la
+    seconde. Aucun autre tournoi n'est touché : la clé
+    stable du tournoi ouvert doit être exactement
+    celle de ce P500-là. */
+ if(B===8&&sourcesClassement.length===4&&
+    typeof bucketActuelKey!=="undefined"&&
+    bucketActuelKey==="2026-12-28|P500")
+  sourcesClassement=[sourcesClassement[0],
+   sourcesClassement[2],sourcesClassement[1],
+   sourcesClassement[3]];
+ genClassement(sourcesClassement,placeDepart,0);
  if(B===8&&bracketFormatDemo()){
   /* Places 3 et 4, dans la dernière colonne de l'arbre */
   var demis=principal.filter(function(d){return d.col===1;});
