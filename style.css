@@ -15942,3 +15942,34 @@ body #screens #screen-tirage .bm-resultat-neutre{
  font-weight:900;color:#5a6b7d}
 body #screens #screen-planning .plan-digit.neutre{
  font-weight:900;color:#5a6b7d}
+
+/* v236, Yann 28/12/2026, photo du tableau final :
+   seuls les titres des tours changent. « Quarts »,
+   « Demi-finales » et « Finale » sont maintenant dans
+   un encart centré aux couleurs de l'application,
+   bleu marine, écriture blanche et liseré turquoise
+   en bas. La finale, déjà encadrée en turquoise,
+   porte l'encart turquoise avec l'écriture bleu
+   marine. Même encart pour les titres des colonnes
+   du classement du tableau final, pour garder le
+   même code partout. Les cartes, les noms, les
+   scores et les espaces entre les tours ne bougent
+   pas. */
+body #screens #screen-tirage .bm-col-title,
+body #screens #screen-tirage .bm-class-col-title{
+ width:fit-content;min-width:148px;
+ max-width:calc(100% - 8px);
+ margin-left:auto;margin-right:auto;
+ padding:8px 20px 10px;
+ color:#ffffff;background:#0a2540;
+ border:1px solid rgba(20,216,180,.55);
+ border-radius:12px;
+ box-shadow:inset 0 -3px 0 #14d8b4,
+  0 5px 12px rgba(10,37,64,.14);
+ line-height:1.1;white-space:nowrap}
+body #screens #screen-tirage .bm-col.fonce .bm-col-title,
+body #screens #screen-tirage .bm-class-col-title.finale{
+ color:#0a2540;background:#14d8b4;
+ border-color:#0aa887;
+ box-shadow:inset 0 -3px 0 #0a2540,
+  0 5px 12px rgba(10,168,135,.18)}
