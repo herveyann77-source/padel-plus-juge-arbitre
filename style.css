@@ -15834,38 +15834,11 @@ body #screens #screen-poules .pm-timer.pause .pm-tdot,
 body #screens #screen-tirage .bm-head .bm-timer.pause .pm-tdot{
  background:#d99a16;border-radius:2px;animation:none}
 
-/* v217, Yann : « Modifier le score » écrit en toutes
-   lettres sur chaque match terminé, Poules, Tableau
-   final et Planning. Corriger le score uniquement,
-   sans réinitialiser le match ni son temps. */
-#screen-poules .pm-rightcol .pm-modifscore{
- width:128px;min-width:128px;padding:9px 6px;
- border:1.5px solid #0aa887;border-radius:999px;
- background:#e6f8f3;color:#00705c;font-size:13px;
- font-weight:800;line-height:1.15;cursor:pointer}
-#screen-poules .pm-rightcol .pm-modifscore:hover{
- background:#c9f2e7}
-#screen-tirage .bm-modifscore-ligne{
- display:flex;justify-content:center;padding:6px 10px 9px}
-#screen-tirage .bm-modifscore{
- padding:6px 14px;border:1.5px solid #0aa887;
- border-radius:999px;background:#e6f8f3;color:#00705c;
- font-size:12.5px;font-weight:800;cursor:pointer}
-#screen-tirage .bm-modifscore:hover{background:#c9f2e7}
-.plan-modifscore{
- flex:none;padding:7px 12px;border:1.5px solid #0aa887;
- border-radius:999px;background:#e6f8f3;color:#00705c;
- font-size:12.5px;font-weight:800;cursor:pointer}
-.plan-modifscore:hover{background:#c9f2e7}
-.pm-modifscore:focus-visible,.bm-modifscore:focus-visible,
-.plan-modifscore:focus-visible{
- outline:3px solid #0aa887;outline-offset:2px}
+/* v220, Yann : aucun bouton « Modifier le score ».
+   Le score affiché est le seul geste, aux Poules, au
+   Tableau final et au Planning : le toucher rouvre le
+   tableau des scores, sans réinitialiser le match. */
 .correction-refus{
  margin:10px 0;padding:10px 14px;border:1.5px solid #d9a400;
  border-radius:12px;background:#fff8e1;color:#6b5200;
  font-size:14px;font-weight:700;line-height:1.4}
-body #screen-planning .plan-match.termine .plan-actions{
- flex-wrap:wrap}
-body #screen-planning .plan-modifscore{flex:1 1 100%}
-body #screen-planning .plan-match.termine .plan-actions{
- height:auto;min-height:47px}

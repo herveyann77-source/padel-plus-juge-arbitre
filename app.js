@@ -5474,7 +5474,7 @@ function planTeamHTML(m,cote){
    ", "+scoreLu+
    ". Touchez pour modifier le score uniquement, sans "+
    "réinitialiser le match ni son temps"+
-   "' title='Modifier le score uniquement, sans "+
+   "' title='Touchez le score pour le corriger uniquement, sans "+
    "réinitialiser le match ni son temps"+
    "'><span class='plan-scores' aria-hidden='true'>"+
    chiffres+"</span></button>";}
@@ -5545,11 +5545,10 @@ function planMatchHTML(m,suivant){
    "le match et le remettre à lancer' aria-label='Réinitialiser "+
    m.label+" : arrêter le match et le remettre à lancer'>↺</button>";}
  else
-  actions="<button type='button' class='plan-modifscore'"+
-   " data-plan-score='"+m.key+
-   "' aria-label='Modifier le score de "+m.label+
-   " uniquement, sans réinitialiser le match ni son temps'>"+
-   "Modifier le score</button>"+
+  /* v220, Yann : aucun bouton « Modifier le score ».
+     Le score affiché est le seul geste : le toucher
+     rouvre le tableau des scores. */
+  actions=
    "<span class='plan-next'>Piste "+m.piste+
    (m.duree?" · durée "+Math.round(m.duree/60)+" min":"")+"</span>"+
    ("<button type='button' class='plan-balles pm-balles"+
@@ -17778,7 +17777,7 @@ function poolMatchHTML(letter,s,slots){
  if(s.etat==="termine"){
   var scoreAttrs=" data-pm-action='score-open' data-match='"+s.id+
    "' aria-expanded='"+scoreOuvert+"'"+
-   " title='Modifier le score uniquement, sans "+
+   " title='Touchez le score pour le corriger uniquement, sans "+
    "réinitialiser le match ni son temps'";
   /* Score de chaque équipe en face de sa ligne, une case par
      set, colonnes alignées : équipe du haut 4 3 10, équipe du
@@ -17828,13 +17827,10 @@ function poolMatchHTML(letter,s,slots){
     bouton, le score affiché rouvre la modification au clic. */
  var action="";
  if(s.etat==="termine")
-  action="<button type='button' class='pm-modifscore'"+
-   " data-pm-action='score-open' data-match='"+s.id+
-   "' aria-expanded='"+scoreOuvert+
-   "' aria-label='Modifier le score du match M"+s.num+
-   " de la poule "+letter+
-   " uniquement, sans réinitialiser le match ni son temps'>"+
-   "Modifier le score</button>"+
+  /* v220, Yann : aucun bouton « Modifier le score ».
+     Le score affiché est le seul geste : le toucher
+     rouvre le tableau des scores. */
+  action=
    "<button type='button' class='match-reset'"+
    " data-pm-action='reset-match' data-match='"+s.id+
    "' aria-label='Réinitialiser le match M"+s.num+" de la poule "+
@@ -20658,7 +20654,7 @@ function bracketRowHTML(r,cote){
  var score="";
  if(r.etat==="termine"){
   var attrs=" data-bm-action='score-open' data-match='"+r.def.id+"'"+
-   " title='Modifier le score uniquement, sans "+
+   " title='Touchez le score pour le corriger uniquement, sans "+
    "réinitialiser le match ni son temps'";
   if(r.st.wo){
    var woScore=poolWoScoreGagnant(
@@ -20782,12 +20778,9 @@ function bracketCardHTML(r){
    "' title='Réinitialiser ce match'"+
    " aria-label='Réinitialiser "+r.def.label+
    " : effacer le score et remettre le match à lancer'>↺</button>";
-  piedMulti="<div class='bm-modifscore-ligne'>"+
-   "<button type='button' class='bm-modifscore'"+
-   " data-bm-action='score-open' data-match='"+r.def.id+
-   "' aria-label='Modifier le score de "+r.def.label+
-   " uniquement, sans réinitialiser le match ni son temps'>"+
-   "Modifier le score</button></div>";}
+  /* v220, Yann : aucun bouton « Modifier le score »
+     sous la carte. Le score affiché est le seul
+     geste : le toucher rouvre le tableau des scores. */}
  return "<article class='bm-card "+r.etat+(multiTab?" multi":"")+
   (r.avantTirageTS?" avant-ts":"")+
   (r.def.finale?" finale":"")+"' data-bm-id='"+r.def.id+
