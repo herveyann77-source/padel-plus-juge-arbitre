@@ -2968,6 +2968,30 @@ function copierTexteSynchrone(texte){
   return document.execCommand("copy")===true;}
  catch(e){return false;}
  finally{ta.remove();}}
+/* v243 : Safari transmet le PDF joint à Mail, mais pas
+   l'adresse du destinataire ni l'objet (photo de Yann,
+   29/12/2026 : « À » et « Objet » vides dans Mail).
+   L'adresse du club est donc copiée dans le geste même
+   du toucher, pour un seul coller dans « À », et
+   l'objet est écrit en première ligne du message.
+   Le résultat de la copie est gardé pour le dire
+   franchement, copiée ou pas, jamais supposé. */
+var copieAdresseIndem={adresse:"",ok:false};
+function adressesClubIndem(c){
+ return String(c&&c.email||"").split(/[,;]/)
+  .map(function(m){return nettoyerEmail(m);})
+  .filter(function(m){return emailValide(m);});}
+function copierAdresseClubIndem(c){
+ var adresses=adressesClubIndem(c);
+ var texte=adresses.join(", ");
+ copieAdresseIndem={adresse:texte,ok:false};
+ if(!texte)return false;
+ if(copierTexteSynchrone(texte)){
+  copieAdresseIndem.ok=true;return true;}
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  navigator.clipboard.writeText(texte).then(function(){
+   copieAdresseIndem.ok=true;},function(){});}
+ return false;}
 function pdfCanvasJpeg(canvas){
  return new Promise(function(res,rej){
   function depuisDataUrl(){
@@ -3326,15 +3350,19 @@ async function envoyerIndemnisationPdf(type){
  var nom=(avecBilan?"fiche-et-bilan-indemnisation-":
   bilanSeul?"bilan-indemnisation-":
   "fiche-indemnisation-")+tournoiLibelle();
+ var adresseCopiee=copieAdresseIndem.adresse;
  return partagerPdfPages(pdfPieds(pages),nom,objet,
-  "Bonjour,\n\nVeuillez trouver en pièce jointe "+
+  objet+"\n\nBonjour,\n\nVeuillez trouver en pièce jointe "+
   (avecBilan?"la fiche d'indemnisation et le bilan du tournoi.":
    bilanSeul?"le bilan du tournoi.":
    "la fiche d'indemnisation du tournoi.")+
   "\n\nSportivement,\nYann HERVÉ",
   {statut:statutCopieIndem,
    messagePartage:"PDF prêt : choisissez Mail, le PDF est joint. "+
-    "Adresse du club copiée : collez-la dans « À ».",
+    (adresseCopiee?
+     "Dans Mail, touchez longuement « À », puis « Coller » : "+
+     "l'adresse du club ("+adresseCopiee+") est copiée.":
+     "Écrivez l'adresse du club dans « À »."),
    messageTelecharge:"PDF téléchargé : joignez-le à votre mail "+
     "au club. Rien n'a été envoyé."});}
 function classementPdfPages(data){
@@ -10839,11 +10867,16 @@ function envoiHTML(r){
  if(r.indemnite===0)return "<div class='indbox indenvoi'>"+
   "<h4>Envoyer au club</h4><p style='margin:0'><b>Rien à payer "+
   "pour ce tournoi.</b> Aucun envoi nécessaire.</p></div>";
- if(c.inconnu&&(!c.email||c.prixJoueur===""||c.prixJoueur==null))
+ var adressesClub=adressesClubIndem(c);
+ if(!adressesClub.length||
+    (c.inconnu&&(c.prixJoueur===""||c.prixJoueur==null)))
   return "<div class='indbox indenvoi'><h4>Envoyer au club</h4>"+
   "<p style='margin:0'><b>Club à renseigner avant l'envoi :</b> "+
-  (!c.email?"e-mail du club manquant. ":"")+
-  (c.prixJoueur===""||c.prixJoueur==null?"prix par joueur manquant.":"")+
+  (!adressesClub.length?
+   "e-mail du club manquant ou mal écrit, le mail partirait "+
+   "sans destinataire. ":"")+
+  (c.inconnu&&(c.prixJoueur===""||c.prixJoueur==null)?
+   "prix par joueur manquant.":"")+
   "</p><div class='indbtns'><button type='button' class='indnavy' "+
   "data-fiche-action='modifier-club'>Renseigner ce club</button>"+
   "</div></div>";
@@ -10856,7 +10889,10 @@ function envoiHTML(r){
     clique lui-même sur Envoyer. */
  var h="<div class='indbox indenvoi'>"+
   "<h4>Envoyer au club</h4>"+
-  "<p style='margin:0;color:#0a2540'>À : "+indEsc(c.email)+
+  "<p style='margin:0;color:#0a2540'>À : "+
+  indEsc(adressesClub.join(", "))+
+  (c.responsable&&c.responsable!==c.nom?
+   " ("+indEsc(c.responsable)+")":"")+
   "<br>Objet : "+indEsc(objet)+"</p>"+
   "<div class='indsend' role='group' aria-label='Contenu du mail'>"+
   "<button type='button' class='"+(choix==="fiche"?"on":"")+"' "+
@@ -10872,10 +10908,13 @@ function envoiHTML(r){
   "aria-pressed='"+(choix==="bilan")+"' "+
   "data-fiche-action='envoyer-bilan-seul'>Bilan seul"+
   "<span>Les paiements du tournoi</span></button></div>"+
-  "<p class='mut small' style='margin:12px 0 0'>"+
+  "<p style='margin:12px 0 0;color:#0a2540'>"+
   "Touchez le bouton ci-dessous, puis choisissez Mail : "+
-  "le PDF est déjà joint. L'adresse du club est copiée : "+
-  "collez-la dans « À », puis envoyez.</p>"+
+  "le PDF est déjà joint. Safari ne remplit pas « À » "+
+  "tout seul quand le PDF est joint : l'adresse du club "+
+  "est copiée au toucher du bouton, touchez longuement "+
+  "« À » dans Mail, puis « Coller », et envoyez. "+
+  "L'objet est écrit en première ligne du message.</p>"+
   "<div class='indbtns'>"+
   "<button class='btn' type='button' "+
   "data-fiche-action='pdf-envoi'>"+
@@ -10896,7 +10935,10 @@ function envoiHTML(r){
    "seule construite. Choisissez « Fiche seule », "+
    "« Fiche + bilan » ou « Bilan seul », touchez le seul "+
    "bouton d'envoi, puis choisissez Mail : le PDF est joint, "+
-   "l'adresse du club est copiée à coller dans « À » ; "+
+   "Safari ne remplit pas « À » tout seul, l'adresse du club "+
+   "est copiée au toucher du bouton, touchez longuement "+
+   "« À », puis « Coller » ; l'objet est en première ligne "+
+   "du message ; "+
    "c'est vous qui cliquez sur Envoyer. "+
    "Les montants viennent des paiements cochés dans Équipes"+
    (ficheLesigny(r)?", des tubes de balles neuves cochés sur les "+
@@ -12131,7 +12173,7 @@ document.addEventListener("click",function(e){
   ff2.onglet=action==="onglet-bilan"?"bilan":"fiche";
   renderIndemnites();saveState();}
  else if(action==="pdf-envoi"){
-  copierTexteSynchrone(calculFiche().c.email.replace(/\s+/g,""));
+  copierAdresseClubIndem(calculFiche().c);
   envoyerIndemnisationPdf("envoi");}
  else if(action==="envoyer-fiche"||
   action==="envoyer-fiche-bilan"||action==="envoyer-bilan-seul"){
@@ -25156,10 +25198,11 @@ document.addEventListener("click",function(e){
   clubsIndemState.fiche.recuLe=
    (clubsIndemState.fiche.recuParTournoi||{})[calTournoiKey(tInd)]||"";
   var rInd=calculFiche();
-  if(rInd.c.inconnu&&(!rInd.c.email||
-     rInd.c.prixJoueur===""||rInd.c.prixJoueur==null)){
+  if(!adressesClubIndem(rInd.c).length||
+     (rInd.c.inconnu&&(rInd.c.prixJoueur===""||
+      rInd.c.prixJoueur==null))){
    show("indemnitetournoi");return;}
-  copierTexteSynchrone(rInd.c.email.replace(/\s+/g,""));
+  copierAdresseClubIndem(rInd.c);
   /* « Bilan seul » choisi dans la fiche ne doit pas
      transformer ce bouton en envoi du bilan : ici,
      ce sont les indemnités qui partent. */
