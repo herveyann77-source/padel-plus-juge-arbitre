@@ -87,7 +87,8 @@ function essentielTournoi(t){
  return{cle:cle,date:t.date,club:t.club,cat:t.cat,
   genre:t.genre||"",equipes:equipes,classement:classement,
   indemnite:alloc?alloc.montant:null,
-  signature:(fiche.signatures||{})[cle]||"",
+  signature:typeof signatureFiche==="function"
+   ?signatureFiche():((fiche.signatures||{})[cle]||""),
   signatureClub:(fiche.signaturesClub||{})[cle]||"",
   archiveLe:new Date().toISOString().slice(0,10)};}
 function archiverTournoi(cle){
@@ -112,15 +113,15 @@ function archiverTournoi(cle){
     "supprimée à distance (réseau) : elle restera figée "+
     "sur sa dernière version.",9000);});
  ARCHIVES.push(essentiel);
- /* Indemnité préservée dans Mes indemnités, signatures
-    gardées une seule fois, dans l'archive. */
+ /* Indemnité préservée dans Mes indemnités. La
+    signature du club part dans l'archive ; celle du
+    juge-arbitre est permanente, elle reste en place
+    pour toutes les fiches suivantes. */
  if(essentiel.indemnite!=null&&essentiel.indemnite>0)
   indemnitesState.byKey[cle]={montant:essentiel.indemnite,
    statut:"recu"};
  else if(essentiel.indemnite===0)
   indemnitesState.byKey[cle]={montant:0,statut:"rien"};
- if(clubsIndemState.fiche.signatures)
-  delete clubsIndemState.fiche.signatures[cle];
  if(clubsIndemState.fiche.signaturesClub)
   delete clubsIndemState.fiche.signaturesClub[cle];
  if(typeof indAllocCache!=="undefined")indAllocCache=null;

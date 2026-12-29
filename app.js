@@ -3213,7 +3213,7 @@ async function fichePdfPage(){
   lignes.push(["Reste pour le club",fmtEuros(r.resteClub)]);
  }else{
   lignes.push(["Indemnité du juge-arbitre",
-   r.joueursPayes+" joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   r.joueursTotal+" joueur"+(r.joueursTotal>1?"s":"")+" × "+
    fmtEuros(+c.prixJoueur||0)+" par joueur"]);}
  lignes.push(["Paiement",f.formePaiement]);
  lignes.forEach(function(l){y=pdfLigneDoc(ctx,l[0],l[1],y);});
@@ -3304,7 +3304,7 @@ function bilanPdfPages(){
   lignes.push(["Reste pour le club",fmtEuros(r.resteClub)]);
  }else{
   lignes.push(["Indemnité du juge-arbitre",
-   r.joueursPayes+" joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   r.joueursTotal+" joueur"+(r.joueursTotal>1?"s":"")+" × "+
    fmtEuros(+r.c.prixJoueur||0)+" = − "+fmtEuros(r.indemnite)]);}
  y+=28;
  lignes.forEach(function(l){
@@ -4673,7 +4673,7 @@ function libelleTableauTournoi(t){
    finale, l'onglet
    d'envoi reste présent même s'il reste un joueur à
    payer : Yann doit pouvoir envoyer la fiche calculée
-   sur les joueurs payés. Clôturer se défait au même
+   sur le total des joueurs. Clôturer se défait au même
    endroit, « Retirer la clôture ». Tournoi annulé :
    pas d'onglet Clôturer. */
 function tousJoueursPayes(){
@@ -9939,7 +9939,8 @@ function renderSauvegardes(){
    marque des balles, balles hors bilan ou non. Tout est
    modifiable et sauvegardé à l'instant.
    La fiche d'un tournoi se calcule toute seule selon le
-   club : prix fixe par joueur payé, ou moitié des recettes
+   club : prix fixe par joueur du tournoi (total des
+   joueurs, offerts compris, Yann 29/12/2026), ou moitié des recettes
    après homologation et balles neuves (USC Lésigny).
    Les montants de la liste tournoi par tournoi restent des
    exemples de la maquette, étiquetés comme tels. */
@@ -9982,7 +9983,7 @@ var FRAIS_DEFAUT={P25:32,P50:37,P100:42,P250:52,P500:62,
 var clubsIndemState={clubs:{},frais:{},
  fiche:{club:"Carré Padel",cat:"P250",tournoiKey:"",
   onglet:"fiche",fraisPadelMatch:81.26,fraisPaiement:0,
-  formePaiement:"Virement",signature:"",signatures:{},signaturesClub:{},recuLe:"",recuParTournoi:{},fraisParTournoi:{},formeParTournoi:{},
+  formePaiement:"Virement",signature:"",signaturePermanente:null,signatures:{},signaturesClub:{},recuLe:"",recuParTournoi:{},fraisParTournoi:{},formeParTournoi:{},
   envoiChoix:"fiche",
   moi:{nom:"HERVE",prenom:"Yann",
    adresse:"6 allée des chaumes 77150 LÉSIGNY",titre:"JAP2",
@@ -10333,21 +10334,44 @@ function moiIndem(){
 function tournoiFiche(){
  var key=clubsIndemState.fiche.tournoiKey;
  return key?calTournoiByKey(key):null;}
-/* Signature du juge-arbitre, tournoi par tournoi : dessinée
-   directement sur la fiche, au doigt ou au stylet, gardée
-   avec le tournoi. L'ancienne signature unique reste lue
-   tant qu'aucune signature propre au tournoi n'existe. */
+/* Signature du juge-arbitre, permanente (Yann,
+   29/12/2026 : « je voudrais que la signature reste
+   en permanence, je voudrais pas re-signer à chaque
+   fois ») : dessinée une fois, au doigt ou au stylet,
+   sur n'importe quelle fiche ou dans Mes informations,
+   elle apparaît ensuite sur toutes les fiches, tous
+   les tournois et tous les PDF, sans re-signer.
+   La signature du club, elle, reste propre à chaque
+   tournoi : ce n'est pas la même personne qui signe.
+   Ancien état (signature tournoi par tournoi) : la
+   dernière signature dessinée devient la permanente,
+   sinon celle du tournoi le plus récent déjà signé,
+   pour que Yann n'ait même pas à re-signer une fois
+   s'il a déjà signé une fiche. signaturePermanente
+   vaut null tant que la migration n'a pas eu lieu,
+   "" quand Yann l'a effacée volontairement. */
 function signatureCle(){
  return clubsIndemState.fiche.tournoiKey||"__fiche__";}
 function signatureFiche(){
  var f=clubsIndemState.fiche;
- if(!f.signatures||typeof f.signatures!=="object")f.signatures={};
- var cle=signatureCle();
- if(Object.prototype.hasOwnProperty.call(f.signatures,cle))
-  return f.signatures[cle]||"";
- /* Ancienne signature unique : seulement tant qu'aucun
-    tournoi n'a sa propre signature. */
- return Object.keys(f.signatures).length?"":(f.signature||"");}
+ if(typeof f.signaturePermanente==="string")
+  return f.signaturePermanente;
+ var choisie=typeof f.signature==="string"?f.signature:"";
+ if(!choisie&&f.signatures&&typeof f.signatures==="object"){
+  var meilleureDate="";
+  Object.keys(f.signatures).forEach(function(cle){
+   var valeur=f.signatures[cle];
+   if(typeof valeur!=="string"||!valeur)return;
+   var m=/^(\d{4}-\d{2}-\d{2})/.exec(cle);
+   var date=m?m[1]:"";
+   if(!choisie||date>=meilleureDate){
+    choisie=valeur;meilleureDate=date;}});}
+ f.signaturePermanente=choisie||"";
+ f.signature=f.signaturePermanente;
+ /* Les anciennes copies tournoi par tournoi partent :
+    une seule signature permanente est gardée. */
+ f.signatures={};
+ return f.signaturePermanente;}
 function signatureClubFiche(){
  var f=clubsIndemState.fiche;
  if(!f.signaturesClub||typeof f.signaturesClub!=="object")
@@ -10360,9 +10384,9 @@ function definirSignatureClubFiche(valeur){
  f.signaturesClub[signatureCle()]=valeur||"";}
 function definirSignatureFiche(valeur){
  var f=clubsIndemState.fiche;
- if(!f.signatures||typeof f.signatures!=="object")f.signatures={};
- f.signatures[signatureCle()]=valeur||"";
- f.signature=valeur||"";}
+ f.signaturePermanente=valeur||"";
+ f.signature=f.signaturePermanente;
+ f.signatures={};}
 function dateFrLongue(iso){
  var p=String(iso||"").split("-");
  if(p.length!==3)return iso||"";
@@ -10426,11 +10450,12 @@ function indemniteAutomatiquePour(t){
  if(!b||!Array.isArray(b.teams)||!b.teams.length)
   return {fini:true,montant:null};
  var r=calculFiche(t);
- /* Aucun joueur marqué payé : les données de paiement ne sont
-    pas là, on n'invente pas un 0 € qui écraserait un montant
-    connu. Dès qu'un paiement est coché, le total suit tout
-    seul, y compris si des joueurs restent à payer. */
- if(!r.rows.length||r.joueursPayes<=0||r.indemnite==null)
+ /* Le prix fixe se calcule sur le total des joueurs du
+    tournoi, pas seulement sur ceux qui ont payé (Yann,
+    29/12/2026 : un joueur offert ne paie pas, mais Yann
+    prend sa part dessus). Le montant est donc connu dès
+    que les équipes sont constituées. */
+ if(!r.rows.length||r.indemnite==null)
   return {fini:true,montant:null};
  return {fini:true,montant:arrondi2(r.indemnite)};}
 /* Paiements du tournoi : une ligne par joueur, équipe par
@@ -10549,9 +10574,10 @@ function calculFiche(tournoi){
  var indemnite=(tournoiCalc&&(tournoiAnnule(tournoiCalc)||
    tournoiDansSalaire(tournoiCalc)))
   ?0:!prixConnu?null:c.regle==="moitie"
-  ?Math.max(0,reste/2):joueursPayes*(+c.prixJoueur||0);
+  ?Math.max(0,reste/2):rows.length*(+c.prixJoueur||0);
  return{f:f,c:c,tournoi:tournoiCalc,rows:rows,recettes:recettes,parMode:parMode,
-  joueursPayes:joueursPayes,nonPayes:nonPayes,tubes:tubes,
+  joueursPayes:joueursPayes,joueursTotal:rows.length,
+  nonPayes:nonPayes,tubes:tubes,
   tubesListe:tubesListe,tubePrix:tubePrix,balles:balles,
   ballesDeduites:ballesDeduites,homologation:homologation,
   fraisPM:fraisPM,fraisPaiement:fraisPaiement,reste:reste,
@@ -10577,8 +10603,8 @@ function calcLignesHTML(r,surligner){
  if(!ficheLesigny(r))
   /* v116 : formule seule ici, total une seule fois en grand
      dans le document officiel. */
-  return ligneCalc("Indemnité du juge-arbitre ("+r.joueursPayes+
-   " joueur"+(r.joueursPayes>1?"s":"")+" × "+
+  return ligneCalc("Indemnité du juge-arbitre ("+r.joueursTotal+
+   " joueur"+(r.joueursTotal>1?"s":"")+" × "+
    fmtEuros(+r.c.prixJoueur||0)+" par joueur)",
    surligner?"":fmtEuros(r.indemnite),surligner?"surligne":"");
  var h=ligneCalc("Recettes encaissées",fmtEuros(r.recettes));
@@ -10594,8 +10620,8 @@ function calcLignesHTML(r,surligner){
  h+=ligneCalc("Reste après frais",fmtEuros(r.reste));
  h+=ligneCalc(r.c.regle==="moitie"
    ?"Indemnité du juge-arbitre (la moitié)"
-   :"Indemnité du juge-arbitre ("+r.joueursPayes+" joueur"+
-    (r.joueursPayes>1?"s":"")+" × "+fmtEuros(+r.c.prixJoueur||0)+")",
+   :"Indemnité du juge-arbitre ("+r.joueursTotal+" joueur"+
+    (r.joueursTotal>1?"s":"")+" × "+fmtEuros(+r.c.prixJoueur||0)+")",
   fmtEuros(r.indemnite),surligner?"surligne":"");
  h+=ligneCalc("Reste pour le club",fmtEuros(r.resteClub));
  return h;}
@@ -10621,7 +10647,7 @@ function mesInfosHTML(){
   indEsc(m.titre)+"</span><br>"+indEsc(m.email)+"<br>"+
   indEsc(m.tel)+"<br>"+indEsc(m.adresse)+"</p>"+
   (signatureFiche()?"<p class='indsigok' style='margin:12px 0 0'>"+
-   "✓ Signature enregistrée</p>":"")+
+   "✓ Signature permanente enregistrée</p>":"")+
   "<div class='indbtns'><button type='button' class='indnavy' "+
   "data-fiche-action='infos-modifier'>Modifier mes informations"+
   "</button></div></div>";}
@@ -10642,11 +10668,12 @@ function mesInfosHTML(){
   "<p style='margin:16px 0 6px;font-weight:800;color:#0a2540'>"+
   "Ma signature</p>"+
   (signatureFiche()?"<p class='indsigok' style='margin:0 0 8px'>"+
-   "✓ Signature enregistrée</p>":"")+
+   "✓ Signature permanente enregistrée</p>":"")+
   "<canvas class='sigcanvas' id='sigCanvas' width='640' height='260' "+
   "aria-label='Dessinez votre signature au doigt ou à la souris'></canvas>"+
-  "<p class='mut small' style='margin:6px 0 0'>Dessinez-la au doigt : "+
-  "elle se sauvegarde toute seule et apparaît sur la fiche.</p>"+
+  "<p class='mut small' style='margin:6px 0 0'>Dessinez-la au doigt, "+
+  "une seule fois : elle reste en permanence et apparaît sur "+
+  "toutes vos fiches, sans re-signer à chaque tournoi.</p>"+
   "<div class='indbtns'>"+
   "<button type='button' class='indnavy' "+
   "data-fiche-action='signature-voir'>Voir</button>"+
@@ -10738,7 +10765,7 @@ function ficheDocumentHTML(avecId){
   h+=ligne6("Reste pour le club",fmtEuros(r.resteClub));
  }else{
   h+=ligne6("Indemnité du juge-arbitre",
-   r.joueursPayes+" joueur"+(r.joueursPayes>1?"s":"")+" × "+
+   r.joueursTotal+" joueur"+(r.joueursTotal>1?"s":"")+" × "+
    fmtEuros(+c.prixJoueur||0)+" par joueur");
  }
  h+=ligne6("Paiement",indEsc(f.formePaiement));
@@ -10923,8 +10950,8 @@ function bilanDocumentHTML(){
    "après homologation, balles et frais)","− "+fmtEuros(r.indemnite));
   h+=ligneCalc("Reste pour le club",fmtEuros(r.resteClub));
  }else{
-  h+=ligneCalc("Indemnité du juge-arbitre ("+r.joueursPayes+
-   " joueur"+(r.joueursPayes>1?"s":"")+" × "+
+  h+=ligneCalc("Indemnité du juge-arbitre ("+r.joueursTotal+
+   " joueur"+(r.joueursTotal>1?"s":"")+" × "+
    fmtEuros(+r.c.prixJoueur||0)+" par joueur)",
    "− "+fmtEuros(r.indemnite));
  }
@@ -10979,8 +11006,8 @@ function ficheTexte(){
    "Indemnité du juge-arbitre : "+fmtEuros(r.indemnite),
    "Reste pour le club : "+fmtEuros(r.resteClub));
  }else{
-  l.push("","Indemnité du juge-arbitre : "+r.joueursPayes+
-   " joueur"+(r.joueursPayes>1?"s":"")+" × "+
+  l.push("","Indemnité du juge-arbitre : "+r.joueursTotal+
+   " joueur"+(r.joueursTotal>1?"s":"")+" × "+
    fmtEuros(+c.prixJoueur||0)+" par joueur = "+fmtEuros(r.indemnite));
  }
  l.push("Forme du paiement : "+f.formePaiement,
@@ -11013,8 +11040,8 @@ function bilanTexte(){
    "Indemnité du juge-arbitre : − "+fmtEuros(r.indemnite),
    "Reste pour le club : "+fmtEuros(r.resteClub));
  }else{
-  l.push("Indemnité du juge-arbitre : "+r.joueursPayes+
-   " joueur"+(r.joueursPayes>1?"s":"")+" × "+
+  l.push("Indemnité du juge-arbitre : "+r.joueursTotal+
+   " joueur"+(r.joueursTotal>1?"s":"")+" × "+
    fmtEuros(+r.c.prixJoueur||0)+" par joueur = − "+fmtEuros(r.indemnite));
  }
  return l.join("\n");}
@@ -11131,7 +11158,8 @@ function initSignature(){
    saveState();
    refreshIndemZones();
    toast(estClub?"Signature du club enregistrée pour ce tournoi."
-    :"Signature enregistrée pour ce tournoi.");}
+    :"Signature permanente enregistrée : elle apparaîtra sur "+
+     "toutes vos fiches, sans re-signer à chaque tournoi.");}
   cv.addEventListener("pointerup",function(){fin(false);});
   cv.addEventListener("pointercancel",function(){fin(true);});});}
 function clubChamp(c,champ,label,type,plein,placeholder){
@@ -12101,7 +12129,8 @@ document.addEventListener("click",function(e){
    var ctx=cv.getContext("2d");
    ctx.clearRect(0,0,cv.width,cv.height);});
   saveState();refreshIndemZones();
-  toast("Signature effacée : signez à nouveau sur la fiche.");}
+  toast("Signature permanente effacée partout : signez à nouveau "+
+   "une fois, elle restera ensuite sur toutes vos fiches.");}
  else if(action==="infos-modifier"){
   indemOuverts.infos=true;indemOuverts.panel="infos";
   renderIndemnites();}
@@ -29953,7 +29982,7 @@ function applyState(st){
  clubsIndemState={clubs:{},frais:{},
   fiche:{club:"Carré Padel",cat:"P250",tournoiKey:"",
    onglet:"fiche",fraisPadelMatch:81.26,fraisPaiement:0,
-   formePaiement:"Virement",signature:"",signatures:{},signaturesClub:{},recuLe:"",recuParTournoi:{},fraisParTournoi:{},formeParTournoi:{},
+   formePaiement:"Virement",signature:"",signaturePermanente:null,signatures:{},signaturesClub:{},recuLe:"",recuParTournoi:{},fraisParTournoi:{},formeParTournoi:{},
    envoiChoix:"fiche",
    moi:{nom:"HERVE",prenom:"Yann",
     adresse:"6 allée des chaumes 77150 LÉSIGNY",titre:"JAP2",
