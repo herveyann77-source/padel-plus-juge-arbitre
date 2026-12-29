@@ -4677,10 +4677,19 @@ function libelleTableauTournoi(t){
    endroit, « Retirer la clôture ». Tournoi annulé :
    pas d'onglet Clôturer. */
 function tousJoueursPayes(){
- return typeof TEAMS!=="undefined"&&TEAMS.length>0&&
-  TEAMS.every(function(eq){
-   return [0,1].every(function(idx){
-    return !!getPlayer(eq,idx).paye;});});}
+ if(typeof TEAMS==="undefined"||!TEAMS.length)return false;
+ var comptes=0;
+ var tous=TEAMS.every(function(eq){
+  return [0,1].every(function(idx){
+   var paye=!!getPlayer(eq,idx).paye;
+   /* Un joueur forfait qui n'a pas payé ne compte pas
+      dans les indemnités (Yann, 29/12/2026) : il ne
+      bloque donc pas l'onglet. Un forfait qui a payé
+      compte, comme les participants et les offerts. */
+   if(eq.forfait&&!paye)return true;
+   comptes++;
+   return paye;});});
+ return tous&&comptes>0;}
 /* Convocation retirée du menu quand tout le monde a
    confirmé (Yann, 27/12/2026 : « n'oublie pas de
    m'enlever Convocation une fois que toutes les
@@ -10450,11 +10459,13 @@ function indemniteAutomatiquePour(t){
  if(!b||!Array.isArray(b.teams)||!b.teams.length)
   return {fini:true,montant:null};
  var r=calculFiche(t);
- /* Le prix fixe se calcule sur le total des joueurs du
+ /* Le prix fixe se calcule sur les participants du
     tournoi, pas seulement sur ceux qui ont payé (Yann,
     29/12/2026 : un joueur offert ne paie pas, mais Yann
-    prend sa part dessus). Le montant est donc connu dès
-    que les équipes sont constituées. */
+    prend sa part dessus ; un WO qui avait payé compte,
+    un WO qui n'avait pas payé ne compte pas). Le
+    montant est donc connu dès que les équipes sont
+    constituées. */
  if(!r.rows.length||r.indemnite==null)
   return {fini:true,montant:null};
  return {fini:true,montant:arrondi2(r.indemnite)};}
@@ -10481,6 +10492,7 @@ function paiementsTournoi(tournoi){
    :getPlayer(t,idx);
   var mode=p.mode==="CB"?"Carte":p.mode==="CB + Espèces"?"Carte + Espèces":(p.mode||"");
   rows.push({eq:t.id,nom:fmtNom(p.nom),paye:!!p.paye,
+   forfait:!!t.forfait,
    mode:p.paye?mode:"À payer",
    montant:p.paye?(+p.montant||0):0});});});
  return rows;}
@@ -10552,7 +10564,16 @@ function calculFiche(tournoi){
  var formeT=(clubsIndemState.fiche.formeParTournoi||{})[cleFiche];
  if(formeT)f.formePaiement=formeT;
  var c=clubIndem(f.club);
- var rows=paiementsTournoi(tournoi);
+ /* Indemnités (Yann, 29/12/2026, photo du bilan du
+    P500 du 28/12/2026) : le calcul porte sur les
+    personnes qui ont participé au tournoi, offerts
+    compris, et sur les WO qui avaient payé. Un joueur
+    d'une équipe forfait qui n'a pas payé n'apparaît
+    ni dans le calcul ni dans le bilan. Un joueur
+    forfait qui a payé, Offert et Avoir compris comme
+    réglés, apparaît et compte. */
+ var rows=paiementsTournoi(tournoi).filter(function(r){
+  return !(r.forfait&&!r.paye);});
  var recettes=0,joueursPayes=0,nonPayes=0,parMode={};
  rows.forEach(function(r){
   if(r.paye){recettes+=r.montant;joueursPayes++;
