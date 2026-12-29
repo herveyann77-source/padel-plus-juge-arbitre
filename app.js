@@ -19051,6 +19051,24 @@ function poolCard(letter,phase){
    :"<button type='button' class='pb-btn' data-go='tirage'>Voir le tableau →</button>")+"</div>";
  var seuil=standings.length&&nbQ>0
   ?standings[Math.min(nbQ,standings.length)-1].pts:0;
+ /* Yann, 29/12/2026 : le classement en direct de la
+    Vue TV doit aussi se voir dans les poules normales.
+    Même calcul, mêmes libellés et même règle de départ
+    que la Vue TV : rien tant qu'aucun match de cette
+    poule n'est terminé, puis « Qualifié pour les
+    quarts » ou la place actuelle, par exemple
+    « 9e actuellement », recalculée à chaque score.
+    La colonne n'existe qu'en première phase, comme
+    sur la Vue TV ; la phase finale des poules puis
+    poules garde son tableau habituel. */
+ var directPoule=ctx.phase===2?null:
+  placesActuellesPoulesTV();
+ var libellesDirect=standings.map(function(st,i){
+  return ctx.phase!==2&&pouleCommenceeTV(letter,ctx.phase)
+   ?libelleDestinationCourtTV(letter,ctx.phase,i,
+     standings,directPoule):"";});
+ var colonneDirect=libellesDirect.some(function(x){
+  return !!x;});
  var lignes=standings.map(function(st,i){
   var t=T(st.id);
   /* Repère qualifié : les places qualificatives de la formule
@@ -19073,15 +19091,29 @@ function poolCard(letter,phase){
     x.pts+2*Math.max(0,taillePoule-1-x.j)>=st.pts;}).length;
   var qualifieCertain=joues>0&&!st.egaliteParfaite&&
    (terminee?i<nbQ:rivauxPeuventRattraper<nbQ);
+  var libelleDirect=libellesDirect[i]||"";
+  /* La colonne « En direct » dit déjà la qualification
+     ou l'égalité parfaite : le badge près des noms ne
+     répète pas la même information. Le forfait, lui,
+     reste près des noms, car c'est une autre
+     information. */
   var badge=(t.forfait
    ?"<span class='poolbadge poolbadge-forfait'>"+
     "Forfait</span>":"")+
-   (st.egaliteParfaite
+   (st.egaliteParfaite&&!libelleDirect
    ?"<span class='poolbadge poolbadge-egalite'>"+
     "Égalité parfaite</span>"
-   :qualifieCertain&&!poulesPuisPoules()
+   :qualifieCertain&&!poulesPuisPoules()&&
+     libelleDirect.indexOf("Qualifié")!==0
    ?"<span class='poolbadge poolbadge-"+(i+1)+"'>"+
     "✓ Qualifié</span>":"");
+  var celluleDirect=colonneDirect
+   ?"<td class='pool-direct'><span class='pool-direct-badge"+
+    (libelleDirect.indexOf("Qualifié")===0
+     ?" qualifie":libelleDirect==="Égalité parfaite"
+     ?" egalite":" place")+
+    (libelleDirect.length>24?" long":"")+"'>"+
+    libelleDirect+"</span></td>":"";
   return "<tr class='"+etat+"' data-pool-team='"+st.id+"' tabindex='0'"+
    " role='button' aria-pressed='false'"+
    " aria-label='Mettre en valeur les matchs de "+teamPlain(st.id)+
@@ -19097,7 +19129,7 @@ function poolCard(letter,phase){
     "<span"+nomClicAttrs(t.id,1,t.p2)+">"+fmtNomPoule(t.p2)+"</span>"+
     "<span class='pclt'>("+t.r2+")</span></p>"+
     teamNoteBtnHTML(st.id)+"</div>"+badge+
-    "</div></td>"+
+    "</div></td>"+celluleDirect+
    "<td class='poolrang hide-sm'>"+(t.id===1?"1er":t.id+"e")+"</td>"+
    "<td class='poolclt hide-sm'>"+t.poids+"</td>"+
    "<td>"+st.j+"</td><td class='poolv'>"+st.v+"</td>"+
@@ -19107,11 +19139,17 @@ function poolCard(letter,phase){
    "<td class='hide-sm'>"+st.jeuxMoins+"</td>"+
    "<td>"+poolDiff(st.jeux)+"</td>"+
    "<td><span class='poolpts'>"+st.pts+"</span></td></tr>";}).join("");
- var tableau="<div class='pooltablewrap'><table class='pooltable' "+
+ var tableau="<div class='pooltablewrap'><table class='pooltable"+
+  (colonneDirect?" pooltable-direct":"")+"' "+
   "aria-label='Classement de la poule "+letter+"'>"+
   /* Libellés v113, référence validée par Yann le 20/12/2026 :
-     # / Rang / Clt équipe / J V D / Δ / + - Δ / Pts. */
+     # / Rang / Clt équipe / J V D / Δ / + - Δ / Pts.
+     La colonne « En direct », demandée le 29/12/2026,
+     se place entre l'équipe et le rang, comme sur la
+     Vue TV, et seulement quand la poule a commencé. */
   "<thead><tr><th rowspan='2'>#</th><th rowspan='2' class='left'>Équipe</th>"+
+  (colonneDirect
+   ?"<th rowspan='2' class='pool-direct-head'>En direct</th>":"")+
   "<th rowspan='2' class='hide-sm'>Rang</th>"+
   "<th rowspan='2' class='hide-sm'>Clt équipe</th>"+
   "<th colspan='3' class='grp'>Matchs</th>"+
