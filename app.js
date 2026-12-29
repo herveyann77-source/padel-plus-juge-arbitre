@@ -1853,14 +1853,46 @@ function tournoiCloture(t){
  return !!(t&&tournoiDetailRead(calTournoiKey(t)).cloture);}
 function clotureBadge(){
  return "<span class='cloture-badge'>Clôturé</span>";}
+/* v245 (Yann, 29/12/2026 : les indemnités d'Ozoir le
+   20/12 et de Carré Padel les 27 et 28/12 étaient déjà
+   envoyées, et le triangle ne disait pas la bonne
+   information ; le P500 de la veille n'avait même pas
+   de triangle). Le triangle suit maintenant l'ordre
+   dit par Yann dès la fin du tournoi : score de la
+   finale rentré, « Envoyer les indemnités » ; fiche
+   envoyée, « En attente des indemnités » ; argent
+   reçu, « Clôturer le tournoi ». Il apparaît donc dès
+   le jour même quand la finale est terminée, et au
+   plus tard le lendemain, jamais seulement après
+   plus d'un jour. */
+function tournoiFinaleTermineeCalendrier(t){
+ if(!t)return false;
+ var key=calTournoiKey(t);
+ if(typeof openTournoiKey!=="undefined"&&
+    openTournoiKey===key&&
+    typeof finaleTermineeMenu==="function")
+  return finaleTermineeMenu(t);
+ var bucket=(typeof TOURNOIS_DATA!=="undefined"&&
+  TOURNOIS_DATA[key])||{};
+ var bracket=bucket.bracket||{};
+ var par=(bracket.parTaille||{})[bracket.taille]||{};
+ if(par.f1&&par.f1.etat==="termine")return true;
+ var pool2=bucket.pool2||{};
+ if(pool2.faite&&pool2.pools&&
+    typeof resolvePool==="function"){
+  var lettres=Object.keys(pool2.pools).filter(function(l){
+   return Array.isArray(pool2.pools[l])&&
+    pool2.pools[l].length>=2;});
+  return lettres.length>0&&lettres.every(function(l){
+   var matchs=resolvePool(l,pool2.pools,pool2.state);
+   return matchs.length>0&&matchs.every(function(m){
+    return m.etat==="termine";});});}
+ return false;}
 function tournoiAttentionCloture(t){
  if(!t||tournoiAnnule(t)||tournoiCloture(t))return false;
- var p=String(t.date||"").split("-");
- var q=String(CAL_TODAY||"").split("-");
- if(p.length!==3||q.length!==3)return false;
- var jour=new Date(+p[0],+p[1]-1,+p[2],12);
- var auj=new Date(+q[0],+q[1]-1,+q[2],12);
- return Math.round((auj-jour)/86400000)>1;}
+ if(!t.date||!CAL_TODAY||t.date>CAL_TODAY)return false;
+ if(t.date<CAL_TODAY)return true;
+ return tournoiFinaleTermineeCalendrier(t);}
 /* Raison du sigle ⚠ (Yann, 29/12/2026) : au survol de la
    souris, sans cliquer, le Calendrier dit pourquoi le
    triangle est là. La raison suit l'étape réelle des
@@ -2628,6 +2660,10 @@ function calTexte(){
  return texte;}
 function renderCalendar(){
  var grid=document.getElementById("calGrid");if(!grid)return;
+ /* v245 : la raison du triangle se relit sur l'état
+    réel des indemnités à chaque dessin du Calendrier,
+    jamais sur un calcul gardé d'avant l'envoi. */
+ if(typeof indAllocCache!=="undefined")indAllocCache=null;
  var titre=CAL_MOIS[calMonth]+" "+calYear;
  document.getElementById("calTitle").textContent=titre;
  var duMois=calTournoisDuMois(),nb=duMois.length;
@@ -3153,7 +3189,7 @@ async function partagerPdfPages(pages,nomFichier,titre,texte,options){
      "PDF prêt : choisissez Mail, le PDF est joint.",true);
     else toast(options.messagePartage||
      "PDF prêt : choisissez Mail, le PDF est joint.",7000);
-    return true;}
+    return "partage";}
    catch(ePartage){
     /* v133 : Safari peut refuser le partage après le temps
        de fabrication du PDF. Repli automatique : le même
@@ -3169,7 +3205,7 @@ async function partagerPdfPages(pages,nomFichier,titre,texte,options){
   else toast(options.messageTelecharge||
    "PDF téléchargé sur cet appareil : joignez-le à votre mail. "+
    "Rien n'a été envoyé.",7000);
-  return true;}
+  return "telecharge";}
  catch(e){
   if(e&&e.name==="AbortError"){
    if(options.statut)options.statut(
@@ -3413,20 +3449,55 @@ async function envoyerIndemnisationPdf(type){
   bilanSeul?"bilan-indemnisation-":
   "fiche-indemnisation-")+tournoiLibelle();
  var adresseCopiee=copieAdresseIndem.adresse;
- return partagerPdfPages(pdfPieds(pages),nom,objet,
+ var messagePartageIndem=
+  "PDF prêt : choisissez Mail, le PDF est joint. "+
+  (adresseCopiee?
+   "Dans Mail, touchez longuement « À », puis « Coller » : "+
+   "l'adresse du club ("+adresseCopiee+") est copiée.":
+   "Écrivez l'adresse du club dans « À ».");
+ var resultatPartage=await partagerPdfPages(pdfPieds(pages),nom,objet,
   objet+"\n\nBonjour,\n\nVeuillez trouver en pièce jointe "+
   (avecBilan?"la fiche d'indemnisation et le bilan du tournoi.":
    bilanSeul?"le bilan du tournoi.":
    "la fiche d'indemnisation du tournoi.")+
   "\n\nSportivement,\nYann HERVÉ",
   {statut:statutCopieIndem,
-   messagePartage:"PDF prêt : choisissez Mail, le PDF est joint. "+
-    (adresseCopiee?
-     "Dans Mail, touchez longuement « À », puis « Coller » : "+
-     "l'adresse du club ("+adresseCopiee+") est copiée.":
-     "Écrivez l'adresse du club dans « À »."),
+   messagePartage:messagePartageIndem,
    messageTelecharge:"PDF téléchargé : joignez-le à votre mail "+
-    "au club. Rien n'a été envoyé."});}
+    "au club. Rien n'a été envoyé."});
+ /* v245 : l'envoi du PDF marque la fiche envoyée tout
+    seul, comme « Envoyer » marque les enveloppes en
+    rouge. Le statut passe en attente du paiement, le
+    triangle du Calendrier dit alors « En attente des
+    indemnités », et Mes indemnités suit. Partage
+    annulé ou simple téléchargement : rien n'est
+    marqué, parce que rien n'est parti. Un statut
+    déjà reçu, partiel ou en attente ne recule jamais. */
+ if(resultatPartage==="partage"&&
+    marquerIndemniteEnvoyee(tournoiFiche()))
+  /* Le redessin des indemnités a vidé la ligne de
+     statut : on réécrit la consigne du coller. */
+  statutCopieIndem(messagePartageIndem,true);
+ return resultatPartage;}
+function marquerIndemniteEnvoyee(t){
+ if(!t||tournoiAnnule(t)||tournoiDansSalaire(t))
+  return false;
+ var key=calTournoiKey(t);
+ var alloc=typeof allocPour==="function"?allocPour(t):null;
+ if(alloc&&alloc.statut!=="aenvoyer"&&
+    alloc.statut!=="acalculer")return false;
+ var ancien=indemnitesState.byKey[key]||{};
+ var entree={statut:"attente"};
+ if(typeof ancien.montant==="number"&&
+    isFinite(ancien.montant))
+  entree.montant=ancien.montant;
+ indemnitesState.byKey[key]=entree;
+ indAllocCache=null;
+ if(typeof renderIndemnites==="function")
+  renderIndemnites();
+ if(typeof renderCalendar==="function")renderCalendar();
+ saveState();
+ return true;}
 function classementPdfPages(data){
  data=data||classementFinalData();
  var pages=[],p=null,ctx=null,y=0;
