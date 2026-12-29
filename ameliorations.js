@@ -952,10 +952,13 @@ applyState=function(st){
  majHistoriqueUI();};
 var _saveState=saveState;
 saveState=function(fromInput){
- if(window.PADEL_TV_TELE)return;
+ if(window.PADEL_TV_TELE)return false;
  try{comparerHistorique();}catch(e){}
- if(_saveState(fromInput)===false)return;
- majHistoriqueUI();};
+ /* v239 : le vrai résultat remonte jusqu'à l'écran,
+    pour ne jamais annoncer un score sauvegardé quand
+    la sauvegarde a échoué. */
+ if(_saveState(fromInput)===false)return false;
+ majHistoriqueUI();return true;};
 
 /* Clics des nouveaux boutons, un seul endroit. */
 document.addEventListener("click",function(e){

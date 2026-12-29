@@ -520,9 +520,9 @@ applyState=function(st){
   typeof st.pageTeleV99==="object")?st.pageTeleV99:{});};
 var _saveState=saveState;
 saveState=function(fromInput){
- if(window.PADEL_TV_TELE)return;
- if(_saveState(fromInput)===false)return;
- planifierPublicationTele();};
+ if(window.PADEL_TV_TELE)return false;
+ if(_saveState(fromInput)===false)return false;
+ planifierPublicationTele();return true;};
 
 /* ---------- Un seul bouton côté iPad, télé dans Safari ----------
    v102 : la fenêtre télé ne doit plus s'ouvrir dans la même

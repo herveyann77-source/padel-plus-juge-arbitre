@@ -6410,9 +6410,13 @@ function planAppliquerEgalite(){
   appliquerForfaitsConnus();
  if(typeof refreshPool==="function")refreshPool();
  if(typeof renderBracket==="function")renderBracket();
- renderPlanning();saveState();
+ renderPlanning();
+ var sauvegardeOkE=saveState()!==false;
  toast("Résultat "+(correctionE?"corrigé":"enregistré")+
-  " et sauvegardé à l'instant : "+m.a.plain+" et "+
+  (sauvegardeOkE?" et sauvegardé à l'instant : "
+   :" à l'écran, sauvegarde impossible pour le moment, "+
+    "copie de secours gardée sur l'appareil : ")+
+  m.a.plain+" et "+
   m.b.plain+" sont "+libelleDeuxPlaces(places)+
   " au classement final."+
   (sansPisteE?" Entré sans piste, sans lancer le match.":"")+
@@ -6528,9 +6532,11 @@ function planAppliquerScore(scoreGagnant,wo,abandon,disqualifie){
  if(typeof refreshPool==="function")refreshPool();
  if(typeof renderBracket==="function")renderBracket();
  renderPlanning();
- saveState();
+ var sauvegardeOkP=saveState()!==false;
  toast("Score "+(correctionP?"corrigé":"enregistré")+
-  " et sauvegardé à l'instant : "+
+  (sauvegardeOkP?" et sauvegardé à l'instant : "
+   :" à l'écran, sauvegarde impossible pour le moment, "+
+    "copie de secours gardée sur l'appareil : ")+
   vainqueur.plain+" gagne "+
   (wo?"par WO, compté "+poolWoScoreGagnant(m.format)+
    " au classement"
@@ -19604,11 +19610,15 @@ document.getElementById("poolTabs").addEventListener("click",function(e){
      ?verifierIdentitesAvalV118():0);
   if(typeof appliquerForfaitsConnus==="function")
    appliquerForfaitsConnus();
-  refreshPoolFlip();saveState();
+  refreshPoolFlip();
+  var sauvegardeOkPool=saveState()!==false;
   var slots=resolvePool(letter,poolCtx().pools,poolCtx().state);
   var prets=slots.filter(function(x){return x.etat==="pret";});
   var prochain=prets[0];
-  toast("Score enregistré et sauvegardé à l'instant : "+
+  toast((sauvegardeOkPool
+    ?"Score enregistré et sauvegardé à l'instant : "
+    :"Score gardé à l'écran, sauvegarde impossible pour "+
+     "le moment, copie de secours gardée sur l'appareil : ")+
    teamPlain(winnerId)+" gagne "+
    (wo?"par WO, compté "+poolWoScoreGagnant(m.format)+
     " au classement"
@@ -22367,12 +22377,15 @@ function bracketApplyScore(r,winnerKey,scoreGagnant,wo,abandon,disqualifie){
  bmClose();
  renderBracket();
  if(typeof refreshPool==="function")refreshPool();
- saveState();
+ var sauvegardeOkB=saveState()!==false;
  var data=bracketResolve(BRACKET_STATE.taille);
  var suivant=data.defs.tous.filter(function(d){
   return [d.a,d.b].some(function(src){
    return src&&src.type==="winner"&&src.match===r.def.id;});})[0];
- toast("Score enregistré et sauvegardé à l'instant : "+
+ toast((sauvegardeOkB
+   ?"Score enregistré et sauvegardé à l'instant : "
+   :"Score gardé à l'écran, sauvegarde impossible pour "+
+    "le moment, copie de secours gardée sur l'appareil : ")+
   vainqueur.plain+" gagne "+
   (wo?"par WO, compté "+
    poolWoScoreGagnant(patch.format)+" au classement"
@@ -22420,9 +22433,12 @@ function bracketApplyEgalite(r){
   appliquerForfaitsConnus();
  bmClose();renderBracket();
  if(typeof refreshPool==="function")refreshPool();
- saveState();
+ var sauvegardeOkEg=saveState()!==false;
  toast("Résultat "+(correction?"corrigé":"enregistré")+
-  " et sauvegardé à l'instant : "+r.a.plain+" et "+
+  (sauvegardeOkEg?" et sauvegardé à l'instant : "
+   :" à l'écran, sauvegarde impossible pour le moment, "+
+    "copie de secours gardée sur l'appareil : ")+
+  r.a.plain+" et "+
   r.b.plain+" sont "+libelleDeuxPlaces(places)+
   " au classement final."+
   (r.etat==="pret"
@@ -29118,6 +29134,10 @@ var lastSavedAt=null,lastStateStr=null,saveFailed=false;
 var FENETRE_ID="f"+Date.now().toString(36)+
  Math.random().toString(36).slice(2,8);
 var revisionVue=0,fenetrePerimee=false;
+/* v239 : dès qu'une vraie action a lieu après
+   l'ouverture, la copie de secours de l'appareil
+   ne doit plus jamais repasser par-dessus. */
+var actionApresOuverture=false;
 function bloquerFenetrePerimee(){
  if(fenetrePerimee||TV_TELE||JOUEUR_VERROUILLE)return;
  fenetrePerimee=true;
@@ -29276,7 +29296,8 @@ function updateSaveIndicator(){
  if(!pill||!pillText)return;
  if(saveFailed){
   pill.classList.add("error");
-  pillText.textContent="Sauvegarde impossible";
+  pillText.textContent="Sauvegarde impossible — "
+   +"ne fermez pas l’application";
   return;
  }
  pill.classList.remove("error");
@@ -29771,8 +29792,12 @@ function actionLabel(prev,next){
 function saveState(fromInput){
  if(TV_TELE||JOUEUR_VERROUILLE)return false;
  if(fenetrePerimee)return false;
+ var payloadSecours=null,stateStrSecours=null,
+  revisionSecours=0;
  try{
   var st=collectState(),stateStr=JSON.stringify(st),now=new Date();
+  if(lastStateStr&&stateStr!==lastStateStr)
+   actionApresOuverture=true;
   var prev=null;try{prev=localStorage.getItem(SAVE_KEY);}catch(e){}
   var prevRevision=0;
   if(prev){try{var prevData=JSON.parse(prev);
@@ -29796,13 +29821,26 @@ function saveState(fromInput){
   var payload=JSON.stringify({v:1,savedAt:now.toISOString(),state:st,
    revision:nouvelleRevision,fenetre:FENETRE_ID,
    empreinte:empreinteEtat(stateStr)});
+  payloadSecours=payload;stateStrSecours=stateStr;
+  revisionSecours=nouvelleRevision;
   try{
    localStorage.setItem(SAVE_KEY,payload);
   }catch(eQuota){
-   /* Stockage plein : on libère l'historique, puis on réessaie
-      la sauvegarde principale, qui passe avant tout. */
-   try{localStorage.removeItem(HISTORY_KEY);}catch(e){}
-   localStorage.setItem(SAVE_KEY,payload);
+   /* v239, Yann 29/12/2026 : score de finale enregistré
+      le 28, finale de nouveau en cours le lendemain.
+      Stockage plein : la sauvegarde principale passe
+      avant tout. On libère donc, dans l'ordre, les
+      anciennes copies qui occupent la place —
+      historique daté, pile Annuler, copie de secours
+      précédente — en réessayant après chacune, au lieu
+      de perdre le score en silence. */
+   var libere=false;
+   [HISTORY_KEY,UNDO_KEY,BACKUP_KEY].forEach(function(cle){
+    if(libere)return;
+    try{localStorage.removeItem(cle);}catch(e){}
+    try{localStorage.setItem(SAVE_KEY,payload);
+     libere=true;}catch(e2){}});
+   if(!libere)throw eQuota;
   }
   if(localStorage.getItem(SAVE_KEY)!==payload)throw new Error("lecture de contrôle");
   /* Action réelle : on garde l'état d'avant pour « Annuler » */
@@ -29840,6 +29878,24 @@ function saveState(fromInput){
   if(wasFailed)toast("Sauvegarde rétablie : tout est de nouveau protégé.");
   return true;
  }catch(e){
+  /* v239 : même quand la sauvegarde principale est
+     impossible, l'état du moment — le score qui vient
+     d'être entré — est gardé tout de suite dans la
+     copie de secours de l'appareil, qui vit dans un
+     stockage séparé, et proposé à la copie distante.
+     À la réouverture, cette copie plus récente est
+     retrouvée toute seule. L'indicateur le dit
+     franchement en attendant : jamais un faux
+     « Sauvegardé ». */
+  if(payloadSecours){
+   revisionVue=Math.max(revisionVue,revisionSecours);
+   try{idbEcrire("dernier",payloadSecours)
+    .catch(function(){});}catch(e2){}
+   try{
+    if(window.PadelPlusSupabase)
+     PadelPlusSupabase.apresSauvegardeLocale(
+      JSON.parse(payloadSecours),stateStrSecours);
+   }catch(e3){}}
   if(!saveFailed)toast("Sauvegarde impossible sur cet appareil. Vérifiez l’espace disponible ou la navigation privée.");
   saveFailed=true;
   updateSaveIndicator();
@@ -30259,6 +30315,39 @@ if(restored){
   /* Réparer la sauvegarde principale abîmée tout de suite. */
   suppressUndo=true;saveState();suppressUndo=false;
   toast("Copie de secours restaurée : rien n’a été perdu.");}
+ /* v239 : si la copie de secours de l'appareil est plus
+    récente que la sauvegarde principale — le score
+    entré quand la sauvegarde principale était
+    impossible — elle est retrouvée tout seule, avant
+    toute action de Yann, et la sauvegarde principale
+    est réparée avec elle. Une action déjà faite après
+    l'ouverture n'est jamais écrasée. */
+ if(!TV_TELE&&!JOUEUR_VERROUILLE){
+  var revisionOuverture=
+   typeof restored.revision==="number"?restored.revision:0;
+  var etatOuverture=lastStateStr;
+  idbLire("dernier").then(function(brut){
+   var data=null;
+   try{data=typeof brut==="string"?JSON.parse(brut):brut;}
+   catch(e){}
+   if(!data||!data.state||actionApresOuverture||
+      fenetrePerimee||lastStateStr!==etatOuverture||
+      typeof data.revision!=="number"||
+      data.revision<=revisionOuverture||
+      (data.empreinte&&data.empreinte!==
+       empreinteEtat(JSON.stringify(data.state))))return;
+   applyState(data.state);
+   lastSavedAt=new Date(data.savedAt||Date.now());
+   lastStateStr=JSON.stringify(data.state);
+   revisionVue=data.revision;
+   show(data.state.screen||"afaire");
+   if(Array.isArray(data.state.nav))
+    navStack=data.state.nav.slice(-50);
+   updateWorkTools();
+   suppressUndo=true;saveState();suppressUndo=false;
+   toast("Dernier score retrouvé sur cet appareil : "+
+    "rien n’a été perdu.",6200);
+  }).catch(function(){});}
 }else{
  show("afaire");
  navReady=true;
