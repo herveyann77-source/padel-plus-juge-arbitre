@@ -13492,8 +13492,11 @@ body.tv-tele .tvtele-statut{flex:0 1 auto;min-width:0;
  inset:-12px -10px}
 .attention-tip{position:fixed;z-index:200;pointer-events:none;
  background:#0b2a4a;color:#ffffff;font-size:14px;font-weight:700;
- padding:7px 12px;border-radius:999px;white-space:nowrap;
- box-shadow:0 6px 18px rgba(2,20,40,.35)}
+ padding:8px 14px;border-radius:14px;white-space:normal;
+ max-width:min(280px,calc(100vw - 16px));line-height:1.35;
+ text-align:center;box-shadow:0 6px 18px rgba(2,20,40,.35)}
+.attention-tip b,.attention-tip span{display:block}
+.attention-tip span{font-weight:600}
 .calpill .l2row{flex-wrap:wrap}
 @media(max-width:680px){
  .cloture-badge,.attention-badge{font-size:10.5px;padding:0 6px}}

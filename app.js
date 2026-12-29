@@ -1861,32 +1861,89 @@ function tournoiAttentionCloture(t){
  var jour=new Date(+p[0],+p[1]-1,+p[2],12);
  var auj=new Date(+q[0],+q[1]-1,+q[2],12);
  return Math.round((auj-jour)/86400000)>1;}
-function attentionClotureBadge(){
+/* Raison du sigle ⚠ (Yann, 29/12/2026) : au survol de la
+   souris, sans cliquer, le Calendrier dit pourquoi le
+   triangle est là. La raison suit l'étape réelle des
+   indemnités du tournoi : d'abord les envoyer, puis
+   l'attente après l'envoi marqué, puis clôturer le
+   tournoi quand l'argent est reçu. Un paiement partiel
+   dit l'attente du reste ; rien à payer, dans le salaire
+   ou déjà reçu ne laisse que la clôture. */
+function attentionTournoiRaison(t){
+ if(!tournoiAttentionCloture(t))return "";
+ if(typeof indemnitesState==="undefined"||!indemnitesState||
+    typeof allocPour!=="function")
+  return "Clôturer le tournoi";
+ var statut=(allocPour(t)||{}).statut;
+ if(statut==="acalculer")return "Calculer les indemnités";
+ if(statut==="aenvoyer")return "Envoyer les indemnités";
+ if(statut==="attente")return "En attente des indemnités";
+ if(statut==="partiel")
+  return "En attente du reste des indemnités";
+ return "Clôturer le tournoi";}
+function attentionClotureBadge(t){
  return "<span class='attention-badge' aria-hidden='true'"+
-  " title='Attention, faut clôturer'>⚠</span>";}
-/* Survol souris : le title ci-dessus écrit la phrase.
-   Toucher/appui sur le sigle (iPad sans souris) : la phrase
-   s'affiche près du sigle, sans ouvrir le tournoi et sans
-   déclencher l'appui long. Retoucher le sigle, toucher
-   ailleurs ou attendre referme. */
+  " data-attention-raison=\""+attentionTournoiRaison(t)+
+  "\">⚠</span>";}
+/* Survol souris : la raison s'affiche près du sigle, sans
+   clic et sans ouvrir le tournoi, puis disparaît quand la
+   souris s'éloigne. Toucher/appui sur le sigle (iPad sans
+   souris) : même phrase, sans déclencher l'appui long.
+   Retoucher le sigle, toucher ailleurs ou attendre referme. */
 var attentionTip=null,attentionTipBadge=null,attentionTipTimer=null;
+var attentionTipMode=null,attentionTipTitre=null;
 function fermerAttentionTip(){
  if(attentionTipTimer)clearTimeout(attentionTipTimer);
  attentionTipTimer=null;attentionTipBadge=null;
+ attentionTipMode=null;
+ if(attentionTipTitre){
+  attentionTipTitre.pill.setAttribute("title",
+   attentionTipTitre.titre);
+  attentionTipTitre=null;}
  if(attentionTip)attentionTip.remove();attentionTip=null;}
-function montrerAttentionTip(badge){
- if(attentionTipBadge===badge){fermerAttentionTip();return;}
+function montrerAttentionTip(badge,mode){
+ if(attentionTipBadge===badge&&attentionTip){
+  if(mode==="clic"&&attentionTipMode==="clic")
+   fermerAttentionTip();
+  return;}
  fermerAttentionTip();attentionTipBadge=badge;
+ attentionTipMode=mode||"clic";
+ var pill=badge.closest&&badge.closest(".calpill");
+ if(pill&&pill.hasAttribute("title")){
+  attentionTipTitre={pill:pill,
+   titre:pill.getAttribute("title")};
+  pill.removeAttribute("title");}
  var tip=document.createElement("div");
  tip.className="attention-tip";
- tip.textContent="Attention, faut clôturer";
+ tip.setAttribute("role","status");
+ var titre=document.createElement("b");
+ titre.textContent="Attention";
+ var raison=document.createElement("span");
+ raison.textContent=badge.getAttribute(
+  "data-attention-raison")||"Clôturer le tournoi";
+ tip.appendChild(titre);tip.appendChild(raison);
  document.body.appendChild(tip);attentionTip=tip;
  var r=badge.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
  var x=Math.max(8,Math.min(r.left+r.width/2-w/2,
   window.innerWidth-w-8));
  var y=r.top-h-8;if(y<8)y=r.bottom+8;
+ y=Math.max(8,Math.min(y,window.innerHeight-h-8));
  tip.style.left=x+"px";tip.style.top=y+"px";
- attentionTipTimer=setTimeout(fermerAttentionTip,3500);}
+ if(attentionTipMode==="clic")
+  attentionTipTimer=setTimeout(fermerAttentionTip,3500);}
+document.addEventListener("pointerover",function(e){
+ if(e.pointerType&&e.pointerType!=="mouse"&&
+    e.pointerType!=="pen")return;
+ var badge=e.target.closest&&e.target.closest(".attention-badge");
+ if(badge)montrerAttentionTip(badge,"survol");},true);
+document.addEventListener("pointerout",function(e){
+ if(e.pointerType&&e.pointerType!=="mouse"&&
+    e.pointerType!=="pen")return;
+ var badge=e.target.closest&&e.target.closest(".attention-badge");
+ if(!badge||attentionTipBadge!==badge||
+    attentionTipMode!=="survol")return;
+ if(e.relatedTarget&&badge.contains(e.relatedTarget))return;
+ fermerAttentionTip();},true);
 document.addEventListener("pointerdown",function(e){
  var badge=e.target.closest&&e.target.closest(".attention-badge");
  if(badge){e.stopPropagation();return;}
@@ -1895,7 +1952,7 @@ document.addEventListener("click",function(e){
  var badge=e.target.closest&&e.target.closest(".attention-badge");
  if(!badge)return;
  e.preventDefault();e.stopPropagation();
- montrerAttentionTip(badge);},true);
+ montrerAttentionTip(badge,"clic");},true);
 ["scroll","resize"].forEach(function(ev){
  document.addEventListener(ev,function(){
   if(attentionTip)fermerAttentionTip();},true);});
@@ -2280,7 +2337,8 @@ function lpOptionsTournoi(key){
  return{titre:tournoiNom(t),
   sous:tdDateComplete(t)+(tournoiHeureTxt(t)?" · "+tournoiHeureTxt(t):"")+
    (annule?" · Annulé":cloture?" · Clôturé":
-    tournoiAttentionCloture(t)?" · ⚠":""),
+    tournoiAttentionCloture(t)
+     ?" · ⚠ "+attentionTournoiRaison(t):""),
   options:[
    {label:"Ouvrir le tournoi",fn:function(){
      var ouvert=openTournoi(key,"equipes");
@@ -2622,10 +2680,14 @@ function renderCalendar(){
     var detail=calDetail(t),annule=tournoiAnnule(t);
     var cloture=!annule&&tournoiCloture(t);
     var attention=tournoiAttentionCloture(t);
+    var raisonAttention=attention
+     ?attentionTournoiRaison(t):"";
     var nom=[t.cat,detail].filter(Boolean).join(" ")+
      (t.cat||detail?" — ":"")+t.club+
      (annule?", annulé":cloture?", clôturé":
-      attention?", attention, faut clôturer":"");
+      attention?", attention, "+
+       raisonAttention.charAt(0).toLowerCase()+
+       raisonAttention.slice(1):"");
     return "<button type='button' class='calpill "+CLUB_TINTS[t.club]+
      (autreMois?" other":"")+(annule?" annule":
       cloture?" cloture":attention?" attention":"")+
@@ -2642,7 +2704,7 @@ function renderCalendar(){
      (tournoiHeureTxt(t)?"<span class='lheure'>"+
        tournoiHeureTxt(t)+"</span>":"<span class='lheure'>&nbsp;</span>")+
      (annule?annuleBadge():cloture?clotureBadge():
-      attention?attentionClotureBadge():"")+"</span>"+
+      attention?attentionClotureBadge(t):"")+"</span>"+
      "</button>";}).join("")+"</div>";}
  grid.innerHTML=html;
  var texte=calTexte();
@@ -12735,6 +12797,13 @@ function show(id){
  if(SCREENS[idx].id==="tirage"&&
     typeof renderBracket==="function")
   renderBracket();
+ /* v244 : revenir au Calendrier le redessine avec l'état
+    réel des indemnités, pour que la raison du sigle ⚠
+    suive l'envoi, l'attente, la réception et la clôture
+    sans rester sur l'étape d'avant. */
+ if(SCREENS[idx].id==="calendrier"&&
+    typeof renderCalendar==="function")
+  renderCalendar();
  updateWorkTools();
  updateFloatMenu();
  /* Le menu du tournoi suit les paiements et la finale,
