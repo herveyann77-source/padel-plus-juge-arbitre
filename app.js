@@ -1391,7 +1391,7 @@ function mesClubsActions(t){
      go:"indemnites",goLabel:"Ouvrir Mes indemnités",
      goShort:"Indemnités"});
    else if(alloc.statut==="attente"||alloc.statut==="partiel")
-    actions.push({etat:"En attente",
+    actions.push({etat:"En attente de paiement",
      etatClass:"attente",amount:fmtEuros(alloc.reste),
      go:"indemnites",goLabel:"Ouvrir Mes indemnités",
      goShort:"Indemnités"});
@@ -1864,7 +1864,8 @@ function clotureBadge(){
    réglées, le triangle peut déjà apparaître avec
    Facturer, sans attendre le score ni la fin de
    tous les matchs. Une fois la fiche envoyée, le
-   triangle dit En attente. Une fois l'argent reçu,
+   triangle dit En attente de paiement. Une fois
+   l'argent reçu,
    ne pas écrire Reçu sur le triangle : écrire
    Clôturer le tournoi. » Après clôture, la pastille
    « Clôturé » existante prend la place. Une seule
@@ -1906,7 +1907,7 @@ function etapeIndemniteTournoi(t){
  var alloc=allocPour(t)||{};
  var statut=alloc.statut;
  if(statut==="attente"||statut==="partiel")
-  return "En attente";
+  return "En attente de paiement";
  if(statut==="recu")return "Clôturer le tournoi";
  if(statut==="rien"||statut==="salaire")
   return tournoiTousMatchsTerminesCalendrier(t)
@@ -3648,7 +3649,7 @@ function bilanClubPdfPages(){
    ["Joueurs différents",String(c.nbJoueurs)],
    ["Indemnités",fmtEuros(c.total)],
    ["Reçu",fmtEuros(c.recu)],
-   ["En attente",fmtEuros(c.attente)],
+   ["En attente de paiement",fmtEuros(c.attente)],
    ["Catégories",c.cats.map(function(x){
      return x.cat+" × "+x.nb;}).join(" · ")||"—"]];
   if(c.acalculer)lignes.push(["À calculer",
@@ -4982,7 +4983,8 @@ function majOngletsFinTournoi(){
     ?etapeIndemniteTournoi(t):"";
    labInd.textContent=etapeMenu==="Facturer"
     ?"Facturer les indemnités"
-    :etapeMenu==="En attente"?"Indemnités en attente"
+    :etapeMenu==="En attente de paiement"
+    ?"Indemnités en attente de paiement"
     :etapeMenu==="Clôturer le tournoi"
      ?"Indemnités reçues":"Indemnités du tournoi";}}
  var cla=document.querySelector(
@@ -10272,14 +10274,17 @@ var indemnitesState={byKey:{},versements:[]};
 /* v247 (Yann, 30/12/2026) : l'ordre en mots simples,
    je facture, je suis en attente, j'ai reçu, puis je
    clôture. Une seule étape à la fois par tournoi. Un
-   paiement en partie reste « En attente », avec le
+   paiement en partie reste « En attente de
+   paiement », avec le
    reste dû écrit à côté. */
 var IND_STATUTS=[
  {id:"aenvoyer",label:"À facturer",suivant:"attente",
   action:"marquer la facture envoyée"},
- {id:"attente",label:"En attente",suivant:"recu",
+ {id:"attente",label:"En attente de paiement",
+  suivant:"recu",
   action:"marquer l'argent reçu"},
- {id:"partiel",label:"En attente",suivant:"partiel",
+ {id:"partiel",label:"En attente de paiement",
+  suivant:"partiel",
   action:"voir les versements de ce club"},
  {id:"recu",label:"✓ Reçu",suivant:"recu",
   action:"clôturer le tournoi"}];
@@ -11268,8 +11273,9 @@ function envoiHTML(r){
   "tournoi</button>"+recuHTML(r)+"</div></div>";
  if(statutEtape==="attente"||statutEtape==="partiel")
   return "<div class='indbox indenvoi'>"+
-  "<h4>Je suis en attente</h4>"+
-  "<p style='margin:0'>Facture envoyée. En attente de "+
+  "<h4>Je suis en attente de paiement</h4>"+
+  "<p style='margin:0'>Facture envoyée. En attente "
+  +"du paiement de "+
   "<b>"+fmtEuros(allocEtape.reste)+"</b>"+
   (statutEtape==="partiel"
    ?" — déjà reçu "+fmtEuros(allocEtape.recuMontant)+
@@ -11392,7 +11398,7 @@ function recuHTML(r){
   "<button class='indrecu-annuler' type='button' "+
   "data-fiche-action='recu-annuler' "+
   "aria-label='Ce n'est pas reçu : remettre cette indemnité "+
-  "en attente'>Ce n'est pas reçu</button>";
+  "en attente de paiement'>Ce n'est pas reçu</button>";
  return "<label class='f' for='ficheRecuLe' style='margin:0'>"+
   "Argent reçu le</label>"+
   "<input type='date' id='ficheRecuLe' style='width:auto' value='"+
@@ -11822,7 +11828,8 @@ function indCarteHTML(t){
    :"<button type='button' class='indstatut "+st.id+"' "+
   "data-ind-statut='"+key+"' aria-label='"+
   (alloc.statut==="partiel"
-   ?"En attente : versé "+fmtEuros(alloc.verse)+" sur "+
+   ?"En attente de paiement : versé "+
+    fmtEuros(alloc.verse)+" sur "+
     fmtEuros(alloc.montant)+", reste dû "+fmtEuros(alloc.reste)+
     " — toucher pour voir les versements de ce club"
    :alloc.montant>0&&alloc.verse>=alloc.montant
@@ -11830,7 +11837,8 @@ function indCarteHTML(t){
     "les versements de ce club"
    :"Statut "+st.label+" — toucher pour "+st.action)+
   "'>"+(alloc.statut==="partiel"
-   ?"En attente<span class='reste'>reste "+fmtEuros(alloc.reste)+"</span>"
+   ?"En attente de paiement<span class='reste'>reste "+
+    fmtEuros(alloc.reste)+"</span>"
    :alloc.statut==="recu"&&tournoiCloture(t)?"Clôturé"
    :st.label)+"</button>")+
   (alloc.montant>0&&alloc.verse>=alloc.montant&&
@@ -11843,7 +11851,7 @@ function indCarteHTML(t){
    ?"<button type='button' class='indrecu-annuler' "+
     "data-ind-recu-annuler='"+key+"' "+
     "aria-label='Ce n'est pas reçu : remettre cette indemnité "+
-    "en attente'>Ce n'est pas reçu</button>":"")+
+    "en attente de paiement'>Ce n'est pas reçu</button>":"")+
   "</span>"+
   "</div>")+"</article>";}
 /* Bilan du mois par club : pas de logos répétés au milieu de
@@ -11898,7 +11906,8 @@ function detailBilanMoisHTML(m,alloc,nomMois){
    return "<span class='bm-stat "+cls+"'><span>"+lab+"</span>"+
     "<b>"+fmtEuros(val)+"</b></span>";};
   var sous=c.nb+" tournoi"+(c.nb>1?"s":"")+" en "+nomMois+
-   (c.attente>0?" · en attente "+fmtEuros(c.attente):"")+
+   (c.attente>0?" · en attente de paiement "+
+   fmtEuros(c.attente):"")+
    (c.acalculer?" · "+c.acalculer+" à calculer":"")+
    (c.avenir>0?" · à venir connu "+fmtEuros(c.avenir):"")+
    " · reste dû total du club : "+fmtEuros(total.reste)+
@@ -12059,7 +12068,8 @@ function bilanClubAnneeHTML(alloc){
    clubLogo(c.nom)+"</span><h3>"+indEsc(c.nom)+"</h3>"+
    "<span class='indclub-paiement'><span class='recu'>Reçu "+
    fmtEuros(c.recu)+"</span>"+
-   (c.attente>0?"<span class='attente'>En attente "+
+   (c.attente>0?"<span class='attente'>En attente de "
+    +"paiement "+
     fmtEuros(c.attente)+"</span>":"")+"</span></header>"+
    "<div class='indclub-stats'>"+
    stat(c.tournois,"tournoi"+(c.tournois>1?"s":""))+
@@ -12243,7 +12253,7 @@ function renderIndemnites(){
   return n+v.montant;},0);
  var sousTitres={acalculer:"Calcul pas encore possible",
   aenvoyer:"Je facture, pas encore envoyé",
-  attente:"Facturé, je suis en attente"+
+  attente:"Facturé, je suis en attente de paiement"+
    (versePartiel>0?" · déjà reçu "+fmtEuros(versePartiel)+
     " sur "+fmtEuros(duPartiel):""),
   recu:"J'ai reçu l'argent"+
@@ -12516,7 +12526,7 @@ document.addEventListener("click",function(e){
  if(ba){
   var tA=calTournoiByKey(ba.getAttribute("data-ind-recu-annuler"));
   if(tA&&remettreIndemniteEnAttente(tA))
-   toast("Ce n'est pas reçu : indemnité remise en attente, sauvegardé.");
+   toast("Ce n'est pas reçu : indemnité remise en attente de paiement, sauvegardé.");
   return;}
  var bcv=e.target.closest("[data-ind-corriger-versement]");
  if(bcv){
@@ -12593,7 +12603,7 @@ document.addEventListener("click",function(e){
     clubsIndemState.fiche.recuLe="";}
   renderIndemnites();saveState();
   toast(suivant==="attente"
-   ?"Facture envoyée : je suis en attente, sauvegardé."
+   ?"Facture envoyée : je suis en attente de paiement, sauvegardé."
    :suivant==="recu"?"J'ai reçu l'argent, sauvegardé."
    :"Repassé en « À facturer », sauvegardé.");
   return;}
@@ -12724,7 +12734,7 @@ document.addEventListener("click",function(e){
   ff2.recuLe="";
   if(tAnn)remettreIndemniteEnAttente(tAnn);
   else{renderIndemnites();saveState();}
-  toast("Ce n'est pas reçu : indemnité remise en attente, sauvegardé.");}
+  toast("Ce n'est pas reçu : indemnité remise en attente de paiement, sauvegardé.");}
 
 });
 document.addEventListener("input",function(e){
@@ -25280,8 +25290,8 @@ function classementFinTournoiHTML(data){
   envoyer="<button type='button' class='cf-btn' "+
    "data-cf-cloture>Clôturer le tournoi</button>";}
  else if(statut==="attente"||statut==="partiel"){
-  texte="Je suis en attente"+
-   (alloc&&alloc.reste>0?" de "+fmtEuros(alloc.reste):"")+
+  texte="Je suis en attente de paiement"+
+   (alloc&&alloc.reste>0?" : "+fmtEuros(alloc.reste):"")+
    ". La facture est envoyée.";
   envoyer="<button type='button' class='cf-btn' "+
    "data-cf-indemnites>Voir les indemnités</button>";}
